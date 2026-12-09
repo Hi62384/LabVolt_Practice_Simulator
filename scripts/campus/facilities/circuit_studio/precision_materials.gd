@@ -53,3 +53,123 @@ static func mass(id: String,dimensions: Vector3) -> float:
 
 static func price(id: String,dimensions: Vector3) -> int:
 	return maxi(1,ceili(float(DATA[id][4])*dimensions.x*dimensions.y*dimensions.z))
+
+
+## Illustrative room-temperature ranges for generic, unspecified grades.
+## Rounded educational approximations, not material certificates or solver
+## strength, fracture, heat or electromagnetic inputs. Wood and composites
+## are directional; elastomers, moisture, grades and resin vary widely.
+const REFERENCE={
+	"softwood":["6–14","25–100 along grain","25–55 along grain","—","10⁻¹¹–10⁻⁷ dry","0.09–0.17","1400–2000","Degrades ~150–250"],
+	"hardwood":["9–20","50–150 along grain","35–80 along grain","—","10⁻¹¹–10⁻⁷ dry","0.12–0.25","1400–2200","Degrades ~150–250"],
+	"plywood":["4–12","15–70","20–50","—","10⁻¹¹–10⁻⁷ dry","0.10–0.18","1400–1900","Adhesive dependent"],
+	"mdf":["2–4","15–40","15–35","—","10⁻¹¹–10⁻⁷ dry","0.10–0.16","1400–1800","Adhesive dependent"],
+	"particleboard":["1.5–3.5","8–25","10–25","—","10⁻¹¹–10⁻⁷ dry","0.10–0.18","1300–1800","Adhesive dependent"],
+	"bamboo":["8–20","80–250 along fibre","35–80 along fibre","—","10⁻¹¹–10⁻⁷ dry","0.12–0.25","1400–2000","Degrades ~150–250"],
+	"steel":["190–210","350–800","Yield governs","200–550","4–7 × 10⁶","35–60","450–500","1370–1530 melting"],
+	"stainless_steel":["185–205","480–850","Yield governs","170–450","1.2–1.5 × 10⁶","14–22","450–530","1370–1450 melting"],
+	"aluminum":["65–73","70–400","Yield governs","25–350","2.3–3.8 × 10⁷","120–235","850–950","570–660 melting"],
+	"iron":["195–215","180–350","Yield governs","70–200","~1 × 10⁷","60–82","440–470","1538 pure melting"],
+	"cast_iron":["90–170","100–400","500–1200","—","0.8–2 × 10⁶","35–60","450–550","1150–1300 melting"],
+	"copper":["110–130","200–400","Yield governs","50–300","5.5–5.9 × 10⁷","350–400","375–400","1085 pure melting"],
+	"brass":["90–115","250–600","Yield governs","90–400","1.3–2.8 × 10⁷","80–160","350–400","880–950 melting"],
+	"bronze":["95–125","200–650","Yield governs","80–450","3–15 × 10⁶","30–90","350–400","850–1050 melting"],
+	"titanium":["100–120","240–1000","Yield governs","170–900","0.6–2.5 × 10⁶","6–22","500–570","1668 pure melting"],
+	"zinc":["75–110","100–200","Yield governs","70–150","~1.7 × 10⁷","95–120","370–410","420 melting"],
+	"tin":["40–55","10–40","Yield governs","5–20","~9 × 10⁶","60–70","210–240","232 melting"],
+	"nickel":["190–220","350–700","Yield governs","100–500","~1.4 × 10⁷","60–90","430–470","1455 melting"],
+	"lead":["14–18","10–20","Yield governs","4–15","~4.6 × 10⁶","30–36","120–140","327 melting"],
+	"abs":["1.5–2.5","30–50","40–70","25–45","<10⁻¹¹","0.15–0.25","1200–1600","85–105 softening"],
+	"pvc":["2–4 rigid","35–60","50–90","35–55","<10⁻¹⁰","0.14–0.22","850–1200","65–85 softening"],
+	"acrylic":["2.5–3.5","50–80","70–120","—","<10⁻¹¹","0.17–0.22","1300–1600","90–110 softening"],
+	"polycarbonate":["2–2.6","55–75","65–100","55–70","<10⁻¹¹","0.18–0.23","1100–1350","130–150 softening"],
+	"nylon":["1–3.5","45–90","50–100","40–85","<10⁻⁸ dry","0.2–0.35","1500–2000","175–265 melting"],
+	"polyethylene":["0.2–1.5","10–35","15–35","10–30","<10⁻¹³","0.3–0.5","1800–2400","105–135 melting"],
+	"polypropylene":["1–2","25–40","30–60","25–40","<10⁻¹³","0.15–0.25","1700–2000","155–170 melting"],
+	"ptfe":["0.4–0.8","15–35","Creep dependent","10–25","<10⁻¹⁶","0.2–0.3","900–1100","327 melting"],
+	"silicone":["0.001–0.02","3–12","Strain dependent","—","<10⁻¹¹","0.15–0.30","1300–1700","150–250 service"],
+	"rubber":["0.001–0.1","5–30","Strain dependent","—","<10⁻⁸ unfilled","0.1–0.3","1500–2200","60–150 service"],
+	"glass":["65–75","20–90 flaw dependent","500–1000","—","<10⁻¹⁰","0.8–1.4","750–900","500–700 softening"],
+	"ceramic":["70–300","20–300","200–2000","—","<10⁻⁸ insulating grade","1–30","700–1000","Composition dependent"],
+	"concrete":["20–40","2–5","20–60","—","Moisture dependent","0.7–2.5","800–1100","Degrades with heat"],
+	"carbon_fiber":["50–150 laminate","300–1500 along fibre","200–900 along fibre","—","10³–10⁵ along fibre","1–30 directional","700–1100","Resin dependent"],
+	"fiberglass":["15–50 laminate","150–800 along fibre","100–400 along fibre","—","<10⁻¹⁰","0.2–0.5","800–1300","Resin dependent"],
+	"foam":["0.0005–0.05","0.05–1","0.03–0.5","—","<10⁻¹⁰","0.025–0.05","1000–1700","60–100 service"],
+	"cork":["0.01–0.05","0.5–2","0.2–1","—","<10⁻⁸ dry","0.035–0.06","1500–2100","Degrades ~150–250"],
+	"ferrite":["100–200","20–80","200–1000","—","0.001–10 grade dependent","2–6","600–900","100–450 Curie"],
+	"permanent_magnet":["100–170","50–100","500–1000","—","0.5–1 × 10⁶ NdFeB assumption","6–12","400–600","80–200 service"],
+}
+static var _textures: Dictionary={}
+static var _surfaces: Dictionary={}
+
+static func friction(id: String) -> float:
+	match id:
+		"rubber","silicone":return 0.85
+		"softwood","hardwood","plywood","bamboo","cork":return 0.55
+		"ptfe":return 0.08
+		"glass","ceramic":return 0.25
+		_:return 0.4
+
+static func engineering_reference(id: String) -> Dictionary:
+	var row: Array=REFERENCE.get(id,[])
+	if row.is_empty():return {}
+	var magnetic:="No ferromagnetic behavior assumed"
+	if id in ["steel","iron","cast_iron","nickel"]:magnetic="Ferromagnetic; grade and field dependent"
+	elif id=="stainless_steel":magnetic="Grade dependent"
+	elif id=="ferrite":magnetic="Ferrimagnetic; grade dependent permeability"
+	elif id=="permanent_magnet":magnetic="Hard magnetic; typical NdFeB remanence ~1–1.4 T"
+	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":"Reciprocal of conductivity when quantified","Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":"Not characterized; floor model does not simulate rebound"}
+
+## Seamless, cached textures at physical scale. Local triplanar projection
+## preserves texture density when a component is resized.
+static func texture(id: String) -> Texture2D:
+	if _textures.has(id):return _textures[id]
+	var data:=info(id)
+	if data.is_empty():return null
+	var image:=Image.create(64,64,false,Image.FORMAT_RGBA8)
+	var base:=Color(str(data.color))
+	for y in 64:
+		for x in 64:
+			var u:=TAU*float(x)/64.0
+			var v:=TAU*float(y)/64.0
+			var grain:=sin(u*2.0+sin(v)*0.8)+0.35*sin(u*5.0+sin(v*2.0)*0.7)
+			var speck:=sin(u*13.0+v*17.0+sin(v*19.0)*3.0)*sin(u*19.0-v*11.0)
+			var detail:=0.0
+			match str(data.category):
+				"Wood":
+					if id in ["mdf","particleboard"]:detail=0.04*grain+0.10*speck
+					elif id=="plywood":detail=0.09*sin(u*8.0)+0.035*speck
+					else:detail=grain*(0.11 if id=="hardwood" else 0.075)+0.035*speck
+				"Metals":detail=0.026*sin(u*23.0+sin(v)*0.15)+0.022*speck
+				"Rubber & polymers":detail=0.055*speck
+				"Composites":detail=0.085*sin(u*8.0)*sin(v*8.0)+0.02*speck
+				"Other":detail=0.10*speck+0.025*grain
+				"Magnetic materials":detail=0.025*grain+0.035*speck
+				_:detail=0.018*speck
+			image.set_pixel(x,y,base.lightened(detail) if detail>=0.0 else base.darkened(-detail))
+	image.generate_mipmaps()
+	var result:=ImageTexture.create_from_image(image)
+	_textures[id]=result
+	return result
+
+static func surface(id: String) -> StandardMaterial3D:
+	if _surfaces.has(id):return _surfaces[id]
+	var data:=info(id)
+	var result:=StandardMaterial3D.new()
+	if data.is_empty():return result
+	result.albedo_texture=texture(id)
+	result.uv1_triplanar=true
+	result.uv1_scale=Vector3(18.0,18.0,18.0)
+	result.roughness=0.82
+	match str(data.category):
+		"Metals":result.metallic=0.74;result.roughness=0.42 if id!="cast_iron" else 0.68
+		"Plastics":result.roughness=0.54
+		"Rubber & polymers":result.roughness=0.91
+		"Glass & ceramics":result.roughness=0.34 if id=="ceramic" else 0.15
+		"Composites":result.roughness=0.61
+		"Magnetic materials":result.metallic=0.26;result.roughness=0.68
+	if id=="glass":
+		result.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		result.albedo_color=Color(1,1,1,0.36)
+	_surfaces[id]=result
+	return result

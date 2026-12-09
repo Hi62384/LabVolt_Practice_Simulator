@@ -1,6 +1,8 @@
 extends SceneTree
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Art=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanical_geometry.gd")
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const S=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 var checks:=0
 var errors: Array=[]
 var sequence:=0
@@ -22,6 +24,10 @@ func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+	for id in materials.DATA:
+		_check(not materials.engineering_reference(id).is_empty(),"Material reference "+str(id))
+		_check(materials.surface(id)==materials.surface(id),"Reusable surface "+str(id))
 	for entry in M.catalogue():
 		var part:=_part(entry.id)
 		_check(M.part_error(part).is_empty(),"Valid default "+str(entry.id))
@@ -30,6 +36,28 @@ func _run() -> void:
 		art.free()
 		var mesh:=Art.mesh(part)
 		_check(mesh.get_surface_count()>0,"Generated mesh "+str(entry.id))
+	for kind in S.KINDS:
+		var complex:=S.enable(_part(kind))
+		_check(M.part_error(complex).is_empty(),"Valid independent physical subparts "+kind)
+		_check(S.mass(complex)>0.0 and S.price(complex)>0,"Physical subpart mass and cost "+kind)
+		var rendered:=Art.build(complex)
+		_check(rendered.find_children("*","MeshInstance3D",true,false).size()==S.specs(complex).size(),"Physical render geometry follows descriptors "+kind)
+		rendered.free()
+	var configurable:=S.enable(_part("dc_motor"))
+	var baseline_mass:=M.mass(configurable)
+	var baseline_inertia:=M.inertia(configurable)
+	configurable.submaterials["shaft"]="aluminum"
+	_check(M.mass(configurable)<baseline_mass and M.inertia(configurable)<baseline_inertia,"Lighter shaft changes actual mass and rotor inertia")
+	configurable.submaterials["windings"]="aluminum"
+	var expected_resistance:=4.0*5.8e7/3.5e7
+	_check(is_equal_approx(S.resistance(configurable,4.0),expected_resistance),"Winding resistance from material conductivity")
+	var configured_solver:=M.new()
+	var configuration_error:=configured_solver.configure({"parts":[configurable],"joints":[]})
+	_check(configuration_error.is_empty(),"Configured motor accepted by real mechanics: "+configuration_error)
+	var configured_feedback: Dictionary=configured_solver.electrical_feedback() if configuration_error.is_empty() else {}
+	_check(configured_feedback.has(configurable.id) and is_equal_approx(float(configured_feedback[configurable.id].resistance),expected_resistance),"Electrical solver receives effective resistance")
+	configurable.submaterials["windings"]="softwood"
+	_check(not M.part_error(configurable).is_empty(),"Reject insulating winding material")
 	var bad:=_part("spur_gear")
 	bad.parameters.module=NAN
 	_check(not M.part_error(bad).is_empty(),"Reject nonfinite module")
@@ -41,7 +69,16 @@ func _run() -> void:
 	_check(not M.part_error(bad).is_empty(),"Reject contradictory gear geometry")
 	bad=_part("shaft",Vector3(0,0.2,0),{"bore":0.006})
 	_check(not M.part_error(bad).is_empty(),"Reject bore outside shaft")
+	var low_tooth:=_part("spur_gear",Vector3(0,0.2,0),{"teeth":3,"bore":0.0001})
+	_check(M.part_error(low_tooth).is_empty(),"Geometrically valid three-tooth gear")
+	_check(Art.mesh(low_tooth).get_surface_count()>0,"Low tooth geometry renders")
 	var motor:=_part("dc_motor")
+	var mounted:=M.snap_to(_part("spur_gear",Vector3(0.004,0.24,0)),motor)
+	_check(not M.shaft_connection(motor,mounted).is_empty(),"Motor bore snaps to exposed shaft, not housing")
+	_check(float(mounted.position[1])>float(motor.position[1]),"Mounted gear is above motor centre")
+	var oversized:=mounted.duplicate(true)
+	oversized.parameters.bore=0.001
+	_check(M.shaft_connection(motor,oversized).is_empty(),"Reject bore smaller than motor shaft")
 	var resized:=M.resized(motor,Vector3(0.06,0.12,0.06))
 	_check(is_equal_approx(float(resized.parameters.kt),float(motor.parameters.kt)) and is_equal_approx(float(resized.parameters.resistance),float(motor.parameters.resistance)),"Geometry scaling preserves electrical ratings")
 	_check(M.part_error(resized).is_empty(),"Resized motor geometry remains coherent")
@@ -102,6 +139,21 @@ func _run() -> void:
 	shaft=M.normalize(shaft)
 	_check(M.shaft_connection(shaft,gear_on_shaft).is_empty(),"Oversized shaft cannot enter bore")
 	var runtime:=M.new()
+	var payload_block:=P.block("softwood",Vector3(0,0.245,0),Vector3(0.01,0.01,0.01))
+	var automatic:=P.with_contacts(_design([motor,payload_block]))
+	_check(M.inferred_attachments(automatic).size()==1,"Blueprint shaft-face contact creates moving attachment")
+	_check(runtime.configure(automatic).is_empty(),"Configure automatic motor payload")
+	for i in 50:runtime.advance(0.001,{motor.id:{"current":1.0,"voltage":6.0}})
+	_check(not runtime.poses()[payload_block.id].basis.is_equal_approx(Basis.IDENTITY),"Payload rotates with powered motor without manual rotor joint")
+	var casing_block:=P.block("softwood",Vector3(0.025,0.19,0),Vector3(0.01,0.01,0.01))
+	_check(M.inferred_attachments(P.with_contacts(_design([motor,casing_block]))).is_empty(),"Casing contact does not rotate")
+	var linear:=_part("solenoid")
+	var rod_payload:=P.block("softwood",Vector3(0,0.225,0),Vector3(0.01,0.01,0.01))
+	var linear_design:=P.with_contacts(_design([linear,rod_payload]))
+	_check(M.inferred_attachments(linear_design).size()==1,"Rod face contact creates linear attachment")
+	_check(runtime.configure(linear_design).is_empty(),"Configure linear payload")
+	for i in 50:runtime.advance(0.001,{linear.id:{"current":1.0,"voltage":6.0}})
+	_check(runtime.poses()[rod_payload.id].origin.y>0.225,"Solenoid moves attached payload")
 	_check(runtime.configure(_design([pinion,driven])).is_empty(),"Configure actual gear graph")
 	_check(runtime.apply_input(pinion.id,{"torque":0.001}),"Manual passive rotor input")
 	for i in 100:runtime.advance(0.001,{})

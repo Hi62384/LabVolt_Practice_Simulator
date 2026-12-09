@@ -7,7 +7,7 @@ This guide describes the precision invention editor, its engineering model, and 
 ## Try it in the game
 
 1. Enter **Singleplayer** or **Host Game → Play**, then open the invention workshop's invention library.
-2. Open **Engineering examples**. Each entry creates an editable draft without spending inventory or changing an existing saved revision.
+2. Click **New invention** to enter the precision editor directly, with Build, Wire and Simulate workspaces. There is no separate precision-creation button. **Engineering examples** and **Motor example** also open precision drafts without spending inventory or changing a saved revision. Existing grid blueprints are labeled legacy and use **Edit legacy**; compatible ones can be copied into precision without modifying the original.
 3. Start with **Wired DC motor**. Select **Simulate**, run the simulation, and click its physical toggle switch. Select the motor to inspect winding current, voltage, RPM, torque and back EMF. Pause and reset restore a controlled starting point.
 4. Open **2:1 gear reduction** or **Multistage gearbox**. The smaller gears drive the larger gears through physical shaft connections. Their solved angular speeds show the expected reduction and direction.
 5. In **Build**, select a component and adjust its dimensions or functional parameters in the inspector. Geometry updates immediately. The magnet button controls optional positional snapping; surface placement remains available independently of its grid spacing.

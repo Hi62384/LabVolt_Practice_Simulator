@@ -121,13 +121,7 @@ func capture_before_advance() -> void:
 	for id in _joint_sources:_previous_angles[id]=mechanism.angular_position(id)
 
 static func friction(part: Dictionary) -> float:
-	# Deliberate educational dry-contact coefficients, not engineering ratings.
-	match str(part.get("material","steel")):
-		"rubber","silicone":return 0.85
-		"softwood","hardwood","plywood","bamboo","cork":return 0.55
-		"ptfe":return 0.08
-		"glass","ceramic":return 0.25
-		_:return 0.4
+	return preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd").friction(str(part.get("material","steel")))
 
 static func support_point(part: Dictionary,pose: Transform3D,direction: Vector3) -> Vector3:
 	var size:=P.dimensions(part)

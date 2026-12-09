@@ -1,6 +1,7 @@
 extends SceneTree
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const T=preload("res://scripts/campus/facilities/circuit_studio/precision_transform.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -41,6 +42,19 @@ func _initialize() -> void:
 	check(not placed.is_empty(),"oriented ray hits exposed face")
 	check(P.relation(rotated,placed)==0,"surface contact overrides metre snap")
 	check(not P.face_contact(rotated,placed).is_empty(),"rotated surface attachment")
+	var support:=P.block("steel",Vector3(0,.05,0),Vector3(1,.1,1))
+	var tangential:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[support],.01)
+	check(absf(P.center(tangential).x-.12)<1e-6 and absf(P.center(tangential).z-.46)<1e-6 and P.relation(support,tangential)==0,"tangential grid preserves exact surface contact")
+	var moving:=P.block("steel",Vector3(-1,.05,0),Vector3(.1,.1,.1))
+	var barrier:=P.block("steel",Vector3(0,.05,0),Vector3(.002,.1,.2))
+	var limit:=T.translation_limit([moving,barrier],[moving.id],Vector3(2,0,0))
+	check(absf(float(limit.fraction)-.4745)<.0001 and limit.warning==barrier.name,"swept translation cannot tunnel through thin barrier")
+	var invalid:=P.empty()
+	var intersecting: Dictionary=invalid.parts[0].duplicate(true)
+	intersecting.id=P.new_id()
+	invalid.parts.append(intersecting)
+	invalid=P.with_contacts(invalid)
+	check(P.validate(invalid)!="" and P.validate(invalid,true)=="","overlap drafts never pass strict authority")
 	var free:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[],0.0)
 	check(is_equal_approx(P.center(free).x,.123) and is_equal_approx(P.center(free).z,.456),"free positioning")
 	var snapped:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[],.01)

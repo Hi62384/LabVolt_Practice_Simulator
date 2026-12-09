@@ -299,10 +299,10 @@ func _library() -> void:
 	var toolbar:=HFlowContainer.new();body.add_child(toolbar)
 	var search:=LineEdit.new();search.name="InventionSearch";search.placeholder_text="Search inventions...";search.text=library_query;search.size_flags_horizontal=Control.SIZE_EXPAND_FILL;toolbar.add_child(search)
 	var sort:=OptionButton.new();sort.add_item("Name");sort.add_item("Part count");sort.add_item("Available copies");sort.select(library_sort);toolbar.add_child(sort)
-	_button(toolbar,"Motor example",_motor_example).tooltip_text="Open a ready-to-test five-part example without fabricating or saving it."
-	_button(toolbar,"New invention",func():editing_id="";draft=Model.empty();_editor())
-	_button(toolbar,"Precision build",func():editing_id="";draft=Precision.empty();_editor()).theme_type_variation="PrimaryButton"
-	_button(toolbar,"Precision demo",func():editing_id="";draft=Precision.demonstration();_editor()).tooltip_text="Open an unsaved millimetre-scale construction example."
+	var create:=_button(toolbar,"New invention",_new_invention)
+	create.theme_type_variation="PrimaryButton"
+	create.tooltip_text="Create a precision invention with Build, Wire and Simulate workspaces."
+	_button(toolbar,"Motor example",_motor_example).tooltip_text="Open the wired DC motor in the precision editor without fabricating or saving it."
 	var examples:=MenuButton.new();examples.text="Engineering examples";toolbar.add_child(examples)
 	var example_entries:=PrecisionExamples.entries()
 	for index in example_entries.size():
@@ -424,9 +424,14 @@ func _refresh_library() -> void:
 	library_details.add_child(_preview_for(design,false))
 	_label(library_details,"Right drag: orbit · Scroll: zoom").theme_type_variation="MutedLabel"
 	_label(library_details,"%d parts · %d available copies"%[design.parts.size(),count])
+	var legacy: bool=design.get("version",1)!=Precision.VERSION
+	_label(library_details,"Legacy grid blueprint" if legacy else "Precision blueprint").theme_type_variation="MutedLabel"
+	if legacy:
+		_label(library_details,"Existing grid design retained for compatibility. New inventions use the precision editor.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_label(library_details,"Fabrication cost: $%d"%cost if cost>=0 else "Invalid blueprint")
 	if not structure_error.is_empty():_label(library_details,structure_error).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_button(library_details,"Edit",func():editing_id=id;draft=design.duplicate(true);_editor()).theme_type_variation="PrimaryButton"
+	var edit:=_button(library_details,"Edit legacy" if legacy else "Edit",func():editing_id=id;draft=design.duplicate(true);_editor())
+	edit.theme_type_variation="PrimaryButton"
 	var actions:=HFlowContainer.new();library_details.add_child(actions)
 	_button(actions,"Simulate",func():
 		editing_id=id;draft=design.duplicate(true)
@@ -434,7 +439,7 @@ func _refresh_library() -> void:
 		else:_test_draft()).disabled=cost<0
 	if Precision.can_upgrade_legacy(design):
 		_button(actions,"Precision copy",func():editing_id="";draft=Precision.from_legacy(design);_editor("Original legacy blueprint preserved. Inspect existing gaps before fabrication."))
-	_button(actions,"Duplicate",func():editing_id="";draft=design.duplicate(true);draft.name=(str(draft.name).left(34)+" copy");_editor())
+	_button(actions,"Duplicate legacy" if legacy else "Duplicate",func():editing_id="";draft=design.duplicate(true);draft.name=(str(draft.name).left(34)+" copy");_editor())
 	var fabricate:=_button(actions,"Fabricate",_fabricate.bind(id))
 	fabricate.disabled=cost<0 or not structure_error.is_empty() or count>=100
 	if count>=100:fabricate.tooltip_text="Maximum 100 copies. Discard unused copies before fabricating more."
@@ -453,16 +458,17 @@ func _focus_saved_blueprint(id: String) -> void:
 	library_page=0
 	reveal_saved_blueprint=true
 
+# All fresh designs enter the precision path; version 1 is only for explicit
+# compatibility operations on existing saved blueprints.
+func _new_invention() -> void:
+	editing_id=""
+	draft=Precision.empty("New invention")
+	_editor()
+
 func _motor_example() -> void:
 	editing_id=""
-	draft=Model.empty("Motor example")
-	draft.parts.append_array([
-		{"type":"battery","x":1,"y":0,"z":0,"control":"","ref":""},
-		{"type":"dc_motor","x":0,"y":1,"z":0,"control":"A","ref":""},
-		{"type":"wheel","x":1,"y":1,"z":0,"control":"","ref":""},
-		{"type":"switch","x":2,"y":0,"z":0,"control":"A","ref":""}
-	])
-	_editor("Press Test, then Hold A. This example is an unsaved draft.")
+	draft=PrecisionExamples.make("wired_motor")
+	_editor("Open Simulate, press Run and operate the physical switch. This is an unsaved precision example.")
 
 func _precision_editor(message: String) -> void:
 	page="precision"
@@ -497,7 +503,7 @@ func _editor(message: String="") -> void:
 	blueprint_label=null
 	inspector_title=null
 	pin_choices.clear()
-	page="editor";_ui("Edit invention")
+	page="editor";_ui("Edit legacy invention")
 	notice.text=message
 	name_field=LineEdit.new();name_field.text=str(draft.get("name",""));name_field.max_length=40;name_field.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(name_field)
 	name_field.placeholder_text="Invention name"

@@ -13,9 +13,87 @@ func near(actual: float,expected: float,tolerance: float,label: String) -> void:
 	check(absf(actual-expected)<=tolerance,label+" (%.9f vs %.9f)"%[actual,expected])
 func wire(a: Dictionary,pa: int,b: Dictionary,pb: int) -> Dictionary:
 	return E.new_wire({"part":a.id,"pin":"p%d"%pa},{"part":b.id,"pin":"p%d"%pb})
+## Test the new one-card-per-configurable-family contract independently of
+## the presentation code. Keep the exhaustive canonical-ID/terminal check
+## in run(): hidden rating variants must remain valid saved components.
+func _check_construction_catalogue(all: Dictionary) -> void:
+	var library:=E.catalogue()
+	var by_id: Dictionary={}
+	var families: Dictionary={}
+	for row in library:
+		var id:=str(row.id)
+		check(all.has(id) and not by_id.has(id),"unique authoritative construction entry: "+id)
+		if not all.has(id):continue
+		by_id[id]=row
+		check(row.entry==all[id],"construction card preserves model definition: "+id)
+		var model: Dictionary=all[id]
+		var family:=_rating_family(model)
+		if not family.is_empty():
+			check(not families.has(family),"only one construction card for "+family)
+			families[family]=id
+	for id in all:
+		var family:=_rating_family(all[id])
+		if family.is_empty():
+			check(by_id.has(id),"distinct component remains available: "+str(id))
+		else:
+			check(families.has(family),"rating family remains available: "+family)
+	var expected: Dictionary={
+		"R":["value",1100.0],
+		"L":["value",.0123],
+		"C:ceramic":["value",1.23e-9],
+		"C:film":["value",.000123],
+		"C:electrolytic":["value",.000123],
+		"C:bipolar":["value",.000123],
+		"C:supercap":["value",.123],
+		"LED":["color","led_blue"]
+	}
+	check(families.size()==expected.size(),"all eight configurable rating families remain distinct")
+	for family in expected:
+		if not families.has(family):continue
+		var id:=str(families[family])
+		var part:=E.make_part(id)
+		var field: String=expected[family][0]
+		var target: Variant=expected[family][1]
+		check(E.property_schema(part).has(field),"representative exposes property: "+family)
+		var configured:=E.configure_property(part,field,target)
+		check(configured.get("ok",false),"representative supports rating changes: "+family+" "+str(configured.get("error","")))
+		if not configured.get("ok",false):continue
+		var changed: Dictionary=configured.part
+		check(E.part_error(changed).is_empty() and E.terminals(changed)==E.terminals(part),"configured family retains stable terminal contract: "+family)
+		var model:=E.entry(changed)
+		if field=="color":
+			check(model.get("color")==all[target].get("color"),"LED color selection updates the actual component")
+		else:
+			check(absf(float(model.value)-float(target))<=maxf(1e-15,absf(float(target))*1e-10),"configured value reaches the solver model: "+family)
+			if family.begins_with("C:"):
+				check(_rating_family(model)==family,"capacitor family and polarity preserved: "+family)
+	# The representative is intentionally a physical resistor so tolerance and
+	# power remain editable as well as the nominal resistance.
+	if families.has("R"):
+		var resistor:=E.make_part(str(families.R))
+		var tolerance:=E.configure_property(resistor,"resistance_tolerance",.01)
+		check(tolerance.get("ok",false),"resistor tolerance configurable")
+		if tolerance.get("ok",false):
+			var power:=E.configure_property(tolerance.part,"power_rating_w",.5)
+			check(power.get("ok",false) and is_equal_approx(float(E.entry(power.get("part",resistor)).get("power_rating_w",0.0)),.5),"resistor power rating configurable")
+	# Independent custom packages with the same kind/pins must never collapse.
+	var custom: Dictionary={
+		"ic:library_a":{"name":"Package A","revision":1,"pins":[{"name":"A","node":"a"},{"name":"B","node":"b"}],"parts":[{"id":"r","type":"r1000","a":"a","b":"b"}],"wires":[]},
+		"ic:library_b":{"name":"Package B","revision":1,"pins":[{"name":"A","node":"a"},{"name":"B","node":"b"}],"parts":[{"id":"r","type":"r2200","a":"a","b":"b"}],"wires":[]}
+	}
+	var custom_cards: Array=E.catalogue(custom).filter(func(row):return str(row.id).begins_with("ic:"))
+	check(custom_cards.size()==2 and custom_cards.any(func(row):return row.id=="ic:library_a") and custom_cards.any(func(row):return row.id=="ic:library_b"),"custom circuit identities are not deduplicated")
+
+func _rating_family(model: Dictionary) -> String:
+	var kind:=str(model.get("kind",""))
+	if kind in ["R","L"]:return kind
+	if model.get("led_color_option",false):return "LED"
+	if kind in ["C","polar_cap"]:return "C:"+str(model.get("passive_family","film" if kind=="C" else "electrolytic"))
+	return ""
+
 func run() -> void:
 	var all:=E.catalog()
-	check(E.catalogue().size()==all.size(),"every authoritative catalogue entry is in 3D library")
+	_check_construction_catalogue(all)
 	var terminal_contract:=true
 	for id in all:
 		var p:=E.make_part(str(id))

@@ -90,14 +90,35 @@ func _run() -> void:
 		if editor.blueprint.wires[i].id==editor.selected_wire:wire_index=i
 	check(bend_count==original_bend_count+1,"native double click inserts cable route bend")
 	if wire_index>=0 and not editor.blueprint.wires[wire_index].points.is_empty():
-		var before: Array=editor.blueprint.wires[wire_index].points.duplicate(true)
-		at=editor.view.get_global_rect().position+editor.view.camera.unproject_position(P.vector(before[0]))
-		click(at,true);motion(at+Vector2(0,-28),Vector2(0,-28));click(at+Vector2(0,-28),false)
+		var before: Dictionary=editor.blueprint.duplicate(true)
+		var history_before: int=editor.undo.size()
+		at=editor.view.get_global_rect().position+editor.view.camera.unproject_position(P.vector(before.wires[wire_index].points[0]))
+		click(at,true)
+		motion(at+Vector2(0,-14),Vector2(0,-14))
+		motion(at+Vector2(0,-28),Vector2(0,-14))
+		check(editor.blueprint==before and editor.undo.size()==history_before,"native bend drag preview leaves saved state and history untouched")
+		click(at+Vector2(0,-28),false)
 		await process_frame
-		check(editor.blueprint.wires[wire_index].points!=before,"native bend drag reroutes without changing terminals")
-		press(action(editor.construction_bar,"↶ Undo"))
-		await process_frame
-		check(editor.blueprint.wires[wire_index].points==before,"native undo restores whole bend drag transaction")
+		var after: Dictionary=editor.blueprint.duplicate(true)
+		var expected:=before.duplicate(true)
+		expected.wires[wire_index].points=after.wires[wire_index].points.duplicate(true)
+		check(after!=before and after==expected,"native bend drag changes only the route, not terminals or other components")
+		check(editor.undo.size()==history_before+1,"native multi-motion bend drag commits exactly one history entry")
+		var undo_button:=action(editor.construction_bar,"↶ Undo")
+		var redo_button:=action(editor.construction_bar,"↷ Redo")
+		check(is_instance_valid(undo_button) and undo_button.is_visible_in_tree() and not undo_button.disabled,"native undo button is available in Wire")
+		check(is_instance_valid(redo_button) and redo_button.is_visible_in_tree() and not redo_button.disabled,"native redo button is available in Wire")
+		if is_instance_valid(undo_button) and is_instance_valid(redo_button):
+			press(undo_button)
+			await process_frame
+			check(editor.blueprint==before and editor.undo.size()==history_before,"native undo restores whole bend drag transaction")
+			press(redo_button)
+			await process_frame
+			check(editor.blueprint==after and editor.undo.size()==history_before+1,"native redo restores whole bend drag transaction")
+			press(undo_button)
+			await process_frame
+			check(editor.blueprint==before,"native second undo restores original route again")
+	else:check(false,"native inserted bend remains selected and available for dragging")
 	await capture("electromechanical-wire-1280")
 	for resolution in [Vector2i(1024,720),Vector2i(1600,900)]:
 		root.size=resolution

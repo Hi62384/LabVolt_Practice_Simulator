@@ -3,6 +3,7 @@ extends RefCounted
 ## Bodies and moving shafts are separate nodes so a motor housing never spins.
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 static var _cache: Dictionary={}
 static var _cache_order: Array=[]
 const CACHE_LIMIT:=256
@@ -15,8 +16,7 @@ static func _mat(color: Color,metallic: float=0.6) -> StandardMaterial3D:
 	return material
 
 static func _body_material(part: Dictionary) -> StandardMaterial3D:
-	var data:=Materials.info(str(part.get("material","steel")))
-	return _mat(Color(str(data.get("color","87949e"))),0.7 if data.get("category","")=="Metals" else 0.15)
+	return Materials.surface(str(part.get("material","steel")))
 
 static func _add(parent: Node3D,geometry: Mesh,material: Material,at: Vector3=Vector3.ZERO,label: String="Body") -> MeshInstance3D:
 	var node:=MeshInstance3D.new()
@@ -41,6 +41,7 @@ static func _box(size: Vector3) -> BoxMesh:
 	return box
 
 static func _triangle(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3) -> void:
+	if (b-a).cross(c-a).length_squared()<=1e-30:return
 	surface.add_vertex(a);surface.add_vertex(b);surface.add_vertex(c)
 
 static func _quad(surface: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> void:
@@ -100,6 +101,7 @@ static func _gear_mesh(part: Dictionary) -> ArrayMesh:
 	var outer:=Mechanics.pitch_radius(part)+2.5*float(p.module)
 	var surface:=SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_smooth_group(-1)
 	for i in profile.size():
 		var j: int=(i+1)%profile.size()
 		var current: Vector2=profile[i]
@@ -224,6 +226,7 @@ static func art(part: Dictionary) -> Node3D:
 	return build(part)
 
 static func build(part: Dictionary) -> Node3D:
+	if Subparts.enabled(part):return _build_subparts(part)
 	var root:=Node3D.new()
 	root.name="Mechanism"
 	var p: Dictionary=part.parameters
@@ -240,8 +243,8 @@ static func build(part: Dictionary) -> Node3D:
 			var center:=-float(p.shaft_length)*0.5
 			_add(root,_cylinder(float(p.radius),float(p.length)),metal,Vector3(0,center,0))
 			_add(root,_cylinder(float(p.radius)*1.03,float(p.length)*0.1),dark,Vector3(0,center-float(p.length)*0.45,0),"EndCap")
-			_add(rotor,_cylinder(float(p.shaft_radius),float(p.shaft_length)*1.2),steel,Vector3(0,float(p.length)*0.5,0),"OutputShaft")
-			_add(rotor,_box(Vector3(float(p.shaft_radius)*0.8,float(p.shaft_length)*0.65,float(p.shaft_radius)*0.4)),dark,Vector3(float(p.shaft_radius),float(p.length)*0.5,0),"ShaftKey")
+			_add(rotor,_cylinder(float(p.shaft_radius),float(p.shaft_length)),steel,Vector3(0,float(p.length)*0.5,0),"OutputShaft")
+			_add(rotor,_box(Vector3(float(p.shaft_radius)*0.8,float(p.shaft_length)*0.65,float(p.shaft_radius)*0.4)),dark,Vector3(float(p.shaft_radius)*0.58,float(p.length)*0.5,0),"ShaftKey")
 		"servo":
 			_add(root,_box(Vector3(float(p.radius)*2.0,float(p.length),float(p.radius)*1.5)),_mat(Color("366d90"),0.05),Vector3(0,-float(p.shaft_length)*0.5,0))
 			_add(rotor,_cylinder(float(p.shaft_radius),float(p.shaft_length)),steel,Vector3(0,float(p.length)*0.5,0),"OutputShaft")
@@ -260,14 +263,14 @@ static func build(part: Dictionary) -> Node3D:
 				sphere.height=sphere.radius*2.0
 				_add(root,sphere,steel,_point(lerpf(float(p.bore),float(p.radius),0.6),float(i)*TAU/10.0,0))
 		"coil","solenoid":
-			_add(root,_ring_mesh(float(p.radius)*0.85,float(p.get("bore",float(p.radius)*0.4)),float(p.length)),dark)
+			_add(root,_ring_mesh(float(p.radius)*0.85,float(p.get("bore",float(p.radius)*0.4)),float(p.length)*(0.7 if kind=="solenoid" else 1.0)),dark,Vector3(0,-float(p.length)*0.15 if kind=="solenoid" else 0.0,0))
 			for i in 12:
-				_add(rotor if kind=="coil" else root,_ring_mesh(float(p.radius),float(p.radius)*0.84,float(p.length)*0.055),copper,Vector3(0,(float(i)/11.0-0.5)*float(p.length)*0.9,0),"Winding"+str(i))
+				_add(rotor if kind=="coil" else root,_ring_mesh(float(p.radius),float(p.radius)*0.84,float(p.length)*0.055),copper,Vector3(0,(float(i)/11.0-0.5)*float(p.length)*(0.6 if kind=="solenoid" else 0.9)-float(p.length)*(0.15 if kind=="solenoid" else 0.0),0),"Winding"+str(i))
 			if kind=="solenoid":
 				var plunger:=Node3D.new()
 				plunger.name="Plunger"
 				root.add_child(plunger)
-				_add(plunger,_cylinder(float(p.radius)*0.35,float(p.length)*1.2),steel,Vector3(0,float(p.length)*0.15,0))
+				_add(plunger,_cylinder(float(p.radius)*0.35,float(p.length)*0.9),steel,Vector3(0,float(p.length)*0.05,0))
 		"magnet":
 			_add(root,_cylinder(float(p.radius),float(p.length)*0.5),_mat(Color("bc5a5b"),0.5),Vector3(0,float(p.length)*0.25,0),"North")
 			_add(root,_cylinder(float(p.radius),float(p.length)*0.5),_mat(Color("4c80bc"),0.5),Vector3(0,-float(p.length)*0.25,0),"South")
@@ -284,3 +287,26 @@ static func build(part: Dictionary) -> Node3D:
 			_add(root,mesh(part),metal,Vector3.ZERO,"Thread")
 		_:_add(root,mesh(part),metal)
 	return root
+
+## Renderer uses the exact same primitive descriptors as mass and cost.
+static func _build_subparts(part: Dictionary) -> Node3D:
+	var root:=Node3D.new()
+	root.name="Mechanism"
+	var rotor:=Node3D.new();rotor.name="Rotor";root.add_child(rotor)
+	var slider:=Node3D.new();slider.name="Plunger"
+	if part.type=="solenoid":root.add_child(slider)
+	else:slider.free()
+	for spec in Subparts.specs(part):
+		var parent:=rotor if spec.motion=="rotor" else slider if spec.motion=="slider" else root
+		var geometry: Mesh
+		if spec.shape=="box":geometry=_box(spec.size)
+		elif float(spec.bore)>0.0:geometry=_ring_mesh(float(spec.radius),float(spec.bore),float(spec.length))
+		else:geometry=_cylinder(float(spec.radius),float(spec.length))
+		var id:=Subparts.material(part,str(spec.role),str(spec.default))
+		var node:=_add(parent,geometry,Materials.surface(id),spec.position,str(spec.role).capitalize().replace(" ",""))
+		node.set_meta("subpart_role",str(spec.role))
+	return root
+
+static func isolate_subpart(root: Node3D,role: String) -> void:
+	for node in root.find_children("*","MeshInstance3D",true,false):
+		if node.has_meta("subpart_role"):node.visible=role.is_empty() or node.get_meta("subpart_role")==role

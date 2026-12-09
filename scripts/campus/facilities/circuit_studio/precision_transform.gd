@@ -1,0 +1,156 @@
+extends RefCounted
+## Editor-only swept transforms. Strict blueprint validation remains the
+## authority for saving, fabricating, deploying and running simulation.
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const MAX_SWEEP_STEPS:=160
+
+static func _translated(part: Dictionary,delta: Vector3) -> Dictionary:
+	var next:=part.duplicate(true)
+	next.position=P.encode(P.center(part)+delta)
+	return next
+
+## Continuous separating-axis interval for translating OBBs. Touching/sliding
+## is allowed; intersections are prevented before the end of a fast drag.
+static func _entry(a: Dictionary,b: Dictionary,delta: Vector3) -> float:
+	var ar:=P.orientation(a)
+	var br:=P.orientation(b)
+	var ah:=P.dimensions(a)*.5
+	var bh:=P.dimensions(b)*.5
+	var offset:=P.center(a)-P.center(b)
+	var axes: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
+	for i in 3:
+		for j in 3:
+			var cross:=ar[i].cross(br[j])
+			if cross.length_squared()>1e-12:axes.append(cross.normalized())
+	var enter:=0.0
+	var leave:=1.0
+	var epsilon:=P.tolerance(a,b)
+	for axis in axes:
+		var extent:=P.support(ar,ah,axis)+P.support(br,bh,axis)
+		var separation:=offset.dot(axis)
+		var speed:=delta.dot(axis)
+		if absf(speed)<1e-12:
+			if absf(separation)>=extent-epsilon:return INF
+			continue
+		var lo:=(-extent-separation)/speed
+		var hi:=(extent-separation)/speed
+		enter=maxf(enter,minf(lo,hi))
+		leave=minf(leave,maxf(lo,hi))
+		if enter>=leave:return INF
+	if leave<=0.0 or enter>=1.0:return INF
+	return maxf(0.0,enter)
+
+static func translation_limit(parts: Array,ids: Array,delta: Vector3) -> Dictionary:
+	var fraction:=1.0
+	var warning:=""
+	for a in parts:
+		if a.id not in ids:continue
+		var target:=_translated(a,delta)
+		var bounds:=P.world_bounds(a)
+		if delta.y<0.0 and bounds.position.y+delta.y<0.0:
+			var floor_fraction:=clampf(bounds.position.y/-delta.y,0.0,1.0)
+			if floor_fraction<fraction:fraction=floor_fraction;warning="Construction floor"
+		var swept:=bounds.merge(P.world_bounds(target)).grow(P.EPS)
+		for b in parts:
+			if b.id in ids or not swept.intersects(P.world_bounds(b).grow(P.EPS)):continue
+			# The authoritative mechanical compatibility checks allow legitimate
+			# shaft insertion/meshing at the target, not arbitrary intersections.
+			if Mechanics.allowed_overlap(target,b):continue
+			if Mechanics.allowed_overlap(a,b) and P.relation(target,b)<=0:continue
+			var entry:=_entry(a,b,delta)
+			if entry<fraction:fraction=entry;warning=str(b.name)
+	return {"fraction":fraction,"warning":warning}
+
+static func _error(design: Dictionary,ids: Array,definitions: Dictionary) -> String:
+	return P.geometry_error(design.parts,ids,definitions)
+
+## For rotations and shape changes, sample the actual transform path rather
+## than merely testing its end. Never jump beyond the checked interval when
+## the safety budget is exhausted. Translation uses the exact SAT above.
+static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion: float,definitions: Dictionary={}) -> Dictionary:
+	var end: Dictionary=make_candidate.call(1.0)
+	var moving_bounds:=AABB()
+	var found:=false
+	var feature:=INF
+	for part in before.parts:
+		if part.id not in ids:continue
+		var box:=P.world_bounds(part).grow(maxf(motion,0.0))
+		moving_bounds=box if not found else moving_bounds.merge(box)
+		found=true
+		var d:=P.dimensions(part)
+		feature=minf(feature,minf(d.x,minf(d.y,d.z)))
+	if not found:return {"design":end,"warning":"","fraction":1.0}
+	var nearby:=moving_bounds.position.y<=0.0
+	for part in before.parts:
+		if part.id in ids:continue
+		if not moving_bounds.intersects(P.world_bounds(part).grow(P.EPS)):continue
+		nearby=true
+		var d:=P.dimensions(part)
+		feature=minf(feature,minf(d.x,minf(d.y,d.z)))
+	var final_error:=_error(end,ids,definitions)
+	if not nearby and final_error.is_empty():return {"design":end,"warning":"","fraction":1.0}
+	var required:=maxi(1,ceili(motion/maxf(feature*.25,.000025)))
+	var count:=mini(required,MAX_SWEEP_STEPS)
+	var good:=0.0
+	var result:=before
+	for index in range(1,count+1):
+		var fraction:=float(index)/float(required)
+		var candidate: Dictionary=make_candidate.call(fraction)
+		var issue:=_error(candidate,ids,definitions)
+		if issue.is_empty():
+			good=fraction
+			result=candidate
+			continue
+		var bad:=fraction
+		for _iteration in 20:
+			var middle: float=(good+bad)*.5
+			var trial: Dictionary=make_candidate.call(middle)
+			if _error(trial,ids,definitions).is_empty():
+				good=middle
+				result=trial
+			else:bad=middle
+		return {"design":result,"warning":issue,"fraction":good}
+	return {"design":result,"warning":"Transform stopped at the checked collision interval" if good<1.0 else "","fraction":good}
+
+
+## Apply typed inspector geometry edits with the same swept rules as gizmos.
+## Discrete functional settings must be accepted or rejected as a whole.
+static func inspector_limit(before: Dictionary,after: Dictionary,id: String,key: String,definitions: Dictionary={}) -> Dictionary:
+	var original: Dictionary={}
+	var target: Dictionary={}
+	var index:=-1
+	for part in before.parts:
+		if part.id==id:original=part;break
+	for i in after.parts.size():
+		if after.parts[i].id==id:target=after.parts[i];index=i;break
+	if original.is_empty() or target.is_empty():return {"design":after,"warning":""}
+	var motion:=P.center(original).distance_to(P.center(target))+P.dimensions(original).distance_to(P.dimensions(target))
+	motion+=deg_to_rad(P.vector(original.rotation).distance_to(P.vector(target.rotation)))*maxf(P.dimensions(original).length(),P.dimensions(target).length())
+	if motion<=1e-12:return {"design":after,"warning":""}
+	if key.begins_with("position"):
+		var delta:=P.center(target)-P.center(original)
+		var limit:=translation_limit(before.parts,[id],delta)
+		var result:=after.duplicate(true)
+		result.parts[index].position=P.encode(P.center(original)+delta*float(limit.fraction))
+		return {"design":result,"warning":("Obstructed by "+str(limit.warning)) if float(limit.fraction)<1.0 else ""}
+	var parameter:=key.trim_prefix("functional.")
+	if key.begins_with("functional."):
+		if original.type=="electrical":return {"design":after,"warning":""}
+		if parameter in ["teeth","segments","starts","handedness","turns","pole_pairs"]:return {"design":after,"warning":""}
+		if not original.parameters.has(parameter) or not target.parameters.has(parameter):return {"design":after,"warning":""}
+	elif not key.begins_with("dimensions") and not key.begins_with("rotation"):
+		return {"design":after,"warning":""}
+	var make:=func(fraction: float)->Dictionary:
+		var result:=after.duplicate(true)
+		var part:=original.duplicate(true)
+		if key.begins_with("dimensions"):
+			part=P.normalize_dimensions(original,P.dimensions(original).lerp(P.dimensions(target),fraction))
+		elif key.begins_with("rotation"):
+			part.rotation=P.encode(P.vector(original.rotation).lerp(P.vector(target.rotation),fraction))
+		else:
+			part.parameters[parameter]=lerpf(float(original.parameters[parameter]),float(target.parameters[parameter]),fraction)
+			part=Mechanics.normalize(part)
+		result.parts[index]=part
+		return result
+	return sweep(before,[id],make,motion,definitions)

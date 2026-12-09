@@ -1,6 +1,7 @@
 extends SceneTree
 ## Real assembly-window widget path, with an isolated source-game profile.
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
+const Precision=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const WindowScript=preload("res://scripts/campus/facilities/circuit_studio/assembly_window.gd")
 const Board=preload("res://scripts/breadboard_model.gd")
 const Custom=preload("res://scripts/custom_circuit.gd")
@@ -35,10 +36,43 @@ func _run() -> void:
 		game.electronics.profile.data.blueprints={}
 	assert(game.electronics.profile.data.get("blueprints") is Dictionary,
 		"Test PCB library must be initialized before the editor manipulates it")
-	var window=WindowScript.new()
-	game.add_child(window)
-	window.open_station(game)
+	# Exercise the actual mounted station route, not an independently constructed editor.
+	assert(game.circuit_studio.mount_succeeded,"Invention workshop must mount in the real Main scene")
+	var station: Node=game.circuit_studio.room.station_anchors["assembly_table"]
+	assert(game.circuit_studio.interact(station),"Actual invention table must open its library")
+	var window=game.circuit_studio.room.adapter.builder_window
+	assert(is_instance_valid(window) and window is WindowScript and window.page=="library")
 	var old_profile: Dictionary=game.electronics.profile.data.duplicate(true)
+	# This is the same primary button the player clicks when creating an invention.
+	var create:=_button(window,"New invention")
+	assert(is_instance_valid(create) and create.theme_type_variation=="PrimaryButton")
+	assert(_button(window,"Precision build")==null,"Do not hide the replacement behind a second creation path")
+	create.pressed.emit()
+	assert(window.page=="precision" and window.draft.version==Precision.VERSION and is_instance_valid(window.precision_editor),"New invention must open the precision construction editor")
+	assert(window.find_child("EditorColumns",true,false)==null and window.find_child("PartPalette",true,false)==null,"Default action must not mount the old grid editor")
+	var editor=window.precision_editor
+	assert(editor.workspace=="build" and editor.workspace_buttons.has("wire") and editor.workspace_buttons.has("simulate") and is_instance_valid(editor.tree),"Default editor must expose the new workspaces and scene tree")
+	assert(is_instance_valid(_button(editor,"🧲 Snap")),"Default construction editor must expose the magnet toggle")
+	var viewport_id: int=editor.view.viewport.get_instance_id()
+	editor.workspace_buttons.wire.pressed.emit()
+	assert(editor.workspace=="wire" and editor.view.viewport.get_instance_id()==viewport_id)
+	editor.workspace_buttons.build.pressed.emit()
+	assert(editor.workspace=="build")
+	_button(window,"Save blueprint").pressed.emit()
+	var saved_precision_id: String=window.editing_id
+	assert(not saved_precision_id.is_empty() and game.electronics.profile.data.inventions[saved_precision_id].version==Precision.VERSION,"Default creation must save the precision format")
+	_button(window,"Library").pressed.emit()
+	assert(window.page=="library" and window.library_selection==saved_precision_id,"Saved new blueprint should be selected in the library")
+	_button(window,"Edit").pressed.emit()
+	assert(window.page=="precision" and window.draft.version==Precision.VERSION,"Reopening a new saved invention must still use precision")
+	_button(window,"Library").pressed.emit()
+	assert(window.page=="library")
+	_button(window,"Motor example").pressed.emit()
+	assert(window.page=="precision" and window.draft.version==Precision.VERSION and not window.draft.get("wires",[]).is_empty(),"Motor shortcut must open the wired precision example")
+	window._library()
+	game.electronics.profile.data=old_profile.duplicate(true)
+	window._library()
+	print("INVENTION_DEFAULT_PRECISION_ROUTE PASS")
 	# Two saved revisions can have the same title; distinguish them in
 	# the library, and keep all per-blueprint actions accessible at low widths.
 	game.electronics.profile.data.inventions={"inv:rev-one":Model.empty("Same name"),"inv:rev-two":Model.empty("Same name")}
@@ -127,16 +161,28 @@ func _run() -> void:
 	game.electronics.profile.data.inventions=two_designs
 	window._library()
 	assert(window.library_grid.get_child_count()==2,"Rebuilding the library must reflect its current profile")
-	# Use the new visible palette and ray-based face snapping, not hidden spinboxes.
-	window._motor_example()
-	assert(window.draft.parts.size()==5 and window._draft_error()=="")
+	# Existing grid inventions remain explicitly editable, with their original
+	# legacy runtime and ray-based face snapping intact.
+	var legacy_motor:=Model.empty("Legacy motor example")
+	legacy_motor.parts.append_array([
+		{"type":"battery","x":1,"y":0,"z":0,"control":"","ref":""},
+		{"type":"dc_motor","x":0,"y":1,"z":0,"control":"A","ref":""},
+		{"type":"wheel","x":1,"y":1,"z":0,"control":"","ref":""},
+		{"type":"switch","x":2,"y":0,"z":0,"control":"A","ref":""}
+	])
+	game.electronics.profile.data.inventions["inv:legacy-motor"]=legacy_motor
+	window._library()
+	window._select_blueprint("inv:legacy-motor")
+	assert(is_instance_valid(_button(window,"Edit legacy")),"Saved grid blueprints must have an explicit compatibility action")
+	_button(window,"Edit legacy").pressed.emit()
+	assert(window.page=="editor" and window.draft.parts.size()==5 and window._draft_error()=="")
 	var preview=window.current_preview
 	assert(preview._snap_from_ray(Vector3(-2,.14,0),Vector3.RIGHT,Vector3i(6,0,6))==Vector3i(-1,0,0))
 	window._library()
 	game.electronics.profile.data=old_profile.duplicate(true)
 	window._library()
-	# Creating a new invention starts with a frame at (0,0,0); the
-	# editor should offer a free position instead of a failing Add part.
+	# The retained legacy editor starts with a frame at (0,0,0); it
+	# should offer a free position instead of a failing Add part.
 	window.editing_id=""
 	window.draft=Model.empty("Fast assembly")
 	window.selected_part=-1

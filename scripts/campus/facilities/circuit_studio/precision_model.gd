@@ -5,6 +5,7 @@ extends RefCounted
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const VERSION:=2
 const MAX_PARTS:=512
 const MAX_POSITION:=100.0
@@ -58,7 +59,7 @@ static func part_error(part: Variant,definitions: Dictionary={}) -> String:
 	if not part is Dictionary:return "Invalid component"
 	if not valid_id(part.get("id")):return "Invalid precision component identity"
 	for key in part:
-		if key not in ["id","type","name","material","position","rotation","dimensions","parameters"]:return "Unknown component field"
+		if key not in ["id","type","name","material","position","rotation","dimensions","parameters","submaterials"]:return "Unknown component field"
 	if part.size()<7 or not part.get("type") is String:return "Invalid precision component"
 	if not part.get("name") is String or part.name.strip_edges().is_empty() or part.name.length()>80:return "Invalid component name"
 	if not part.get("material") is String or not Materials.DATA.has(part.material):return "Unknown structural material"
@@ -72,6 +73,7 @@ static func part_error(part: Variant,definitions: Dictionary={}) -> String:
 	if part.type=="structural_block":
 		if part.size()!=7:return "Structural blocks cannot contain functional parameters"
 	elif part.type=="electrical":
+		if part.has("submaterials"):return "Electrical catalogue parts use their authoritative definitions"
 		return Electrical.part_error(part,definitions)
 	else:
 		return Mechanics.part_error(part)
@@ -185,7 +187,7 @@ static func with_contacts(design: Dictionary) -> Dictionary:
 	candidate.attachments=contacts(candidate.parts)
 	return candidate
 
-static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionary={}) -> String:
+static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionary={},allow_overlap: bool=false) -> String:
 	if parts.size()>MAX_PARTS:return "Too many precision components"
 	var ids: Dictionary={}
 	for part in parts:
@@ -193,15 +195,16 @@ static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionar
 		if not error.is_empty():return error
 		if ids.has(part.id):return "Duplicate stable component identity"
 		ids[part.id]=true
+	if allow_overlap:return ""
 	for pair in nearby_pairs(parts):
 		var i: int=pair[0]
 		var j: int=pair[1]
 		if not changed.is_empty() and parts[i].id not in changed and parts[j].id not in changed:continue
 		if Mechanics.allowed_overlap(parts[i],parts[j]):continue
-		if relation(parts[i],parts[j])==1:return "Components intersect"
+		if relation(parts[i],parts[j])==1:return "Components intersect: "+str(parts[i].name)+" / "+str(parts[j].name)
 	return ""
 
-static func validate(design: Variant) -> String:
+static func validate(design: Variant,allow_overlap: bool=false) -> String:
 	if not design is Dictionary or design.get("version")!=VERSION:return "Unsupported precision blueprint version"
 	for key in design:
 		if key not in ["version","name","parts","attachments","groups","controls","drive","wires","joints","definitions","simulation"]:return "Unknown blueprint field"
@@ -212,7 +215,7 @@ static func validate(design: Variant) -> String:
 	if not design.get("definitions",{}) is Dictionary:return "Invalid custom component definitions"
 	var error:=Electrical.definitions_error(design.get("definitions",{}))
 	if not error.is_empty():return error
-	error=geometry_error(design.parts,[],design.get("definitions",{}))
+	error=geometry_error(design.parts,[],design.get("definitions",{}),allow_overlap)
 	if not error.is_empty():return error
 	if not valid_contacts(design.get("attachments"),contacts(design.parts)):return "Invalid or stale structural attachments"
 	error=Mechanics.joint_error(design)
@@ -261,7 +264,7 @@ static func price(design: Dictionary) -> int:
 	var total:=0
 	for part in design.parts:
 		if part.type=="electrical":total+=Electrical.price(part,design.get("definitions",{}))
-		else:total+=Materials.price(part.material,dimensions(part))+ (0 if part.type=="structural_block" else int(Mechanics.CATALOG[part.type][3]))
+		else:total+=(Subparts.price(part) if Subparts.enabled(part) else Materials.price(part.material,dimensions(part)))+(0 if part.type=="structural_block" else int(Mechanics.CATALOG[part.type][3]))
 	for wire in design.get("wires",[]):total+=1+int(wire.get("points",[]).size()/8)
 	return total
 
@@ -297,8 +300,17 @@ static func snap_point(point: Vector3,increment: float) -> Vector3:
 	if not is_finite(increment) or increment<=0.0:return point
 	return point.snapped(Vector3.ONE*increment)
 
-## Surface placement has precedence over grid snapping. New blocks can align
-## their local Y to the exposed face; moving blocks preserve their orientation.
+## Quantize the tangent coordinates in the supporting face's local frame,
+## retaining exact signed distance to the plane.
+static func snap_on_surface(point: Vector3,basis: Basis,face_axis: int,origin: Vector3,increment: float) -> Vector3:
+	if increment<=0.0:return point
+	var local:=basis.inverse()*(point-origin)
+	for i in 3:
+		if i!=face_axis:local[i]=snappedf(local[i],increment)
+	return origin+basis*local
+
+## New blocks can align their local Y to the exposed face; the surface's
+## normal coordinate is never quantized.
 static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true) -> Dictionary:
 	var candidate:=prototype.duplicate(true)
 	var hit:=ray_hit(origin,direction,parts,excluded)
@@ -313,6 +325,14 @@ static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,p
 	else:
 		n=hit.normal
 		point=hit.point
+		var surface_origin:=Vector3.ZERO
+		for part in parts:
+			if part.id==hit.id:surface_origin=center(part);break
+		var surface_basis: Basis=hit.basis
+		# Keep world X/Z (or the other world tangents) on axis-aligned
+		# surfaces; rotated surfaces use a stable local grid.
+		if surface_basis.is_equal_approx(Basis.IDENTITY):surface_origin=Vector3.ZERO
+		point=snap_on_surface(point,surface_basis,int(hit.axis),surface_origin,increment)
 		if align_surface:
 			var target_basis: Basis=hit.basis
 			var tangent: Vector3=target_basis[(int(hit.axis)+1)%3]
@@ -345,6 +365,11 @@ static func normalize_dimensions(part: Dictionary,size: Vector3) -> Dictionary:
 	var result:=part.duplicate(true)
 	result.dimensions=encode(size)
 	return result
+
+static func scaled_part(part: Dictionary,factor: float) -> Dictionary:
+	if not is_finite(factor) or factor<=0.0:return part.duplicate(true)
+	if part.type not in ["structural_block","electrical"]:return Mechanics.scaled(part,factor)
+	return normalize_dimensions(part,dimensions(part)*factor)
 
 static func can_upgrade_legacy(design: Dictionary) -> bool:
 	if design.get("version",1)!=1 or design.get("parts",[]).is_empty():return false
