@@ -8,7 +8,7 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
-const VERSION:=6
+const VERSION:=7
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -467,6 +467,12 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	var bottom:=423. if has_annotations else 480.
 	var art_region:=Rect2(30.,98.,900.,bottom-98.)
 	if not physical.is_empty() and not graphs.is_empty():art_region.size.x=438.
+	# A standalone native region is a presentation viewport, not a physical
+	# model dimension. Give its camera the full allocated aspect ratio.
+	if physical.size()==1 and spatial_receipts.has(physical[0]):
+		var panel: Dictionary=records[physical[0]]
+		if panel.relation.is_empty() and not panel.raw.has("bindings"):
+			panel.size=art_region.size-Vector2(36.,36.)
 	if not physical.is_empty():scene.objects.append(art)
 	var by_id: Dictionary={"art":art}
 	var roots: Array=[]

@@ -208,11 +208,38 @@ func test_limits() -> void:
 	check(compiled.ok,"Eight beats do not consume eight renderer stages")
 	if compiled.ok:check(compiled.slide.beats.size()==8 and compiled.slide.beats[-1].animation_windows.visual[1]==32.,"All eight beats retain complete timing")
 
+static func matrix_scene() -> Dictionary:
+	return {"title":"A linear shear of a square","objects":[{"id":"square","shape":"polygon","size":[2,2],"points":[[-1,-1],[1,-1],[1,1],[-1,1]],"material":"schematic"}],"beats":[{"say":"A square has four straight sides.","focus":["square"],"intent":"introduce"},{"say":"A horizontal shear moves each point according to its vertical coordinate.","focus":["square"],"intent":"transform","actions":[{"op":"morph","target":"square","points":[[-2,-1],[0,-1],[2,1],[0,1]]}]}]}
+
+static func vessel_scene() -> Dictionary:
+	return {"title":"Cross-section of an unfamiliar liquid sampler","objects":[{"id":"sampler","shape":"spatial","geometry":{"view":"isometric","parts":[{"id":"container","shape":"vessel","size":[2.8,3.2,2.8],"wall":.08,"material":"glass"},{"id":"probe","shape":"cylinder","size":[.4,2.4,.4],"inside":"container","material":"metal"},{"id":"ring","shape":"torus","size":[1.5,.4,1.5],"attach":"probe","side":"above","material":"copper"}]}}],"beats":[{"say":"A transparent container reveals a metal probe and its attached ring.","focus":["sampler/container","sampler/probe","sampler/ring"],"intent":"inspect"},{"say":"The probe rises slightly, carrying its ring upward.","focus":["sampler/probe","sampler/ring"],"intent":"process","actions":[{"op":"move","target":"sampler/probe","direction":"above","distance":.25}]}]}
+
+static func economics_scene() -> Dictionary:
+	return {"title":"Demand and price","objects":[{"id":"demand","shape":"graph","model":"demand","argument":"price","range":[0,20],"x_label":"Price","y_label":"Quantity demanded"}],"model":{"parameters":{"price":[0,0,20]},"derived":{"demand":{"expression":"100-4*price","unit":"units"}}},"beats":[{"say":"In this illustrative linear demand model, a higher price corresponds to a lower quantity demanded.","focus":["demand"],"intent":"process","actions":[{"op":"sweep","quantity":"price","to":20}]}]}
+
+func test_benchmarks() -> void:
+	var records: Array=[]
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene()]:
+		var fresh: Dictionary=source.duplicate(true)
+		fresh.title=str(fresh.title)+" (benchmark)"
+		var started:=Time.get_ticks_usec()
+		var compiled:=Semantic.compile(fresh)
+		var elapsed:=float(Time.get_ticks_usec()-started)/1000.
+		check(compiled.get("ok",false),"Independent fixture compiles: "+str(fresh.title)+": "+str(compiled.get("error","")))
+		if not compiled.get("ok",false):continue
+		started=Time.get_ticks_usec()
+		var cached:=Semantic.compile(fresh)
+		var cache_elapsed:=float(Time.get_ticks_usec()-started)/1000.
+		check(cached.get("ok",false) and cached.receipt.cache_hit,"Measured cache hit for "+str(fresh.title))
+		var receipt: Dictionary=compiled.receipt
+		records.append({"subject":source.title,"source_bytes":receipt.source_bytes,"expanded_bytes":receipt.expanded_bytes,"cold_ms":elapsed,"cached_ms":cache_elapsed,"layout_ok":receipt.get("layout_check",{}).get("ok",false)})
+	print("SEMANTIC_BENCHMARK "+JSON.stringify({"evidence":"authored fixture; no provider calls or token estimates","subjects":records}))
+
 func native_frames() -> void:
 	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 	if path.is_empty():return
-	for source in [atom(),mechanism(),resonance(),social_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene()]:
 		var compiled:=Semantic.compile(source)
 		if not compiled.ok:continue
 		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -237,7 +264,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

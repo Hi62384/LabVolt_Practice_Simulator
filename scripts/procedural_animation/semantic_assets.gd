@@ -13,7 +13,8 @@ static func _node(id: String,parent: String,kind: String,position: Vector3,size:
 	return {"id":id,"parent":parent,"type":kind,"position":_arr(position),"size":_arr(size),"color":color,"material":material}
 
 static func _limb(id: String,parent: String,joint: Vector3,length: float,width: float,depth: float,color: String,angle: float=0.) -> Dictionary:
-	var node:=_node(id,parent,"cylinder",joint,Vector3(width,length,depth),color)
+	var node:=_node(id,parent,"lathe",joint,Vector3(width,length,depth),color)
+	node.profile=[[.32,-.5],[.46,-.38],[.50,.32],[.36,.5]]
 	# Keep the shoulder/elbow/knee pivot at the near end of the limb. A
 	# child placed at its distal face stays attached as the joint rotates.
 	node.pivot=[0.,length*.5,0.]
@@ -34,13 +35,22 @@ static func _human(row: Dictionary,palette: Array) -> Dictionary:
 	var d:=size.z
 	var nodes: Array=[]
 	var aliases: Dictionary={}
-	var torso:=_node(prefix+"_torso",prefix,"cylinder",Vector3(0.,h*.12,0.),Vector3(w*.62,h*.37,d*.88),clothing)
+	var torso:=_node(prefix+"_torso",prefix,"lathe",Vector3(0.,h*.12,0.),Vector3(w*.62,h*.37,d*.88),clothing)
+	torso.profile=[[.38,-.5],[.42,-.40],[.47,.12],[.50,.34],[.43,.5]]
 	nodes.append(torso);aliases["torso"]=torso
 	var head:=_node(prefix+"_head",prefix,"sphere",Vector3(0.,h*.39,0.),Vector3(w*.47,h*.22,d*.84),skin,"tissue")
 	nodes.append(head);aliases["head"]=head
+	var neck:=_node(prefix+"_neck",prefix,"cylinder",Vector3(0.,h*.302,0.),Vector3(w*.19,h*.075,d*.35),skin,"tissue")
+	nodes.append(neck)
+	var hair:=_node(prefix+"_hair",head.id,"lathe",Vector3(0.,h*.078,-d*.025),Vector3(w*.49,h*.085,d*.85),"3c3028")
+	hair.profile=[[.49,-.5],[.52,-.25],[.48,.20],[.28,.48],[.05,.5]]
+	nodes.append(hair)
+	var mouth:=_node(prefix+"_mouth",head.id,"box",Vector3(0.,-h*.035,d*.40),Vector3(w*.095,h*.012,d*.015),"784e43")
+	nodes.append(mouth)
 	for side in ["left","right"]:
 		var sign_value: float=-1. if side=="left" else 1.
-		var eye:=_node(prefix+"_"+side+"_eye",head.id,"sphere",Vector3(sign_value*w*.09,h*.026,d*.365),Vector3(w*.055,h*.025,d*.055),"182731")
+		var eye:=_node(prefix+"_"+side+"_eye",head.id,"lathe",Vector3(sign_value*w*.09,h*.026,d*.365),Vector3(w*.055,h*.025,d*.055),"182731")
+		eye.profile=[[.25,-.5],[.50,-.15],[.50,.15],[.25,.5]]
 		nodes.append(eye)
 		var arm_length:=h*.18
 		var forearm_length:=h*.17

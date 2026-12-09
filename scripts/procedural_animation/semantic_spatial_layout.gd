@@ -128,7 +128,7 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 		var span: Vector3=hi-lo
 		var target:=right*middle.x+up*middle.y+direction*middle.z
 		var eye:=target+direction*maxf(3.,span.z*.5+2.)
-		var height:=maxf(.1,maxf(span.y,span.x/aspect)*1.22)
+		var height:=maxf(.1,maxf(span.y,span.x/aspect)*1.14)
 		if not eye.is_finite() or not target.is_finite() or maxf(absf(eye.x),maxf(absf(eye.y),absf(eye.z)))>99. or height>200.:return {"ok":false,"error":"Native motion exceeds camera bounds."}
 		values.append([eye.x,eye.y,eye.z,target.x,target.y,target.z,height])
 		receipts.append({"beats":[row.first+1,row.last+1],"size":height,"selected":row.key[0],"visible_nodes":row.key[1]})

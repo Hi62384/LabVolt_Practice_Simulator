@@ -44,6 +44,61 @@ static func _times(player: RefCounted,beats: Array,beat_seconds: float) -> Array
 		return limited
 	return values
 
+## Refine intervals in which unrelated filled geometry may sweep across
+## another object. This is bounded adaptive sampling, not a claim that an
+## arbitrary formula is continuously collision-free.
+static func _sample_rectangles(player: RefCounted,owners: Dictionary,at: float) -> Dictionary:
+	player.seek(at)
+	var result: Dictionary={}
+	for shape: Dictionary in _ink(player,owners):result[shape.id]={"rect":shape.rect,"owner":shape.owner}
+	return result
+
+static func _sweep_risk(a: Dictionary,b: Dictionary,records: Dictionary) -> float:
+	var moving: Array=[]
+	for id in a:
+		if not b.has(id):continue
+		var first: Rect2=a[id].rect
+		var last: Rect2=b[id].rect
+		var travel:=maxf(first.position.distance_to(last.position),first.end.distance_to(last.end))
+		if travel>maxf(2.,minf(first.size.x,first.size.y)*.15):moving.append({"id":id,"sweep":first.merge(last),"travel":travel})
+	var score:=0.
+	for motion: Dictionary in moving:
+		var id: String=motion.id
+		for other in a:
+			if other==id or not b.has(other) or _related(a[id].owner,a[other].owner,records):continue
+			var envelope: Rect2=(a[other].rect as Rect2).merge(b[other].rect)
+			if (motion.sweep as Rect2).intersects(envelope):
+				score=maxf(score,float(motion.travel)/maxf(2.,minf(envelope.size.x,envelope.size.y)))
+	return score
+
+static func _refine_times(player: RefCounted,records: Dictionary,times: Array[float],beat_seconds: float) -> Dictionary:
+	var owners:=_owner_map(records)
+	var samples: Dictionary={}
+	var queue: Array=[]
+	for index in times.size():
+		samples[times[index]]=_sample_rectangles(player,owners,times[index])
+	for index in range(1,times.size()):
+		var a:=times[index-1];var b:=times[index]
+		# A compiler camera cut or visibility change is not a physical sweep.
+		if b-a<.015 or floori(a/beat_seconds)!=floori(b/beat_seconds):continue
+		var score:=_sweep_risk(samples[a],samples[b],records)
+		if score>.12:queue.append({"a":a,"b":b,"score":score})
+	var added:=0
+	while not queue.is_empty() and times.size()<MAX_SAMPLES:
+		queue.sort_custom(func(a,b):return float(a.score)>float(b.score))
+		var interval: Dictionary=queue.pop_front()
+		var a: float=interval.a;var b: float=interval.b
+		if b-a<.015:continue
+		var mid: float=(a+b)*.5
+		if samples.has(mid):continue
+		samples[mid]=_sample_rectangles(player,owners,mid)
+		times.append(mid);added+=1
+		for pair in [[a,mid],[mid,b]]:
+			var score:=_sweep_risk(samples[pair[0]],samples[pair[1]],records)
+			if score>.12 and float(pair[1])-float(pair[0])>=.015:queue.append({"a":pair[0],"b":pair[1],"score":score})
+	times.sort()
+	return {"times":times,"added":added,"unresolved_intervals":queue.size(),"sample_limit":MAX_SAMPLES}
+
 static func _assign(object: Dictionary,channels: Dictionary,rows: Array,beat_seconds: float) -> void:
 	# Keep physical transforms out of these tracks. A cut is preferable to
 	# crossing labels or plots during an unsupported interpolated reflow.
@@ -215,7 +270,8 @@ static func verify(scene: Dictionary,records: Dictionary,beats: Array,beat_secon
 	var player:=Player.new()
 	if not player.load_scene(scene):return {"ok":false,"issues":[{"code":"layout_unavailable","message":"The canonical scene could not be sampled."}],"sample_count":0}
 	var owners:=_owner_map(records)
-	var times:=_times(player,beats,beat_seconds)
+	var refined:=_refine_times(player,records,_times(player,beats,beat_seconds),beat_seconds)
+	var times: Array=refined.times
 	var issues: Array=[]
 	var seen: Dictionary={}
 	var fallback:=Rect2(30.,98.,900.,382.)
@@ -261,7 +317,9 @@ static func verify(scene: Dictionary,records: Dictionary,beats: Array,beat_secon
 				var key: String="overlap:"+str(pair)
 				if seen.has(key) or issues.size()>=40:continue
 				seen[key]=true;issues.append({"code":"unintended_overlap","field":pair,"time":at,"overlap_pixels":overlap,"message":"Unrelated visible solid silhouettes overlap: "+str(pair)+". Declare intentional contact only if it is actually required."})
-	return {"ok":issues.is_empty(),"issues":issues,"sample_count":times.size(),"coverage":"Silhouette intersections at bounded sampled times, including event boundaries. No claim of a continuous collision proof or internal native 3D occlusion."}
+	if int(refined.unresolved_intervals)>0:
+		issues.append({"code":"swept_coverage_limit","field":"motion","message":"Potential swept intersections exceeded the bounded adaptive sampling budget; simplify or split simultaneous motion.","unresolved_intervals":refined.unresolved_intervals})
+	return {"ok":issues.is_empty(),"issues":issues,"sample_count":times.size(),"adaptive_samples":refined.added,"unresolved_intervals":refined.unresolved_intervals,"coverage":"Silhouette intersections at bounded keyframe, event, simulation phase and adaptive swept-risk samples. No claim of a continuous collision proof or internal native 3D occlusion."}
 
 ## Route a thin leader into the reserved annotation strip. Try target faces
 ## and straight/orthogonal routes against visible unrelated silhouettes.
