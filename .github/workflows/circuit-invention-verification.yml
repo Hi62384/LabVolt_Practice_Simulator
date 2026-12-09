@@ -38,6 +38,7 @@ on:
       - 'tests/electronics/**'
       - 'tests/campus/circuit_studio/**'
       - 'tests/campus/academics/test_audit_class_lifecycle.gd'
+      - 'scripts/front_menu.gd'
       - 'scripts/session.gd'
       - 'scripts/school_session.gd'
       - 'scripts/school_world.gd'
@@ -48,6 +49,7 @@ on:
       - 'scripts/campus/npcs/**'
       - 'scripts/campus/elevator/**'
       - 'tests/menu_startup/test_menu_routes.gd'
+      - 'tests/menu_startup/render_gameplay_startup.gd'
       - '.github/workflows/circuit-invention-verification.yml'
   workflow_dispatch:
 
@@ -176,6 +178,8 @@ jobs:
             'tests/campus/circuit_studio/precision_electrical_devices_test.gd' = 'PRECISION_ELECTRICAL_DEVICES_PASS'
             'tests/campus/circuit_studio/precision_coupling_test.gd' = 'PRECISION_COUPLING_PASS'
             'tests/campus/circuit_studio/precision_environment_test.gd' = 'PRECISION_ENVIRONMENT_PASS'
+            'tests/campus/circuit_studio/precision_environment_ccd_test.gd' = 'PRECISION_ENVIRONMENT_CCD_PASS'
+            'tests/campus/circuit_studio/precision_environment_performance_test.gd' = 'PRECISION_ENVIRONMENT_PERFORMANCE_PASS'
             'tests/campus/circuit_studio/precision_world_test.gd' = 'PRECISION_WORLD_PASS'
             'tests/campus/circuit_studio/precision_workspaces_test.gd' = 'PRECISION_WORKSPACES PASS'
             'tests/campus/circuit_studio/precision_ui_smoke_test.gd' = 'PRECISION_UI_SMOKE PASS'
@@ -280,7 +284,6 @@ jobs:
       - name: Render precision construction and exercise native pointer interaction
         if: github.ref_name == 'dev/invention-precision-overhaul-20261207'
         shell: pwsh
-        continue-on-error: true
         run: |
           $env:LABVOLT_PRECISION_VISUAL_DIR = "$env:RUNNER_TEMP/precision-visual"
           $env:APPDATA = "$env:RUNNER_TEMP/invention-circuit-test-data"

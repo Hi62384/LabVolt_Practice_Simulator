@@ -535,6 +535,9 @@ var _fast_output:=PackedFloat64Array()
 var _state_dirty:=false
 var _reference_angles: Dictionary={}
 var _member_group: Dictionary={}
+var _rest_poses: Dictionary={}
+var _moving_pose_ids: Array=[]
+var _observed_ids: Array=[]
 
 func configure(design: Dictionary) -> String:
 	blueprint=design.duplicate(true)
@@ -543,12 +546,16 @@ func configure(design: Dictionary) -> String:
 	paused=false
 	_kernel_ready=false
 	_reference_angles.clear();_member_group.clear()
+	_rest_poses.clear();_moving_pose_ids.clear();_observed_ids.clear()
 	_fast_ids.clear();_auxiliary_ids.clear();_fast_indices.clear();_fast_output.clear();_state_dirty=false
 	if design.get("parts",[]).size()>MAX_PARTS:return "Mechanical component limit exceeded"
 	var error:=joint_error(design)
 	if not error.is_empty():return error
 	for part in design.get("parts",[]):
 		parts[str(part.id)]=part.duplicate(true)
+		_rest_poses[str(part.id)]=Transform3D(orientation(part),_v(part.position))
+		if str(part.type) in GEARS or str(part.type) in ["shaft","rotor","coil","magnetic_core"]:_moving_pose_ids.append(str(part.id))
+		if CATALOG.has(str(part.type)):_observed_ids.append(str(part.id))
 		if CATALOG.has(str(part.type)):
 			error=part_error(part)
 			if not error.is_empty():return error
@@ -832,6 +839,9 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 	if _kernel_ready and _kernel!=null:
 		_step_fast(dt,signals)
 		return
+	# Consume any initialized kernel output before the reference path writes
+	# state, so switching the numerical backend cannot later restore stale data.
+	_sync_fast_states()
 	var forces:=PackedFloat64Array()
 	var integration:=PackedFloat64Array()
 	for group in groups:
@@ -988,16 +998,18 @@ func electrical_feedback() -> Dictionary:
 
 func snapshot() -> Dictionary:
 	_sync_fast_states()
-	return {"parts":_states.duplicate(true),"diagnostics":diagnostics.duplicate(),"time":time,"paused":paused,"connections":edges.duplicate(true),"followers":_followers.duplicate(true)}
+	var observations:={}
+	for id in _observed_ids:observations[id]=_states[id].duplicate(true)
+	return {"parts":observations,"diagnostics":diagnostics.duplicate(),"time":time,"paused":paused,"connections":edges.duplicate(true),"followers":_followers.duplicate(true)}
 
 ## World transforms for moving payloads, without changing saved construction data.
 func poses() -> Dictionary:
 	_sync_fast_states()
-	var result:={}
-	for id in parts:
+	var result:=_rest_poses.duplicate()
+	for id in _moving_pose_ids:
 		var part: Dictionary=parts[id]
-		var basis:=orientation(part)
-		var position:=_v(part.position)
+		var basis: Basis=_rest_poses[id].basis
+		var position: Vector3=_rest_poses[id].origin
 		if part.type=="rack":position+=basis.x*float(_states[id].displacement)
 		elif part.type=="magnetic_core" and _core_drivers.has(id):
 			var coil: Dictionary=parts[_core_drivers[id][0]]

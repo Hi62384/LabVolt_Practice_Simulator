@@ -14,6 +14,7 @@ const STRUCTURE_CHUNK_TARGET := 32768
 const MAX_PRECISION_TRANSFER_BYTES := 2097152
 const INTEREST_ENTER_DISTANCE_SQUARED := 42.0*42.0
 const INTEREST_LEAVE_DISTANCE_SQUARED := 50.0*50.0
+const PRECISION_MOTION_MAPS := ["poses","measurements","inputs","wire_points"]
 signal placement_finished(blueprint_id: String, message: String)
 var game: Node
 var placed: Dictionary={}
@@ -35,6 +36,8 @@ var pending_motion: Dictionary={}
 var pending_passives: Dictionary={}
 var passive_clock:=0.0
 var sent_structure: Dictionary={}
+var precision_motion_baselines: Dictionary={}
+var precision_motion_join_baselines: Dictionary={}
 var structural_additions: Dictionary={}
 var structural_removals: Array=[]
 var pending_blueprint := ""
@@ -65,6 +68,7 @@ func _close_simulators() -> void:
 	simulators.clear()
 	for simulator in precision_simulators.values():simulator.close()
 	precision_simulators.clear();precision_holders.clear();precision_transfers.clear()
+	precision_motion_baselines.clear();precision_motion_join_baselines.clear()
 
 func _exit_tree() -> void:
 	# Explicitly stop native workers and break scheduler callback references
@@ -95,6 +99,7 @@ func _remove_placed(key: String) -> void:
 	if precision_pointer_key==key:_finish_precision_pointer()
 	if pending_passives.has(key):checkpoint_passives()
 	placed.erase(key)
+	_forget_precision_motion(key)
 	if simulators.has(key) and is_instance_valid(simulators[key].runtime) and simulators[key].runtime.has_method("close"):
 		simulators[key].runtime.close()
 	simulators.erase(key)
@@ -177,7 +182,8 @@ func request_pcb_input(key: String,id: String,pressed: bool,reverse: bool=false,
 	_request({"op":"pcb_input","key":key,"id":id,"pressed":pressed,"reverse":reverse,"command":command})
 
 func _precision_pointer_input(id: String,values: Dictionary,key: String) -> void:
-	if not is_instance_valid(game) or not placed.has(key) or int(placed[key].owner)!=multiplayer.get_unique_id():return
+	if not is_inside_tree() or is_queued_for_deletion() or not is_instance_valid(game) or game.is_queued_for_deletion() or not game.is_inside_tree():return
+	if not placed.has(key) or int(placed[key].owner)!=multiplayer.get_unique_id():return
 	request_precision_input(key,id,values)
 
 func _finish_precision_pointer() -> void:
@@ -414,6 +420,104 @@ static func _precision_motion(snapshot: Dictionary) -> Dictionary:
 	for part in snapshot.get("parts",[]):poses[part.id]=[part.position.duplicate(),part.rotation.duplicate()]
 	return {"poses":poses,"measurements":snapshot.get("measurements",{}).duplicate(true),"inputs":snapshot.get("inputs",{}).duplicate(true),"audio":snapshot.get("audio",{}).duplicate(true),"wire_points":snapshot.get("wire_points",{}).duplicate(true),"warnings":snapshot.get("warnings",[]).duplicate(),"time":float(snapshot.get("time",0.0))}
 
+## Only the 10 Hz broadcast path compares observations. A changed map entry is
+## a complete part reading/pose/input/route; null removes an obsolete entry.
+## Arrays such as warnings and audio are replaced only when their value changes.
+static func _precision_motion_delta(current: Dictionary,previous: Dictionary) -> Dictionary:
+	var delta: Dictionary={}
+	for field in PRECISION_MOTION_MAPS:
+		var now: Dictionary=current.get(field,{})
+		var before: Dictionary=previous.get(field,{})
+		var changed: Dictionary={}
+		for id in now:
+			if not before.has(id) or now[id]!=before[id]:changed[id]=now[id]
+		for id in before:
+			if not now.has(id):changed[id]=null
+		if not changed.is_empty():delta[field]=changed
+	for field in current:
+		if field not in PRECISION_MOTION_MAPS and (not previous.has(field) or current[field]!=previous[field]):delta[field]=current[field]
+	for field in previous:
+		if field not in PRECISION_MOTION_MAPS and not current.has(field):delta[field]=null
+	return delta
+
+static func _merge_precision_motion(current: Dictionary,delta: Dictionary) -> Dictionary:
+	var merged:=current.duplicate(false)
+	for field in delta:
+		if field in PRECISION_MOTION_MAPS and delta[field] is Dictionary:
+			var entries: Dictionary=merged.get(field,{}).duplicate(false)
+			for id in delta[field]:
+				var value: Variant=delta[field][id]
+				if value==null:entries.erase(id)
+				else:entries[id]=value.duplicate(true) if value is Dictionary or value is Array else value
+			merged[field]=entries
+		elif delta[field]==null:merged.erase(field)
+		else:
+			var value: Variant=delta[field]
+			merged[field]=value.duplicate(true) if value is Dictionary or value is Array else value
+	return merged
+
+static func _motion_row(item: Dictionary) -> Dictionary:
+	if item.has("precision_motion"):
+		return {"position":item.position,"yaw":item.yaw,"angle":item.angle,"bounds":item.bounds,"precision_motion":item.precision_motion}
+	var row: Dictionary={"position":item.position,"yaw":item.yaw,"angle":item.angle,"state":item.state,"effective":item.effective,"pcb_voltage":item.pcb_voltage,"pcb_error":item.pcb_error,"hinge_angles":item.hinge_angles}
+	if item.has("pcb_controls"):row.pcb_controls=item.pcb_controls
+	return row
+
+static func _motion_delta(current: Dictionary,previous: Dictionary) -> Dictionary:
+	var delta: Dictionary={}
+	for field in current:
+		if field=="precision_motion":
+			var changed:=_precision_motion_delta(current[field],previous.get(field,{}))
+			if not changed.is_empty():delta[field]=changed
+		elif not previous.has(field) or current[field]!=previous[field]:delta[field]=current[field]
+	return delta
+
+func _remember_precision_join(peer: int,key: String,item: Dictionary) -> void:
+	if not item.has("precision_motion"):return
+	if not precision_motion_join_baselines.has(peer):precision_motion_join_baselines[peer]={}
+	# A newly interested peer can receive a full state between broadcasts. Its
+	# first delta must use that exact state even if a value changes back before
+	# the next tick. Afterwards it shares the ordinary per-invention baseline.
+	precision_motion_join_baselines[peer][key]=_motion_row(item).duplicate(true)
+
+func _forget_precision_join(peer: int,key: String) -> void:
+	if not precision_motion_join_baselines.has(peer):return
+	precision_motion_join_baselines[peer].erase(key)
+	if precision_motion_join_baselines[peer].is_empty():precision_motion_join_baselines.erase(peer)
+
+func _forget_precision_motion(key: String) -> void:
+	precision_motion_baselines.erase(key)
+	for peer in precision_motion_join_baselines.keys():_forget_precision_join(peer,key)
+
+func _broadcast_motion() -> void:
+	if not game.session.online:
+		pending_motion.clear();return
+	var rows: Dictionary={}
+	var updates: Dictionary={}
+	for key in pending_motion:
+		if not placed.has(key):continue
+		var row:=_motion_row(placed[key])
+		rows[key]=row
+		if row.has("precision_motion"):
+			updates[key]=_motion_delta(row,precision_motion_baselines.get(key,{}))
+			precision_motion_baselines[key]=row.duplicate(true)
+		else:updates[key]=row
+	for peer in sent_structure:
+		var visible: Dictionary={}
+		for key in rows:
+			if not sent_structure[peer].has(key):continue
+			var update: Dictionary=updates[key]
+			if precision_motion_join_baselines.get(peer,{}).has(key):
+				update=_motion_delta(rows[key],precision_motion_join_baselines[peer][key])
+				_forget_precision_join(peer,key)
+			if update.is_empty():continue
+			visible[key]=update
+			if update.has("precision_motion") and int(placed[key].owner)!=peer:
+				visible[key]=update.duplicate(false)
+				visible[key].precision_motion=PrecisionElectricalRun.public_snapshot(update.precision_motion)
+		if not visible.is_empty():_send_motion(peer,visible)
+	pending_motion.clear()
+
 ## Visible packages disclose their labels and pins, never another player's
 ## custom circuit netlist, firmware source or compiled private image.
 static func _public_item(item: Dictionary,peer: int) -> Dictionary:
@@ -550,7 +654,7 @@ func _sync() -> void:
 	if not game.session.online or not multiplayer.is_server():return
 	var peers: Array=game.session.connected_peers()
 	for peer in sent_structure.keys():
-		if peer not in peers:sent_structure.erase(peer)
+		if peer not in peers:sent_structure.erase(peer);precision_motion_join_baselines.erase(peer)
 	for peer in peers:
 		var previous: Dictionary=sent_structure.get(peer,{})
 		var pose: Vector3=_pose(peer)
@@ -562,15 +666,17 @@ func _sync() -> void:
 		if previous==keys and sent_structure.has(peer):continue
 		var removed: Array=[]
 		for key in previous:
-			if not keys.has(key):removed.append(key)
+			if not keys.has(key):removed.append(key);_forget_precision_join(peer,key)
 		var chunk: Dictionary={}
 		var total_bytes:=0
+		var failed: Array=[]
 		for key in keys:
 			if previous.has(key):continue
 			var row:=_wire_item(placed[key],peer)
 			var row_bytes: int=var_to_bytes({key:row}).size()
 			if row_bytes>STRUCTURE_CHUNK_TARGET:
-				_send_large(peer,"structure",{key:row})
+				if _send_large(peer,"structure",{key:row}):_remember_precision_join(peer,key,placed[key])
+				else:failed.append(key)
 				continue
 			if not chunk.is_empty() and total_bytes+row_bytes>STRUCTURE_CHUNK_TARGET:
 				receive.rpc_id(peer,chunk,removed,false)
@@ -579,8 +685,10 @@ func _sync() -> void:
 				total_bytes=0
 			chunk[key]=row
 			total_bytes+=row_bytes
+			_remember_precision_join(peer,key,placed[key])
 		# An empty final packet also closes a first sync with no placed items.
 		receive.rpc_id(peer,chunk,removed,true)
+		for key in failed:keys.erase(key)
 		sent_structure[peer]=keys
 
 func _placement_result(peer: int,message: String) -> void:
@@ -621,9 +729,17 @@ func receive(additions: Dictionary,removals: Array,final: bool) -> void:
 # affect a new invention reusing a retrieved copy's slot.
 @rpc("authority","call_remote","reliable")
 func receive_motion(updates: Dictionary) -> void:
+	if updates.size()>MAX_PLACEMENTS or var_to_bytes(updates).size()>MAX_PRECISION_TRANSFER_BYTES:return
 	for key in updates:
-		if placed.has(key):
-			placed[key].merge(updates[key],true)
+		if not placed.has(key) or not updates[key] is Dictionary:continue
+		var update: Dictionary=updates[key].duplicate(false)
+		if update.has("precision_motion"):
+			if not update.precision_motion is Dictionary:continue
+			var merged:=_merge_precision_motion(placed[key].get("precision_motion",{}),update.precision_motion)
+			placed[key].precision_motion=merged
+			placed[key].precision_inputs=merged.get("inputs",{})
+			update.erase("precision_motion")
+		placed[key].merge(update,true)
 
 func _process(delta: float) -> void:
 	if not is_instance_valid(game):return
@@ -874,25 +990,7 @@ func _physics_process(delta: float) -> void:
 	if sync_clock<.1:return
 	sync_clock=fmod(sync_clock,.1)
 	_sync()
-	if game.session.online and not pending_motion.is_empty():
-		var updates: Dictionary={}
-		for key in pending_motion:
-			var item: Dictionary=placed[key]
-			updates[key]={"position":item.position,"yaw":item.yaw,"angle":item.angle,"state":item.state,"effective":item.effective,"pcb_voltage":item.pcb_voltage,"pcb_error":item.pcb_error,"hinge_angles":item.hinge_angles}
-			if item.has("pcb_controls"):updates[key].pcb_controls=item.pcb_controls
-			if item.has("precision_motion"):
-				updates[key].precision_motion=item.precision_motion
-				updates[key].bounds=item.bounds
-		for peer in sent_structure:
-			var visible: Dictionary={}
-			for key in updates:
-				if sent_structure[peer].has(key):
-					visible[key]=updates[key]
-					if updates[key].has("precision_motion") and int(placed[key].owner)!=peer:
-						visible[key]=updates[key].duplicate(false)
-						visible[key].precision_motion=PrecisionElectricalRun.public_snapshot(updates[key].precision_motion)
-			if not visible.is_empty():_send_motion(peer,visible)
-	pending_motion.clear()
+	_broadcast_motion()
 
 func _create_view(key: String,item: Dictionary) -> StaticBody3D:
 	if item.has("precision"):

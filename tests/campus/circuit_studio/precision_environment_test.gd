@@ -83,6 +83,17 @@ func run() -> void:
 	var initial:=rolling.duplicate(true)
 	runtime.reset()
 	check(runtime.snapshot().parts[0].position==initial.parts[0].position and runtime._bodies[0].velocity==Vector3.ZERO,"Reset restores body position, velocity and wiring")
+	var reversed:=rolling.duplicate(true)
+	for connection in reversed.wires:
+		for end in ["a","b"]:
+			if connection[end].part==motor_id:connection[end].pin="p1" if connection[end].pin=="p0" else "p0"
+	check(runtime.configure(reversed).is_empty(),"Reversing the actual motor wire endpoints remains valid")
+	runtime.set_input(switch_id,{"toggle":true})
+	for i in 60:runtime.advance(.01)
+	var reverse_snapshot: Dictionary=runtime.snapshot()
+	var reversed_motion:=P.center(reverse_snapshot.parts[0])-P.center(rolling.parts[0])
+	check(reversed_motion.dot(displacement)<-.00001,"Reversing supply polarity reverses connected vehicle motion")
+	check(float(reverse_snapshot.measurements[motor_id].omega)<0.0,"Reversed vehicle motion follows the solver's actual shaft velocity")
 	var anchored:=rolling.duplicate(true);anchored.simulation.fixed=true
 	runtime.configure(anchored);runtime.set_input(switch_id,{"toggle":true})
 	for i in 30:runtime.advance(.01)
@@ -114,6 +125,27 @@ func run() -> void:
 	for i in 50:runtime.advance(.01)
 	check(absf(float(runtime.snapshot().parts[0].position[1])-.15)<.0001,"Deployed simulation honors the actual workshop floor height")
 	check(not runtime.configure_environment(NAN),"Reject nonfinite environment floor")
+	# Merely adding a passive shaft selects the articulated contact path; it
+	# must not multiply the friction force by the number/order of support feet.
+	for with_shaft in [false,true]:
+		for reversed_order in [false,true]:
+			var feet:=P.empty("Two-foot friction budget")
+			feet.parts=[P.block("ptfe",Vector3(0,.055,0),Vector3(.2,.01,.05)),P.block("ptfe",Vector3(-.075,.025,0),Vector3(.05,.05,.05)),P.block("ptfe",Vector3(.075,.025,0),Vector3(.05,.05,.05))]
+			if with_shaft:feet.parts.append(M.component("shaft",Vector3(0,.11,0)))
+			if reversed_order:feet.parts.reverse()
+			feet.simulation={"fixed":false,"gravity":9.81};feet=P.with_contacts(feet)
+			check(runtime.configure(feet).is_empty() and runtime._bodies.size()==1,"Connected two-foot fixture validates with shaft="+str(with_shaft)+" reversed="+str(reversed_order))
+			runtime.configure_environment(0.0)
+			runtime._bodies[0].velocity=Vector3(1,0,0)
+			runtime._environment._sync_simple_body(runtime._bodies[0])
+			runtime.advance(.008)
+			var actual_deceleration:=1.0-float(runtime._bodies[0].velocity.x)
+			check(absf(actual_deceleration-.08*9.81*.008)<.000002,"Total dry friction is mu*M*g, independent of contact order and passive shaft: "+str(actual_deceleration))
+			runtime._bodies[0].velocity=Vector3(1,-1,0)
+			runtime._environment._sync_simple_body(runtime._bodies[0])
+			runtime.advance(.008)
+			var impact_deceleration:=1.0-float(runtime._bodies[0].velocity.x)
+			check(absf(impact_deceleration-.08*(1.0+9.81*.008))<.000002,"Impact normal reactions increase friction without double counting weight, with or without a passive shaft: "+str(impact_deceleration))
 	runtime.close()
 	if errors.is_empty():print("PRECISION_ENVIRONMENT_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_FAIL ",checks," ",errors)

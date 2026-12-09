@@ -166,12 +166,14 @@ func _rolling_vehicle(design: Dictionary) -> void:
 	press(action(editor.simulation_bar,"▶ Run"))
 	for i in 45:await process_frame
 	press(action(editor.simulation_bar,"Ⅱ Pause"))
+	for i in 3:await process_frame
 	var live: Dictionary=editor.simulation.snapshot()
 	var original:=P.center(design.parts[0])
 	var moved:=P.center(live.parts[0])
 	check(Vector2(moved.x-original.x,moved.z-original.z).length()>.0001,"rendered rolling chassis translates through actual ground traction")
 	check(live.get("wire_points",{}).get(design.wires[0].id,[])!=design.wires[0].points,"rolling chassis transforms its cable route with the body")
 	check(editor.view._wire_route(design.wires[0])[1].is_equal_approx(P.vector(live.wire_points[design.wires[0].id][0])) and editor.blueprint==design,"rendered cable bend follows live body and preserves blueprint")
+	editor.view.fit_view()
 	await capture("electromechanical-rolling-vehicle-running")
 	press(editor.workspace_buttons.build)
 	for i in 2:await process_frame

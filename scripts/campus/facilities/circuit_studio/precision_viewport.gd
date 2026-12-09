@@ -226,14 +226,14 @@ func _sync_nodes(parts: Array) -> void:
 func fit_view(only_selection:=false) -> void:
 	var first:=true
 	var bounds:=AABB(Vector3(-.15,0,-.15),Vector3(.3,.3,.3))
-	for part in blueprint.get("parts",[]):
+	for part in _display_parts():
 		if only_selection and part.id not in selection:continue
 		var box:=P.world_bounds(part)
 		bounds=box if first else bounds.merge(box)
 		first=false
 	if not only_selection:
 		for wire in blueprint.get("wires",[]):
-			for point in wire.get("points",[]):bounds=bounds.expand(P.vector(point))
+			for point in simulation_wire_points.get(wire.id,wire.get("points",[])) if workspace=="simulate" else wire.get("points",[]):bounds=bounds.expand(P.vector(point))
 	focus=bounds.get_center()
 	var direction:=Vector3(cos(pitch)*sin(yaw),sin(pitch),cos(pitch)*cos(yaw))
 	var camera_basis:=Basis.looking_at(-direction,Vector3.UP)

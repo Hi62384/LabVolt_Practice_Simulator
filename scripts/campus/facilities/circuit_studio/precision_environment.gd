@@ -20,13 +20,23 @@ var warnings: Array=[]
 var _previous_angles: Dictionary={}
 var _owners: Dictionary={}
 var _joint_sources: Array=[]
+var _simple_bodies: Array=[]
+var _complex_bodies: Array=[]
+var _fast_kernel: RefCounted
+var _spatial_component_count:=0
+var _simple_awake:=true
 
 func configure(design: Dictionary,runtime: RefCounted) -> void:
 	blueprint=design
 	mechanism=runtime
-	parts.clear();bodies.clear();body_for.clear();_previous_angles.clear();_owners.clear();_joint_sources.clear()
+	parts.clear();bodies.clear();body_for.clear();_previous_angles.clear();_owners.clear();_joint_sources.clear();_simple_bodies.clear();_complex_bodies.clear()
+	_fast_kernel=null
+	_spatial_component_count=0
+	_simple_awake=true
 	var adjacent:={}
-	for part in blueprint.parts:parts[part.id]=part;adjacent[part.id]=[]
+	for part in blueprint.parts:
+		parts[part.id]=part;adjacent[part.id]=[]
+		if str(part.type) in M.ROTARY or str(part.type) in ["bearing","rack","commutator"]:_spatial_component_count+=1
 	var edges: Array=blueprint.attachments.duplicate()
 	for edge in M.physical_connections(blueprint.parts,blueprint.get("joints",[])):
 		if edge.get("kind","") in ["shaft","bearing","fixed","rotor","hinge","slider"]:edges.append(edge)
@@ -62,8 +72,31 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	for id in parts:
 		_owners[id]=mechanism.rotor_owner(id)
 		if not str(_owners[id]).is_empty() and str(_owners[id]) not in _joint_sources:_joint_sources.append(str(_owners[id]))
+	var poses: Dictionary=mechanism.poses()
+	var config:=PackedFloat64Array()
+	var state:=PackedFloat64Array()
+	for body in bodies:
+		var simple: bool=body.members.all(func(id):return str(_owners[id]).is_empty() and parts[id].type not in ["rack","magnetic_core"])
+		body.simple=simple;body.sleeping=false
+		if not simple:_complex_bodies.append(body);continue
+		var bounds:=_bounds(body,poses)
+		body.rest_bounds=bounds;body.bounds=bounds;body.kernel_index=_simple_bodies.size()
+		var coefficient:=1.0
+		for id in body.members:coefficient=minf(coefficient,friction(parts[id]))
+		body.friction=coefficient
+		body.yaw_drag=coefficient*float(body.mass)*Vector2(bounds.size.x,bounds.size.z).length()*0.25/float(body.yaw_inertia)
+		_simple_bodies.append(body)
+		var center:=bounds.get_center()
+		config.append_array(PackedFloat64Array([1.0 if body.fixed else 0.0,coefficient,bounds.position.y,body.center.x,body.center.z,center.x,center.y,center.z,bounds.size.x*0.5,bounds.size.y*0.5,bounds.size.z*0.5,body.yaw_drag]))
+		for _i in 15:state.append(0.0)
+	if ClassDB.class_exists("CSharpScript") and not _simple_bodies.is_empty():
+		var script: Variant=load("res://scripts/electronics/PrecisionEnvironmentKernel.cs")
+		if script!=null and script.can_instantiate():
+			_fast_kernel=script.new()
+			_fast_kernel.call("Configure",config,state)
 
 func configure_environment(height: float,clearance: Callable=Callable()) -> void:
+	if not is_equal_approx(floor_height,height):_simple_awake=true
 	floor_height=height
 	is_clear=clearance
 
@@ -107,6 +140,7 @@ static func shape_bounds(part: Dictionary,pose: Transform3D) -> AABB:
 	return AABB(pose.origin-extent,extent*2.0)
 
 func _bounds(body: Dictionary,poses: Dictionary) -> AABB:
+	if body.get("simple",false) and body.has("bounds"):return body.bounds
 	var first:=true
 	var result:=AABB()
 	var transform:=body_transform(body)
@@ -123,23 +157,29 @@ func advance(delta: float) -> void:
 	var poses: Dictionary=mechanism.poses()
 	_stop_fixed_floor_penetration(poses)
 	poses=mechanism.poses()
+	_stop_obstacle_joint_penetration(poses)
+	poses=mechanism.poses()
 	var changed:=false
 	var remaining:=minf(delta,0.1)
 	while remaining>1e-9:
 		var dt:=minf(remaining,MAX_CONTACT_STEP)
-		for body in bodies:
+		var substep_changed:=_step_simple_bodies(dt)
+		for body in _complex_bodies:
 			var before: Vector3=body.offset
 			var before_yaw:=float(body.yaw)
+			var before_bounds:=_bounds(body,poses) if is_clear.is_valid() else AABB()
 			_step_body(body,poses,dt)
-			if is_clear.is_valid() and not bool(is_clear.call(_bounds(body,poses))):
+			if is_clear.is_valid() and not bool(is_clear.call(_body_sweep_bounds(before_bounds,_bounds(body,poses),float(body.yaw)-before_yaw))):
 				body.offset=before;body.yaw=before_yaw;body.velocity=Vector3.ZERO;body.yaw_velocity=0.0
 				if "An assembly has reached a workshop obstacle." not in warnings:warnings.append("An assembly has reached a workshop obstacle.")
-			if not before.is_equal_approx(body.offset) or not is_equal_approx(before_yaw,float(body.yaw)):changed=true
-		_resolve_body_contacts(poses)
+			if not before.is_equal_approx(body.offset) or not is_equal_approx(before_yaw,float(body.yaw)):substep_changed=true
+		if substep_changed or not mechanism._followers.is_empty():
+			if _resolve_body_contacts(poses):substep_changed=true
+		changed=changed or substep_changed
 		remaining-=dt
 	# A moving arm can carry a gear into or out of engagement even when its
 	# parent body is fixed. Recompile after contacts using actual runtime poses.
-	if (changed and bodies.size()>1) or not mechanism._followers.is_empty():
+	if _spatial_component_count>1 and ((changed and bodies.size()>1) or not mechanism._followers.is_empty()):
 		var actual: Array=[]
 		for source in blueprint.parts:
 			var piece: Dictionary=source.duplicate(true)
@@ -148,33 +188,187 @@ func advance(delta: float) -> void:
 			actual.append(piece)
 		mechanism.update_spatial_parts(actual)
 
+func _step_simple_bodies(dt: float) -> bool:
+	if _simple_bodies.is_empty() or not _simple_awake:return false
+	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
+	var output:=PackedFloat64Array()
+	if _fast_kernel!=null:output=_fast_kernel.call("Advance",dt,gravity,floor_height)
+	var changed:=false
+	_simple_awake=false
+	for index in _simple_bodies.size():
+		var body: Dictionary=_simple_bodies[index]
+		if body.sleeping and (body.fixed or absf(float(body.offset.y)+float(body.rest_bounds.position.y)-floor_height)<1e-7):continue
+		var before: Vector3=body.offset
+		var yaw_before:=float(body.yaw)
+		var before_bounds: AABB=body.bounds
+		if _fast_kernel!=null:
+			var offset:=index*15
+			body.offset=Vector3(output[offset],output[offset+1],output[offset+2])
+			body.velocity=Vector3(output[offset+3],output[offset+4],output[offset+5])
+			body.yaw=output[offset+6];body.yaw_velocity=output[offset+7];body.sleeping=output[offset+8]>0.0
+			body.bounds=AABB(Vector3(output[offset+9],output[offset+10],output[offset+11]),Vector3(output[offset+12],output[offset+13],output[offset+14]))
+		else:_simple_reference_step(body,dt,gravity)
+		if not body.sleeping:_simple_awake=true
+		if is_clear.is_valid() and not bool(is_clear.call(_body_sweep_bounds(before_bounds,body.bounds,float(body.yaw)-yaw_before))):
+			body.offset=before;body.yaw=yaw_before;body.velocity=Vector3.ZERO;body.yaw_velocity=0.0
+			_sync_simple_body(body)
+			if "An assembly has reached a workshop obstacle." not in warnings:warnings.append("An assembly has reached a workshop obstacle.")
+		if not before.is_equal_approx(body.offset) or not is_equal_approx(yaw_before,float(body.yaw)):changed=true
+	return changed
+
+func _body_sweep_bounds(before: AABB,after: AABB,yaw_change: float) -> AABB:
+	var bounds:=before.merge(after)
+	# Translation is enclosed by the endpoint union. Yaw requires the arc
+	# between endpoints as well, so a fast body cannot cross a thin obstacle
+	# and appear clear on the far side within one contact substep.
+	var radius:=maxf(before.size.length(),after.size.length())
+	var bulge:=radius*(1.0-cos(minf(absf(yaw_change),TAU)*.5))
+	var grow:=Vector3(bulge,0.0,bulge)
+	return AABB(bounds.position-grow,bounds.size+grow*2.0)
+
+func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
+	if body.fixed:body.sleeping=true;return
+	body.velocity.y-=gravity*dt
+	body.offset+=body.velocity*dt
+	body.yaw+=float(body.yaw_velocity)*dt
+	if float(body.offset.y)+float(body.rest_bounds.position.y)<=floor_height:
+		body.offset.y=floor_height-float(body.rest_bounds.position.y)
+		var normal_speed:=maxf(gravity*dt,-float(body.velocity.y))
+		body.velocity.y=0.0
+		var planar:=Vector2(body.velocity.x,body.velocity.z)
+		var next:=planar.move_toward(Vector2.ZERO,float(body.friction)*normal_speed)
+		body.velocity.x=next.x;body.velocity.z=next.y
+		body.yaw_velocity=move_toward(float(body.yaw_velocity),0.0,float(body.yaw_drag)*normal_speed)
+		body.sleeping=absf(body.velocity.x)+absf(body.velocity.z)+absf(float(body.yaw_velocity))<1e-9
+	else:body.sleeping=false
+	body.bounds=body_transform(body)*body.rest_bounds
+
+func _sync_simple_body(body: Dictionary) -> void:
+	if not body.get("simple",false):return
+	_simple_awake=true
+	body.sleeping=false
+	body.bounds=body_transform(body)*body.rest_bounds
+	if _fast_kernel!=null:_fast_kernel.call("SetState",int(body.kernel_index),body.offset,body.velocity,float(body.yaw),float(body.yaw_velocity))
+
 func _stop_fixed_floor_penetration(poses: Dictionary) -> void:
-	var blocked:={}
-	for id in parts:
-		var body: Dictionary=bodies[body_for[id]]
-		var owner:=str(_owners[id])
-		if not body.fixed or owner.is_empty() or not _previous_angles.has(owner):continue
-		# Round rotor supports do not change during rotation about their axis.
-		if owner==id and str(parts[id].type) in ROUND:continue
-		var low:=support_point(parts[id],world_pose(id,poses[id]),Vector3.DOWN).y
-		if low>=floor_height-CONTACT_EPS:continue
-		blocked[owner]=true
-	for owner in blocked:
-		var safe:=float(_previous_angles[owner])
-		var hit: float=mechanism.angular_position(owner)
-		# Find the last nonpenetrating pose, then impose a zero-speed contact.
-		for _iteration in 12:
-			var probe: float=(safe+hit)*0.5
-			mechanism.stop_at_angle(owner,probe)
-			var candidate: Dictionary=mechanism.poses()
-			var clear:=true
-			for id in parts:
-				if str(_owners[id])!=owner:continue
-				if support_point(parts[id],world_pose(id,candidate[id]),Vector3.DOWN).y<floor_height-CONTACT_EPS:clear=false;break
-			if clear:safe=probe
-			else:hit=probe
-		mechanism.stop_at_angle(owner,safe)
+	for owner in _joint_sources:
+		if not _previous_angles.has(owner) or not bodies[body_for[owner]].fixed:continue
+		var sweep:=_swept_geometry(str(owner),poses)
+		if sweep.is_empty():continue
+		var progress:=_swept_first_hit(sweep,false)
+		if progress<0.0:continue
+		mechanism.stop_at_angle(str(owner),float(sweep.start)+float(sweep.direction)*progress)
+		poses=mechanism.poses()
 		warnings.append("Mechanical contact with the floor: "+str(parts[owner].name))
+
+func _stop_obstacle_joint_penetration(poses: Dictionary) -> void:
+	if not is_clear.is_valid():return
+	for owner in _joint_sources:
+		if not _previous_angles.has(owner):continue
+		var sweep:=_swept_geometry(str(owner),poses,true)
+		if sweep.is_empty():continue
+		var progress:=_swept_first_hit(sweep,true)
+		if progress<0.0:continue
+		mechanism.stop_at_angle(str(owner),float(sweep.start)+float(sweep.direction)*progress)
+		poses=mechanism.poses()
+		if "A moving mechanism has reached a workshop obstacle." not in warnings:warnings.append("A moving mechanism has reached a workshop obstacle.")
+
+func _swept_members(owner: String) -> Array:
+	var cached: Dictionary=get_meta("swept_owner_members",{})
+	if cached.is_empty() or not is_same(cached.design,blueprint):
+		var lookup: Dictionary={}
+		for id in _owners:
+			var source:=str(_owners[id])
+			if source.is_empty():continue
+			if not lookup.has(source):lookup[source]=[]
+			lookup[source].append(str(id))
+		cached={"design":blueprint,"lookup":lookup};set_meta("swept_owner_members",cached)
+	return cached.lookup.get(owner,[])
+
+func _swept_geometry(owner: String,poses: Dictionary,include_stationary: bool=false) -> Dictionary:
+	var start:=float(_previous_angles[owner])
+	var finish:=float(mechanism.angular_position(owner))
+	var travel:=finish-start
+	if absf(travel)<1e-12:return {}
+	var source:=world_pose(owner,poses[owner])
+	var axis:=source.basis.y.normalized()
+	var pivot:=source.origin
+	var moving: Array=[]
+	var stationary:=AABB()
+	var has_stationary:=false
+	var radius:=0.0
+	var body: Dictionary=bodies[body_for[owner]]
+	var moving_ids: Dictionary={}
+	for id in _swept_members(owner):
+		var piece: Dictionary=parts[id]
+		var pose:=world_pose(id,poses[id])
+		var changes:=true
+		# A cylindrical rotor spinning on its own axis has an invariant support
+		# envelope. Its ground traction is handled by the impulse solver.
+		if changes and str(piece.type) in ROUND and absf(pose.basis.y.dot(axis))>1.0-1e-8 and (pose.origin-pivot).cross(axis).length_squared()<1e-14:changes=false
+		if changes:
+			moving.append({"part":piece,"pose":pose})
+			moving_ids[id]=true
+			radius=maxf(radius,pose.origin.distance_to(pivot)+P.dimensions(piece).length()*.5)
+	if moving.is_empty():return {}
+	if include_stationary:
+		for id in body.members:
+			if moving_ids.has(id):continue
+			var bounds:=shape_bounds(parts[id],world_pose(id,poses[id]))
+			stationary=stationary.merge(bounds) if has_stationary else bounds
+			has_stationary=true
+	return {"start":start,"finish":finish,"phase":-travel,"direction":signf(travel),"distance":minf(absf(travel),TAU),"pivot":pivot,"axis":axis,"radius":radius,"moving":moving,"stationary":stationary,"has_stationary":has_stationary}
+
+func _swept_bounds(sweep: Dictionary,progress: float) -> AABB:
+	var rotation:=Basis(sweep.axis,fposmod(float(sweep.phase)+float(sweep.direction)*progress,TAU))
+	var bounds:=AABB()
+	var first:=true
+	for entry in sweep.moving:
+		var pose: Transform3D=entry.pose
+		var moved:=Transform3D(rotation*pose.basis,sweep.pivot+rotation*(pose.origin-sweep.pivot))
+		var shape:=shape_bounds(entry.part,moved)
+		bounds=shape if first else bounds.merge(shape)
+		first=false
+	return bounds
+
+func _swept_clear(sweep: Dictionary,bounds: AABB,obstacle: bool) -> bool:
+	if not obstacle:return bounds.position.y>=floor_height-CONTACT_EPS
+	return bool(is_clear.call(bounds.merge(sweep.stationary) if sweep.has_stationary else bounds))
+
+func _swept_first_hit(sweep: Dictionary,obstacle: bool) -> float:
+	var distance:=float(sweep.distance)
+	var first:=_swept_bounds(sweep,0.0)
+	if not _swept_clear(sweep,first,obstacle):return 0.0
+	var last:=_swept_bounds(sweep,distance)
+	var stack: Array=[{"a":0.0,"b":distance,"left":first,"right":last,"depth":0}]
+	var precision:=CONTACT_EPS*.25
+	var visited:=0
+	while not stack.is_empty():
+		var interval: Dictionary=stack.pop_back()
+		var width:=float(interval.b)-float(interval.a)
+		var envelope: AABB=interval.left.merge(interval.right)
+		# For an arc of at most pi radians, every point stays within
+		# R*(1-cos(angle/2)) of its endpoint chord. The endpoint AABBs plus
+		# this analytic bound therefore enclose the ENTIRE intervening sweep.
+		# This catches narrow crossings even when both endpoints are clear.
+		if width<=PI:
+			var bulge:=float(sweep.radius)*(1.0-cos(width*.5))
+			var axis: Vector3=sweep.axis
+			var grow:=Vector3(sqrt(maxf(0,1-axis.x*axis.x)),sqrt(maxf(0,1-axis.y*axis.y)),sqrt(maxf(0,1-axis.z*axis.z)))*bulge
+			envelope=AABB(envelope.position-grow,envelope.size+grow*2.0)
+			if _swept_clear(sweep,envelope,obstacle):continue
+		visited+=1
+		if width*float(sweep.radius)<=precision or int(interval.depth)>=28 or visited>=4096:
+			# The left edge is the last certified clear pose. A bounded contact
+			# skin stops at most a few micrometres early, never after a crossing.
+			return float(interval.a)
+		var middle: float=(float(interval.a)+float(interval.b))*.5
+		var center:=_swept_bounds(sweep,middle)
+		# Push the later interval first so the stack always finds FIRST contact,
+		# not a later clear island after one or several complete revolutions.
+		stack.append({"a":middle,"b":interval.b,"left":center,"right":interval.right,"depth":int(interval.depth)+1})
+		stack.append({"a":interval.a,"b":middle,"left":interval.left,"right":center,"depth":int(interval.depth)+1})
+	return -1.0
 
 func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
@@ -195,12 +389,10 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 		for contact in contacts:contact.point.y+=floor_height-lowest
 		lowest=floor_height
 	contacts=contacts.filter(func(c):return c.point.y<=floor_height+CONTACT_EPS)
-	var supported_mass:=float(body.mass)/float(maxi(1,contacts.size()))
+	var normal_budget:=0.0
 	for contact in contacts:
 		var id:=str(contact.id)
 		var point: Vector3=contact.point
-		var center: Vector3=body.center+body.offset
-		var radius:=point-center
 		var owner:=str(_owners[id])
 		var rotary_axis:=Vector3.ZERO
 		var arm:=Vector3.ZERO
@@ -221,8 +413,21 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 			normal_impulse=-normal_speed/denominator
 			if not body.fixed:body.velocity.y+=normal_impulse*inverse_mass
 			if not owner.is_empty():mechanism.apply_impulse(owner,normal_lever*normal_impulse)
-		# Standing contact still supports weight when its velocity is zero.
-		var friction_limit:=friction(parts[id])*maxf(normal_impulse,supported_mass*gravity*dt)
+		normal_budget+=normal_impulse
+		contact.owner=owner;contact.rotary_axis=rotary_axis;contact.arm=arm
+	# The first normal solve may support the whole body. Share its aggregate
+	# reaction across the support contacts instead of counting that full weight
+	# and then adding standing weight again at every subsequent foot. Impact
+	# and rotor-induced reactions remain in the budget when they exceed weight.
+	var normal_share:=maxf(normal_budget,float(body.mass)*gravity*dt)/float(maxi(1,contacts.size()))
+	for contact in contacts:
+		var id:=str(contact.id)
+		var point: Vector3=contact.point
+		var radius: Vector3=point-(body.center+body.offset)
+		var owner:=str(contact.owner)
+		var rotary_axis: Vector3=contact.rotary_axis
+		var arm: Vector3=contact.arm
+		var friction_limit:=friction(parts[id])*normal_share
 		if friction_limit<=0.0:continue
 		var tangent:=rotary_axis.cross(Vector3.UP)
 		if tangent.length_squared()<0.001:
@@ -260,46 +465,59 @@ func _contact_impulse(body: Dictionary,owner: String,point: Vector3,arm: Vector3
 	var denominator:=inverse_mass+yaw_arm*yaw_arm*inverse_yaw+rotor_lever*rotor_lever*inverse_rotor
 	return -slip/denominator if denominator>1e-12 else 0.0
 
-func _resolve_body_contacts(poses: Dictionary) -> void:
-	# Broad phase on connected assemblies, then exact oriented boxes on their
-	# constituents. Valid shaft/bore and gear-tooth engagements remain allowed.
+func _contact_pairs(poses: Dictionary) -> Array:
+	var pairs: Array=[]
+	if _fast_kernel!=null and _simple_bodies.size()==bodies.size():
+		var native_pairs: PackedInt32Array=_fast_kernel.call("ContactPairs")
+		for i in range(0,native_pairs.size(),2):pairs.append([bodies[native_pairs[i]],bodies[native_pairs[i+1]]])
+		return pairs
 	var spatial: Array=[]
 	for body in bodies:spatial.append({"body":body,"bounds":_bounds(body,poses)})
 	spatial.sort_custom(func(a,b):return a.bounds.position.x<b.bounds.position.x)
 	for i in spatial.size():
 		for j in range(i+1,spatial.size()):
 			if spatial[j].bounds.position.x>=spatial[i].bounds.end.x:break
-			var a: Dictionary=spatial[i].body
-			var b: Dictionary=spatial[j].body
-			if a.fixed and b.fixed:continue
-			var ab: AABB=spatial[i].bounds
-			var bb: AABB=spatial[j].bounds
-			if not ab.intersects(bb):continue
-			var overlap:=AABB()
-			var found:=false
-			for aid in a.members:
-				var ap: Dictionary=parts[aid].duplicate(true)
-				var at:=world_pose(aid,poses[aid]);ap.position=P.encode(at.origin);ap.rotation=P.encode(at.basis.get_euler()*180.0/PI)
-				for bid in b.members:
-					var bp: Dictionary=parts[bid].duplicate(true)
-					var bt:=world_pose(bid,poses[bid]);bp.position=P.encode(bt.origin);bp.rotation=P.encode(bt.basis.get_euler()*180.0/PI)
-					if M.allowed_overlap(ap,bp) or P.relation(ap,bp)!=1:continue
-					overlap=P.world_bounds(ap).intersection(P.world_bounds(bp));found=true;break
-				if found:break
-			if not found:continue
-			var axis:=0
-			if overlap.size.y<overlap.size.x:axis=1
-			if overlap.size.z<overlap.size[axis]:axis=2
-			var normal:=Vector3.ZERO
-			normal[axis]=1.0 if ab.get_center()[axis]>=bb.get_center()[axis] else -1.0
-			var inv_a:=0.0 if a.fixed else 1.0/float(a.mass)
-			var inv_b:=0.0 if b.fixed else 1.0/float(b.mass)
-			var correction:=normal*(overlap.size[axis]+CONTACT_EPS)/(inv_a+inv_b)
-			if not a.fixed:a.offset+=correction*inv_a
-			if not b.fixed:b.offset-=correction*inv_b
-			var relative: float=(a.velocity-b.velocity).dot(normal)
-			if relative<0.0:
-				var impulse:=-relative/(inv_a+inv_b)
-				if not a.fixed:a.velocity+=normal*impulse*inv_a
-				if not b.fixed:b.velocity-=normal*impulse*inv_b
-			if "Loose assemblies have made physical contact." not in warnings:warnings.append("Loose assemblies have made physical contact.")
+			if spatial[i].body.fixed and spatial[j].body.fixed:continue
+			if spatial[i].bounds.intersects(spatial[j].bounds):pairs.append([spatial[i].body,spatial[j].body])
+	return pairs
+
+func _resolve_body_contacts(poses: Dictionary) -> bool:
+	# Broad phase on connected assemblies, then exact oriented boxes on their
+	# constituents. Valid shaft/bore and gear-tooth engagements remain allowed.
+	var changed:=false
+	for pair in _contact_pairs(poses):
+		var a: Dictionary=pair[0]
+		var b: Dictionary=pair[1]
+		var ab:=_bounds(a,poses)
+		var bb:=_bounds(b,poses)
+		var overlap:=AABB()
+		var found:=false
+		for aid in a.members:
+			var ap: Dictionary=parts[aid].duplicate(true)
+			var at:=world_pose(aid,poses[aid]);ap.position=P.encode(at.origin);ap.rotation=P.encode(at.basis.get_euler()*180.0/PI)
+			for bid in b.members:
+				var bp: Dictionary=parts[bid].duplicate(true)
+				var bt:=world_pose(bid,poses[bid]);bp.position=P.encode(bt.origin);bp.rotation=P.encode(bt.basis.get_euler()*180.0/PI)
+				if M.allowed_overlap(ap,bp) or P.relation(ap,bp)!=1:continue
+				overlap=P.world_bounds(ap).intersection(P.world_bounds(bp));found=true;break
+			if found:break
+		if not found:continue
+		var axis:=0
+		if overlap.size.y<overlap.size.x:axis=1
+		if overlap.size.z<overlap.size[axis]:axis=2
+		var normal:=Vector3.ZERO
+		normal[axis]=1.0 if ab.get_center()[axis]>=bb.get_center()[axis] else -1.0
+		var inv_a:=0.0 if a.fixed else 1.0/float(a.mass)
+		var inv_b:=0.0 if b.fixed else 1.0/float(b.mass)
+		var correction:=normal*(overlap.size[axis]+CONTACT_EPS)/(inv_a+inv_b)
+		if not a.fixed:a.offset+=correction*inv_a
+		if not b.fixed:b.offset-=correction*inv_b
+		var relative: float=(a.velocity-b.velocity).dot(normal)
+		if relative<0.0:
+			var impulse:=-relative/(inv_a+inv_b)
+			if not a.fixed:a.velocity+=normal*impulse*inv_a
+			if not b.fixed:b.velocity-=normal*impulse*inv_b
+		_sync_simple_body(a);_sync_simple_body(b)
+		changed=true
+		if "Loose assemblies have made physical contact." not in warnings:warnings.append("Loose assemblies have made physical contact.")
+	return changed

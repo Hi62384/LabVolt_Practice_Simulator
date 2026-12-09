@@ -9,6 +9,8 @@ const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_mod
 const Board=preload("res://scripts/breadboard_model.gd")
 const PhysicalView=preload("res://scripts/campus/facilities/circuit_studio/precision_world_view.gd")
 const LivePanel=preload("res://scripts/campus/facilities/circuit_studio/precision_live_panel.gd")
+const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const Runtime=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
 
 class TestSession extends Node:
 	var online:=true
@@ -30,11 +32,16 @@ class TestGame extends Node3D:
 class TestWorld extends World:
 	var accounts: Dictionary={}
 	var result:=""
+	var peer_positions: Dictionary={}
+	var sent_motion: Dictionary={}
 	func _profile(peer: int) -> Dictionary:return accounts.get(peer,{})
-	func _pose(_peer: int) -> Vector3:return Vector3.ZERO
+	func _pose(peer: int) -> Vector3:return peer_positions.get(peer,Vector3.ZERO)
 	func _placement(_pose: Vector3,_peer: int,_bounds: Dictionary) -> Vector3:return Vector3.ZERO
 	func _placement_result(_peer: int,message: String) -> void:result=message
 	func notice(_message: String) -> void:pass
+	func _send_motion(peer: int,updates: Dictionary) -> void:
+		sent_motion[peer]=updates.duplicate(true)
+		super._send_motion(peer,updates)
 
 var failures: Array=[]
 var checks:=0
@@ -127,6 +134,7 @@ func run() -> void:
 	host._sync()
 	check(await wait_for(func():return late.placed.has(key)),"late join receives current geometry, wires and state")
 	check(float(late.placed[key].precision_motion.time)>.05,"late join starts at authoritative simulation time")
+	await motion_deltas(host,client,late)
 	var private_design:=Examples.make("pcb")
 	private_design.parts.append(E.make_part("lv_mcu",Vector3(.24,.03,.15)))
 	private_design.parts.back().parameters.firmware="write D0 1\nhalt"
@@ -184,11 +192,99 @@ func run() -> void:
 	check(host.placed.is_empty() and host.precision_simulators.is_empty(),"owner retrieval closes physical runtime")
 	check(runtime._closed,"retrieval stops electrical workers")
 	check(await wait_for(func():return client.placed.is_empty() and late.placed.is_empty()),"retrieval removes all synchronized copies")
+	check(host.precision_motion_baselines.is_empty() and host.precision_motion_join_baselines.is_empty(),"retrieval clears all motion baselines and pending interest snapshots")
+	host.precision_motion_baselines={"restart-fixture":{}}
+	host.precision_motion_join_baselines={client_id:{"restart-fixture":{}}}
+	host.game.session.restarted.emit()
+	check(host.precision_motion_baselines.is_empty() and host.precision_motion_join_baselines.is_empty(),"session restart clears cached motion and joining-peer observations")
 	for api in apis:api.multiplayer_peer.close()
 	for world in worlds:world.get_parent().queue_free()
 	await process_frame
 	if failures.is_empty():print("PRECISION_WORLD_PASS ",checks);quit(0)
 	else:print("PRECISION_WORLD_FAIL ",failures);quit(1)
+
+func motion_deltas(host: TestWorld,client: TestWorld,late: TestWorld) -> void:
+	var design:=P.empty("512 independent shafts")
+	design.parts=[]
+	design.simulation={"fixed":true,"gravity":0.0}
+	for index in 512:design.parts.append(Mechanics.component("shaft",Vector3(float(index%32)*.04,.20,float(int(index/32))*.04)))
+	design=P.with_contacts(design)
+	check(P.validate(design).is_empty(),"maximum-size mechanical delta fixture is valid")
+	var runtime:=Runtime.new()
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"512 physical shafts configure for replication: "+issue)
+	if not issue.is_empty():runtime.close();return
+	var owner:=client.multiplayer.get_unique_id()
+	var viewer:=late.multiplayer.get_unique_id()
+	var key:="delta:512"
+	var first: String=design.parts[0].id
+	var last: String=design.parts[-1].id
+	var initial:=World._precision_motion(runtime.snapshot())
+	host.placed[key]={"owner":owner,"name":design.name,"parts":design.parts,"precision":design,"precision_inputs":initial.inputs,"precision_motion":initial.duplicate(true),"position":Vector3.ZERO,"yaw":0.0,"angle":0.0,"bounds":host._bounds(design.parts)}
+	var replacement: Dictionary=host.placed[key].duplicate(true)
+	host._sync()
+	check(await wait_for(func():return client.placed.has(key) and late.placed.has(key)),"full 512-part state reaches owner and nearby peer")
+	host.pending_motion[key]=true;host._broadcast_motion()
+	runtime.advance(.01)
+	host.placed[key].precision_motion=World._precision_motion(runtime.snapshot())
+	var full_bytes:=var_to_bytes({key:World._motion_row(host.placed[key])}).size()
+	host.sent_motion.clear();host.pending_motion[key]=true
+	var started:=Time.get_ticks_usec()
+	host._broadcast_motion()
+	var broadcast_usec:=Time.get_ticks_usec()-started
+	check(await wait_for(func():return float(client.placed[key].precision_motion.time)>.005),"stationary delta advances remote authoritative time")
+	var stationary: Dictionary=host.sent_motion.get(owner,{}).get(key,{})
+	var delta_bytes:=var_to_bytes({key:stationary}).size()
+	check(not stationary.is_empty() and delta_bytes*100<full_bytes,"stationary 512-part payload shrinks by more than 99 percent")
+	check(not stationary.precision_motion.has("poses") and not stationary.precision_motion.has("measurements"),"stationary parts do not repeat unchanged poses or numerical readings")
+	check(client.placed[key].precision_motion.poses.size()==512 and client.placed[key].precision_motion.measurements.size()==512,"delta merge preserves all unchanged physical entries")
+	print("PRECISION_MOTION_BYTES full=",full_bytes," stationary=",delta_bytes," two_peer_broadcast_us=",broadcast_usec)
+	# The viewer leaves, receives a full transient value on re-entry, then the
+	# value changes back before broadcast. A global baseline alone misses this.
+	host.peer_positions[viewer]=Vector3(100,0,0);host._sync()
+	check(await wait_for(func():return not late.placed.has(key)),"interest exit removes large physical state")
+	host.placed[key].precision_motion.measurements[first].torque=.123
+	host.peer_positions[viewer]=Vector3.ZERO;host._sync()
+	check(await wait_for(func():return late.placed.has(key) and is_equal_approx(float(late.placed[key].precision_motion.measurements[first].torque),.123)),"interest re-entry carries exact current full observation")
+	host.placed[key].precision_motion.measurements[first].torque=0.0
+	host.sent_motion.clear();host.pending_motion[key]=true;host._broadcast_motion()
+	check(await wait_for(func():return is_zero_approx(float(late.placed[key].precision_motion.measurements[first].torque))),"first delta corrects a changed-back observation relative to the joining peer")
+	check(not host.sent_motion.get(owner,{}).has(key),"unchanged existing owner avoids the joining peer's correction payload")
+	for part in design.parts:runtime.set_input(part.id,{"torque":.001})
+	runtime.advance(.01)
+	host.placed[key].precision_motion=World._precision_motion(runtime.snapshot())
+	host.sent_motion.clear();host.pending_motion[key]=true;host._broadcast_motion()
+	check(await wait_for(func():return float(client.placed[key].precision_motion.measurements[last].rpm)>0.0),"real rotating shaft updates arrive through chunked delta transport")
+	var rotating: Dictionary=host.sent_motion[owner][key].precision_motion
+	check(rotating.poses.size()==512 and rotating.measurements.size()==512,"every rotating physical part is included in the motion delta")
+	check(client.placed[key].precision_motion.poses==host.placed[key].precision_motion.poses,"remote poses exactly match all 512 rotating shafts")
+	# Owner-only debugger state must remain private after switching from full
+	# snapshots to changed-part messages.
+	host.placed[key].precision_motion.measurements[first].native_state={"registers":{"R0":123},"outputs":{"D0":1}}
+	host.pending_motion[key]=true;host._broadcast_motion()
+	check(await wait_for(func():return client.placed[key].precision_motion.measurements[first].has("native_state") and late.placed[key].precision_motion.measurements[first].has("native_state")),"owner and observer receive changed device state")
+	check(client.placed[key].precision_motion.measurements[first].native_state.has("registers") and not late.placed[key].precision_motion.measurements[first].native_state.has("registers"),"motion delta preserves owner debugger privacy")
+	var before: Dictionary={"poses":{"keep":[[0,0,0],[0,0,0]],"remove":[[1,0,0],[0,0,0]]},"measurements":{"keep":{"rpm":1,"old":true},"other":{"rpm":2}},"inputs":{"a":{"state":false},"b":{"state":true}},"wire_points":{"route":[[1,2,3]],"obsolete":[]},"audio":{"active":true},"warnings":["old"],"time":1.0}
+	var after:=before.duplicate(true)
+	after.poses.erase("remove");after.measurements.keep={"rpm":3};after.inputs.erase("b");after.inputs.a={"state":true};after.wire_points.erase("obsolete");after.wire_points.route=[[4,5,6]];after.audio={};after.warnings=[];after.time=2.0
+	var patch:=World._precision_motion_delta(after,before)
+	check(World._merge_precision_motion(before,patch)==after,"nested delta handles removals, replacement readings, routes, warnings and stopped audio exactly")
+	check(before.measurements.keep.has("old") and before.inputs.has("b"),"receiver merge leaves its source snapshot unchanged")
+	# Queue an old motion message, remove, replace the same slot, then send a
+	# new delta without waiting between RPCs. Reliable order keeps generations.
+	host.placed[key].precision_motion.time=4.0;host.pending_motion[key]=true;host._broadcast_motion()
+	host._remove_placed(key);host._sync()
+	check(not host.precision_motion_baselines.has(key) and not host.precision_motion_join_baselines.get(owner,{}).has(key),"retrieval forgets the old slot baseline")
+	replacement.name="Replacement shafts";host.placed[key]=replacement
+	host._sync()
+	host.placed[key].precision_motion.time=.02
+	host.placed[key].precision_motion.measurements[first].torque=.222
+	host.pending_motion[key]=true;host._broadcast_motion()
+	check(await wait_for(func():return client.placed.has(key) and client.placed[key].name=="Replacement shafts" and is_equal_approx(float(client.placed[key].precision_motion.time),.02)),"reliable remove/reuse ordering delivers replacement state")
+	check(is_equal_approx(float(client.placed[key].precision_motion.measurements[first].torque),.222) and client.placed[key].precision_motion.poses==initial.poses,"old motion cannot alter the new slot's unchanged physical entries")
+	host._remove_placed(key);host._sync()
+	check(await wait_for(func():return not client.placed.has(key) and not late.placed.has(key)),"large delta fixture leaves no synchronized residue")
+	runtime.close()
 
 func nested_fixture() -> Dictionary:
 	var source:=Board.empty()
