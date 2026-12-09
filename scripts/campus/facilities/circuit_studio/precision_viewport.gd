@@ -54,6 +54,8 @@ var obstruct_enabled:=true
 var placement_multiplier:=1.0
 var ghost_art: Node3D
 var ghost_signature: Array=[]
+var preview_pointer:=Vector2.ZERO
+var preview_position_known:=false
 var transform_warning:=""
 var snap_step:=.01
 var angle_step:=0.0
@@ -501,7 +503,12 @@ func _update_ghost_art() -> void:
 	ghost_art.transform=P.pose(ghost)
 	ghost_art.show()
 
+func refresh_placement_preview() -> void:
+	if tool=="place" and preview_position_known:_placement_preview(preview_pointer)
+
 func _placement_preview(at: Vector2) -> void:
+	preview_pointer=at
+	preview_position_known=true
 	var draft:=prototype.duplicate(true) if not prototype.is_empty() else P.block(material_id,Vector3.ZERO,Vector3(.3,.3,.3))
 	draft=P.scaled_part(draft,placement_multiplier)
 	draft.id="part:000000000000000000000000"

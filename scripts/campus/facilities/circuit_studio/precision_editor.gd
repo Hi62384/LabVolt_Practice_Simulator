@@ -5,6 +5,7 @@ const View=preload("res://scripts/campus/facilities/circuit_studio/precision_vie
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Runtime=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
+const Transforms=preload("res://scripts/campus/facilities/circuit_studio/precision_transform.gd")
 var custom_library: Dictionary={}
 var workspace:="build"
 var workspace_buttons: Dictionary={}
@@ -70,6 +71,9 @@ var placement_bar: HFlowContainer
 var placement_metrics: Label
 var tree_menu: PopupMenu
 var assembly_search:=""
+var numeric_fields: Dictionary={}
+var numeric_drag: Dictionary={}
+var numeric_message:=""
 
 func _ready() -> void:
 	_compact_theme()
@@ -193,7 +197,7 @@ func _ready() -> void:
 	multiplier.value_changed.connect(func(value):
 		placement_slider.set_value_no_signal(clampf(value,placement_slider.min_value,placement_slider.max_value))
 		view.placement_multiplier=value
-		view.cancel_action()
+		view.refresh_placement_preview()
 		_update_placement_metrics())
 	_button(placement_bar,"1×",func():multiplier.value=1.0)
 	placement_metrics=_label(placement_bar,"")
@@ -607,6 +611,7 @@ func _refresh_inspector() -> void:
 	attachment_label=null
 	material_summary=null
 	placement_inspector=false
+	numeric_fields.clear()
 	_clear(inspector)
 	if not selected_wire.is_empty():_wire_inspector();return
 	if workspace=="simulate":_simulation_inspector();return
@@ -680,6 +685,9 @@ func _refresh_inspector() -> void:
 			number.add_theme_constant_override("minimum_character_width",3)
 			table.add_child(number)
 			number.text_changed.connect(func(raw):_numeric_text(field,axis,raw))
+			var minimum: float=-360.0 if field=="rotation" else P.MIN_DIMENSION*1000.0 if field=="dimensions" else -P.MAX_POSITION*1000.0
+			var maximum: float=360.0 if field=="rotation" else P.MAX_DIMENSION*1000.0 if field=="dimensions" else P.MAX_POSITION*1000.0
+			_register_numeric(number,field+str(axis),0.5 if field=="rotation" else 1.0,minimum,maximum)
 	if part.get("type")!="electrical":
 		_show_material_details(str(part.material))
 		if part.type=="structural_block":
@@ -774,6 +782,91 @@ func _selected_part() -> Dictionary:
 		if part.id in selection:return part
 	return {}
 
+## The same controls support click-to-type and relative horizontal dragging.
+## Keep an explicit undo transaction for a drag, regardless of its duration.
+func _register_numeric(number: LineEdit,key: String,step: float,minimum: float,maximum: float,scale: float=1.0) -> void:
+	numeric_fields[key]={"control":number,"scale":scale}
+	number.tooltip_text+=" · Drag horizontally; Shift for precision; Esc cancels"
+	number.gui_input.connect(func(event):_numeric_input(number,key,step,minimum,maximum,event))
+	number.focus_exited.connect(func():
+		if numeric_drag.get("key","")==key:numeric_drag.clear()
+		_sync_numeric_fields(""))
+
+func _field_value(key: String) -> Variant:
+	var part: Dictionary=view.prototype if placement_inspector else _selected_part()
+	if part.is_empty():return null
+	if key.begins_with("functional."):
+		var parameter:=key.trim_prefix("functional.")
+		if part.type=="electrical":
+			var schema:=Electrical.property_schema(part,_definitions())
+			return schema.get(parameter,{}).get("value",null)
+		return part.get("parameters",{}).get(parameter,null)
+	var field:=key.left(-1)
+	if not part.has(field) or not key.right(1).is_valid_int():return null
+	var axis:=int(key.right(1))
+	return float(part[field][axis])*(1.0 if field=="rotation" else 1000.0)
+
+func _sync_numeric_fields(except_key: String="",force: bool=false) -> void:
+	field_sync=true
+	for key in numeric_fields:
+		if key==except_key and not force:continue
+		var control: LineEdit=numeric_fields[key].control
+		if not is_instance_valid(control):continue
+		var value: Variant=_field_value(key)
+		if not (value is float or value is int):continue
+		var displayed:=float(value)*float(numeric_fields[key].scale)
+		control.text=String.num(displayed,10 if key.begins_with("functional.") else 4)
+	field_sync=false
+
+func _restore_numeric(key: String,message: String) -> void:
+	if not numeric_fields.has(key):return
+	invalid_fields.erase(key)
+	_sync_numeric_fields("",true)
+	status.text=message
+
+func _numeric_input(number: LineEdit,key: String,step: float,minimum: float,maximum: float,event: InputEvent) -> void:
+	if locked or workspace=="simulate":return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			if not number.text.is_valid_float():return
+			numeric_drag={"key":key,"start_x":event.position.x,"value":float(number.text),"active":false}
+		elif numeric_drag.get("key","")==key:
+			if numeric_drag.get("active",false):
+				_sync_numeric_fields("",true)
+				number.accept_event()
+			numeric_drag.clear()
+	elif event is InputEventMouseMotion and numeric_drag.get("key","")==key and event.button_mask&MOUSE_BUTTON_MASK_LEFT:
+		if not numeric_drag.get("active",false):
+			if absf(event.position.x-float(numeric_drag.start_x))<4.0:return
+			numeric_drag.active=true
+			numeric_drag.before=blueprint.duplicate(true)
+			numeric_drag.prototype=view.prototype.duplicate(true)
+			numeric_drag.undo=undo.duplicate(true)
+			numeric_drag.redo=redo.duplicate(true)
+			field_edit_key=""
+		numeric_drag.value=clampf(float(numeric_drag.value)+event.relative.x*step*(0.1 if event.shift_pressed else 1.0),minimum,maximum)
+		number.text=String.num(float(numeric_drag.value),10)
+		number.text_changed.emit(number.text)
+		# A blocked or rounded value is authoritative; avoid accumulating an
+		# inaccessible distance behind the obstruction when reversing the drag.
+		if number.text.is_valid_float():numeric_drag.value=float(number.text)
+		number.accept_event()
+	elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE and numeric_drag.get("active",false):
+		_cancel_numeric_drag()
+		number.accept_event()
+
+func _cancel_numeric_drag() -> bool:
+	if not numeric_drag.get("active",false):return false
+	var restore: Dictionary=numeric_drag.duplicate(true)
+	numeric_drag.clear()
+	undo.assign(restore.undo);redo.assign(restore.redo)
+	field_edit_key=""
+	view.prototype=restore.prototype
+	_install_blueprint(restore.before,true)
+	_update_placement_metrics()
+	status.text="Numeric drag cancelled"
+	return true
+
 func _numeric_text(field: String,axis: int,raw: String) -> void:
 	if locked or field_sync:return
 	if not raw.is_valid_float() or not is_finite(float(raw)):
@@ -825,6 +918,13 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 		invalid_fields.erase(key)
 		_status()
 		return
+	var limited_message:=""
+	if view.obstruct_enabled and selection.size()==1 and numeric_fields.has(key):
+		var limit:=Transforms.inspector_limit(blueprint,candidate,str(selection[0]),key,_definitions())
+		candidate=limit.design
+		limited_message=str(limit.warning)
+		if candidate==blueprint and not limited_message.is_empty():
+			_restore_numeric(key,limited_message);return
 	candidate=P.move_routes(blueprint,candidate)
 	for part in candidate.parts:
 		if part.get("type")=="electrical":
@@ -841,6 +941,7 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 		if not key.is_empty():invalid_fields[key]=true
 		status.text=error
 		view.set_blueprint(blueprint)
+		_restore_numeric(key,error)
 		return
 	if not allow_empty_title:
 		for part in candidate.parts:
@@ -854,16 +955,19 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 		if not key.is_empty():invalid_fields[key]=true
 		status.text=group_error
 		view.set_blueprint(blueprint)
+		_restore_numeric(key,group_error)
 		return
 	invalid_fields.erase(key)
 	var now:=Time.get_ticks_msec()
-	if key.is_empty() or field_edit_key!=key or now-field_edit_time>750:
+	if key.is_empty() or field_edit_key!=key or (now-field_edit_time>750 and not numeric_drag.get("active",false)):
 		undo.append(blueprint.duplicate(true))
 		if undo.size()>40:undo.pop_front()
 	field_edit_key=key
 	field_edit_time=now
 	redo.clear()
 	_install_blueprint(candidate,rebuild)
+	_sync_numeric_fields(key,not limited_message.is_empty())
+	if not limited_message.is_empty():status.text=limited_message
 
 func _install_blueprint(candidate: Dictionary,rebuild: bool) -> void:
 	blueprint=candidate.duplicate(true)
@@ -951,6 +1055,7 @@ func set_locked(on: bool) -> void:
 func handle_key(event: InputEventKey) -> bool:
 	if locked:return true
 	if event.keycode==KEY_ESCAPE:
+		if _cancel_numeric_drag():return true
 		if view.cancel_action():return true
 		if view.tool!="select":_tool("select");return true
 		return false
@@ -1156,14 +1261,22 @@ func _functional_inspector(part: Dictionary) -> void:
 		else:
 			var number:=LineEdit.new()
 			number.custom_minimum_size.x=78;number.add_theme_constant_override("minimum_character_width",5)
-			number.text=String.num(float(current),12)
-			number.tooltip_text=str(field.get("unit",""))+" · "+str(field.get("minimum",field.get("min","")))+" … "+str(field.get("maximum",field.get("max","")))
+			var unit:=str(field.get("unit",""))
+			var multiplier:=1000.0 if unit=="m" else 1.0
+			number.text=String.num(float(current)*multiplier,10)
+			var minimum:=float(field.get("minimum",field.get("min",-1e15)))*multiplier
+			var maximum:=float(field.get("maximum",field.get("max",1e15)))*multiplier
+			number.tooltip_text=("mm" if unit=="m" else unit)+" · "+str(minimum)+" … "+str(maximum)
 			row.add_child(number)
-			if not str(field.get("unit","")).is_empty():_label(row,str(field.unit))
+			if not unit.is_empty():_label(row,"mm" if unit=="m" else unit)
 			number.text_changed.connect(func(raw):
+				if field_sync:return
 				if not raw.is_valid_float() or not is_finite(float(raw)):
 					invalid_fields["functional."+str(field.key)]=true;status.text="Enter a finite functional value";return
-				_functional_change(str(field.key),float(raw)))
+				var value:=float(raw)/multiplier
+				if field.get("type")=="int" and numeric_drag.get("active",false):value=roundf(value)
+				_functional_change(str(field.key),value))
+			_register_numeric(number,"functional."+str(field.key),maxf(float(field.get("step",maxf(absf(float(current))*.01,1e-10)))*multiplier,1e-12),minimum,maximum,multiplier)
 	if part.get("type")=="electrical":
 		var catalog_id:=str(part.get("parameters",{}).get("catalog_id",""))
 		var entry:=Electrical.entry(part,_definitions())
@@ -1178,17 +1291,18 @@ func _functional_change(key: String,value: Variant) -> void:
 		var next:=view.prototype.duplicate(true)
 		if next.type=="electrical":
 			var configured:=Electrical.configure_property(next,key,value,_definitions())
-			if not configured.get("ok",false):status.text=str(configured.get("error","Invalid value"));return
+			if not configured.get("ok",false):_restore_numeric("functional."+key,str(configured.get("error","Invalid value")));return
 			next=configured.part
 		else:
 			next.parameters[key]=value
 			next=Mechanics.normalize(next)
 			var issue:=Mechanics.part_error(next)
-			if not issue.is_empty():status.text=issue;return
+			if not issue.is_empty():_restore_numeric("functional."+key,issue);return
 		view.prototype=next
 		_update_placement_metrics()
 		invalid_fields.erase("functional."+key)
-		view.cancel_action()
+		view.refresh_placement_preview()
+		_sync_numeric_fields("functional."+key)
 		status.text="Placement configuration updated"
 		return
 	if selection.size()!=1:return
@@ -1198,7 +1312,7 @@ func _functional_change(key: String,value: Variant) -> void:
 		if part.id!=selection[0]:continue
 		if part.get("type")=="electrical":
 			var configured:=Electrical.configure_property(part,key,value,_definitions())
-			if not configured.get("ok",false):invalid_fields["functional."+key]=true;status.text=str(configured.get("error","Invalid value"));return
+			if not configured.get("ok",false):_restore_numeric("functional."+key,str(configured.get("error","Invalid value")));return
 			candidate.parts[i]=configured.part
 		else:
 			if not part.has("parameters"):part.parameters={}

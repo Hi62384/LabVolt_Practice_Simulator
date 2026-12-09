@@ -112,3 +112,45 @@ static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion:
 			else:bad=middle
 		return {"design":result,"warning":issue,"fraction":good}
 	return {"design":result,"warning":"Transform stopped at the checked collision interval" if good<1.0 else "","fraction":good}
+
+
+## Apply typed inspector geometry edits with the same swept rules as gizmos.
+## Discrete functional settings must be accepted or rejected as a whole.
+static func inspector_limit(before: Dictionary,after: Dictionary,id: String,key: String,definitions: Dictionary={}) -> Dictionary:
+	var original: Dictionary={}
+	var target: Dictionary={}
+	var index:=-1
+	for part in before.parts:
+		if part.id==id:original=part;break
+	for i in after.parts.size():
+		if after.parts[i].id==id:target=after.parts[i];index=i;break
+	if original.is_empty() or target.is_empty():return {"design":after,"warning":""}
+	var motion:=P.center(original).distance_to(P.center(target))+P.dimensions(original).distance_to(P.dimensions(target))
+	motion+=deg_to_rad(P.vector(original.rotation).distance_to(P.vector(target.rotation)))*maxf(P.dimensions(original).length(),P.dimensions(target).length())
+	if motion<=1e-12:return {"design":after,"warning":""}
+	if key.begins_with("position"):
+		var delta:=P.center(target)-P.center(original)
+		var limit:=translation_limit(before.parts,[id],delta)
+		var result:=after.duplicate(true)
+		result.parts[index].position=P.encode(P.center(original)+delta*float(limit.fraction))
+		return {"design":result,"warning":("Obstructed by "+str(limit.warning)) if float(limit.fraction)<1.0 else ""}
+	var parameter:=key.trim_prefix("functional.")
+	if key.begins_with("functional."):
+		if original.type=="electrical":return {"design":after,"warning":""}
+		if parameter in ["teeth","segments","starts","handedness","turns","pole_pairs"]:return {"design":after,"warning":""}
+		if not original.parameters.has(parameter) or not target.parameters.has(parameter):return {"design":after,"warning":""}
+	elif not key.begins_with("dimensions") and not key.begins_with("rotation"):
+		return {"design":after,"warning":""}
+	var make:=func(fraction: float)->Dictionary:
+		var result:=after.duplicate(true)
+		var part:=original.duplicate(true)
+		if key.begins_with("dimensions"):
+			part=P.normalize_dimensions(original,P.dimensions(original).lerp(P.dimensions(target),fraction))
+		elif key.begins_with("rotation"):
+			part.rotation=P.encode(P.vector(original.rotation).lerp(P.vector(target.rotation),fraction))
+		else:
+			part.parameters[parameter]=lerpf(float(original.parameters[parameter]),float(target.parameters[parameter]),fraction)
+			part=Mechanics.normalize(part)
+		result.parts[index]=part
+		return result
+	return sweep(before,[id],make,motion,definitions)
