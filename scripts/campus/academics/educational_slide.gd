@@ -137,7 +137,7 @@ static func generated_input_error(spec: Variant) -> String:
 		if not AnimationDocument._number(beat.get("inspection_ms",0),0.,3500.):return "Inspection time must be a finite number."
 	return ""
 
-static func normalize_generated(spec: Dictionary) -> Dictionary:
+static func normalize_generated(spec: Dictionary,construction_receipts: Dictionary={}) -> Dictionary:
 	var result: Dictionary=spec.duplicate(true)
 	# Partial authoring documents can be normalized without a title or
 	# narration. Full structural admission remains the responsibility of
@@ -155,10 +155,17 @@ static func normalize_generated(spec: Dictionary) -> Dictionary:
 	for raw in result.elements:
 		if not raw is Dictionary or not raw.get("id") is String:continue
 		by_id[raw.id]=raw
-		if raw.get("kind","")=="animation" and raw.get("scene") is Dictionary and raw.scene.get("objects") is Array:
-			_normalize_scene_style(raw.scene)
+		if raw.get("kind","")=="animation" and raw.get("scene") is Dictionary and (raw.scene.get("objects") is Array or raw.scene.has("construction")):
+			if raw.scene.get("objects") is Array:_normalize_scene_style(raw.scene)
 			var canonical_scene:=AnimationDocument.normalize_authoring_scene(raw.scene)
-			if canonical_scene.get("ok",false):raw.scene=canonical_scene.scene
+			if canonical_scene.get("ok",false):
+				if not canonical_scene.get("construction_metrics",{}).is_empty():
+					construction_receipts[raw.id]={"metrics":canonical_scene.construction_metrics,"source_map":canonical_scene.get("construction_source_map",{})}
+				raw.scene=canonical_scene.scene
+			# Leave invalid construction intact for the compiler to reject with
+			# its precise authoring error; never invent an empty valid scene.
+			if not raw.scene.get("objects") is Array:continue
+			_normalize_scene_style(raw.scene)
 			SemanticVisuals.repair_label_spacing(raw.scene)
 			animation_ids[raw.id]=raw.scene
 			for object in raw.scene.objects:
@@ -558,15 +565,17 @@ static func source_reference(stage: Dictionary,fact: Dictionary) -> Dictionary:
 static func build(stage: Dictionary,item: Dictionary,fallback_diagram: String="",previous_commands: Dictionary={}) -> Dictionary:
 	var original: Variant=item.get("original_slide",item.get("slide",{}))
 	var generated: bool=stage.get("generated_presentation",false)
+	var construction_receipts: Dictionary={}
 	var source: Variant=item.get("slide",original) if generated else Presentation.legacy_beats(item.get("slide",original),str(item.get("narration","")))
 	if generated:
 		var shape_error: String=generated_input_error(source)
 		if not shape_error.is_empty():
 			return {"ok":false,"errors":[shape_error],"origin":"ai_session_presentation","recovery":"regenerate_failed_minisegment","session_id":str(stage.get("presentation_session_id",""))}
-		source=normalize_generated(source)
+		source=normalize_generated(source,construction_receipts)
 		source.prepared_direct=true
 		source.session_id=str(stage.get("presentation_session_id",""))
 	var authored: Dictionary=compile(source,int(stage.get("index",0)))
+	if not construction_receipts.is_empty():authored.construction_receipts=construction_receipts
 	# A structurally invalid partial document is not a safe input to the
 	# semantic and quality reviewers. Return precise compiler diagnostics.
 	if generated and not authored.get("ok",false):

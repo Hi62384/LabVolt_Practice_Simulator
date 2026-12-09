@@ -3,6 +3,7 @@ extends RefCounted
 ## in a shared 960 × 520 canvas. Rejected documents never replace live state.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
+const Construction=preload("res://scripts/procedural_animation/construction.gd")
 const Relationships=preload("res://scripts/procedural_animation/model_relationships.gd")
 const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
 const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
@@ -204,10 +205,17 @@ static func normalize_time_constant_alias(scene: Dictionary) -> Dictionary:
 static func normalize_authoring_scene(source: Variant) -> Dictionary:
 	if not source is Dictionary:return _fail("Scene must be an object.")
 	if JSON.stringify(source).to_utf8_buffer().size()>MAX_BYTES_V2:return _fail("Scene is too large before normalization.")
-	var aliases:=Authoring.normalize(source)
+	# Construction is an authoring operation, never a second runtime. Expand
+	# novel recipes and actions before the same aliases, model checks, layout
+	# and renderer that validate hand-authored scenes. Keep its receipts out
+	# of the canonical document so exports/replay need no authoring library.
+	var construction:=Construction.expand(source)
+	if not construction.ok:return construction
+	var aliases:=Authoring.normalize(construction.scene)
 	if not aliases.ok:return aliases
 	var scene: Dictionary=aliases.scene
-	var repairs: Array=aliases.repairs
+	var repairs: Array=construction.get("repairs",[]).duplicate()
+	repairs.append_array(aliases.repairs)
 	if scene.get("objects") is Array:
 		for object in scene.objects:
 			if not object is Dictionary:continue
@@ -255,7 +263,7 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 		if not composed.ok:return composed
 		scene=composed.scene
 		repairs.append_array(composed.get("repairs",[]))
-	return {"ok":true,"scene":scene,"repairs":repairs,"issues":[],"errors":[]}
+	return {"ok":true,"scene":scene,"repairs":repairs,"issues":[],"errors":[],"construction_metrics":construction.get("metrics",{}),"construction_source_map":construction.get("source_map",{})}
 
 static func _validate_clock(scene: Dictionary) -> Dictionary:
 	var simulation: Variant=scene.get("simulation",{})
@@ -691,7 +699,7 @@ static func compile(raw: Variant) -> Dictionary:
 			visited.append(parent)
 			parent=objects[parent].get("parent","")
 	if JSON.stringify(raw).to_utf8_buffer().size()>(MAX_BYTES_V2 if modern else MAX_BYTES):return _fail("Scene is too large.")
-	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"spatial_scenes":spatial_scenes,"relation_programs":relation_programs,"derived_programs":derived_programs,"derived_order":derived_order,"trajectory_programs":trajectory_programs,"normalization_repairs":normalized.repairs,"has_motion":_has_motion(raw) or spatial_scenes.values().any(func(view):return view.motion) or not derived_check.animated.is_empty()}
+	return {"ok":true,"scene":raw.duplicate(true),"programs":programs,"names":names,"animated_plots":animated_plots,"animated_shades":animated_shades,"series":series,"camera_id":camera_id,"notation":notation,"cue_conditions":cue_conditions,"morph_tracks":morph_tracks,"parameter_names":parameter_names,"measure_programs":measure_programs,"paths":paths,"followers":followers,"anchors":anchors,"spatial_scenes":spatial_scenes,"relation_programs":relation_programs,"derived_programs":derived_programs,"derived_order":derived_order,"trajectory_programs":trajectory_programs,"normalization_repairs":normalized.repairs,"construction_metrics":normalized.get("construction_metrics",{}),"construction_source_map":normalized.get("construction_source_map",{}),"has_motion":_has_motion(raw) or spatial_scenes.values().any(func(view):return view.motion) or not derived_check.animated.is_empty()}
 
 static func sample_trajectory(spec: Dictionary,programs: Dictionary,values: Array) -> Dictionary:
 	var points: Array=[]
@@ -1062,7 +1070,7 @@ static func _relative_cycle(id: String,objects: Dictionary,visited: Array) -> bo
 
 static func supported_capabilities() -> Array:
 	var composition: Script=load("res://scripts/procedural_animation/semantic_composition.gd")
-	return CAPABILITIES.duplicate()+["shared_models","simulation_clock","parametric_trajectories","parameter_progress","transition_events","numerical_diagnostics","readable_outlines","terminal_polarity"]+composition.supported_capabilities()
+	return CAPABILITIES.duplicate()+["shared_models","simulation_clock","parametric_trajectories","parameter_progress","transition_events","numerical_diagnostics","readable_outlines","terminal_polarity"]+composition.supported_capabilities()+Construction.supported_capabilities()
 
 static func prompt_schema(detailed: bool=true,requested: Array=[]) -> String:
 	var core:="""Safe JSON scene {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 <=32KB/96 objects/12 parameters/32 derived; V1 <=12KB/36 objects. IDs <=24 letters/digits/underscore, start with letter; model names lowercase. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex; bright ink on #0b2030, omit fill for transparency.
@@ -1082,6 +1090,8 @@ Object quantity:{name:'current',channel:'vector_x'|'vector_y'|'vector_magnitude'
 	if detailed or not requested.is_empty():
 		for capability in sections:
 			if detailed or capability in requested:core+="\n"+str(sections[capability])
+	if detailed or "construction" in requested:
+		core+="\n"+Construction.prompt_schema()
 	if detailed or "composition" in requested:
 		var composition: Script=load("res://scripts/procedural_animation/semantic_composition.gd")
 		core+="\n"+composition.prompt_schema()

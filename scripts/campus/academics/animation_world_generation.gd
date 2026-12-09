@@ -355,7 +355,9 @@ class RequestCapture extends Node:
 			return response.merged({"ok":false,"code":"incomplete_response","repair_code":"repeated_candidate","error":"The repair repeated an already rejected scene without improvement."},true)
 		seen_candidates[fingerprint]=true
 
-		var repairs:=Repair.local_formatting(item)
+		var construction_receipts: Dictionary={}
+		var repairs:=Repair.local_formatting(item,construction_receipts)
+		if not construction_receipts.is_empty():record.construction=construction_receipts
 		if not repairs.is_empty():
 			record.local_repairs=repairs
 			repair_history.append({"id":"local_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"kind":"deterministic","changes":repairs,"accepted":true,"validation":"complete scene recompiled; full presentation validation follows"})

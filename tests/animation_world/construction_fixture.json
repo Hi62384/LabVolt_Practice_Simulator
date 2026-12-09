@@ -1,0 +1,123 @@
+{
+  "narration": "This custom wheel has twelve spokes fixed to a central hub. As the wheel turns, the spokes and rim keep their positions relative to the hub.",
+  "scene": {
+    "version": 2,
+    "title": "Custom wheel construction",
+    "duration": 8,
+    "loop": false,
+    "construction": {
+      "recipes": {
+        "wheel": {
+          "parameters": {
+            "radius": 116,
+            "ink": "82c8dc"
+          },
+          "parts": [
+            {
+              "id": "rim",
+              "type": "circle",
+              "radius": "$radius",
+              "stroke": 9,
+              "color": "$ink"
+            },
+            {
+              "id": "hub",
+              "type": "circle",
+              "radius": 17,
+              "fill": "ffc671",
+              "color": "ffc671"
+            },
+            {
+              "id": "spokes",
+              "repeat": {
+                "kind": "radial",
+                "count": 12,
+                "radius": 17
+              },
+              "parts": [
+                {
+                  "id": "rod",
+                  "type": "line",
+                  "width": "=radius-23",
+                  "height": 0,
+                  "stroke": 5,
+                  "color": "$ink"
+                }
+              ]
+            },
+            {
+              "id": "mark",
+              "type": "circle",
+              "x": "=radius",
+              "radius": 8,
+              "fill": "ff8184",
+              "color": "ff8184"
+            }
+          ]
+        }
+      },
+      "parts": [
+        {
+          "id": "stand",
+          "type": "path",
+          "points": [
+            [
+              365,
+              415
+            ],
+            [
+              480,
+              297
+            ],
+            [
+              595,
+              415
+            ]
+          ],
+          "stroke": 10,
+          "color": "557487"
+        },
+        {
+          "id": "rotor",
+          "use": "wheel",
+          "x": 480,
+          "y": 290
+        },
+        {
+          "id": "axle",
+          "type": "circle",
+          "x": 480,
+          "y": 290,
+          "radius": 7,
+          "fill": "0b2030",
+          "color": "e2edf4"
+        },
+        {
+          "id": "name",
+          "type": "text",
+          "text": "Twelve spokes \u00b7 one assembly",
+          "x": 240,
+          "y": 145,
+          "width": 550,
+          "font": 28
+        },
+        {
+          "id": "note",
+          "type": "text",
+          "text": "Fixed hub connections",
+          "x": 325,
+          "y": 465,
+          "width": 400,
+          "font": 24
+        }
+      ],
+      "actions": [
+        {
+          "op": "spin",
+          "target": "rotor",
+          "rate": 45
+        }
+      ]
+    }
+  }
+}

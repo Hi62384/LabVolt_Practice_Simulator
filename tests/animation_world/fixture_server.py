@@ -20,6 +20,7 @@ from http.server import BaseHTTPRequestHandler
 
 TIDES = json.loads(Path(__file__).with_name("tides_recorded.json").read_text(encoding="utf-8"))
 CATALYST = json.loads(Path(__file__).with_name("catalyst_recorded.json").read_text(encoding="utf-8"))
+CONSTRUCTION = json.loads(Path(__file__).with_name("construction_fixture.json").read_text(encoding="utf-8"))
 EXAMPLES = [
     "Explain how a pulley trades pulling distance for force. Animate the rope and rising load.",
     "Explain how a seed germinates. Animate roots and a shoot growing toward light.",
@@ -174,6 +175,18 @@ def reported_topic_plan(request: str) -> dict:
 
 def illustration(narration: str, concept_ids: list[str]) -> dict:
     """A small authored motion document, not a pretend general AI generator."""
+    if narration == CONSTRUCTION["narration"]:
+        sentences = re.split(r"(?<=[.!?])\s+", narration)
+        return {"method": "brief_explanation", "purpose": "Observe the preserved attachments in a custom rotating assembly.",
+                "concept_ids": concept_ids, "depends_on": [], "slide": {
+                    "title": "A wheel built from a custom recipe", "elements": [
+                        {"id": "motion", "kind": "animation", "stage": 0,
+                         "scene": copy.deepcopy(CONSTRUCTION["scene"])}],
+                    "beats": [{"id": f"b{i + 1}", "narration": sentence, "stage": 0,
+                               "intent": "continuous", "focus_ids": ["motion.rotor"],
+                               "reveal_ids": ["motion"] if i == 0 else [],
+                               "animation_windows": {"motion": [i * 4, (i + 1) * 4]}}
+                              for i, sentence in enumerate(sentences)]}}
     sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", narration) if part.strip()]
     scene = {
         "version": 1, "title": "Observe a changing position", "duration": 12,

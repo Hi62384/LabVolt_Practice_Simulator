@@ -47,7 +47,8 @@ def main() -> int:
     thread.start()
     tests = [] if args.only_character else ["test_host_openai_client", "test_teacher_ai", "test_openai_evaluation"]
     tests.extend(["test_character_http_transport", "test_character_background_http", "test_text_stream_http"])
-    tests.append("test_animation_document_transport")
+    if not args.only_character:
+        tests.append("test_animation_document_transport")
     if args.only_lecture:
         tests = ["test_lecture_response_limits", "test_semantic_context_budget", "test_speech_transcript", "test_assessment_provider_contract"]
     if args.only_animation:

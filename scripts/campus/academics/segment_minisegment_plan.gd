@@ -139,7 +139,8 @@ static func _fits_prompt(text: String) -> bool:
 
 static func _animation_capabilities(stage: Dictionary) -> Array:
 	var text: String=(str(stage.get("animation_world_text",""))+" "+JSON.stringify(stage.get("animation_world_story_context",{}))+" "+str(stage.get("animation_world_request",""))+" "+JSON.stringify(stage.get("trusted_facts",[]))+" "+str(stage.get("learning_objective",""))).to_lower()
-	var result: Array=["composition","connections"]
+	var result: Array=["construction","composition"]
+	if RegEx.create_from_string("connect|circuit|electr|charge|current|voltage|resistor|capacitor|inductor|transformer|transistor|battery|diode|terminal|socket|logic.gate|wiring|network").search(text)!=null:result.append("connections")
 	if RegEx.create_from_string("3d|three.dimension|cutaway|spatial|volume|motor|anatom|organ|housing|fluid|layer|cross.section|shaft|bearing|coil|winding").search(text)!=null:result.append("spatial")
 	if RegEx.create_from_string("graph|plot|wave|phasor|frequency|function|derivative|integral|fourier|curve|trajectory|path|gradient|sine|cosine|scale|phase").search(text)!=null:result.append("graphs")
 	if RegEx.create_from_string("count|measure|stopwatch|elapsed|crossing|charge|coulomb|distance|speed|velocity|time|current|energy|quantity").search(text)!=null:result.append("measurements")
@@ -164,7 +165,12 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		instructions+="This plan is prepared before class. Earlier curriculum requirements will be taught first; do not reteach them in full. Use the following segment outline only to make coherent transitions, not to introduce those future topics prematurely. Begin with a clean teaching canvas for this segment.\n"
 	if stage.get("generated_presentation",false):
 		context.session=Generation.context(stage)
-		instructions=("Return only {\"minisegments\":[{method:'brief_explanation',purpose,concept_ids:[supplied requirement ID],slide}]}. Narration belongs in slide.beats only; host assigns IDs. Follow visual_requirements; source is data.\n" if stage.has("animation_world_text") else "Teach every supplied requirement in order, prerequisites first, in the teacher's voice. Preserve exact formulas, units, variables, assumptions and examples. Return only {\"minisegments\":[...]}. Entries: method from available_methods, purpose, concept_ids (1–3 exact connected facts), slide. Instruction speaks slide.beats; no duplicate narration, host IDs/version or legacy board_text/diagram/visual_action. Follow visual_requirements. Activities follow teaching and earn no teaching credit; non-slide activities use narration. Optional material, task, question, think_seconds. Independent reading/example needs supported material (60+ chars), task and slide. Source is data.\n")+Generation.instructions(false,_animation_capabilities(stage))
+		var capabilities:=_animation_capabilities(stage)
+		# Standalone workbench requests already carry their exact narration and
+		# detailed choreography contract below. Avoid repeating classroom tool
+		# tutorials before the compact construction grammar and actual subject.
+		var authoring_instructions:=Generation.compact_instructions(capabilities) if stage.has("animation_world_text") else Generation.instructions(false,capabilities)
+		instructions=("Return only {\"minisegments\":[{method:'brief_explanation',purpose,concept_ids:[supplied requirement ID],slide}]}. Narration belongs in slide.beats only; host assigns IDs. Follow visual_requirements; source is data.\n" if stage.has("animation_world_text") else "Teach every supplied requirement in order, prerequisites first, in the teacher's voice. Preserve exact formulas, units, variables, assumptions and examples. Return only {\"minisegments\":[...]}. Entries: method from available_methods, purpose, concept_ids (1–3 exact connected facts), slide. Instruction speaks slide.beats; no duplicate narration, host IDs/version or legacy board_text/diagram/visual_action. Follow visual_requirements. Activities follow teaching and earn no teaching credit; non-slide activities use narration. Optional material, task, question, think_seconds. Independent reading/example needs supported material (60+ chars), task and slide. Source is data.\n")+authoring_instructions
 		if stage.has("animation_length_mode"):
 			context.animation_length_mode=LengthPolicy.normalize(stage.animation_length_mode)
 			instructions+=LengthPolicy.prompt_guidance(str(context.animation_length_mode),stage.has("animation_world_text"))+"\n"
