@@ -85,6 +85,24 @@ func test_model() -> void:
 		var current:=10./sqrt(100.+x*x)
 		check(absf(cursor.x-f)<.02 and absf(cursor.y-current)<.001,"Graph cursor follows the same frequency and physical model at "+str(at))
 
+func test_path_follow() -> void:
+	var source: Dictionary={"title":"Route motion","objects":[{"id":"track","shape":"path","size":[4,1],"points":[[-2,0],[0,0],[2,1]]},{"id":"marker","shape":"sphere","size":[.4,.4]}],"beats":[{"say":"The marker follows the first part of the route.","focus":["marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":.5}]},{"say":"The marker continues along the same route to its end.","focus":["marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":1.}]}]}
+	var compiled:=compile_fixture(source)
+	if compiled.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(compiled.slide.elements[0].scene),"Route motion loads in production playback")
+	if player.scene.is_empty():return
+	var ids: Dictionary=compiled.receipt.identities
+	for at in [0.,4.,8.]:
+		player.seek(float(at))
+		var path: Dictionary=player.path_geometry(ids.track.body)
+		var expected: Dictionary=preload("res://scripts/procedural_animation/motion_math.gd").path_sample(path,float(at)/8.)
+		var target: Vector2=player.object_pose(player.objects[ids.track.body]).transform*expected.position
+		var actual: Vector2=player.object_pose(player.objects[ids.marker.group]).transform.origin
+		check(actual.distance_to(target)<.002,"Path follower shares the rendered route at "+str(at))
+	var invalid:=source.duplicate(true);invalid.beats[1].actions[0].from=.2
+	check(not Semantic.compile(invalid).ok,"Discontinuous route progress is rejected")
+
 func test_limits() -> void:
 	var invalid:=atom();invalid.objects[0].inside="nucleus"
 	check(not Semantic.compile(invalid).ok,"Cyclic attachment graph fails deterministically")
@@ -128,7 +146,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_limits()
+	test_atom();test_mechanism();test_model();test_path_follow();test_limits()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

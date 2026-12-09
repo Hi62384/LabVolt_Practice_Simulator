@@ -266,7 +266,11 @@ static func _animate(object: Dictionary,channel: String,start: float,end: float,
 
 static func _visibility(object: Dictionary,at: float,show: bool) -> void:
 	if at==0.:object.alpha=1. if show else 0.
-	else:_animate(object,"alpha",at,at+.12,1. if show else 0.)
+	else:
+		# Visibility is a narration event, not an animation that starts after
+		# the first spoken words. A millisecond transition avoids an invalid
+		# duplicate timestamp while ensuring the next beat starts visibly.
+		_animate(object,"alpha",maxf(0.,at-.001),at,1. if show else 0.)
 
 static func _fit_font(text: String,width: float) -> int:
 	for size in range(29,21,-1):
@@ -480,6 +484,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	for name in deferred:
 		if int(deferred[name])>0:by_id[records[name].id].alpha=0.
 	var sweeps: Dictionary={}
+	var followers: Dictionary={}
 	var annotation_count:=0
 	for i in beats.size():
 		var beat: Dictionary=beats[i]
@@ -491,7 +496,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		var actions: Variant=beat.get("actions",[])
 		if not actions is Array or actions.size()>8:return _fail("beats[%d].actions"%i,"Use at most eight coordinated actions per beat.")
 		for action in actions:
-			if not action is Dictionary or not _known(action,["op","target","by","factor","to","direction","distance","quantity"]):return _fail("beats[%d].actions"%i,"Unknown action fields.")
+			if not action is Dictionary or not _known(action,["op","target","by","factor","to","direction","distance","quantity","path","from","orient"]):return _fail("beats[%d].actions"%i,"Unknown action fields.")
 			var op: String=str(action.get("op",""))
 			if op=="sweep":
 				var quantity: String=str(action.get("quantity",""))
@@ -505,12 +510,21 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			var object: Dictionary=by_id[record.id]
 			var end:=at+BEAT_SECONDS*.92
 			match op:
+				"follow":
+					if object.type!="group" or not record.has("initial_position") or not str(record.parent_key).is_empty() or not action.get("path") is String or not records.has(action.path) or not Document._number(action.get("to"),0.,1.) or not Document._number(action.get("from",0.),0.,1.) or not action.get("orient",false) is bool:return _fail("beats[%d].follow"%i,"Follow needs an independent assembly, an existing path and progress in 0..1.")
+					var path: Dictionary=records[action.path]
+					if target==action.path or not by_id.has(path.body_id) or by_id[path.body_id].type!="path" or object.get("tracks",{}).has("x") or object.get("tracks",{}).has("y"):return _fail("beats[%d].follow"%i,"Follow cannot target itself, a non-path or an independently translated object.")
+					if followers.has(target):
+						var previous: Dictionary=followers[target]
+						if previous.path!=path.body_id or previous.orient!=action.get("orient",false) or (action.has("from") and not is_equal_approx(float(action.from),float(previous.events[-1].to))):return _fail("beats[%d].follow"%i,"Keep the same route and continuous progress between beats.")
+					else:followers[target]={"path":path.body_id,"orient":action.get("orient",false),"initial":float(action.get("from",0.)),"events":[]}
+					followers[target].events.append({"at":at,"to":float(action.to)})
 				"rotate":
 					if object.type!="group" or not Document._number(action.get("by"),-1440.,1440.) or not _animate(object,"rotation",at,end,_current(object,"rotation")+float(action.by)):return _fail("beats[%d].rotate"%i,"Rotate a physical assembly by finite degrees, once per beat.")
 				"expand","compress","scale":
 					if object.type!="group" or not Document._number(action.get("factor"),.1,4.) or not _animate(object,"scale",at,end,_current(object,"scale")*float(action.factor)):return _fail("beats[%d].scale"%i,"Scale a physical assembly by a bounded factor; no competing channels.")
 				"move":
-					if object.type!="group" or not record.has("initial_position"):return _fail("beats[%d].move"%i,"Move a physical assembly, not a plot or link.")
+					if object.type!="group" or not record.has("initial_position") or followers.has(target):return _fail("beats[%d].move"%i,"Move a physical assembly without conflicting route motion.")
 					var delta:=Vector2.ZERO
 					if action.has("to"):
 						if not records.has(action.to) or not records[action.to].has("absolute_center") or not str(record.parent_key).is_empty():return _fail("beats[%d].move"%i,"Move-to needs a root part and an existing fixed physical target.")
@@ -529,7 +543,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 					if not body.get("tracks",{}).has("progress"):body.progress=0.
 					if not _animate(body,"progress",at,end,1.):return _fail("beats[%d].draw"%i,"Conflicting trace action.")
 				_:
-					return _fail("beats[%d].actions"%i,"Unsupported action "+op+". Use move, rotate, scale, expand, compress, draw or sweep; describe unusual motion with bounded bindings.")
+					return _fail("beats[%d].actions"%i,"Unsupported action "+op+". Use move, follow, rotate, scale, expand, compress, draw or sweep; describe unusual motion with bounded bindings.")
 		var annotations: Variant=beat.get("annotations",[])
 		if not annotations is Array or annotations.size()>3:return _fail("beats[%d].annotations"%i,"Use at most three essential short callouts at a time.")
 		var labels: Array=annotations.duplicate(true)
@@ -551,6 +565,21 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 				if not label.quantity is String or not label.get("unit","") is String:return _fail("beats[%d].annotations"%i,"Readout needs a declared model quantity and unit.")
 				var readout: Dictionary={"id":"label%d"%annotation_count,"type":"value","x":x+8.,"y":487.,"width":width-16.,"font":24.,"unit":label.get("unit",""),"color":"e2edf4","start":at,"end":stop,"layer":30,"quantity":{"name":label.quantity,"channel":"value","unit":label.get("unit",""),"drive":true}}
 				scene.objects.append(readout);annotation_count+=1
+	# A single safe numeric expression drives the original path evaluator.
+	# All beat intervals and intermediate states remain seekable.
+	for name in followers:
+		var follower: Dictionary=followers[name]
+		var prior:=float(follower.initial)
+		var expression:=str(prior)
+		var last:=-1.
+		for event: Dictionary in follower.events:
+			if event.at==last:return _fail("follow."+str(name),"Only one route action per beat.")
+			last=event.at
+			expression+="+("+str(float(event.to)-prior)+")*clampf((t-"+str(event.at)+")/"+str(BEAT_SECONDS*.92)+",0,1)"
+			prior=float(event.to)
+		var object: Dictionary=by_id[records[name].id]
+		object.x=0.;object.y=0.
+		object.follow={"path":follower.path,"progress":expression,"rotate":follower.orient}
 	for name in sweeps:
 		var parameter: Array=scene.parameters[name]
 		var previous:=float(parameter[0])

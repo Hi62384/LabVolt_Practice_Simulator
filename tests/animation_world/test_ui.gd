@@ -300,14 +300,17 @@ func run() -> void:
 	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit()
 	ui.submit_button.pressed.emit()
 	check(ui._generating and not ui.input_field.editable and not ui.stop_button.disabled,"Submitting shows cancellable generation state")
-	check(ui.length_choice.disabled and ui._generation_job.options.animation_length_mode=="standard" and is_equal_approx(ui._generation_job.options.voice_speed,.85),"Generation snapshots the chosen length and voice speed and locks the selection")
+	check(ui.length_choice.disabled and ui._generation_job.options.animation_length_mode=="standard" and is_equal_approx(ui._generation_job.options.voice_speed,.85) and ui._generation_job.options.get("semantic_authoring",false),"Generation snapshots the chosen length and voice speed and locks the selection")
 	check(ui.progress_panel.visible and not ui.renderer.visible and "Narration" in ui.progress_body.text,"Active preview immediately shows readable progress and input narration")
 	for label in ["AC example","Any-topic example"]:
 		var example:=button(ui,label)
 		check(is_instance_valid(example) and example.disabled,"Example button locked while generation is active: "+label)
 		if is_instance_valid(example):example.pressed.emit()
 	check(ui.input_field.text==SCRIPT and ui.mode_choice.get_selected_metadata()=="segment","Programmatic example activation cannot change a running request's visible input")
-	check(await until(func():return ui.playback.state=="playing"),"Submitted text generates and plays in UI")
+	check(await until(func():return ui.playback.state=="playing"),"Submitted semantic text generates and plays in UI: "+str(ui._result.get("error","")))
+	if ui.playback.state!="playing":
+		host.queue_free();await process_frame
+		quit(1);return
 	check(ui.renderer.visible and not ui.empty_preview.visible and not ui.progress_panel.visible and not ui.subtitle.text.is_empty(),"Actual compiled renderer replaces progress panel for playback")
 	check("Planned visuals" in ui.progress_body.text and "Accuracy review passed" in ui.progress_body.text,"Actual draft and review progress are retained")
 	ui.pause_button.pressed.emit()
@@ -351,7 +354,7 @@ func run() -> void:
 	check(not "sk-test-" in ui.report_text() and not "sk-secretfixture" in ui.report_text() and not "privatedebug" in ui.report_text(),"Report excludes configured keys and nested secrets")
 	var report: Dictionary=JSON.parse_string(ui.report_text())
 	check(report.input_text==SCRIPT and report.status=="completed" and report.generation.ok,"Report identifies submitted input and completed pipeline")
-	check(report.generation.diagnostics.requests.size()==2 and report.playback.completed_audio_seconds>0.,"Report contains model requests plus actual audio evidence")
+	check(report.generation.diagnostics.requests.size()==2 and report.generation.diagnostics.pipeline=="semantic_animation_v1" and report.generation.diagnostics.has("semantic_compilation") and report.playback.completed_audio_seconds>0.,"Report contains model requests plus actual audio evidence")
 	check(report.validation.layers.narration_playback.status=="passed" and report.validation.layers.narration_playback.evidence.cue_alignment=="estimated_within_measured_utterance" and report.validation_status=="playable_with_limitations","Completed playback merges only its measured narration evidence and preserves estimated timing limitations")
 	if DisplayServer.get_name()!="headless" and client.supports_lecture_frames():
 		check(report.generation.diagnostics.requests.any(func(row):return row.purpose=="segment_review" and row.get("review_input","")=="rendered_frames"),"Native animation review sends actual bounded rendered frames through the provider")

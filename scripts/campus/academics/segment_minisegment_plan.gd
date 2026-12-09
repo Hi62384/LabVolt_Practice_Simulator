@@ -292,6 +292,14 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		instructions=instructions.replace(Generation.instructions(false,capabilities),Generation.compact_instructions(capabilities))
 		removed.append("duplicate_presentation_guidance")
 		text=instructions+JSON.stringify(context)
+	if not _fits_prompt(text) and stage.get("generated_presentation",false) and not stage.has("animation_world_text"):
+		# These repeated reminders describe host behavior already stated in
+		# the compact contract; keep all required facts, repair diagnostics,
+		# construction grammar and exact prerequisite material unchanged.
+		instructions=instructions.replace("Continue the same lesson; no repeated introduction, no future facts. Use short local visual IDs. Host assigns minisegment IDs.\n","Continue without repeating or adding future facts.\n")
+		instructions=instructions.replace("Repair only the supplied missing requirements. The host retains accepted minisegments; do not resubmit or rewrite them. Return only new minisegments for the supplied requirements in the normal envelope.\n","Repair only missing requirements; keep accepted work untouched.\n")
+		removed.append("duplicate_repair_instructions")
+		text=instructions+JSON.stringify(context)
 	return {"ok":_fits_prompt(text),"text":text,"chars":text.length(),"encoded_chars":JSON.stringify(text).length(),"removed_categories":removed,"error":"Required segment material exceeds the planning budget (%d chars, %d encoded)."%[text.length(),JSON.stringify(text).length()] if not _fits_prompt(text) else ""}
 
 static func _reveals_answer(answer: String,fields: Array) -> bool:

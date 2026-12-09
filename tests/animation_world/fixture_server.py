@@ -412,6 +412,28 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(400, {"error": {"message": "Expected bounded JSON context at end of prompt."}})
         if isinstance(context, dict):
             request = context.get("request")
+            if context.get("mode") in ("segment", "topic") and prompt.startswith("Return ONE compact JSON animation plan"):
+                narration = str(request)
+                if "AW_DELAY" in narration:
+                    time.sleep(.75)
+                if "AW_MALFORMED" in narration:
+                    return self.text("{not a complete JSON document")
+                if "AW_PROVIDER_FAIL" in narration:
+                    return self.reply(401, {"error": {"message": "Injected rejected credentials."}})
+                if context["mode"] == "topic":
+                    narration = "A bright marker moves along a straight path. Its position changes as time passes."
+                sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", narration) if part.strip()]
+                beats = []
+                for index, sentence in enumerate(sentences):
+                    beats.append({"say": sentence, "focus": ["track", "marker"], "intent": "process",
+                                  "actions": [{"op": "follow", "target": "marker", "path": "track",
+                                               "to": (index + 1) / len(sentences)}]})
+                return self.text({"title": "Motion observation",
+                                  "objects": [{"id": "track", "shape": "path", "size": [6, .3],
+                                               "points": [[-3, 0], [3, 0]], "material": "schematic"},
+                                              {"id": "marker", "shape": "sphere", "size": [.4, .4],
+                                               "material": "abstract"}],
+                                  "beats": beats})
             if isinstance(request, str) and request.startswith("AW_REASONING_") and "animation_length" in context:
                 effort = body.get("reasoning", {}).get("effort", "")
                 if request == "AW_REASONING_EXPLANATION_PERSISTENT" or (request == "AW_REASONING_RECOVERY" and effort == "high"):
