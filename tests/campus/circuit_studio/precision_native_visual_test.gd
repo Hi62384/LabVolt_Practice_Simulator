@@ -39,6 +39,16 @@ func _capture(name: String) -> bool:
 			if not image.get_pixel(x,y).is_equal_approx(first):return true
 	return false
 
+func _find_leaf(item: TreeItem,id: String) -> TreeItem:
+	if item==null:return null
+	if item.get_metadata(0)==id:return item
+	var child:=item.get_first_child()
+	while child!=null:
+		var found:=_find_leaf(child,id)
+		if found!=null:return found
+		child=child.get_next()
+	return null
+
 func _run() -> void:
 	if DisplayServer.get_name()=="headless":
 		printerr("Native visual fixture cannot run headless");quit(1);return
@@ -75,5 +85,32 @@ func _run() -> void:
 	await process_frame
 	if not await _capture("precision-handles"):
 		printerr("Native handle screenshot failed");quit(1);return
+	# The actual component library and scale row must leave the viewport
+	# functional, including at a smaller screen size.
+	var library_item:=_find_leaf(editor.library.get_root(),"material:softwood")
+	if library_item==null:printerr("Missing material tree entry");quit(1);return
+	var item_rect:=editor.library.get_item_area_rect(library_item,0)
+	var click_at:=editor.library.get_global_rect().position+item_rect.get_center()
+	_click(click_at,MOUSE_BUTTON_LEFT,true);_click(click_at,MOUSE_BUTTON_LEFT,false)
+	for i in 4:await process_frame
+	if editor.view.tool!="place" or editor.view.size.y<120 or editor.placement_bar.size.y>64.0:
+		printerr("Library click did not preserve the viewport and compact scale row");quit(1);return
+	if not await _capture("precision-placement-1280"):printerr("Placement screenshot failed");quit(1);return
+	root.size=Vector2i(960,600)
+	for i in 6:await process_frame
+	if editor.view.size.y<120 or editor.placement_bar.size.y>64.0 or editor.view.viewport.get_instance_id()!=initial_id:
+		printerr("Small window lost its construction viewport");quit(1);return
+	if not await _capture("precision-placement-960"):printerr("Compact placement screenshot failed");quit(1);return
+	root.size=Vector2i(1280,800)
+	for i in 4:await process_frame
+	# Real toolbar click with pointer remaining outside the viewport.
+	for mode in ["move","scale","rotate","select"]:
+		var control: Button=editor.active_buttons[mode]
+		click_at=control.get_global_rect().get_center()
+		_click(click_at,MOUSE_BUTTON_LEFT,true);_click(click_at,MOUSE_BUTTON_LEFT,false)
+		await process_frame
+		if editor.view.tool!=mode or not editor.view.hovered_handle.is_empty():
+			printerr("Tool change did not refresh immediately: "+mode);quit(1);return
+		if not await _capture("precision-tool-"+mode):printerr("Tool screenshot failed: "+mode);quit(1);return
 	print("PRECISION_NATIVE_VISUAL PASS")
 	quit(0)

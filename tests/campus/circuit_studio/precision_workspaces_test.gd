@@ -54,7 +54,7 @@ func _run() -> void:
 	check(editor.view.nodes[design.parts[1].id].get_child_count()>3,"electrical package includes terminals and recognizable body")
 	editor._workspace("wire")
 	check(editor.view.tool=="wire" and editor.workspace=="wire","dedicated wiring workspace")
-	for caption in ["↶ Undo","↷ Redo","Fit","🧲 Snap","Perspective"]:
+	for caption in ["Undo","Redo","Fit","Snap","Perspective"]:
 		var button:=find_button(editor.construction_bar,caption)
 		check(is_instance_valid(button) and button.is_visible_in_tree() and not button.disabled,"wire workspace exposes shared control: "+caption)
 	check(editor.active_buttons.values().all(func(button):return not button.is_visible_in_tree()),"wire workspace hides build-only transform tools")
@@ -63,9 +63,9 @@ func _run() -> void:
 	check(editor.blueprint.wires[0].color=="e86161","cable appearance is persisted")
 	editor._wire_point(0,1,.12)
 	check(is_equal_approx(float(editor.blueprint.wires[0].points[0][1]),.12),"routed bend is editable")
-	find_button(editor.construction_bar,"↶ Undo").pressed.emit()
+	find_button(editor.construction_bar,"Undo").pressed.emit()
 	check(is_equal_approx(float(editor.blueprint.wires[0].points[0][1]),.1),"undo restores cable route")
-	find_button(editor.construction_bar,"↷ Redo").pressed.emit()
+	find_button(editor.construction_bar,"Redo").pressed.emit()
 	check(is_equal_approx(float(editor.blueprint.wires[0].points[0][1]),.12),"redo restores cable route")
 	editor._workspace("build")
 	check(editor.active_buttons.values().all(func(button):return button.is_visible_in_tree()),"build workspace restores transform tools")

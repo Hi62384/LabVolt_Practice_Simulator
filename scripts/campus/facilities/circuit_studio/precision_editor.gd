@@ -124,7 +124,7 @@ func _ready() -> void:
 	palette.add_child(filters)
 	var filter_group:=ButtonGroup.new()
 	for mode in ["All","Materials","Components","Favorites","Recent"]:
-		var filter:=_button(filters,{"All":"All","Materials":"Materials","Components":"Parts","Favorites":"★","Recent":"Recent"}[mode],func():library_filter=mode;_fill_library())
+		var filter:=_button(filters,{"All":"All","Materials":"Materials","Components":"Parts","Favorites":"★","Recent":"Recent"}[mode],_set_library_filter.bind(str(mode)))
 		filter.tooltip_text=mode
 		filter.toggle_mode=true;filter.button_group=filter_group;filter.button_pressed=mode==library_filter
 	library=Tree.new()
@@ -434,6 +434,10 @@ func _clear(parent: Node) -> void:
 	for child in parent.get_children():
 		parent.remove_child(child)
 		child.queue_free()
+
+func _set_library_filter(mode: String) -> void:
+	library_filter=mode
+	_fill_library()
 
 func _library_choose(item: TreeItem) -> void:
 	if item==null or library_rebuilding:return
@@ -946,7 +950,6 @@ func _material_selector(role: String="",parent: Control=null) -> void:
 		# Defer rebuilding the inspector until the Tree selection signal returns.
 		_apply_material_pick.call_deferred(str(item.get_metadata(0)),role,selection.duplicate(),placement_inspector,picker,toggle)
 	choices.item_selected.connect(choose)
-	choices.item_activated.connect(choose)
 	search.text_changed.connect(func(_value):populate.call())
 	toggle.toggled.connect(func(on):
 		picker.visible=on

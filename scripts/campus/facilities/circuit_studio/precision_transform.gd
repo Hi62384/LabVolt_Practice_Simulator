@@ -31,6 +31,8 @@ static func _entry_contact(a: Dictionary,b: Dictionary,delta: Vector3) -> Dictio
 		var extent:=P.support(ar,ah,axis)+P.support(br,bh,axis)
 		var separation:=offset.dot(axis)
 		var speed:=delta.dot(axis)
+		# Separating or tangent motion at a rounded touching face is legal.
+		if absf(separation)>=extent-epsilon and separation*speed>=0.0:return {}
 		if absf(speed)<1e-12:
 			if absf(separation)>=extent-epsilon:return {}
 			continue
@@ -73,7 +75,7 @@ static func translation_limit(parts: Array,ids: Array,delta: Vector3) -> Diction
 ## Sweep to contact, then project the unused motion onto the allowed tangent.
 ## The original input plane is kept throughout; a wall must not force the
 ## component back to its drag start or push it outside the chosen axis plane.
-static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_normal: Vector3,definitions: Dictionary={}) -> Dictionary:
+static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_normal: Vector3,definitions: Dictionary={},allow_slide:=true) -> Dictionary:
 	var working: Array=parts.duplicate(true)
 	var total:=Vector3.ZERO
 	var remaining:=delta
@@ -107,6 +109,7 @@ static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_norma
 		total+=accepted
 		if fraction>=1.0-1e-7:break
 		if not str(limit.warning).is_empty():warning=str(limit.warning)
+		if not allow_slide:break
 		var normal: Vector3=limit.normal
 		remaining*=1.0-fraction
 		if normal.is_zero_approx():break
@@ -118,7 +121,7 @@ static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_norma
 		var inward:=remaining.dot(tangent_normal)
 		if inward>=-1e-10:break
 		remaining-=tangent_normal*inward
-	return {"delta":total,"warning":warning}
+	return {"delta":total,"parts":working,"warning":warning}
 
 static func _error(design: Dictionary,ids: Array,definitions: Dictionary) -> String:
 	return P.geometry_error(design.parts,ids,definitions)

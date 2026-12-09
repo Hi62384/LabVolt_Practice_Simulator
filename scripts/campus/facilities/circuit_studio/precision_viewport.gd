@@ -138,6 +138,7 @@ func _ready() -> void:
 	resized.connect(func():overlay.queue_redraw())
 	mouse_exited.connect(func():
 		if not pressed:
+			preview_position_known=false
 			_clear_ghost()
 			overlay.queue_redraw())
 	disconnected=P.unanchored(blueprint) if not blueprint.get("parts",[]).is_empty() else []
@@ -393,8 +394,8 @@ func _plane_handle(kind: String,axis: int,pivot: Vector3,basis: Basis,low: Vecto
 	var u:=basis[(axis+1)%3]
 	var w:=basis[(axis+2)%3]
 	var points:=PackedVector2Array()
-	for corner in [Vector2(low.x,low.y),Vector2(high.x,low.y),Vector2(high.x,high.y),Vector2(low.x,high.y)]:
-		var world:=pivot+u*corner.x+w*corner.y
+	for corner: Vector2 in [Vector2(low.x,low.y),Vector2(high.x,low.y),Vector2(high.x,high.y),Vector2(low.x,high.y)]:
+		var world: Vector3=pivot+u*corner.x+w*corner.y
 		if camera.is_position_behind(world):return {}
 		points.append(camera.unproject_position(world))
 	var area:=absf((points[1]-points[0]).cross(points[3]-points[0]))
@@ -783,15 +784,11 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 				delta=basis*local
 				delta-=normal*delta.dot(normal)
 		if obstruct_enabled:
-			if kind=="axis_move":
-				var limit:=TransformTools.translation_limit(start.parts,selection,delta)
-				delta*=float(limit.fraction)
-				if float(limit.fraction)<1.0:transform_warning="Obstructed by "+str(limit.warning)
-			else:
-				var slide:=TransformTools.translation_slide(start.parts,selection,delta,motion_plane,_definitions())
-				delta=slide.delta
-				if not str(slide.warning).is_empty():transform_warning="Obstructed by "+str(slide.warning)
-		candidate=_moved(delta)
+			var slide:=TransformTools.translation_slide(start.parts,selection,delta,motion_plane,_definitions(),kind!="axis_move")
+			candidate=start.duplicate(true)
+			candidate.parts=slide.parts
+			if not str(slide.warning).is_empty():transform_warning="Obstructed by "+str(slide.warning)
+		else:candidate=_moved(delta)
 	proposal_error=P.geometry_error(candidate.parts,selection,_definitions(),not obstruct_enabled)
 	proposed=candidate
 	proposal_dirty=proposed!=start
