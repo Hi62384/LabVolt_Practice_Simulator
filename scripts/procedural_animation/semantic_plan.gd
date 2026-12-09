@@ -7,7 +7,8 @@ const Geometry=preload("res://scripts/procedural_animation/construction_geometry
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout.gd")
-const VERSION:=3
+const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
+const VERSION:=4
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -62,9 +63,12 @@ static func compile(source: Variant,exact_narration: String="") -> Dictionary:
 		reused.receipt.compile_ms=0
 		return reused
 	var started:=Time.get_ticks_usec()
-	var result:=_compile(source,exact_narration)
+	var normalized:=SemanticRepair.normalize(source)
+	var result:=_compile(normalized.source,exact_narration)
 	if result.get("ok",false):
 		result.receipt.compiler_version=VERSION
+		result.semantic_source=normalized.source
+		result.receipt.source_normalizations=normalized.changes
 		result.receipt.source_bytes=serialized.to_utf8_buffer().size()
 		result.receipt.expanded_bytes=JSON.stringify(result.slide).to_utf8_buffer().size()
 		result.receipt.compile_ms=float(Time.get_ticks_usec()-started)/1000.

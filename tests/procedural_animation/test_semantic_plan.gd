@@ -1,5 +1,6 @@
 extends SceneTree
 const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
@@ -141,6 +142,24 @@ func test_beat_layout() -> void:
 	var focused:=Semantic.compile(inset)
 	check(focused.ok and focused.receipt.framing.closeup_mask,"Explicit closeup uses a bounded presentation clip")
 
+func test_scoped_repair() -> void:
+	var source:=atom()
+	var outcome: Dictionary={"review_findings":[{"finding":{"code":"incorrect_geometry","reason":"The named nucleus has an incorrect relative dimension.","semantic_field":{"section":"object","id":"nucleus","field":"relative_size"}}}]}
+	var scope:=SemanticRepair.scope(source,{},outcome)
+	check(scope.size()==1,"Concrete reviewer finding permits exactly one semantic field")
+	var patched:=SemanticRepair.apply(source,scope,{"semantic_patch":[{"section":"object","id":"nucleus","field":"relative_size","value":.25}]})
+	check(patched.ok and Semantic.compile(patched.source).ok,"Scoped semantic correction recompiles the scene")
+	check(source.objects[1].relative_size!=.25,"Repair never mutates original source")
+	var unrelated:=SemanticRepair.apply(source,scope,{"semantic_patch":[{"section":"object","id":"atom","field":"size","value":[1,1]}]})
+	check(not unrelated.ok,"Unrelated geometry cannot be changed by a narrow correction")
+	outcome.review_findings[0].finding.code="layout"
+	check(SemanticRepair.scope(source,{},outcome).is_empty(),"Layout finding does not authorize scientific dimensional change")
+	var shorthand:=atom()
+	shorthand.objects[0].appearance=shorthand.objects[0].material;shorthand.objects[0].erase("material")
+	shorthand.beats[0].focus="nucleus"
+	var normalized:=Semantic.compile(shorthand)
+	check(normalized.ok and normalized.receipt.source_normalizations.size()>=2,"Safe shorthand is normalized without a provider request")
+
 func test_limits() -> void:
 	var invalid:=atom();invalid.objects[0].inside="nucleus"
 	check(not Semantic.compile(invalid).ok,"Cyclic attachment graph fails deterministically")
@@ -151,7 +170,8 @@ func test_limits() -> void:
 	invalid=atom();invalid.beats[0].actions=5
 	check(not Semantic.compile(invalid).ok,"Malformed array is a diagnostic, not a crash")
 	invalid=atom();invalid.beats[0].focus=["atom","atom"]
-	check(not Semantic.compile(invalid).ok,"Duplicate focus cannot inflate evidence")
+	var dedup:=Semantic.compile(invalid)
+	check(dedup.ok and not dedup.receipt.source_normalizations.is_empty(),"Identical focus references are deduplicated locally")
 	var long_story:=atom()
 	long_story.beats=[]
 	for i in 8:long_story.beats.append({"say":"This is a simplified representation of the atom.","focus":["atom"],"intent":"inspect"})
@@ -184,7 +204,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_limits()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_limits()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

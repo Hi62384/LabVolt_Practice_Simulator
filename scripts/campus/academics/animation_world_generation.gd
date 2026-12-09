@@ -16,6 +16,7 @@ const Length=preload("res://scripts/campus/academics/animation_length_policy.gd"
 const Validation=preload("res://scripts/campus/academics/animation_validation.gd")
 const Journal=preload("res://scripts/campus/academics/animation_world_journal.gd")
 const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const MAX_INPUT_CHARS:=4000
 const MAX_GENERATION_MS:=240000
 const MAX_COMPLEX_GENERATION_MS:=420000
@@ -550,10 +551,13 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	var compiled: Dictionary={}
 	var source: Variant={}
 	var compile_attempts: Array=[]
+	var compile_patch_scope: Array=[]
+	var compile_patch_base: Dictionary={}
 	for attempt in 2:
-		var prompt:=semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
+		var patch_prompt:=SemanticRepair.prompt(compile_patch_base,compile_patch_scope,exact) if not compile_patch_scope.is_empty() else ""
+		var prompt:=patch_prompt if not patch_prompt.is_empty() else semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
 		if progress.is_valid():progress.call("Describing the visual story",{"phase":"semantic_plan","attempt":attempt+1})
-		var response:=await capture.respond_lecture_content(prompt,75.,3600 if length_mode=="brief" else 6200,"teaching_content",valid)
+		var response:=await capture.respond_lecture_content(prompt,45. if not patch_prompt.is_empty() else 75.,1800 if not patch_prompt.is_empty() else (3600 if length_mode=="brief" else 6200),"teaching_content",valid)
 		if not valid.call():
 			capture.checkpoint("run_interrupted",{"phase":"semantic_plan"})
 			capture.queue_free()
@@ -563,7 +567,14 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 			break
 		var raw:=str(response.get("text",""))
 		var document:=Plans._single_object(raw) if raw.length()<=Semantic.MAX_BYTES else ""
-		source=JSON.parse_string(document) if not document.is_empty() and Plans._duplicate_json_key(document).is_empty() else null
+		var decoded: Variant=JSON.parse_string(document) if not document.is_empty() and Plans._duplicate_json_key(document).is_empty() else null
+		if not patch_prompt.is_empty():
+			var patch:=SemanticRepair.apply(compile_patch_base,compile_patch_scope,decoded)
+			capture.repair_history.append({"kind":"semantic_compile_patch","accepted":patch.get("ok",false),"changes":patch.get("changes",[]),"error":patch.get("error",""),"operations":decoded})
+			capture.checkpoint("repair",capture.repair_history.back())
+			if not patch.get("ok",false):feedback=str(patch.error);break
+			source=patch.source
+		else:source=decoded
 		if source is Dictionary and source.get("beats") is Array:
 			for beat in source.beats:
 				if beat is Dictionary and beat.get("say") is String:beat.say=normalized_narration(beat.say)
@@ -577,6 +588,9 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		report.semantic_compile_attempts=compile_attempts
 		if compiled.get("ok",false):break
 		feedback=str(compiled.get("error","Invalid semantic plan."))
+		if source is Dictionary:
+			compile_patch_base=SemanticRepair.normalize(source).source
+			compile_patch_scope=SemanticRepair.compiler_scope(compile_patch_base,str(compiled.get("field","")),feedback)
 		if capture.requests.size()>=3:break
 	if not compiled.get("ok",false):
 		report.semantic_error=feedback
@@ -584,6 +598,8 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		report.recovery_error=capture.journal.error
 		capture.queue_free()
 		return _failed(result,report,feedback if not feedback.is_empty() else "Semantic compilation failed.",started)
+	report.semantic_original_source=source
+	source=compiled.get("semantic_source",source)
 	report.semantic_source=source
 	report.semantic_compilation=compiled.receipt
 	report.visual_ready_ms=Time.get_ticks_msec()-started
@@ -615,28 +631,41 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	capture.stage=stage;capture.ledger_entry=entry
 	result.session_state=session
 	if progress.is_valid():progress.call("Preparing your animation",{"phase":"narration_ready","run_id":session.run_id,"title":title,"narration":safe_diagnostics(script)})
-	var item: Dictionary={"id":"semantic_scene","method":"brief_explanation","purpose":"Explain "+title+" through the depicted relationships.","concept_ids":["animation_world_text"],"depends_on":[],"narration":script,"slide":compiled.slide}
-	capture.retain_candidate(item,"semantic_compilation")
-	if progress.is_valid():progress.call("Animation draft ready for checks",{"phase":"draft","draft":Repair.summary(item),"targeted_patch":false})
-	var wrapper: Dictionary={"version":Plans.VERSION,"session_id":session.run_id,"segment_id":stage.id,"source_version":stage.source_fingerprint,"minisegments":[item]}
-	var checked:=Plans.validate(JSON.stringify(wrapper),stage,session.state,Plans.MAX_ASSEMBLED_CHARS,true)
-	var candidates: Array=[item]
-	if checked.get("ok",false):
-		candidates=checked.plan.minisegments
-		var audit:=capture.animation_world_quality(candidates)
-		var layout_check: Dictionary=compiled.receipt.get("layout_check",{})
-		if not audit.ok or not layout_check.get("ok",true):
-			var errors: Array=audit.errors.duplicate()
-			for issue in layout_check.get("issues",[]):errors.append(str(issue.message))
-			checked={"ok":false,"errors":errors,"error":"Visual progression or readability check failed."}
-		else:checked.plan.readability_findings=audit.get("findings",[])
-	capture.animation_world_validation("structure",checked,candidates)
-	var outcome: Dictionary=checked
-	if checked.get("ok",false) and valid.call():
-		outcome=await Plans.review(capture,stage,checked.plan,valid,{})
-		capture.animation_world_validation("review",outcome,candidates)
-	elif checked.get("ok",false):
-		outcome={"ok":false,"errors":["Review did not run within the generation deadline."],"generation_deadline":true}
+	var outcome:=await _check_semantic_candidate(capture,stage,session.state,compiled,title,script,valid,progress)
+	# One precise repair attempt only when a host diagnostic or independent
+	# reviewer names a resolvable semantic field. Never buy another full
+	# renderer document or change unrelated physics to force admission.
+	var scope:=SemanticRepair.scope(source,compiled.receipt,outcome) if not outcome.get("ok",false) else []
+	var patch_prompt:=SemanticRepair.prompt(source,scope,script) if not scope.is_empty() else ""
+	if not patch_prompt.is_empty() and valid.call() and not outcome.get("review_unavailable",false) and capture.requests.size()+2<=capture.request_ceiling and capture.deadline_ms-Time.get_ticks_msec()>12000:
+		Ledger.update(entry,"repairing",outcome.get("errors",[]))
+		if progress.is_valid():progress.call("Correcting specific semantic fields",{"phase":"semantic_patch","fields":scope})
+		var response:=await capture.respond_lecture_content(patch_prompt,40.,1800,"teaching_content",valid)
+		if not valid.call():return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,session,started,lease_valid,progress)
+		var raw:=str(response.get("text",""))
+		var decoded_text:=Plans._single_object(raw) if raw.length()<=Semantic.MAX_BYTES else ""
+		var decoded: Variant=JSON.parse_string(decoded_text) if not decoded_text.is_empty() and Plans._duplicate_json_key(decoded_text).is_empty() else null
+		var applied:=SemanticRepair.apply(source,scope,decoded) if response.get("ok",false) else {"ok":false,"error":str(response.get("error","Targeted repair unavailable"))}
+		var repair_record: Dictionary={"kind":"semantic_targeted_patch","scope":scope,"accepted":applied.get("ok",false),"changes":applied.get("changes",[]),"operations":decoded,"error":applied.get("error","")}
+		capture.repair_history.append(repair_record);capture.checkpoint("repair",repair_record)
+		if applied.get("ok",false):
+			var repaired:=Semantic.compile(applied.source,script)
+			capture.checkpoint("semantic_compile",repaired)
+			repair_record.compilation_ok=repaired.get("ok",false)
+			repair_record.compilation_error=repaired.get("error","")
+			if repaired.get("ok",false):
+				var original_best:=capture.best_candidate_id
+				var next_stage: Dictionary=stage.duplicate(true)
+				next_stage.semantic_review_source=repaired.get("semantic_source",applied.source)
+				next_stage.semantic_review_compilation=repaired.receipt
+				var revised:=await _check_semantic_candidate(capture,next_stage,session.state,repaired,title,script,valid,progress)
+				repair_record.review_ok=revised.get("ok",false)
+				if revised.get("ok",false) or capture.best_candidate_id!=original_best:
+					outcome=revised;compiled=repaired;stage=next_stage;session.stage=next_stage;source=next_stage.semantic_review_source
+					report.semantic_source=source;report.semantic_compilation=compiled.receipt
+				else:repair_record.retained_original=true
+			capture.checkpoint("repair_result",repair_record)
+	var item: Dictionary={}
 	if outcome.get("ok",false):
 		item=outcome.plan.minisegments[0].duplicate(true)
 		var document:=Slide.build(stage,item)
@@ -656,6 +685,32 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	session.overall_review={"ok":Ledger.coverage(session.ledger).fully_approved,"kind":"single_scene_review"}
 	capture.ledger_entry={}
 	return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,session,started,lease_valid,progress)
+
+static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,state: Dictionary,compiled: Dictionary,title: String,script: String,valid: Callable,progress: Callable) -> Dictionary:
+	capture.stage=stage
+	var item: Dictionary={"id":"semantic_scene","method":"brief_explanation","purpose":"Explain "+title+" through the depicted relationships.","concept_ids":["animation_world_text"],"depends_on":[],"narration":script,"slide":compiled.slide}
+	capture.retain_candidate(item,"semantic_compilation")
+	if progress.is_valid():progress.call("Animation draft ready for checks",{"phase":"draft","draft":Repair.summary(item),"targeted_patch":false})
+	var wrapper: Dictionary={"version":Plans.VERSION,"session_id":stage.presentation_session_id,"segment_id":stage.id,"source_version":stage.source_fingerprint,"minisegments":[item]}
+	var checked:=Plans.validate(JSON.stringify(wrapper),stage,state,Plans.MAX_ASSEMBLED_CHARS,true)
+	var candidates: Array=[item]
+	if checked.get("ok",false):
+		candidates=checked.plan.minisegments
+		var audit:=capture.animation_world_quality(candidates)
+		var layout_check: Dictionary=compiled.receipt.get("layout_check",{})
+		if not audit.ok or not layout_check.get("ok",true):
+			var errors: Array=audit.errors.duplicate()
+			for issue in layout_check.get("issues",[]):errors.append(str(issue.message))
+			checked={"ok":false,"errors":errors,"error":"Visual progression or readability check failed."}
+		else:checked.plan.readability_findings=audit.get("findings",[])
+	capture.animation_world_validation("structure",checked,candidates)
+	var outcome: Dictionary=checked
+	if checked.get("ok",false) and valid.call():
+		outcome=await Plans.review(capture,stage,checked.plan,valid,{})
+		capture.animation_world_validation("review",outcome,candidates)
+	elif checked.get("ok",false):
+		outcome={"ok":false,"errors":["Review did not run within the generation deadline."],"generation_deadline":true}
+	return outcome
 
 static func _finish_composition(result: Dictionary,report: Dictionary,composed: Dictionary,capture: RequestCapture,session: SessionState,started: int,lease_valid: Callable,progress: Callable) -> Dictionary:
 	report.generation_requests=composed.get("generation_requests",[])
