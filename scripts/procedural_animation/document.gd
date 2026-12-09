@@ -1290,6 +1290,13 @@ static func _numeric_report(checked: Dictionary) -> Dictionary:
 		for item: Dictionary in checked.scene.objects:
 			if not player.visible_at_time(item):continue
 			for field in item.get("bindings",{}):player.property(item,str(field))
+			if item.get("model") is Dictionary and item.model.get("argument","sim_t") not in ["t","sim_t"] and float(player.object_pose(item).alpha)>.01 and player.property(item,"progress")>=.999:
+				var cursor: float=player.graph_cursor_argument(item)
+				var lower: float=player.property(item,"x_min")
+				var upper: float=player.property(item,"x_max")
+				if not is_finite(cursor) or cursor<lower-.00001 or cursor>upper+.00001:
+					var field:=str(item.id)+".cursor"
+					if not found.has(field):found[field]={"category":"numerical","code":"graph_cursor_domain","field":field,"message":"Visible graph cursor leaves its declared domain.","actual":cursor,"minimum":lower,"maximum":upper,"scene_time":request.at}
 			if item.has("trajectory"):player.path_geometry(str(item.id))
 			if item.has("follow"):player.object_pose(item)
 			if item.type=="spatial":

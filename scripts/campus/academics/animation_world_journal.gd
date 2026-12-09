@@ -47,11 +47,13 @@ func append(kind: String,data: Variant) -> void:
 	sequence=next;bytes_written+=payload.size()
 
 func _prune(root: String,active: String) -> void:
-	var names:=DirAccess.get_directories_at(root)
+	var root_access:=DirAccess.open(root)
+	if root_access==null:return
+	var names:=root_access.get_directories()
 	var pattern:=RegEx.create_from_string("^run_[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}_[a-f0-9]{32}_[0-9]+$")
 	var own: Array=[]
 	for name in names:
-		if name!=active and pattern.search(name)!=null:own.append(name)
+		if name!=active and pattern.search(name)!=null and not root_access.is_link(name):own.append(name)
 	own.sort()
 	var event_pattern:=RegEx.create_from_string("^[0-9]{4}\\.json(\\.part)?$")
 	while own.size()>=MAX_RUNS:

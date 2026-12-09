@@ -307,11 +307,11 @@ class RequestCapture extends Node:
 				var reply:=str(response[field])
 				record["response_text" if field=="text" else "partial_response_text"]=Evidence.redact(reply)
 				if reply.length()>Plans.MAX_RESPONSE_CHARS:record.response_exceeds_compiler_budget=true
-			if progress.is_valid() and guard.is_valid() and guard.call():
-				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":Evidence.snapshot(str(response.get("error",""))),"request":Evidence.snapshot(record)})
 			var measurement: Dictionary=response.get("measurement",{})
 			if measurement.has("effort"):record.observed_reasoning_effort=str(measurement.effort)
 			checkpoint("request_finished",record)
+			if progress.is_valid() and guard.is_valid() and guard.call():
+				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":Evidence.snapshot(str(response.get("error",""))),"request":Evidence.snapshot(record)})
 			if not profile.is_empty() and not response.get("ok",false) and _reasoning_exhaustion(response,record.get("usage",{})) and guard.is_valid() and guard.call():
 				var lower:=_lower_reasoning(profile,effective_effort)
 				var room: bool=attempt<2 and requests.size()<request_ceiling and (deadline_ms<=0 or deadline_ms-Time.get_ticks_msec()>=6000)
@@ -453,6 +453,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	capture.journal=Journal.new()
 	capture.journal.begin(run_id,report)
 	report.recovery_folder=capture.journal.folder
+	report.recovery_error=capture.journal.error
 	client.add_child(capture)
 	report.requests=capture.requests
 	var script:=normalized_narration(input_text)
@@ -571,10 +572,14 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 	if coverage.fully_approved:
 		if progress.is_valid():progress.call("Compiling validated animation",{"phase":"compile","run_id":session.run_id})
 		var joined:=normalized_narration(" ".join(items.map(func(item):return str(item.narration))))
-		if joined!=report.narration:return _failed(result,report,"The assembled animation does not preserve its planned narration.",started)
+		if joined!=report.narration:
+			capture.checkpoint("run_finished",{"status":"failed","error":"The assembled animation does not preserve its planned narration."})
+			return _failed(result,report,"The assembled animation does not preserve its planned narration.",started)
 		report.status="ready";report.validation_status="approved"
 		report.replay_source_json=JSON.stringify(items.map(func(item):return item.slide))
 		report.compiled_slides=items.map(func(item):return {"title":item.prepared_slide.get("title",""),"narration":item.narration,"beat_count":item.prepared_slide.get("beats",[]).size(),"source_spec":item.prepared_slide.get("source_spec",{}),"generation_validation":item.prepared_slide.get("generation_validation",{}),"educational_validation":item.prepared_slide.get("educational_validation",{})})
+		capture.checkpoint("run_finished",{"status":report.status,"coverage":coverage,"elapsed_ms":report.elapsed_ms})
+		report.recovery_error=capture.journal.error
 		result.merge({"ok":true,"title":session.title,"narration":report.narration,"minisegments":items,"diagnostics":safe_diagnostics(report)},true)
 		return result
 	var errors: Array=[]
@@ -589,7 +594,10 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 	var message: String="%d of %d scenes are approved; %d are available."%[coverage.approved,coverage.planned,coverage.available]
 	report.provider_unavailable=generated.get("provider_unavailable",false)
 	report.generation_deadline=generated.get("generation_deadline",false)
-	if playable.is_empty():return _failed(result,report,message,started,errors)
+	if playable.is_empty():
+		capture.checkpoint("run_finished",{"status":"failed","coverage":coverage,"errors":errors,"elapsed_ms":report.elapsed_ms})
+		report.recovery_error=capture.journal.error
+		return _failed(result,report,message,started,errors)
 	# Playback of any unapproved assembly is diagnostic only. Even approved
 	# constituent scenes must not award teaching credit through a preview.
 	for item: Dictionary in playable:
@@ -597,6 +605,8 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 		item.prepared_slide.preview_only=true;item.slide_document.preview_only=true
 	report.status="partial_preview_ready" if not coverage.complete else "preview_ready"
 	report.error=message;report.errors=errors
+	capture.checkpoint("run_finished",{"status":report.status,"coverage":coverage,"errors":errors,"elapsed_ms":report.elapsed_ms})
+	report.recovery_error=capture.journal.error
 	report.preview_source_json=JSON.stringify(playable.map(func(item):return item.slide) if session.scenes.size()>1 else playable[0].slide)
 	result.merge({"ok":false,"playable_preview":true,"preview_only":true,"preview_items":playable,"partial_preview":not coverage.complete,"title":session.title,"narration":report.narration,"error":message,"errors":safe_diagnostics(errors),"diagnostics":safe_diagnostics(report)},true)
 	if progress.is_valid():progress.call("Draft available — "+message,{"phase":"preview_ready","ok":false,"coverage":coverage})
@@ -639,6 +649,7 @@ static func retry_scene(client: Node,previous_result: Dictionary,scene_id: Strin
 	capture.journal=Journal.new()
 	capture.journal.begin(session.run_id,{"mode":"retry_scene","scene_id":scene_id,"run_id":session.run_id,"input_text":session.input_text})
 	report.recovery_folder=capture.journal.folder
+	report.recovery_error=capture.journal.error
 	client.add_child(capture);report.requests=capture.requests
 	var stage: Dictionary=session.stage.duplicate(true)
 	stage.generation_deadline_ms=deadline

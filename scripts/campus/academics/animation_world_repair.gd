@@ -490,12 +490,12 @@ static func _semantic_preservation_error(before: Dictionary,after: Dictionary,is
 			if _same_field(before,after,field):continue
 			if field=="derived" and before.get("derived") is Dictionary and after.get("derived") is Dictionary:
 				var permitted: Array=issues.filter(func(issue):return issue.get("code")=="declared_range" and issue.get("element_id")==element_id).map(func(issue):return issue.get("symbol"))
-				var old: Dictionary=before.derived.duplicate(true)
-				var next: Dictionary=after.derived.duplicate(true)
+				var old_bounds: Dictionary=before.derived.duplicate(true)
+				var next_bounds: Dictionary=after.derived.duplicate(true)
 				for name in permitted:
-					if old.get(name) is Dictionary and next.get(name) is Dictionary:
-						for key in ["min","max"]:old[name].erase(key);next[name].erase(key)
-				if not permitted.is_empty() and _same_value(old,next):continue
+					if old_bounds.get(name) is Dictionary and next_bounds.get(name) is Dictionary:
+						for key in ["min","max"]:old_bounds[name].erase(key);next_bounds[name].erase(key)
+				if not permitted.is_empty() and _same_value(old_bounds,next_bounds):continue
 			return "Formatting or layout repair changed protected scene mathematics: "+field
 	var old: Dictionary={};var next: Dictionary={}
 	_nested_objects(before.get("objects",[]),old)
@@ -915,6 +915,11 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		var old_issues: Array=prior_quality.get("issues",[]).map(func(issue):return str(issue.get("field",""))+":"+str(issue.get("message","")))
 		for issue in next_quality.get("issues",[]):
 			var signature:=str(issue.get("field",""))+":"+str(issue.get("message",""))
+			# A failed numerical check defers all layout checks. Discovering a
+			# previously unevaluated label issue is not evidence that a narrowly
+			# scoped bounds repair introduced it. The next full validation still
+			# rejects that layout issue; scientific regressions are never skipped.
+			if issue.get("category")=="visual" and "layout" in prior_quality.get("deferred_checks",[]):continue
 			if signature not in old_issues:return {"ok":false,"code":"repair_regression","error":"Repair introduced a new validation failure: "+signature}
 	if strict and not _same_value(before.get("beats",[]),after.get("beats",[])):return {"ok":false,"code":"repair_scope","error":"Property repairs cannot rewrite unrelated beat choreography."}
 	for issue in issues:

@@ -52,6 +52,7 @@ jobs:
         run: |
           "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/animation-live-reliability-profile" "$GODOT" --headless --path . --script res://tests/animation_world/test_live_reliability.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_engine_correctness.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_construction.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_line_label_layout.gd
