@@ -3,7 +3,7 @@ extends Node
 signal preparing(current: Dictionary, upcoming: Dictionary)
 
 const PREPARE_SECONDS := 2.5
-const FADE_SECONDS := 1.2
+const FADE_SECONDS := 0.95
 const MAX_WAIT_SECONDS := 12.0
 
 var camera: Camera3D
@@ -43,7 +43,7 @@ func start(catalog: Array[Dictionary], route_status: Callable, far_distance: flo
 			continue
 		var shot := candidate.duplicate()
 		shot.length = length
-		shot.duration = length / (speed * 0.82)
+		shot.duration = length / speed
 		shot.weight = weight
 		_routes.append(shot)
 		ids[id] = true
@@ -53,7 +53,7 @@ func start(catalog: Array[Dictionary], route_status: Callable, far_distance: flo
 
 	camera = Camera3D.new()
 	camera.name = "MenuCampusCamera"
-	camera.fov = 60.0
+	camera.fov = 63.0
 	camera.near = 0.07
 	camera.far = far_distance
 	add_child(camera)
@@ -153,7 +153,7 @@ func _process(delta: float) -> void:
 
 func _travel_fraction(seconds: float, duration: float) -> float:
 	# Integrate a short speed ramp at each end, with a steady middle section.
-	var ramp := minf(2.8, duration * 0.25)
+	var ramp := minf(2.0, duration * 0.25)
 	var divisor := duration - ramp
 	if seconds < ramp:
 		return 0.5 * seconds * seconds / (ramp * divisor)
