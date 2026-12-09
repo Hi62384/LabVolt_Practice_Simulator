@@ -81,11 +81,12 @@ static func _object_state(player: RefCounted,item: Dictionary,mapping: Transform
 	# Remove presentation-camera motion before measuring physical action.
 	# An overview pan is useful direction, but it does not make a stationary
 	# mechanism turn or a fluid flow.
-	var undo_camera: Transform2D=mapping*player.camera_transform().affine_inverse()*mapping.affine_inverse()
+	var physical_pose: Transform2D=player.object_pose(item,false).transform
+	var undo_presentation: Transform2D=mapping*physical_pose*transform.affine_inverse()
 	var physical_points:=PackedVector2Array()
-	for point in points:physical_points.append(undo_camera*point if point.is_finite() else Vector2.INF)
+	for point in points:physical_points.append(undo_presentation*point if point.is_finite() else Vector2.INF)
 	state.physical_points=physical_points
-	state.physical_rotation=(pose.transform as Transform2D).get_rotation()
+	state.physical_rotation=physical_pose.get_rotation()
 	state.unit=str(item.get("parent",item.id))
 	return state
 

@@ -6,7 +6,8 @@ const Document=preload("res://scripts/procedural_animation/document.gd")
 const Geometry=preload("res://scripts/procedural_animation/construction_geometry.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spatial.gd")
-const VERSION:=2
+const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout.gd")
+const VERSION:=3
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -95,7 +96,7 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 	for index in raw_objects.size():
 		var raw: Variant=raw_objects[index]
 		var field:="objects[%d]"%index
-		if not raw is Dictionary or not _known(raw,["id","shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings"]):return _fail(field,"Unknown object fields or non-object descriptor.")
+		if not raw is Dictionary or not _known(raw,["id","shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap"]):return _fail(field,"Unknown object fields or non-object descriptor.")
 		if not _text(raw.get("id"),80) or records.has(raw.id):return _fail(field+".id","Use a unique nonempty semantic name.")
 		if raw.get("shape") not in SHAPES:return _fail(field+".shape","Choose a supported shape or custom geometry.")
 		var relations: Array=[]
@@ -114,9 +115,13 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 		if raw.shape in ["group","graph","spatial"] and int(raw.get("count",1))!=1:return _fail(field+".count","Repeat a primitive or procedural profile, not a whole panel or particle field.")
 		if raw.shape=="graph" and not relation.is_empty():return _fail(field,"A graph is an independent supporting panel.")
 		if raw.has("bindings") and not raw.bindings is Dictionary:return _fail(field+".bindings","Bindings must be safe numeric expressions.")
+		if raw.has("overlap") and (not raw.overlap is Array or raw.overlap.size()>12 or not raw.overlap.all(func(id):return id is String)):return _fail(field+".overlap","List only named parts with intentional contact or layering.")
 		if raw.has("quantity") and not raw.quantity is Dictionary:return _fail(field+".quantity","Quantity encoding must be an object.")
 		if raw.shape in ["cylinder","group","graph"] and (raw.has("bindings") or raw.has("quantity")):return _fail(field,"Use beat actions or a supported primitive for this encoding.")
 		records[raw.id]={"id":"o%d"%(index+1),"raw":raw,"field":field,"relation":relation,"target":str(raw.get(relation,"")),"done":false}
+	for name in records:
+		for target in records[name].raw.get("overlap",[]):
+			if not records.has(target) or target==name:return _fail(records[name].field+".overlap","Unknown or self-referential intentional overlap.")
 	var pending:=records.size()
 	for iteration in records.size():
 		var progress:=false
@@ -505,6 +510,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	var sweeps: Dictionary={}
 	var followers: Dictionary={}
 	var annotation_count:=0
+	var annotation_targets: Array=[]
 	for i in beats.size():
 		var beat: Dictionary=beats[i]
 		var at:=float(i)*BEAT_SECONDS
@@ -582,6 +588,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			var stop:=duration if i==beats.size()-1 else at+BEAT_SECONDS-.002
 			var entry: Dictionary={"id":"label%d"%annotation_count,"type":"text","text":label.text,"x":x+8.,"y":457.,"width":width-16.,"font":size,"color":color[1],"start":at,"end":stop,"layer":30,"label_orientation":"screen"}
 			scene.objects.append(entry);annotation_count+=1
+			annotation_targets.append({"target":label.target,"start":at,"end":stop,"endpoint":Vector2(x+width*.5,431.),"color":color[1]})
 			if label.has("quantity"):
 				if not label.quantity is String or not label.get("unit","") is String:return _fail("beats[%d].annotations"%i,"Readout needs a declared model quantity and unit.")
 				var readout: Dictionary={"id":"label%d"%annotation_count,"type":"value","x":x+8.,"y":487.,"width":width-16.,"font":24.,"unit":label.get("unit",""),"color":"e2edf4","start":at,"end":stop,"layer":30,"quantity":{"name":label.quantity,"channel":"value","unit":label.get("unit",""),"drive":true}}
@@ -616,15 +623,16 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		derived[name]={"expression":formula,"min":float(parameter[1]),"max":float(parameter[2])}
 		scene.parameters.erase(name)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("objects","Expansion exceeds the existing bounded runtime object budget; reduce repeated decorative detail.")
-	var framing: Dictionary={}
-	if not physical.is_empty():
-		framing=_fit_art(scene,art,art_region)
-		if not framing.ok:return framing
+	var graph_ids: Array=graphs.map(func(name):return records[name].id)
+	var framing:=SemanticLayout.frame(scene,art,graph_ids,beats,records,has_annotations,BEAT_SECONDS)
+	if not framing.ok:return framing
+	var callouts:=SemanticLayout.route_callouts(scene,annotation_targets,records)
 	var normalized:=Document.normalize_authoring_scene(scene)
 	if not normalized.ok:return _fail("scene",str(normalized.get("error","Canonical normalization failed.")))
 	var checked:=Document.compile(normalized.scene)
 	if not checked.ok:return _fail("scene",str(checked.get("error","Canonical validation failed.")))
-	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"framing":framing,"normalized_repairs":normalized.get("repairs",[]),"spatial":spatial_receipts,"view_policy":"Stable full-motion framing; closeup requests retain context until a dedicated isolated view can be safely compiled."})
+	var layout_check:=SemanticLayout.verify(normalized.scene,records,beats,BEAT_SECONDS,framing)
+	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"framing":framing,"layout_check":layout_check,"callouts":callouts,"normalized_repairs":normalized.get("repairs",[]),"spatial":spatial_receipts,"view_policy":"Beat-local motion envelopes; stable framing across identical visibility states and explicit safe closeup crops."})
 
 static func _slide(title: String,script: String,beats: Array,scene: Dictionary,records: Dictionary,receipt: Dictionary) -> Dictionary:
 	var compiled_beats: Array=[]

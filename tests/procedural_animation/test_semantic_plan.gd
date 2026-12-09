@@ -120,6 +120,27 @@ func test_spatial_semantics() -> void:
 	var bad:=source.duplicate(true);bad.objects[0].geometry.parts[1].inside="wheel"
 	check(not Semantic.compile(bad).ok,"Spatial cyclic placement is rejected")
 
+func test_beat_layout() -> void:
+	var source: Dictionary={"title":"Progressive view and contact","objects":[{"id":"first","shape":"box","size":[3,2],"material":"wood"},{"id":"second","shape":"sphere","size":[2,2],"material":"metal"}],"beats":[{"say":"First we inspect the wooden block by itself.","focus":["first"],"hide":["second"],"intent":"inspect"},{"say":"Now the sphere appears as a separate object beside the block.","focus":["second"],"show":["second"],"intent":"name_parts"}]}
+	var built:=compile_fixture(source)
+	if built.is_empty():return
+	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Beat-aware framing loads")
+	if player.scene.is_empty():return
+	var art: Dictionary=player.objects.art
+	player.seek(0.);var initial:=player.property(art,"scale")
+	player.seek(4.);check(player.property(art,"scale")<initial,"Later object does not consume opening framing space")
+	check(built.receipt.framing.views.size()==2,"Visibility changes create distinct stable teaching views")
+	check(built.receipt.layout_check.ok,"Separated objects pass silhouette collision verification")
+	var contact:=source.duplicate(true);contact.beats[1].intent="process";contact.beats[1].actions=[{"op":"move","target":"second","to":"first"}]
+	var overlap:=Semantic.compile(contact)
+	check(overlap.ok and not overlap.receipt.layout_check.ok,"Unintended overlapping bodies remain renderable but produce unresolved diagnostics")
+	contact.objects[1].overlap=["first"]
+	var allowed:=Semantic.compile(contact)
+	check(allowed.ok and allowed.receipt.layout_check.ok,"Explicit intentional contact is not misclassified")
+	var inset:=source.duplicate(true);inset.beats[0].view="closeup"
+	var focused:=Semantic.compile(inset)
+	check(focused.ok and focused.receipt.framing.closeup_mask,"Explicit closeup uses a bounded presentation clip")
+
 func test_limits() -> void:
 	var invalid:=atom();invalid.objects[0].inside="nucleus"
 	check(not Semantic.compile(invalid).ok,"Cyclic attachment graph fails deterministically")
@@ -163,7 +184,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_limits()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_limits()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)
