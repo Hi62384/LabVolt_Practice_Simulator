@@ -210,6 +210,43 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply_stream({"status": "completed", "model": body["model"],
                 "output": [{"type": "message", "content": [{"type": "output_text", "text": "Café — complete response."}]}],
                 "usage": self.CHARACTER_USAGE}, delay=0.15)
+        animation_input = body.get("input", "")
+        animation_image = None
+        if isinstance(animation_input, list) and len(animation_input) == 1 and animation_input[0].get("role") == "user":
+            parts = animation_input[0].get("content", [])
+            if isinstance(parts, list) and parts:
+                animation_input = parts[0].get("text", "")
+                animation_image = parts[1] if len(parts) == 2 else None
+        if self.path == "/v1/responses" and str(animation_input).startswith("HTTP_FIXTURE_ANIMATION:"):
+            case = animation_input.split(":", 1)[1]
+            constrained = body.get("text", {}).get("format") == {"type": "json_object"}
+            expected_format = case not in ("plain", "fallback_plain", "ordinary")
+            if case == "reject_format" and constrained:
+                return self._reply(400, {"error": {"param": "text.format", "code": "unsupported_parameter"}})
+            if (body.get("store") is not False or body.get("reasoning") != {"effort": "low"}
+                    or body.get("stream") is not (case == "ordinary")
+                    or (case != "reject_format" and constrained != expected_format)
+                    or (constrained and "JSON" not in body.get("instructions", ""))):
+                return self._reply(400, {"error": {"message": "animation document envelope mismatch"}})
+            if case == "rendered" and (not animation_image or animation_image.get("type") != "input_image"
+                    or animation_image.get("detail") != "high"
+                    or not animation_image.get("image_url", "").startswith("data:image/jpeg;base64,")):
+                return self._reply(400, {"error": {"message": "missing rendered-review image"}})
+            if case == "refusal":
+                return self._reply(200, {"status": "completed", "usage": self.CHARACTER_USAGE,
+                    "output": [{"type": "message", "content": [{"type": "refusal", "refusal": "Fixture refusal."}]}]})
+            if case == "incomplete":
+                return self._text('{"construction":', "incomplete", usage=self.CHARACTER_USAGE,
+                                  incomplete_details={"reason": "max_output_tokens"})
+            if case == "malformed":
+                return self._reply(200, {"status": "completed", "output": None, "usage": self.CHARACTER_USAGE})
+            if case == "http_error":
+                return self._reply(400, {"error": {"param": "max_output_tokens", "code": "invalid_request_error"}})
+            if case == "server_error":
+                return self._reply(503, {"error": {"message": "private fixture details"}})
+            # Intentionally authored transport data, not live generated geometry.
+            return self._text(json.dumps({"title": "Unfamiliar instrument", "parts": ["body", "reed"],
+                "relationship": "reed is attached to body", "fixture": case}), usage=self.CHARACTER_USAGE)
         if self.path == "/v1/audio/speech":
             if body.get("model") != "gpt-4o-mini-tts" or body.get("response_format") != "wav":
                 return self._reply(400, {"error": {"message": "wrong speech request"}})
