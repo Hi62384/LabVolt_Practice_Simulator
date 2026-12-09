@@ -18,6 +18,7 @@ var simulation_clock:=0.0
 var readout: Label
 var simulation_bar: HFlowContainer
 var construction_bar: HFlowContainer
+var build_only_controls: Array[Control]=[]
 var save_button: Button
 var last_snapshot: Dictionary={}
 var catalogue: Dictionary={}
@@ -143,6 +144,7 @@ func _ready() -> void:
 		b.button_group=tools
 		b.button_pressed=tool=="select"
 		active_buttons[tool]=b
+		build_only_controls.append(b)
 	_button(toolbar,"↶ Undo",_history.bind(false)).tooltip_text="Ctrl+Z"
 	_button(toolbar,"↷ Redo",_history.bind(true)).tooltip_text="Ctrl+Y"
 	_button(toolbar,"Fit",func():view.fit_view(not selection.is_empty()))
@@ -152,6 +154,7 @@ func _ready() -> void:
 	magnet.tooltip_text="Snap grid and compatible mechanical connections; independent of obstruction."
 	magnet.toggled.connect(func(on):view.snap_enabled=on;view.update_grid();_status())
 	var obstruct:=_button(toolbar,"Obstruct",func():pass)
+	build_only_controls.append(obstruct)
 	obstruct.toggle_mode=true;obstruct.button_pressed=true
 	obstruct.tooltip_text="Prevent intersecting geometry during construction. Invalid overlap drafts cannot be saved or simulated."
 	obstruct.toggled.connect(func(on):view.cancel_action();view.obstruct_enabled=on;_status())
@@ -177,8 +180,10 @@ func _ready() -> void:
 		angular.add_item("Free angle" if value==0 else "%d°"%value)
 		angular.set_item_metadata(angular.item_count-1,value)
 	toolbar.add_child(angular)
+	build_only_controls.append(angular)
 	angular.item_selected.connect(func(index):view.angle_step=float(angular.get_item_metadata(index)))
 	var axes:=_button(toolbar,"Local axes",func():pass)
+	build_only_controls.append(axes)
 	axes.toggle_mode=true
 	axes.button_pressed=true
 	axes.toggled.connect(func(on):view.local_axes=on;axes.text="Local axes" if on else "World axes";view.queue_redraw();view.overlay.queue_redraw())
@@ -1223,7 +1228,11 @@ func _workspace(kind: String) -> void:
 	view.tool="wire" if kind=="wire" else "select"
 	if kind=="build":active_buttons[view.tool].button_pressed=true
 	workspace_buttons[kind].button_pressed=true
-	construction_bar.visible=kind=="build"
+	# Wiring is an editing workspace too: keep history, fit, projection and
+	# routing snap controls reachable without switching back to Build.
+	# Hide transform-specific controls rather than the whole toolbar.
+	construction_bar.visible=kind!="simulate"
+	for control in build_only_controls:control.visible=kind=="build"
 	placement_bar.hide()
 	palette_panel.visible=kind!="simulate"
 	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
