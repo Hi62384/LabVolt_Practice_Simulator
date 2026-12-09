@@ -9,7 +9,7 @@ const LABELS:=["text","equation","value"]
 const LAYOUTS:=["single","split","comparison","diagram_graph","graph_inset","stacked"]
 
 static func prompt_schema() -> String:
-	return """V2 composition is optional engine-managed directing: composition:{layout:'single'|'split'|'comparison'|'diagram_graph'|'graph_inset'|'stacked',subjects:[1..2 top-level object/group IDs],annotations:[optional text/value IDs],essential_labels:[optional IDs],stages:[{at:scene seconds,focus:[IDs],show:[IDs],retire:[IDs],view:'overview'|'closeup'}]}. Build each physical assembly under ONE group in its natural local coordinates; all its parts stay connected. A graph can be a separate subject. The engine uniformly fits whole motion envelopes, allocates readable graphs, places attached annotations, and compiles explicit reveals/retirements/focus/real camera zooms. Stages start at 0 and increase, max10. show/retire change presentation, never model formulas. annotations are supporting labels: visible only when focused or attached to focused parts; essential_labels stay available. Put at most 4 supporting labels in each focus, max6 essential+support labels. For closeup, focus the actual part to enlarge, not a text saying close-up. Leave camera objects out when using composition. Preserve every requested process action using bindings/tracks; composition alone does not animate the physics."""
+	return """V2 composition is optional engine-managed directing: composition:{layout:'single'|'split'|'comparison'|'diagram_graph'|'graph_inset'|'stacked',subjects:[1..2 top-level object/group IDs],annotations:[optional text/value IDs],essential_labels:[optional IDs],stages:[{at:scene seconds,focus:[IDs],show:[IDs],retire:[IDs],view:'overview'|'closeup'}]}. Build each physical assembly under ONE group in its natural local coordinates; all its parts stay connected. A graph can be a separate subject. The engine uniformly fits whole motion envelopes, allocates readable graphs, places attached annotations, and compiles explicit reveals/retirements/focus/real camera zooms. Stages start at 0 and increase, max10. show/retire change presentation, never model formulas. annotations contain only text/equation/value IDs; use stage focus/show/retire for geometry. Supporting labels follow focus; essential_labels stay available. Put at most 4 supporting labels in each focus, max6 essential+support labels. For closeup, focus the actual part to enlarge, not a text saying close-up. Leave camera objects out when using composition. Preserve every requested process action using bindings/tracks; composition alone does not animate the physics."""
 
 static func supported_capabilities() -> Array:
 	return ["semantic_composition","motion_envelope_layout","graph_panels","staged_visibility","annotation_focus","measured_closeups"]
@@ -129,6 +129,24 @@ static func _transition_keys(stages: Array,values: Array,duration: float,phase: 
 	if keys.size()==1:keys.append([duration,previous])
 	return keys
 
+## Correct classification, never the referenced object's geometry.
+## Unknown IDs and malformed lists still fail normal validation.
+static func normalize_annotation_roles(descriptor: Dictionary,indexed: Dictionary) -> Array:
+	var repairs: Array=[]
+	for field in ["annotations","essential_labels"]:
+		var supplied: Variant=descriptor.get(field,[])
+		if not _ids(supplied,indexed,24):continue
+		var labels: Array=[]
+		var geometry: Array=[]
+		for id in supplied:
+			if indexed[id].get("type") in LABELS:
+				if id not in labels:labels.append(id)
+			else:geometry.append(id)
+		if labels!=supplied:
+			descriptor[field]=labels
+			repairs.append({"code":"annotation_roles","field":"composition."+field,"before":supplied,"after":labels,"geometry_ids":geometry,"reason":"Only text, equations and values are labels; preserve geometry and explicit stage controls."})
+	return repairs
+
 static func normalize(source: Dictionary) -> Dictionary:
 	if not source.has("composition"):return {"ok":true,"scene":source,"repairs":[],"issues":[]}
 	var scene:=source.duplicate(true)
@@ -151,6 +169,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 	if layout not in LAYOUTS or (layout=="single" and subjects.size()!=1):return _fail("Choose a supported layout matching the subject count.")
 	var ratio: Variant=descriptor.get("ratio",.4 if layout=="diagram_graph" else .65 if layout=="graph_inset" else .5)
 	if not (ratio is float or ratio is int) or not is_finite(float(ratio)) or float(ratio)<.3 or float(ratio)>.7:return _fail("Composition ratio must be a finite number between 0.3 and 0.7.")
+	var role_repairs:=normalize_annotation_roles(descriptor,indexed)
 	var annotations: Variant=descriptor.get("annotations",[])
 	var essential: Variant=descriptor.get("essential_labels",[])
 	if not _ids(annotations,indexed,24) or not _ids(essential,indexed,6):return _fail("Annotations and essential labels must name existing labels, with at most six essential labels.")
@@ -180,7 +199,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 	var player_script: Script=load("res://scripts/procedural_animation/playback.gd")
 	var player: RefCounted=player_script.new()
 	if not player.load_scene(scene):return _fail("The underlying scene must compile before semantic layout: "+str(load("res://scripts/procedural_animation/document.gd").compile(scene).get("error","unknown structural issue")))
-	var repairs: Array=[]
+	var repairs: Array=role_repairs
 	var times:=_sample_times(scene)
 	var regions:=_panel_regions(layout,subjects.size(),float(ratio))
 	var wrappers: Dictionary={}

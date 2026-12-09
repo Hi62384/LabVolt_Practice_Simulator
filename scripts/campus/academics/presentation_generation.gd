@@ -50,6 +50,13 @@ flow:{axis:'horizontal',motion:'flow'|'oscillate',carrier:'packet',count:6,rate:
 Prefer scene.construction recipes/patterns/actions and scene.composition layout/focus. Supply unfamiliar subjects' defining geometry, relationships and laws. Preserve assumptions, qualifications and exact source numbers. Connect circuit terminals without bypasses; use shared model quantities, explicit graph cursor units and labeled axes/arrows.
 """+Document.prompt_schema(false,capabilities)
 
+## Standalone workbench already owns narration and the teaching storyboard.
+## Prefer engine tools, retain the complete supported geometry escape hatch.
+static func workbench_instructions(capabilities: Array=[]) -> String:
+	return """Create one connected animated explanation from the supplied narration. Use construction recipes/repeats/actions for custom assemblies and repeated detail; use ordinary geometry for genuinely unique parts. The engine handles placement, transforms and animation expansion. No named asset required. Use composition for readable staging. For quantitative visuals write the governing derived model once, use model graphs and quantity drive; never hand-compute graph points or guessed min/max. For circuits use terminal connections and topology; never present disconnected equipment as connected. Use separate labeled vectors for distinct physical quantities, with correct units and signs.
+slide:{title,layout:'auto',elements,beats}. Element:{id,kind:'animation',stage:0,persistent:true,scene}. For fixed ideas also use equation/text/plot/diagram/table/procedure/flow. Beat:{id,narration,stage,focus_ids:[element.object],reveal_ids:[element],hide_ids?,animation_windows:{element:[start,end]},intent}. Reveal/hide lists name top-level elements only; composition stages show/retire subobjects. Keep the main scene visible through successive beats. Narration must match exactly. No code or independent guessed speech timestamps.
+"""+Document.prompt_schema(false,capabilities)
+
 ## Distinguish actual time-domain behavior from incidental references to
 ## frequency, phase, period, or other quantities in a fixed relationship.
 ## The same policy is used in composition, compilation and semantic review.
@@ -157,7 +164,10 @@ static func quality(document: Dictionary,stage: Dictionary,item: Dictionary) -> 
 		var scene: Dictionary=element.get("scene",{})
 		var scene_quality:=Document.quality_report(scene)
 		numerical[id]=scene_quality.get("numerical_evidence",{})
-		for issue: Dictionary in scene_quality.get("issues",[]):errors.append(id+"."+str(issue.get("field",""))+": "+str(issue.get("message","Invalid visual.")))
+		for issue: Dictionary in scene_quality.get("issues",[]):
+			var detail:=str(issue.get("message","Invalid visual."))
+			if issue.get("code")=="physical_range":detail+=" Actual "+str(issue.get("actual"))+" at t="+str(issue.get("scene_time"))+"; declared ["+str(issue.get("minimum"))+", "+str(issue.get("maximum"))+"]."
+			errors.append(id+"."+str(issue.get("field",""))+": "+detail)
 		if not revealed.has(id) or not scene_quality.ok:continue
 		for object: Dictionary in scene.get("objects",[]):
 			if object.get("type","") not in ["text","equation","value","group","camera"] and float(object.get("alpha",1.))>0.:visible_geometry=true

@@ -5,6 +5,7 @@ const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
 const Construction=preload("res://scripts/procedural_animation/construction.gd")
 const Relationships=preload("res://scripts/procedural_animation/model_relationships.gd")
+const ModelSampling=preload("res://scripts/procedural_animation/model_sampling.gd")
 const Spatial=preload("res://scripts/procedural_animation/spatial_document.gd")
 const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const MathParser=preload("res://scripts/mth147/parser.gd")
@@ -22,7 +23,7 @@ const META_FIELDS:=["id","type","parent","text","notation","color","fill","point
 const BASE_NAMES:=["t","u","pi","tau","sim_t"]
 const TERMINAL_COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","motor","meter"]
 const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
-const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways","paint_styles","graph_cursor","linked_particle_routes","mesh_deformation","procedural_spatial_paths","sampled_numeric_relations","graph_legends","shared_graph_models","quantity_encodings","graph_cursor_coordinates","connected_paths","circuit_topology","nested_assemblies","per_channel_easing","screen_space_labels"]
+const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways","paint_styles","graph_cursor","linked_particle_routes","mesh_deformation","procedural_spatial_paths","sampled_numeric_relations","graph_legends","shared_graph_models","named_quantity_sweeps","automatic_graph_ranges","quantity_drive","quantity_encodings","graph_cursor_coordinates","connected_paths","circuit_topology","nested_assemblies","per_channel_easing","screen_space_labels"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
 static var object_id_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z0-9_]{0,23}$")
 
@@ -139,7 +140,7 @@ static func _model_formula_slots(scene: Dictionary) -> Array:
 		var path: String="objects."+str(object.get("id","?"))+"."
 		_formula_slots(object,["function","x_function","cursor"],path,slots)
 		_binding_slots(object,path,slots)
-		for entry in [["follow",["progress"]],["shade",["between"]],["trajectory",["x","y"]],["model",["quantity"]],["quantity",["name"]]]:
+		for entry in [["follow",["progress"]],["shade",["between"]],["trajectory",["x","y"]],["model",["quantity","argument"]],["quantity",["name"]]]:
 			if object.get(entry[0]) is Dictionary:_formula_slots(object[entry[0]],entry[1],path+str(entry[0])+".",slots)
 		if object.get("type") in ["text","value","equation"] and object.get("text") is String:slots.append({"owner":object,"key":"text","path":path+"text","interpolation":true})
 		var spatial: Variant=object.get("spatial")
@@ -223,7 +224,9 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 			if not object.get("bindings",{}) is Dictionary or not object.get("tracks",{}) is Dictionary:return _issue_error(scene,id,"bindings/tracks","invalid_animation_channels","objects mapping channels to formulas or keyframes",null,"Animation bindings and tracks must be objects.")
 			if object.has("model"):
 				var model: Variant=object.model
-				if object.get("type")!="graph" or not model is Dictionary or not _known(model,["quantity","argument"]) or not _id(model.get("quantity")) or model.get("argument","sim_t") not in ["sim_t","t"]:return _issue_error(scene,id,"model","invalid_graph_model","{quantity:shared_name,argument:sim_t|t}",model,"A graph model references one shared quantity and one time argument.")
+				if object.get("type")!="graph" or not model is Dictionary or not _known(model,["quantity","argument","auto_y"]) or not _id(model.get("quantity")) or not _id(model.get("argument","sim_t")) or not model.get("auto_y",false) is bool:return _issue_error(scene,id,"model","invalid_graph_model","{quantity:shared_name,argument:shared_axis_or_time,auto_y?:true}",model,"A graph model references a shared quantity and a declared argument.")
+				var argument: String=str(model.get("argument","sim_t"))
+				if argument not in ["sim_t","t"] and (argument in BASE_NAMES or not ((scene.get("parameters",{}) is Dictionary and scene.get("parameters",{}).has(argument)) or (scene.get("derived",{}) is Dictionary and scene.get("derived",{}).has(argument)))):return _issue_error(scene,id,"model.argument","unknown_graph_axis","time or declared shared model name",argument,"A graph argument must be a declared parameter or derived quantity, or t/sim_t.")
 				if object.has("function") and object.function!=model.quantity or object.has("x_function") or object.has("points") or object.has("data_series"):return _issue_error(scene,id,"model","conflicting_graph_model","one shared graph model",model,"A shared model cannot be combined with a separate graph function or point data.")
 				object.function=model.quantity
 				if not object.has("marker"):object.marker={}
@@ -237,6 +240,19 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 						bindings.cursor="("+str(bindings.cursor)+"-("+lower+"))/(("+upper+")-("+lower+"))"
 					object.bindings=bindings
 					repairs.append({"code":"shared_graph_cursor","object_id":id,"field":"bindings.cursor","after":bindings.cursor,"reason":"Mapped the declared model time into the selected domain or normalized cursor coordinates."})
+			if object.get("quantity") is Dictionary and object.quantity.has("drive"):
+				var q: Dictionary=object.quantity
+				if not q.drive is bool:return _issue_error(scene,id,"quantity.drive","invalid_quantity_drive","boolean",q.drive,"Quantity drive must be a boolean.")
+				if q.drive:
+					var channel: String=str(q.get("channel",""))
+					var property: String={"vector_x":"width","vector_y":"height","value":"value","polarity":"polarity"}.get(channel,"")
+					if property.is_empty() or not _id(q.get("name")) or not _number(q.get("scale",1.),-10000.,10000.) or not _number(q.get("offset",0.),-10000.,10000.) or float(q.get("scale",1.))==0.:return _issue_error(scene,id,"quantity.drive","invalid_quantity_drive","direct value, polarity or axis-aligned vector quantity",q,"Choose a direct quantity channel and finite nonzero scale.")
+					if object.get("bindings",{}).has(property) or object.get("tracks",{}).has(property):return _issue_error(scene,id,"quantity.drive","conflicting_quantity_drive","omit independent driven binding or track",q,"Quantity drive owns its specified channel; do not also animate it independently.")
+					object.get_or_add("bindings",{})[property]="("+str(q.name)+")*("+str(q.get("scale",1.))+")+("+str(q.get("offset",0.))+")"
+					if channel=="vector_x" and not object.has("height"):object.height=0.
+					if channel=="vector_y" and not object.has("width"):object.width=0.
+					repairs.append({"code":"quantity_drive","object_id":id,"field":"bindings."+property,"after":object.bindings[property],"reason":"Generated display channel from its declared shared quantity."})
+				q.erase("drive")
 			var stroke_repair:=normalize_stroke(object,scene.get("version",1))
 			if not stroke_repair.is_empty():repairs.append(stroke_repair)
 			repairs.append_array(normalize_motion_aliases(object,scene.get("version",1)))
@@ -257,6 +273,9 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 			if scene.derived[id] is String:scene.derived[id]={"expression":scene.derived[id]}
 	var symbol_repair:=normalize_time_constant_alias(scene)
 	if not symbol_repair.is_empty():repairs.append(symbol_repair)
+	var graph_ranges:=_auto_graph_ranges(scene)
+	if not graph_ranges.ok:return graph_ranges
+	repairs.append_array(graph_ranges.repairs)
 	if scene.has("composition"):
 		var composition: Script=load("res://scripts/procedural_animation/semantic_composition.gd")
 		var composed: Dictionary=composition.normalize(scene)
@@ -264,6 +283,46 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 		scene=composed.scene
 		repairs.append_array(composed.get("repairs",[]))
 	return {"ok":true,"scene":scene,"repairs":repairs,"issues":[],"errors":[],"construction_metrics":construction.get("metrics",{}),"construction_source_map":construction.get("source_map",{})}
+
+## Compile-time only; no repeated axis estimation during playback or import
+## of the canonical scene. Explicit physical limits remain authoritative.
+static func _auto_graph_ranges(scene: Dictionary) -> Dictionary:
+	var repairs: Array=[]
+	if not scene.get("objects") is Array:return {"ok":true,"repairs":repairs}
+	var targets: Array=scene.objects.filter(func(object):return object is Dictionary and object.get("model") is Dictionary and object.model.has("auto_y"))
+	if targets.is_empty():return {"ok":true,"repairs":repairs}
+	for object: Dictionary in targets:
+		if not object.model.auto_y:object.model.erase("auto_y")
+	targets=targets.filter(func(object):return object.model.get("auto_y",false))
+	if targets.is_empty():return {"ok":true,"repairs":repairs}
+	if targets.size()>4:return _fail("Use at most four automatic shared-model graph ranges.")
+	if not _number(scene.get("duration"),1.,180.):return _fail("Automatic graph bounds need a valid duration.")
+	var clock:=_validate_clock(scene)
+	if not clock.ok:return clock
+	var params: Variant=scene.get("parameters",{})
+	if not params is Dictionary or params.size()>12:return _fail("Invalid shared model parameters.")
+	var names:=PackedStringArray(BASE_NAMES)
+	for name in params:
+		var bounds: Variant=params[name]
+		if not _id(name) or name in names or name in Formula.FUNCTIONS or not bounds is Array or bounds.size()!=3:return _fail("Invalid shared model parameter.")
+		if not _number(bounds[1],-10000.,10000.) or not _number(bounds[2],float(bounds[1]),10000.) or not _number(bounds[0],float(bounds[1]),float(bounds[2])):return _fail("Invalid shared model parameter range.")
+		names.append(name)
+	var derived:=_compile_derived(scene,names)
+	if not derived.ok:return derived
+	for object: Dictionary in targets:
+		var id:=str(object.get("id","graph"))
+		if object.has("y_min") or object.has("y_max") or ["x_min","x_max","y_min","y_max"].any(func(field):return object.get("bindings",{}).has(field) or object.get("tracks",{}).has(field)):return _issue_error(scene,id,"model.auto_y","conflicting_graph_range","fixed x-domain and no explicit/animated y bounds",object.model,"Auto y-range cannot be combined with explicit or animated axis bounds.")
+		var low: Variant=object.get("x_min")
+		var high: Variant=object.get("x_max")
+		if not _number(low,-5000.,5000.) or not _number(high,float(low),5000.) or float(low)==float(high):return _issue_error(scene,id,"model.auto_y","invalid_graph_domain","finite increasing x_min/x_max",object.model,"Automatic range needs an explicit finite increasing x-domain.")
+		var program:=Formula.compile(object.model.quantity,derived.names)
+		if program==null:return _formula_error(scene,id,"model.quantity",object.model.quantity,derived.names)
+		var sampled:=ModelSampling.display_range(program,object.model,params,derived,scene,float(low),float(high))
+		if not sampled.ok:return _issue_error(scene,id,"model.auto_y","graph_range_failed","finite model samples",object.model,sampled.error)
+		object.y_min=sampled.min;object.y_max=sampled.max
+		object.model.erase("auto_y")
+		repairs.append({"code":"automatic_graph_range","object_id":id,"field":"y_min/y_max","after":[sampled.min,sampled.max],"samples":sampled.samples,"observed":[sampled.observed_min,sampled.observed_max],"reason":"Sampled display bounds only; no physical limits or model formulas changed."})
+	return {"ok":true,"repairs":repairs}
 
 static func _validate_clock(scene: Dictionary) -> Dictionary:
 	var simulation: Variant=scene.get("simulation",{})
@@ -515,7 +574,7 @@ static func compile(raw: Variant) -> Dictionary:
 			if paint.get("kind") not in ["linear","stripes","dots","weave"] or not _color(paint.get("color")) or not _number(paint.get("angle",0.),-360.,360.) or not _number(paint.get("spacing",16.),4.,128.):return _fail("Invalid bounded paint.")
 		if object.has("marker"):
 			var marker: Variant=object.marker
-			if kind!="graph" or not object.has("function") or object.get("plot_style","line")!="line" or not marker is Dictionary or not _known(marker,["color","radius","guide"]):return _fail("Graph marker requires a function trace.")
+			if kind!="graph" or not object.has("function") or object.get("plot_style","line")!="line" or not marker is Dictionary or not _known(marker,["color","radius","guide"]):return _issue_error(raw,str(id),"marker","graph_cursor_marker","V2 line formula graph with marker:{} and a valid cursor channel",marker,"Graph marker requires a function trace.")
 			if not _color(marker.get("color","ffc671")) or not _number(marker.get("radius",5.),2.,16.) or not marker.get("guide",true) is bool:return _fail("Invalid graph marker.")
 		if object.has("curve_mode") and not object.has("curve"):return _issue_error(raw,str(id),"curve_mode","missing_curve","curve:[[x,y],...]",object.curve_mode,"curve_mode requires the curve field containing its control/interpolation points.")
 		var points: Variant=object.get("points",[])
@@ -875,7 +934,7 @@ static func _relationship_report(checked: Dictionary) -> Dictionary:
 	return {"ok":issues.is_empty(),"issues":issues,"sample_count":comparisons,"relations":records.values(),"coverage":"Actual transformed geometry, evaluated graph cursors and displayed values compared with shared models or independent displayed quantities; finite samples are counterexample searches, not proofs."}
 
 static func _model_other_time(scene: Dictionary,id: String,argument: String,visited: Array) -> bool:
-	if id in visited:return false
+	if id==argument or id in visited:return false
 	var definitions: Dictionary=scene.get("derived",{})
 	if not definitions.has(id):return false
 	var seen:=visited.duplicate();seen.append(id)
@@ -1076,13 +1135,13 @@ static func prompt_schema(detailed: bool=true,requested: Array=[]) -> String:
 	var core:="""Safe JSON scene {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 <=32KB/96 objects/12 parameters/32 derived; V1 <=12KB/36 objects. IDs <=24 letters/digits/underscore, start with letter; model names lowercase. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex; bright ink on #0b2030, omit fill for transparency.
 Objects {id,type,parent,x,y,width,height,radius,rotation:degrees,scale,alpha,stroke,color,fill,font,layer,start,end,bindings,tracks}. Types group,rectangle,round_rect,ellipse,circle,point,arc,line,arrow,path,polygon,particles,text,equation,value,table,graph,grid,coil,component,camera,spatial. Circle/ellipse centered; boxes top-left; text left baseline; line/arrow width,height SIGNED displacement. stroke is numeric thickness; color is hex. Straight arrows already have heads. V2 path/arc arrowhead:true adds tangent head. start/end are scene seconds; end exclusive.
 Group passes transform/opacity; children:[objects] safely flattens with parent references. Local layers add ancestor layers; labels default8. origin:'center' OR pivot:[localx,localy]. sockets:{name:[x,y]}; anchor:{to,socket,offset:[x,y],rotate:true} OR {to,side:'top'|'bottom'|'left'|'right'|'center',offset}. Omit x/y for exact attachment. Acyclic references. clip:[x,y,w,h] on groups. label_orientation:'screen' keeps attached text upright.
-Bindings map numeric properties to formulas. Tracks map properties to increasing [[seconds,value],...] <=24; <=12 channels/object; never bind AND track one property. easing:'linear'|'smooth'; track_easing:{channel:'linear'|'smooth'} overrides per channel. Wrapped {values,easing} accepted without losing easing. t=scene/reveal seconds, sim_t=simulation seconds, u=graph/trajectory argument, pi, tau=2*pi. Those and function names are reserved; use rc_tau for RC time constant. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. <=1024chars/256tokens/128 operations/depth16 per formula. No code/resources. Shared derived calculations cannot use u; physical min/max validate, never clamp.
+Bindings map numeric properties to formulas. Tracks map properties to increasing [[seconds,value],...] <=24; <=12 channels/object; never bind AND track one property. easing:'linear'|'smooth'; track_easing:{channel:'linear'|'smooth'} overrides per channel. Wrapped {values,easing} accepted without losing easing. t=scene/reveal seconds, sim_t=simulation seconds, u=graph/trajectory argument, pi, tau=2*pi. Those and function names are reserved; use rc_tau for RC time constant. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. <=1024chars/256tokens/128 operations/depth16 per formula. No code/resources. Derived cannot use u; omit min/max unless known physical constraints; never clamp.
 simulation:{clock:'scene'|'presentation',rate:1,offset:0,period:0,unit:'s',label}; period0 unwrapped. sim_t drives physical motion, t reveals; speech clock supplied by player. critical_times:[seconds]<=32. Explicit transitions identify resets/inspection; never claim camera motion proves physical motion.
 Path/polygon points:[[x,y],...]<=64 OR curve with curve_mode:'cubic' (start+control/control/end triples),'quadratic' (start+control/end pairs),'spline' (2..25 points). progress reveals geometry. follow:{path,progress:'formula',mode:'distance'|'parameter',rotate:true}; share progress basis with path progress_mode. trajectory:{x:'u',y:'u*u',from:0,to:1,samples:8..128} generates a static route from u/parameters; animate follower/trace.
 Text short labels,font>=18,text<=160; speech carries paragraphs. value {value,unit,precision:0..6,text:caption}. Text {name} reads shared quantities. Optional outline_color,outline_width,label_background,label_padding. component uses symbol, not component. For coordinated diagrams/graphs use one derived model, declare quantity encodings, and select graphs/connections/composition capability details."""
 	var sections: Dictionary={
-		"graphs":"""Graph {function:'sin(u)' OR model:{quantity:'current',argument:'sim_t'|'t'} OR points OR data_series}. model evaluates shared derived formulas at graph-domain time; it supplies an instantaneous marker/cursor when omitted. Never duplicate physics independently. x_function selects a parametric curve (uses u_min/u_max); Cartesian graphs use x_min/x_max. y_min/y_max increasing; x_label/y_label include units; legend optional short string. Width>=360,height>=240 (more with legend). marker:{color,radius:2..16,guide:true}; cursor static number or bindings.cursor formula. cursor_mode:'domain' DEFAULT expects actual x/u coordinate, e.g. fmod(sim_t,4) for 0..4s. cursor_mode:'normalized' explicitly maps 0..1 to full x/u range; never divide domain time by period without this mode. equal_axes preserves units/pixel. plot_style:'line'|'scatter'; shade:{between:'0',from,to,color}.
-Object quantity:{name:'current',channel:'vector_x'|'vector_y'|'vector_magnitude'|'value'|'polarity',scale:1,offset:0,unit,tolerance:.01} declares displayed = shared quantity*scale+offset, verified using actual transformed/revealed geometry. Keep its binding consistent. Root relations<=12 {id,target:{object,channel,socket?,node?},source:{object,channel} OR expected:'formula',factor:1,offset:0,tolerance:.01,relative_tolerance:0,meaning}. Other channels world_x/y/rotation, path_x/y/progress, graph cursor_x/y/argument, velocity_x/y and acceleration_x/y (scene-second derivatives undefined at resets). Spatial channels x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress. Model graph + quantity declarations create mandatory checks automatically. Compare independent displayed quantities, not identical copied formulas.""",
+		"graphs":"""Graph {function:'sin(u)' OR model:{quantity:'current',argument:'frequency',auto_y:true} OR points OR data_series}. Model sweeps a declared variable or t/sim_t, computes graph/marker from the same laws. auto_y omits y_min/y_max; engine samples display bounds. Never hand-enter calculated points. x_function selects a parametric curve (uses u_min/u_max); Cartesian graphs use x_min/x_max. y_min/y_max increasing; x_label/y_label include units; legend optional short string. Width>=360,height>=240 (more with legend). marker:{color,radius:2..16,guide:true}; cursor static number or bindings.cursor formula. cursor_mode:'domain' DEFAULT expects actual x/u coordinate, e.g. fmod(sim_t,4) for 0..4s. cursor_mode:'normalized' explicitly maps 0..1 to full x/u range; never divide domain time by period without this mode. equal_axes preserves units/pixel. plot_style:'line'|'scatter'; shade:{between:'0',from,to,color}.
+Object quantity:{name:'current',channel:'vector_x'|'vector_y'|'vector_magnitude'|'value'|'polarity',scale:1,offset:0,unit,tolerance:.01} declares displayed = shared quantity*scale+offset, verified using actual transformed/revealed geometry. drive:true creates value/polarity/vector_x/vector_y binding; omit duplicate channel. Root relations<=12 {id,target:{object,channel,socket?,node?},source:{object,channel} OR expected:'formula',factor:1,offset:0,tolerance:.01,relative_tolerance:0,meaning}. Other channels world_x/y/rotation, path_x/y/progress, graph cursor_x/y/argument, velocity_x/y and acceleration_x/y (scene-second derivatives undefined at resets). Spatial channels x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress. Model graph + quantity declarations create mandatory checks automatically. Compare independent displayed quantities, not identical copied formulas.""",
 		"connections":"""Components symbol resistor,capacitor,inductor,battery,ac_source,switch,diode,led,motor,meter have built-in terminal_a:[0,height/2],terminal_b:[width,height/2], transformed with the complete assembly. Use rotation:90 for vertical orientation, never stretch a horizontal symbol into a vertical wire. Path connection:{from:{object,socket},to:{object,socket},route:'straight'|'horizontal_first'|'vertical_first'} creates exact dynamic endpoint geometry; omit points/curve/pivot. General objects can define their own sockets. For a declared circuit add root topology:{closed:true,components:[IDs],connections:[path IDs]}; every component needs a return path and bypass wires are rejected. This validates declared connections, not an arbitrary circuit solver. Ground/transistor/transformer/digital symbols require explicit correct custom sockets. AC/battery polarity:-1..1 has one clear state per terminal,0 neutral. Their sign and every current/vector must derive from the shared model. Nested group children preserve joints; do not replace assemblies with decorative lines.""",
 		"measurements":"""Particles points OR route:path_id (inherits its transform/shape), count1..48,motion:'flow'|'oscillate'|'thermal',rate:cycles/sec,phase,amplitude:path fraction,closed,carrier:'packet'|'electron'. Flow samples arc length. Rate/phase/amplitude bind parameters only (no time/feedback); change using parameter commands to retain crossing history. Measurements<=12, dependency order: {id,type:'elapsed',start,end,unit}; {id,type:'crossings',source,at:0..1,start,end,direction:'net'|'forward'|'backward'|'total',weight,unit}; {id,type:'derived',expression,unit}; {id,type:'distance'|'angle',source,target,unit}. True electron charge magnitude1.602176634e-19C; larger packets must be labelled illustrative. Never invent counts. Text {name} substitutes model/measurement values. Tables cells<=6x5; equation notation math string or <=4x4 matrix. Camera x/y focus,scale zoom. Path tracks.points supports bounded morphs.""",
 		"spatial":"""Native V2 spatial object {id,type:'spatial',x,y,width:96..960,height:96..427,spatial:{camera:{position:[6,4,8],target:[0,0,0],projection:'orthographic'|'perspective',size:8,fov:50,frame_ids?:[node_ids],frame_padding?:1.3},nodes:[...]}}. <=3 regions,48 expanded nodes/12000 triangles each. Camera frame_ids fits initial fixed view; don't combine with animated target/size. Node {id,type,parent,position:[x,y,z],rotation:[rx,ry,rz] in degrees,scale:[sx,sy,sz],size:[w,h,d],pivot,sockets:{name:[x,y,z]},attach:parent_socket,color,material,alpha,start,end,bindings,tracks}. Types group,box,sphere,cylinder,cone,torus,shell,vector,label,tube,particles,lathe,extrusion,mesh,surface. vector points+Y; sy signed length,zero hidden. label text<=64. Tube/particles path:[[x,y,z],...] OR path_spec:{kind:'helix',radius:1,height:2,turns:4,segments:48,start_angle:0}; height0 gives ring. radius bounded; particles count/progress. lathe profile:[[r,y],...]; extrusion outline:[[x,y],...]; mesh vertices and triangles of zero-based indices (optional morph_vertices same count/deform0..1). surface:{x:'u',y:'sin(u)',z:'v',u:[-3,3],v:[-3,3],resolution:[16,16]}, static only. Shell node fields: type:'shell',inner_radius:.4,angle_start:0,angle_span:270,segments:32,caps:true; outer radius.5, inner0..0.49; size scales to housing/cutaway/ring. Leaf node repeat:{count:2..24,axis:'z',radius:1,start_angle:0,angle_span:360,orient:true}; clones retain base ID then id_2,etc within budgets. Bind/track x/y/z/rx/ry/rz/sx/sy/sz/alpha/progress/cut_offset/deform. Camera x/y/z/tx/ty/tz/size/fov. material solid/glass/emissive/metal/water/tissue/sediment. cut:[nx,ny,nz,d] discards local surface (no cap). Transparent shells and 2D graphs can share sim_t. No scripts,resources,shaders,external files."""
@@ -1231,6 +1290,13 @@ static func _numeric_report(checked: Dictionary) -> Dictionary:
 		for item: Dictionary in checked.scene.objects:
 			if not player.visible_at_time(item):continue
 			for field in item.get("bindings",{}):player.property(item,str(field))
+			if item.get("model") is Dictionary and item.model.get("argument","sim_t") not in ["t","sim_t"] and float(player.object_pose(item).alpha)>.01 and player.property(item,"progress")>=.999:
+				var cursor: float=player.graph_cursor_argument(item)
+				var lower: float=player.property(item,"x_min")
+				var upper: float=player.property(item,"x_max")
+				if not is_finite(cursor) or cursor<lower-.00001 or cursor>upper+.00001:
+					var field:=str(item.id)+".cursor"
+					if not found.has(field):found[field]={"category":"numerical","code":"graph_cursor_domain","field":field,"message":"Visible graph cursor leaves its declared domain.","actual":cursor,"minimum":lower,"maximum":upper,"scene_time":request.at}
 			if item.has("trajectory"):player.path_geometry(str(item.id))
 			if item.has("follow"):player.object_pose(item)
 			if item.type=="spatial":
