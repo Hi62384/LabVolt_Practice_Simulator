@@ -7,6 +7,7 @@ const MAX_PATCH_OPS:=24
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 const VisualLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
+const Construction=preload("res://scripts/procedural_animation/construction.gd")
 const LABEL_CHANNELS: Array[String]=["x","y","width","height","font","rotation","scale"]
 const LABEL_TYPES: Array[String]=["text","equation","value","table"]
 const PHYSICAL_FIELDS: Array[String]=["type","origin","pivot","anchor","follow","route","trajectory","motion","carrier","count","closed","symbol","presentation_group","points","curve","curve_mode","spatial","x","y","width","height","radius","rotation","scale","angle_start","angle_end","turns","secondary_turns","x_min","x_max","y_min","y_max","u_min","u_max","cursor_mode","rate","phase","amplitude","polarity","value"]
@@ -228,12 +229,44 @@ static func _review_object_targets(message: String,draft: Dictionary) -> Diction
 		if quoted or _review_has_qualified_id(message,str(object.reference)):targets[object.reference]=true
 	return targets
 
+## The compiler owns repair authority. Provider text cannot broaden a precise
+## authoring diagnostic to every construction-bearing element in the slide.
+static func _construction_authoring_issues(message: String,draft: Dictionary,scene_id: String) -> Array:
+	var elements: Array=[]
+	var named: String=""
+	var marker:=message.find("construction:")
+	var header: String=(message.left(marker) if marker>=0 else message).strip_edges()
+	for element in draft.get("slide",{}).get("elements",[]):
+		if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.has("construction"):continue
+		elements.append(element)
+		if header.ends_with("Animation "+str(element.get("id",""))+":"):named=str(element.get("id",""))
+	if header.contains("Animation ") and named.is_empty():return []
+	var found: Array=[]
+	for element: Dictionary in elements:
+		if not named.is_empty() and str(element.get("id",""))!=named:continue
+		var diagnosis: Dictionary=Construction.expand(element.scene)
+		if diagnosis.get("ok",false):continue
+		if named.is_empty() and elements.size()!=1 and not message.contains(str(diagnosis.get("error",""))):continue
+		for issue in diagnosis.get("issues",[]):
+			if not issue is Dictionary:continue
+			var field:=_construction_source_field(str(issue.get("field","")))
+			if field!="construction" and not field.begins_with("construction.") and not field.begins_with("construction["):continue
+			found.append({"code":"construction_authoring","compiler_code":issue.get("code","construction_authoring"),"severity":"error","scene_id":scene_id,"element_id":element.get("id",""),"object_id":"","property":"construction","authoring_field":field,"expected":message+" Correct only "+field+" with update_scene set:{construction:complete corrected construction}. Preserve every unaffected field, named part, recipe, action, narration and scientific model. The host compares the source change, then the compiler and educational reviews validate it again.","actual":null,"permitted_properties":["construction"],"permitted_operations":["update_scene"]})
+	# A bare error shared by several elements has no unambiguous target. The
+	# normal slide compiler supplies the Animation <id>: prefix; fail closed if
+	# that context has been lost instead of granting a slide-wide repair.
+	if named.is_empty() and found.size()>1:return []
+	return found
+
 static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="",phase: String="structure") -> Array:
 	var issues: Array=[]
 	for raw in errors:
 		var message:=str(raw)
 		if message.begins_with("Missing meaningful instructional delivery") and errors.size()>1:continue
 		var lower:=message.to_lower()
+		if phase!="review" and "construction" in lower and draft.get("slide",{}).get("elements") is Array:
+			var construction_issues:=_construction_authoring_issues(message,draft,scene_id)
+			if not construction_issues.is_empty():issues.append_array(construction_issues);continue
 		if lower.begins_with("visual progression:"):
 			issues.append({"code":"visual_progression","severity":"error","scene_id":scene_id,"object_id":"","property":"choreography","expected":message+" Re-stage the existing explanation. You may add, remove or replace relevant objects/elements and update their reveal windows; retain exact narration, required visual relationships and unrelated valid physics.","actual":message,"permitted_properties":["elements","objects","start","end","alpha","bindings","tracks","duration","simulation","animation_windows","intent","observation_reason","focus_ids","reveal_ids","hide_ids","stage"],"permitted_operations":["update_scene","replace_element","add_element","remove_element","update_object","replace_object","add_object","remove_object","update_beat","replace_beat"]})
 			continue
@@ -489,6 +522,200 @@ static func _semantic_preservation_error(before: Dictionary,after: Dictionary,is
 					if not _same_field(object,next[id],field):return "Formatting or staging repair changed protected physical reference geometry: "+str(id)+"."+field+". Use presentation framing or a targeted scientific correction."
 	return ""
 
+## A construction repair can correct the authoring grammar, but cannot drop
+## named parts or replace the scientific model to make validation easier.
+static func _construction_ids(value: Variant,path: String="",result: Dictionary={},depth: int=0) -> Dictionary:
+	if depth>16:return result
+	if value is Dictionary:
+		if value.get("id") is String:result[path+"#"+str(value.id)]=true
+		for key in ["parts","children","recipes"]:
+			if value.has(key):_construction_ids(value[key],path+"/"+key,result,depth+1)
+		if path.ends_with("/recipes"):
+			for key in value:
+				result[path+"/"+str(key)]=true
+				_construction_ids(value[key],path+"/"+str(key),result,depth+1)
+	elif value is Array:
+		for entry in value:_construction_ids(entry,path,result,depth+1)
+	return result
+
+static func _construction_source_field(field: String) -> String:
+	# Recipe/repeat diagnostics include expansion instances for provenance.
+	# Permission applies to the single authored definition before expansion.
+	return RegEx.create_from_string("@[A-Za-z][A-Za-z0-9_]*").sub(field,"",true)
+
+static func _construction_path_prefix(prefix: Array,path: Array) -> bool:
+	if prefix.size()>path.size():return false
+	for index in prefix.size():
+		if not _same_value(prefix[index],path[index]):return false
+	return true
+
+static func _construction_path_label(path: Array) -> String:
+	var label: String=""
+	for token in path:
+		label+=("["+str(token)+"]") if token is int else ("." if not label.is_empty() else "")+str(token)
+	return label
+
+## Resolve compiler paths against actual source keys, rather than blindly
+## splitting provider-authored keys at dots/brackets. Ambiguous spellings fail
+## closed (e.g. a literal "bindings.x" key beside a real bindings.x value).
+static func _construction_matching_paths(value: Variant,field: String,path: Array,matches: Array,depth: int=0) -> void:
+	if depth>32 or matches.size()>1:return
+	if _construction_path_label(path)==field:matches.append(path.duplicate())
+	if value is Dictionary:
+		for key in value:
+			if not key is String and not key is StringName:continue
+			_construction_matching_paths(value[key],field,path+[str(key)],matches,depth+1)
+	elif value is Array:
+		for index in value.size():_construction_matching_paths(value[index],field,path+[index],matches,depth+1)
+
+static func _construction_value_at(scene: Dictionary,path: Array) -> Dictionary:
+	var value: Variant=scene
+	for token in path:
+		if value is Dictionary and token is String and value.has(token):value=value[token]
+		elif value is Array and token is int and token>=0 and token<value.size():value=value[token]
+		else:return {"found":false}
+	return {"found":true,"value":value}
+
+static func _construction_source_path(scene: Dictionary,field: String) -> Array:
+	var matches: Array=[]
+	_construction_matching_paths(scene.get("construction"),field,["construction"],matches)
+	if matches.size()==1:return matches[0]
+	if not matches.is_empty():return []
+	# Missing required leaf fields (type, target, etc.) still have a precise
+	# compiler diagnosis. Only admit their addition under one existing parent.
+	var suffix:=RegEx.create_from_string("(?:\\.([A-Za-z_][A-Za-z0-9_]*)|\\[([0-9]+)\\])$").search(field)
+	if suffix==null:return []
+	var parent_field: String=field.left(suffix.get_start())
+	_construction_matching_paths(scene.get("construction"),parent_field,["construction"],matches)
+	if matches.size()!=1:return []
+	var parent:=_construction_value_at(scene,matches[0])
+	if not parent.get("found",false):return []
+	if not suffix.get_string(1).is_empty() and parent.value is Dictionary and not parent.value.has(suffix.get_string(1)):return matches[0]+[suffix.get_string(1)]
+	if not suffix.get_string(2).is_empty() and parent.value is Array and int(suffix.get_string(2))==parent.value.size():return matches[0]+[int(suffix.get_string(2))]
+	return []
+
+static func _construction_permitted_paths(scene: Dictionary,issues: Array,element_id: String) -> Array:
+	var requested: Array=[]
+	for issue in issues:
+		if issue is Dictionary and issue.get("code")=="construction_authoring" and str(issue.get("element_id",""))==element_id and issue.get("authoring_field") is String:requested.append(issue.authoring_field)
+	var diagnosis: Dictionary=Construction.expand(scene)
+	var permitted: Array=[]
+	if diagnosis.get("ok",false):return permitted
+	for issue in diagnosis.get("issues",[]):
+		if not issue is Dictionary:continue
+		var field:=_construction_source_field(str(issue.get("field","")))
+		if field not in requested:continue
+		var path:=_construction_source_path(scene,field)
+		if not path.is_empty():permitted.append(path)
+	return permitted
+
+static func _construction_change_error(before: Variant,after: Variant,path: Array,permitted: Array,depth: int=0) -> String:
+	if depth>32:return "Construction repair exceeds the comparison nesting limit."
+	if _same_value(before,after):return ""
+	if permitted.any(func(allowed):return _construction_path_prefix(allowed,path)):return ""
+	if before is Dictionary and after is Dictionary:
+		for key in _different_fields(before,after):
+			var child: Array=path+[str(key)]
+			if before.has(key)!=after.has(key):
+				if not permitted.any(func(allowed):return _construction_path_prefix(allowed,child)):return "Construction repair changed an undiagnosed field: "+_construction_path_label(child)
+			else:
+				var error:=_construction_change_error(before[key],after[key],child,permitted,depth+1)
+				if not error.is_empty():return error
+		return ""
+	if before is Array and after is Array:
+		for index in maxi(before.size(),after.size()):
+			var child: Array=path+[index]
+			if index>=before.size() or index>=after.size():
+				if not permitted.any(func(allowed):return _construction_path_prefix(allowed,child)):return "Construction repair changed an undiagnosed array entry: "+_construction_path_label(child)
+			else:
+				var error:=_construction_change_error(before[index],after[index],child,permitted,depth+1)
+				if not error.is_empty():return error
+		return ""
+	return "Construction repair changed an undiagnosed value: "+_construction_path_label(path)
+
+static func _construction_parameter_referenced(value: Variant,name: String,depth: int=0) -> bool:
+	if depth>32:return true
+	if value is String or value is StringName:
+		var source: String=str(value)
+		return source=="$"+name or source.contains("${"+name+"}") or source.begins_with("=") and name in Construction.Formula.references(source.substr(1))
+	if value is Dictionary:
+		# Overrides are uses even when this recipe's body does not read the
+		# parameter. Scan every recipe: nested instances inherit their caller's
+		# environment, so a child may read a default only indirectly.
+		if value.has("use") and value.get("args") is Dictionary and value.args.has(name):return true
+		for key in value:
+			if str(key)!="parameters" and _construction_parameter_referenced(value[key],name,depth+1):return true
+	elif value is Array:
+		for entry in value:
+			if _construction_parameter_referenced(entry,name,depth+1):return true
+	return false
+
+static func _construction_parameter_error(before: Dictionary,after: Dictionary,path: Array,permitted: Array,authoring: Variant) -> String:
+	if not before.get("parameters") is Dictionary:
+		if not _same_field(before,after,"parameters") and not permitted.any(func(allowed):return _construction_path_prefix(path+["parameters"],allowed)):return "Construction repair changed undiagnosed parameter declarations: "+_construction_path_label(path)
+		return ""
+	var parameters: Dictionary=before.parameters
+	if not after.get("parameters") is Dictionary:return "Construction repair removed the existing parameter declarations: "+_construction_path_label(path)
+	if parameters.size()>12 and after.parameters.size()<12:return "Construction repair removed more parameters than required by the 12-parameter budget."
+	for key in after.parameters:
+		if not parameters.has(key):return "Construction repair introduced an undiagnosed parameter: "+_construction_path_label(path+["parameters",str(key)])
+	for key in parameters:
+		var name: String=str(key)
+		var valid_name: bool=(key is String or key is StringName) and Construction.param_pattern.search(name)!=null and name not in ["i","n","row","col","pi","tau"] and name not in Construction.Formula.FUNCTIONS
+		# A rejected literal/name has no valid default to preserve. Its exact
+		# correction still needs permission from the source-field comparison.
+		if not valid_name or not Construction._scalar(parameters[key]):continue
+		if after.parameters.has(key):
+			if not _same_value(parameters[key],after.parameters[key]):return "Construction repair changed a valid parameter default: "+_construction_path_label(path+["parameters",name])
+		elif parameters.size()<=12 or _construction_parameter_referenced(authoring,name):
+			return "Construction repair removed a used or in-budget parameter: "+_construction_path_label(path+["parameters",name])
+	return ""
+
+## A broad malformed container may be replaced, but valid parts/actions inside
+## it retain their meaning. A field is exempt only when the compiler diagnosed
+## that field or one of its own descendants, never merely its enclosing recipe.
+static func _construction_preservation_error(before: Variant,after: Variant,path: Array,permitted: Array,depth: int=0,authoring: Variant=null) -> String:
+	if depth>32:return "Construction repair exceeds the preservation nesting limit."
+	if depth==0:authoring=before
+	if _same_value(before,after):return ""
+	if before is Dictionary:
+		if not after is Dictionary:
+			# Wrongly typed scalar/array fields can themselves be dictionaries.
+			# An exact diagnosis permits correcting that type; actual part and
+			# recipe objects still cannot be replaced with a scalar or array.
+			var object_container: bool=_same_value(path,["construction"]) or path.back() is int or _same_value(path.back(),"recipes") or path.size()>1 and _same_value(path[path.size()-2],"recipes")
+			if not object_container and permitted.any(func(allowed):return _same_value(allowed,path)):return ""
+			return "Construction repair removed an existing authoring object: "+_construction_path_label(path)
+		if path.size()==3 and _same_value(path.slice(0,2),["construction","recipes"]):
+			var parameter_error:=_construction_parameter_error(before,after,path,permitted,authoring)
+			if not parameter_error.is_empty():return parameter_error
+		if before.get("id") is String:
+			if not _same_field(before,after,"id"):return "Construction repair changed a named part or its ordering: "+_construction_path_label(path)
+			var protected: Array=PHYSICAL_FIELDS+["parent","bindings","tracks","track_easing","sockets","connection","connect","function","x_function","quantity","model","unit","use","args","repeat","shape"]
+			for field in protected:
+				if _same_field(before,after,field):continue
+				var property_path: Array=path+[field]
+				if not permitted.any(func(allowed):return _construction_path_prefix(property_path,allowed)):return "Construction repair changed protected part meaning: "+_construction_path_label(property_path)
+		if before.get("actions") is Array:
+			if not after.get("actions") is Array or after.actions.size()<before.actions.size():return "Construction repair removed requested actions: "+_construction_path_label(path+["actions"])
+			for index in before.actions.size():
+				var action: Variant=before.actions[index]
+				if not action is Dictionary:continue
+				var next: Variant=after.actions[index]
+				if not next is Dictionary:return "Construction repair replaced an existing action with a malformed value."
+				for field in _different_fields(action,next):
+					var property_path: Array=path+["actions",index,str(field)]
+					if not permitted.any(func(allowed):return _construction_path_prefix(property_path,allowed)):return "Construction repair changed an undiagnosed action field: "+_construction_path_label(property_path)
+		for key in before:
+			if not after.has(key):continue
+			var error:=_construction_preservation_error(before[key],after[key],path+[str(key)],permitted,depth+1,authoring)
+			if not error.is_empty():return error
+	elif before is Array and after is Array:
+		for index in mini(before.size(),after.size()):
+			var error:=_construction_preservation_error(before[index],after[index],path+[index],permitted,depth+1,authoring)
+			if not error.is_empty():return error
+	return ""
+
 static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Array) -> Dictionary:
 	if not draft.get("slide") is Dictionary or not candidate.get("slide") is Dictionary:return {"ok":false,"code":"invalid_patch","error":"Repair must retain a slide object."}
 	var before: Dictionary=draft.get("slide",{})
@@ -499,7 +726,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		if not invalid.is_empty():return {"ok":false,"code":"invalid_patch","error":"Repair needs a complete declarative slide: "+invalid}
 		for element: Dictionary in spec.elements:
 			if element.get("kind")!="animation":continue
-			var objects: Variant=element.scene.get("objects")
+			var objects: Variant=element.scene.get("objects",[] if element.scene.has("construction") else null)
 			if not objects is Array or objects.any(func(object):return not object is Dictionary):return {"ok":false,"code":"invalid_patch","error":"Repair needs an array of scene object dictionaries."}
 	if _same_value(before,after):return {"ok":false,"code":"unchanged_repair","error":"Repair returned the unchanged rejected draft."}
 	var old_beats: Array=before.get("beats",[])
@@ -508,6 +735,10 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
 	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker","graph_synchronization","graph_layout"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
+	var construction_only: bool=not issues.is_empty() and issues.all(func(issue):return issue.get("code")=="construction_authoring")
+	if construction_only:
+		for field in _different_fields(before,after):
+			if field!="elements":return {"ok":false,"code":"repair_scope","error":"Construction repair changed unrelated slide metadata or narration beats."}
 	if strict:
 		for field in _different_fields(before,after):
 			if field not in ["elements","beats"]:return {"ok":false,"code":"repair_scope","error":"Property repair changed unrelated slide metadata: "+str(field)}
@@ -515,6 +746,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var fields_changed: Array=[]
 	var old_elements: Array=before.get("elements",[])
 	var new_elements: Array=after.get("elements",[])
+	if construction_only and not _same_value(old_elements.map(func(element):return element.get("id")),new_elements.map(func(element):return element.get("id"))):return {"ok":false,"code":"repair_scope","error":"Construction repair changed the visual element roster."}
 	for element in old_elements:
 		if not element.get("scene") is Dictionary:continue
 		var retained:=_find_id(new_elements,str(element.get("id","")))
@@ -530,6 +762,29 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 			if not broad_missing:return {"ok":false,"code":"repair_scope","error":"Repair added an unrelated visual element."}
 			continue
 		var old: Dictionary=old_elements[old_index]
+		if construction_only:
+			for field in _different_fields(old,element):
+				if field!="scene":return {"ok":false,"code":"repair_scope","error":"Construction repair changed unrelated element metadata."}
+			if old.get("scene") is Dictionary and element.get("scene") is Dictionary:
+				for field in _different_fields(old.scene,element.scene):
+					if field!="construction":return {"ok":false,"code":"repair_scope","error":"Construction repair changed an unrelated scene field: "+str(field)}
+		if element.get("scene") is Dictionary and old.get("scene") is Dictionary and not _same_field(old.scene,element.scene,"construction"):
+			var construction_issue: bool=issues.any(func(issue):return issue.get("code")=="construction_authoring" and str(issue.get("element_id",""))==str(element.id))
+			if not construction_issue:return {"ok":false,"code":"repair_scope","error":"An unrelated repair cannot replace construction definitions."}
+			if not element.scene.get("construction") is Dictionary:return {"ok":false,"code":"repair_scope","error":"Construction repair must retain the custom construction."}
+			var original_ids:=_construction_ids(old.scene.get("construction"),"",{})
+			var replacement_ids:=_construction_ids(element.scene.construction,"",{})
+			if original_ids.keys().any(func(id):return not replacement_ids.has(id)):return {"ok":false,"code":"repair_scope","error":"Construction repair removed a named recipe or part."}
+			# Phase 1: re-derive exact permission from the rejected source.
+			var permitted:=_construction_permitted_paths(old.scene,issues,str(element.id))
+			if permitted.is_empty():return {"ok":false,"code":"repair_scope","error":"Construction repair has no current, unambiguous compiler source diagnostic."}
+			# Phase 2: compare authoring changes and preserve unaffected meaning.
+			var changed:=_construction_change_error(old.scene.get("construction"),element.scene.construction,["construction"],permitted)
+			if not changed.is_empty():return {"ok":false,"code":"repair_scope","error":changed}
+			var semantic:=_construction_preservation_error(old.scene.get("construction"),element.scene.construction,["construction"],permitted)
+			if not semantic.is_empty():return {"ok":false,"code":"repair_scope","error":semantic}
+			# Phase 3 remains the caller's complete compile/educational review.
+			# Scope acceptance alone never marks a construction or claim valid.
 		if strict:
 			for field in _different_fields(old,element):
 				if field!="scene":return {"ok":false,"code":"repair_scope","error":"Property repair changed an unrelated element field: "+str(element.id)+"."+str(field)}
@@ -737,7 +992,7 @@ static func _trim_color(value: Dictionary,field: String,path: String,repairs: Ar
 		value[field]=clean
 		repairs.append(path+"."+field+": trimmed whitespace around valid hex color.")
 
-static func local_formatting(item: Dictionary) -> Array[String]:
+static func local_formatting(item: Dictionary,construction_receipts: Dictionary={}) -> Array[String]:
 	var repairs: Array[String]=[]
 	var slide: Variant=item.get("slide")
 	if not slide is Dictionary or not slide.get("elements") is Array:return repairs
@@ -771,6 +1026,8 @@ static func local_formatting(item: Dictionary) -> Array[String]:
 		if not element is Dictionary or element.get("kind")!="animation" or not element.get("scene") is Dictionary:continue
 		var normalized:=Document.normalize_authoring_scene(element.scene)
 		if normalized.get("ok",false):
+			if not normalized.get("construction_metrics",{}).is_empty():
+				construction_receipts[str(element.get("id","scene"))]={"metrics":normalized.construction_metrics,"source_map":normalized.get("construction_source_map",{})}
 			element.scene=normalized.scene
 			for change in normalized.get("repairs",[]):repairs.append(str(element.get("id","scene"))+": "+str(change))
 		if not element.scene.get("objects") is Array:continue

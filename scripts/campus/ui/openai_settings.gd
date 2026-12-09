@@ -320,7 +320,9 @@ func _open_voice_studio() -> void:
 	voice_studio.popup_centered(voice_studio.size)
 
 func _load_models(candidate: String, refresh: bool) -> void:
-	if fetching_models:return
+	# A queued automatic refresh can outlive the settings panel's attachment.
+	# Do not create a client-owned request after its receiver has been removed.
+	if not is_inside_tree() or is_queued_for_deletion() or fetching_models:return
 	if candidate.is_empty():candidate=draft_key
 	fetching_models=true
 	connect_button.disabled=true

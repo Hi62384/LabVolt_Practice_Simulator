@@ -722,8 +722,13 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 	# Lecture documents contain evolving declarative scene objects. JSON mode
 	# constrains syntax without replacing the independent geometry and curriculum
 	# validators with an overly narrow schema. Never apply it to ordinary chat.
-	var lecture_json_enabled: bool=path=="/responses" and mode=="standard" and _is_segment_plan(draft) and Models.supports_dialogue_schema(choice) and not _lecture_json_unsupported.has(choice)
-	if lecture_json_enabled:payload.text={"format":{"type":"json_object"}}
+	var lecture_json_enabled: bool=path=="/responses" and mode=="standard" and (_is_segment_plan(draft) or _is_animation_document(draft)) and Models.supports_document_json(choice) and not _lecture_json_unsupported.has(choice)
+	if lecture_json_enabled:
+		payload.text={"format":{"type":"json_object"}}
+		# JSON mode requires an explicit JSON instruction even when a future
+		# caller supplies only a compact subject/recipe request. This is host
+		# policy; provider-generated data cannot change the request format.
+		payload.instructions="Return one complete JSON object following the requested document format. Do not wrap it in Markdown."
 	# Check the actual serialized wire envelope, including instruction escaping
 	# and the response schema. Context and instruction limits are not additive
 	# permission to send an unmeasured oversized provider request.
@@ -1170,8 +1175,8 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 		if image.load_png_from_buffer(png)!=OK:return {"ok":false,"error":"OpenAI returned an unreadable image."}
 		return {"ok":true,"image":image}
 	if parsed.has("results"):
-		var results: Array=parsed.get("results",[])
-		return {"ok":true,"flagged":bool(results[0].get("flagged",false)),"categories":results[0].get("categories",{})} if not results.is_empty() and results[0] is Dictionary else {"ok":false,"error":"OpenAI returned no moderation result."}
+		var results: Variant=parsed.get("results",[])
+		return {"ok":true,"flagged":bool(results[0].get("flagged",false)),"categories":results[0].get("categories",{})} if results is Array and not results.is_empty() and results[0] is Dictionary else {"ok":false,"error":"OpenAI returned no moderation result."}
 	if path=="/chat/completions":
 		var choices: Variant=parsed.get("choices",[])
 		if not choices is Array or choices.is_empty() or not choices[0] is Dictionary:return {"ok":false,"error":"OpenAI returned no text."}
@@ -1180,6 +1185,10 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 			return {"ok":false,"error":"The response reached the output token limit.","code":"output_token_limit","partial_text":str(partial.get("content","")).left(16000) if partial is Dictionary else ""}
 		var message: Variant=choices[0].get("message",{})
 		if not message is Dictionary:return {"ok":false,"error":"OpenAI returned an unreadable completion."}
+		if not str(message.get("refusal","")).is_empty() and message.get("refusal")!=null:
+			return {"ok":false,"error":"The provider refused the response.","code":"response_refusal"}
+		if choices[0].get("finish_reason","") in ["content_filter","tool_calls","function_call"]:
+			return {"ok":false,"error":"OpenAI did not complete the text response.","code":"incomplete_response"}
 		if message.get("audio") is Dictionary:
 			var audio: Dictionary=message.audio
 			var encoded:=str(audio.get("data",""))
@@ -1190,7 +1199,8 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 			if clip==null or clip.data.is_empty() or clip.get_length()>120.:return {"ok":false,"error":"The audio completion returned invalid or oversized audio."}
 			if clip.data.count(0)==clip.data.size():return {"ok":false,"error":"The audio completion returned silent audio.","code":"silent_audio","retryable":false}
 			return {"ok":true,"stream":clip,"transcript":str(audio.get("transcript",""))}
-		return _text_result(str(message.get("content","")),text_limit)
+		if not message.get("content","") is String:return {"ok":false,"error":"OpenAI returned an unreadable completion.","code":"response_shape"}
+		return _text_result(message.get("content",""),text_limit)
 	# New reasoning models can return intermediate commentary messages alongside
 	# the final answer. Concatenating both can corrupt an otherwise valid JSON
 	# document. A legacy response with no phases keeps its previous behavior.
@@ -1200,22 +1210,28 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 	var commentary_messages:=0
 	var legacy_refusal:=false
 	var final_refusal:=false
-	for item in parsed.get("output",[]):
-		if not item is Dictionary or item.get("type","")!="message":continue
+	var output_items: Variant=parsed.get("output",[])
+	if not output_items is Array:return {"ok":false,"error":"OpenAI returned an unreadable output list.","code":"response_shape"}
+	for item in output_items:
+		if not item is Dictionary:return {"ok":false,"error":"OpenAI returned an unreadable output item.","code":"response_shape"}
+		if item.get("type","")!="message":continue
+		var message_content: Variant=item.get("content",[])
+		if not message_content is Array:return {"ok":false,"error":"OpenAI returned unreadable message content.","code":"response_shape"}
 		var phase:=str(item.get("phase",""))
 		if phase=="commentary":
 			commentary_messages+=1
 			continue
 		var is_final:=phase=="final_answer"
 		if is_final:final_messages+=1
-		for content in item.get("content",[]):
-			if not content is Dictionary:continue
+		for content in message_content:
+			if not content is Dictionary:return {"ok":false,"error":"OpenAI returned an unreadable message part.","code":"response_shape"}
 			if content.get("type","")=="refusal":
 				if is_final:final_refusal=true
 				else:legacy_refusal=true
 			elif content.get("type","")=="output_text":
-				if is_final:final_parts.append(str(content.get("text","")))
-				else:legacy_parts.append(str(content.get("text","")))
+				if not content.get("text") is String:return {"ok":false,"error":"OpenAI returned unreadable text content.","code":"response_shape"}
+				if is_final:final_parts.append(content.text)
+				else:legacy_parts.append(content.text)
 	var parts: Array[String]=final_parts if final_messages>0 else legacy_parts
 	if parsed.get("status","")!="completed":
 		var incomplete: Variant=parsed.get("incomplete_details")

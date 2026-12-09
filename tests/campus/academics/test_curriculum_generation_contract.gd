@@ -12,6 +12,7 @@ const Roster = preload("res://scripts/campus/academics/faculty_roster.gd")
 const Models = preload("res://scripts/campus/ai/openai_models.gd")
 const INSTRUCTIONAL_METHODS := ["explain","brief_explanation","detailed_explanation","analogy","comparison","work_example","derive_formula","misconception","consult_notes","read_notes","custom"]
 const OPTIONAL_METHODS := ["check","prediction","directed_question","independent_reading","independent_example","individual_practice","group_practice","discussion","classroom_quiz"]
+const CONSTRUCTION_GRAMMAR_MARKERS := ["construction:{recipes:", "repeat {id,repeat:", "id_0_localid", "Actions:{op,target"]
 var failures: Array[String] = []
 var checks := 0
 
@@ -184,6 +185,7 @@ func run() -> void:
 						var repair:=Plans.prompt(portion,simulated,person,"steady",feedback,repair_part)
 						var repair_context:=_context(repair)
 						check(repair.ok and _required_content(repair_context.get("requirements",[]))==_required_content(context.requirements) and repair_context.get("prerequisite_material",[])==context.prerequisite_material,label+" repair exceeds budget or loses required facts: "+str(repair.get("error","")))
+						check(CONSTRUCTION_GRAMMAR_MARKERS.all(func(marker):return str(prompt.text).contains(marker) and str(repair.text).contains(marker)), label + " normal or repair prompt lost inline recipe, repeat or action grammar under budget compaction")
 						var second_portion := portion.duplicate(true)
 						second_portion.presentation_session_id = independent
 						var second_prompt := Plans.prompt(second_portion, simulated, person, "neutral", {}, part)

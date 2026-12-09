@@ -171,7 +171,7 @@ func run() -> void:
 		for prepared_plan: Dictionary in state.lecture_segment_plans.values():
 			for mini: Dictionary in prepared_plan.minisegments:
 				if not mini.get("completion_requirements",[]).is_empty() and not check(mini.get("prepared_slide",{}).get("ok",false),"Instructional minisegment lacks a valid slide: "+str(mini.id)):return
-		if not check(first_plan.origin=="ai" and first_plan.validation.semantic=="reviewed","Complete plan did not pass production structured/semantic validation"):return
+		if not check(first_plan.origin=="ai" and first_plan.validation.semantic=="reviewed","Complete plan did not pass production structured/semantic validation: "+JSON.stringify({"origin":first_plan.get("origin",""),"validation":first_plan.get("validation",{}),"reason":first_plan.get("recovery_reason",""),"errors":first_plan.get("recovery_errors",[])}).left(6000)):return
 		if not source_subset.is_empty():
 			for plan: Dictionary in state.lecture_segment_plans.values():
 				if not check(plan.origin=="ai" and plan.validation.get("presentation_mode","")=="fresh_ai_composition" and plan.get("session_id","")==state.get("presentation_session_id",""),"Prepared segment did not retain fresh session ownership and strict compilation"):return

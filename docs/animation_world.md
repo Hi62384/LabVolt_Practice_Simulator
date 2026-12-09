@@ -4,6 +4,12 @@ Animation World is a standalone debug workbench available from the main menu.
 It runs one explanation through the production presentation composer, compiler,
 semantic reviewer, slide renderer, and speech pipeline without entering a class.
 
+The authoring engine supports [inline custom asset recipes, repeated details and
+compiled motion actions](procedural-construction.md), so an unfamiliar subject
+does not require a matching library asset. [OpenAI connection setup](openai-animation-setup.md)
+documents the actual key/model controls and the distinction between tested
+transport behavior and live model quality.
+
 ## Use it
 
 1. Open **Animation World (Debug)** on the main menu.

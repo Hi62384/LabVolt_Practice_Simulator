@@ -109,14 +109,17 @@ func _gates_and_validation() -> void:
 	var no_quiz: Dictionary = board.duplicate(true);no_quiz.planning_allow_quiz=false
 	check("classroom_quiz" not in Plans.available_methods(no_quiz),"Segment quiz-eligibility gate is preserved")
 	var prepared: Dictionary = Plans.prompt(board,{}, {"id":"mr_bro","traits":{"teaching_effort":.2}})
-	check(prepared.ok and "Material, task, question and think_seconds are optional." in prepared.text,"Fresh schema documents the optional material, task/question and activity timing fields")
-	check("never replace instructional slides" in prepared.text and "at least 60 characters" in prepared.text and "including quizzes already planned" in prepared.text,"Prompt explains instructional-credit, independent-material and whole-lecture quiz constraints")
+	check(prepared.ok and "Optional material, task, question, think_seconds." in prepared.text,"Compact fresh schema documents the optional material, task/question and activity timing fields")
+	check("Activities follow teaching and earn no teaching credit" in prepared.text and "Independent reading/example needs supported material (60+ chars), task and slide" in prepared.text and "At most one quiz per lecture, including earlier portions." in prepared.text,"Compact prompt retains instructional-credit, independent-material and whole-lecture quiz constraints")
 	for method: String in ["check","prediction","directed_question"]:
 		var query: Dictionary = question("c0");query.method=method
 		check(_valid(board,[instruction("c0"),query]).get("ok",false),"Explained-concept question validates: "+method)
 		check(not _valid(board,[query,instruction("c0")]).get("ok",false),"Question before explanation is rejected: "+method)
 	var independent_only: Dictionary = _valid(board,[independent("c0")])
-	check(not independent_only.ok and "Missing meaningful instructional delivery" in str(independent_only.errors),"Independent study cannot replace the required explanatory composition or earn fact credit")
+	# The validator now reports the actionable ordering error before the
+	# dependent coverage check. Verify actual coverage rather than requiring a
+	# redundant error string when no valid instructional item was accepted.
+	check(not independent_only.ok and independent_only.get("missing_concepts",[])==["c0"] and independent_only.get("valid_minisegments",[]).is_empty() and "An activity cannot precede its concept explanation" in str(independent_only.errors),"Independent study cannot replace the required explanatory composition or earn fact credit")
 	var supported_independent: Dictionary = _valid(board,[instruction("c0"),independent("c0")])
 	check(supported_independent.ok,"Supported independent slide validates: "+str(supported_independent.get("errors",[])))
 	var missing_slide: Dictionary = independent("c0");missing_slide.erase("slide")
