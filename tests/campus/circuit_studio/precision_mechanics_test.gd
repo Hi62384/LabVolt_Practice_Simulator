@@ -25,7 +25,7 @@ func _init() -> void:
 func _run() -> void:
 	var materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 	for id in materials.DATA:
-		_check(not materials.reference(id).is_empty(),"Material reference "+str(id))
+		_check(not materials.engineering_reference(id).is_empty(),"Material reference "+str(id))
 		_check(materials.surface(id)==materials.surface(id),"Reusable surface "+str(id))
 	for entry in M.catalogue():
 		var part:=_part(entry.id)

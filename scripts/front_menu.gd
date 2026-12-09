@@ -41,47 +41,48 @@ var join_connect: Button
 var join_back: Button
 var join_spinner: ProgressBar
 var join_timeout: Timer
+var page_transition: Tween
+var menu_subtitle: Label
 func build(owner_game: Node) -> void:
 	game=owner_game
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(relay_account)
 	layer=60 # Menus must remain usable above the death overlay.
 	screen=Control.new()
-	screen.theme=MenuTheme.create()
+	screen.theme=_startup_theme()
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(screen)
 	var shade := ColorRect.new()
-	shade.color=Color(.025,.045,.065,.045)
+	shade.color=Color(.018,.034,.056,.18)
+	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.add_child(shade)
 	panel = PanelContainer.new()
 	panel.position=Vector2(64,64)
 	panel.custom_minimum_size=Vector2(440,580)
-	var style := StyleBoxFlat.new()
-	style.bg_color=Color(.035,.065,.085,.94)
-	style.border_color=Color("41636b")
-	style.set_border_width_all(1)
-	style.shadow_color=Color(0,0,0,.35)
-	style.shadow_size=16
-	style.set_corner_radius_all(10)
-	style.content_margin_left=30
-	style.content_margin_right=30
-	style.content_margin_top=28
-	style.content_margin_bottom=28
-	var menu_skin := MenuTokens.surface(Color(0.055,0.115,0.15,0.84),MenuTokens.BORDER,20)
+	var menu_skin:=StyleBoxFlat.new()
+	menu_skin.bg_color=Color(.027,.055,.085,.92)
+	menu_skin.border_color=Color(.29,.46,.52,.62)
+	menu_skin.set_border_width_all(1)
+	menu_skin.set_corner_radius_all(18)
+	menu_skin.set_content_margin_all(22)
+	menu_skin.shadow_color=Color(0,0,0,.26)
+	menu_skin.shadow_size=18
 	panel.add_theme_stylebox_override("panel",menu_skin)
 	screen.add_child(panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation",15)
+	column.add_theme_constant_override("separation",10)
 	panel.add_child(column)
 	title=Label.new()
-	title.add_theme_font_size_override("font_size",38)
+	title.add_theme_font_size_override("font_size",34)
+	title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(title)
-	var subtitle := Label.new()
-	subtitle.text="Y O U R   C A M P U S   •   Y O U R   L A B"
-	subtitle.modulate=Color("80dfc5")
-	subtitle.add_theme_font_size_override("font_size",12)
-	column.add_child(subtitle)
+	menu_subtitle=Label.new()
+	menu_subtitle.text="CAMPUS LIFE  /  LEARN · EXPLORE · CONNECT"
+	menu_subtitle.modulate=Color("80dfc5")
+	menu_subtitle.add_theme_font_size_override("font_size",11)
+	menu_subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(menu_subtitle)
 	menu_scroll=ScrollContainer.new()
 	menu_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	menu_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -127,6 +128,39 @@ func build(owner_game: Node) -> void:
 		status.text = "Connection timed out. Check the address and port." if _joining_direct() else "Connection timed out. Ask the host to check the room code.")
 	home()
 	call_deferred("_refresh_initial_home")
+## Scoped presentation: no mutation of the gameplay HUD or global themes.
+func _startup_theme() -> Theme:
+	var skin:=MenuTheme.create()
+	skin.default_font_size=15
+	for type in ["Button","PrimaryButton","QuietButton","DangerButton","OptionButton"]:
+		for state in ["normal","hover","pressed","hover_pressed","disabled"]:
+			var fill:=Color("172c40")
+			if type=="PrimaryButton":fill=Color("23665f")
+			elif type=="DangerButton":fill=Color("47313e")
+			if state=="hover":fill=fill.lightened(.12)
+			elif state in ["pressed","hover_pressed"]:fill=fill.darkened(.14)
+			elif state=="disabled":fill=Color("253442")
+			var style:=StyleBoxFlat.new()
+			style.bg_color=fill
+			style.border_color=Color("4d827f") if type=="PrimaryButton" else Color("2c4759")
+			style.set_border_width_all(1 if type=="PrimaryButton" or state=="hover" else 0)
+			style.set_corner_radius_all(8)
+			style.content_margin_left=12;style.content_margin_right=12
+			style.content_margin_top=7;style.content_margin_bottom=7
+			skin.set_stylebox(state,type,style)
+		skin.set_font_size("font_size",type,15)
+	return skin
+
+func _animate_page() -> void:
+	if is_instance_valid(page_transition):page_transition.kill()
+	if game.client_preferences.values.reduced_motion:
+		body.modulate.a=1.0
+		return
+	body.modulate.a=.7
+	page_transition=create_tween()
+	page_transition.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	page_transition.tween_property(body,"modulate:a",1.0,.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+
 func _refresh_initial_home() -> void:
 	if page=="home" and not in_game:home()
 func clear(next_page: String,heading: String) -> void:
@@ -138,32 +172,28 @@ func clear(next_page: String,heading: String) -> void:
 	page=next_page
 	body.add_theme_constant_override("separation", 7 if next_page=="home" else 12)
 	title.text=heading
-	menu_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if next_page in ["home","characters","join","host","singleplayer"] else ScrollContainer.SCROLL_MODE_AUTO
-	status.custom_minimum_size.y=0 if next_page in ["host","singleplayer"] else 40
-	title.add_theme_font_size_override("font_size", 30 if next_page in ["join","host","singleplayer"] else 38)
+	menu_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	status.custom_minimum_size.y=0 if next_page in ["host","singleplayer","home"] else 28
+	title.add_theme_font_size_override("font_size", 27 if next_page in ["join","host","singleplayer"] else 34)
 	for child in body.get_children():
 		body.remove_child(child)
 		child.queue_free()
 	status.text=""
 	status.visible = next_page != "pause"
-	panel.position=Vector2(64,32)
-	panel.custom_minimum_size=Vector2(440,580)
-	panel.size=Vector2(440,580)
+	panel.custom_minimum_size=Vector2.ZERO
 	call_deferred("_layout_menu")
+	_animate_page()
 func _layout_menu() -> void:
 	if not is_instance_valid(panel):return
-	var available := screen.size-Vector2(32,32)
-	panel.position=Vector2(32,32)
+	var edge:=clampf(screen.size.x*.035,12.0,48.0)
+	var available:=Vector2(maxf(1.0,screen.size.x-edge*2.0),maxf(1.0,screen.size.y-24.0))
 	panel.custom_minimum_size=Vector2.ZERO
-	var target_width := 440
-	if page in ["host","singleplayer","join"]:
-		var height := minf(448.0, available.y - 16) if page=="join" else panel.get_combined_minimum_size().y
-		panel.size = Vector2(minf(456.0, available.x - 32), height)
-		panel.position.y = maxf(16, (screen.size.y - panel.size.y) * .5)
-		return
-	if page=="openai":target_width=620
-	var target_height := minf(620, available.y-16)
-	panel.size=Vector2(maxf(1,minf(target_width,available.x-32)),maxf(1,target_height))
+	var target_width:=460.0 if page in ["host","singleplayer","join"] else 408.0
+	if page in ["openai","programming"]:target_width=580.0
+	var target_height:=530.0 if page=="home" else 450.0 if page in ["host","singleplayer","join"] else 610.0
+	panel.size=Vector2(minf(target_width,available.x),minf(target_height,available.y))
+	panel.position=Vector2(edge,maxf(12.0,(screen.size.y-panel.size.y)*.5))
+
 func _action_icon(value: String) -> String:
 	if "Back" in value or "Leave" in value:return "back"
 	if "Course" in value or "Class" in value or "Lecture" in value:return "course"
@@ -176,8 +206,8 @@ func _action_icon(value: String) -> String:
 	return "play"
 func button(text: String,callback: Callable) -> void:
 	var control := _host_button(text,body,callback)
-	if page=="home":control.custom_minimum_size.y=44
-	if text in ["Host Game","Connect","Resume"]:control.theme_type_variation="PrimaryButton"
+	if page=="home":control.custom_minimum_size.y=40
+	if text in ["Singleplayer","Host Game","Connect","Resume"]:control.theme_type_variation="PrimaryButton"
 	elif text in ["Quit","Leave to Main Menu"]:control.theme_type_variation="DangerButton"
 func text(value: String) -> void:
 	var label := Label.new()
@@ -204,10 +234,12 @@ func home() -> void:
 	if not in_game and is_instance_valid(game.menu_campus):game.menu_campus.show_menu()
 	screen.show()
 	clear("home","College Simulator")
-	text("Learn. Explore. Experiment.")
+	text("Make the campus your own.")
 	button("Host Game",func():network_page(false))
 	button("Singleplayer",singleplayer_page)
 	button("Join Game",func():network_page(true))
+	var separator:=HSeparator.new()
+	body.add_child(separator)
 	button("View Courses",view_courses_page)
 	button("Character Customizer",characters_page)
 	button("Settings",settings_page)

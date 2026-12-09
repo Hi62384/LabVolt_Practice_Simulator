@@ -712,7 +712,7 @@ func _show_material_details(id: String) -> void:
 	details.visible=toggle.button_pressed
 	inspector.add_child(details)
 	_label(details,"Approximate generic-grade ranges, not simulated strength, heat or electrical behaviour.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var reference:=M.reference(id)
+	var reference:=M.engineering_reference(id)
 	for property in reference:
 		_label(details,str(property)+": "+str(reference[property])).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 

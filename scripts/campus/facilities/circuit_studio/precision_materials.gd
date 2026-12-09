@@ -110,7 +110,7 @@ static func friction(id: String) -> float:
 		"glass","ceramic":return 0.25
 		_:return 0.4
 
-static func reference(id: String) -> Dictionary:
+static func engineering_reference(id: String) -> Dictionary:
 	var row: Array=REFERENCE.get(id,[])
 	if row.is_empty():return {}
 	var magnetic:="No ferromagnetic behavior assumed"
