@@ -26,11 +26,20 @@ var _fast_kernel: RefCounted
 var _spatial_component_count:=0
 var _simple_awake:=true
 
+func release_native() -> void:
+	if is_instance_valid(_fast_kernel):_fast_kernel.call("Release")
+	_fast_kernel=null
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(_fast_kernel):
+		_fast_kernel.call("Release")
+		_fast_kernel=null
+
 func configure(design: Dictionary,runtime: RefCounted) -> void:
+	release_native()
 	blueprint=design
 	mechanism=runtime
 	parts.clear();bodies.clear();body_for.clear();_previous_angles.clear();_owners.clear();_joint_sources.clear();_simple_bodies.clear();_complex_bodies.clear()
-	_fast_kernel=null
 	_spatial_component_count=0
 	_simple_awake=true
 	var adjacent:={}

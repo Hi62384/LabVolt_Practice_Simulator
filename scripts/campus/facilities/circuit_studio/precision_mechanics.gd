@@ -539,7 +539,20 @@ var _rest_poses: Dictionary={}
 var _moving_pose_ids: Array=[]
 var _observed_ids: Array=[]
 
+# Only used when disposing or replacing the simulation, not for changing
+# the backend in the middle of an integration step.
+func release_native() -> void:
+	if is_instance_valid(_kernel):_kernel.call("Release")
+	_kernel=null
+	_kernel_ready=false
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(_kernel):
+		_kernel.call("Release")
+		_kernel=null
+
 func configure(design: Dictionary) -> String:
+	release_native()
 	blueprint=design.duplicate(true)
 	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear()
 	time=0.0

@@ -47,11 +47,16 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 	library=custom_library.duplicate(true)
 	mechanical=Mechanical.new()
 	error=mechanical.configure(blueprint)
-	if not error.is_empty():return error
+	if not error.is_empty():
+		close()
+		return error
 	_has_circuit=blueprint.parts.any(func(part):return Electrical.is_electrical(part))
 	if _has_circuit:
 		electrical=Circuit.new()
-		if not electrical.configure(blueprint,library):error=electrical.error;return error
+		if not electrical.configure(blueprint,library):
+			error=electrical.error
+			close()
+			return error
 	_compile_bodies()
 	_disconnected=P.unanchored(blueprint)
 	time=0.0;_clock=0.0;_mechanical_clock=0.0;_integrated_signals.clear();_latest_signals.clear();_slow=false;paused=false;_closed=false
@@ -60,6 +65,8 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 
 func close() -> void:
 	if is_instance_valid(electrical):electrical.close()
+	if is_instance_valid(_environment):_environment.release_native()
+	if is_instance_valid(mechanical):mechanical.release_native()
 	electrical=null;mechanical=null;_environment=null
 	_bodies.clear();_body_for.clear();_last_snapshot.clear()
 	_clock=0.0;_closed=true

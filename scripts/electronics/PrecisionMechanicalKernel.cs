@@ -8,6 +8,10 @@ using Godot;
 [GlobalClass]
 public partial class PrecisionMechanicalKernel : RefCounted
 {
+    // GDScript owns this wrapper. Release it while the engine's managed
+    // runtime is still alive, not from the CLR finalizer after shutdown.
+    public void Release() => Dispose();
+
     private const int MemberStride = 17;
     private const int StateStride = 12;
     private double[] _groups = System.Array.Empty<double>();

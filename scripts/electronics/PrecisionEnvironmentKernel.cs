@@ -8,6 +8,10 @@ using Godot;
 [GlobalClass]
 public partial class PrecisionEnvironmentKernel : RefCounted
 {
+    // GDScript owns this wrapper. Release it while the engine's managed
+    // runtime is still alive, not from the CLR finalizer after shutdown.
+    public void Release() => Dispose();
+
     private const int ConfigStride = 12;
     private const int StateStride = 15;
     private double[] _config = System.Array.Empty<double>();

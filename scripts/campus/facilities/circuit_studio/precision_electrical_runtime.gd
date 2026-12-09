@@ -55,14 +55,16 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	var count: int=expanded.parts.filter(func(p):return p.kind not in ["controller","native_controller","stateful","io_device"]).size()
 	if count>96:
 		error="Invention expands to %d electrical primitives; the shared circuit solver supports 96. Reduce the active circuit size."%count
-		station=null
+		close()
 		return false
 	_closed=false
 	return true
 
 func close() -> void:
 	native_host.close()
-	if is_instance_valid(station):station.committed=Callable()
+	if is_instance_valid(station):
+		station.committed=Callable()
+		station.release_native()
 	station=null;backlog=0.0;elapsed=0.0
 	design.clear();definitions.clear();signals.clear();servo_states.clear()
 	_closed=true

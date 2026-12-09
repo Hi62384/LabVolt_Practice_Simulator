@@ -6,6 +6,7 @@ func _initialize() -> void:call_deferred("_run")
 func _run() -> void:
 	var kernel=Kernel.new()
 	var solver=Solver.new()
+	assert(solver.linear_kernel==null,"Unsolved circuits must not allocate native wrappers")
 	for n in [2,3,8,16]:
 		var matrix: Array=[]
 		var rhs:=PackedFloat64Array()
@@ -86,5 +87,24 @@ func _run() -> void:
 		hybrid._solve_cached(bigger,bigger_rhs)
 	cs_usec=Time.get_ticks_usec()-started
 	print("integrated uncached 60x60 x20 GDScript ",gd_usec," us; C# solve ",cs_usec," us")
+	assert(old.linear_kernel==null,"Reference solves must never allocate a C# kernel")
+	# Release while a previous factor is cached. Re-solving the exact matrix
+	# must factor it again, not reuse a released native handle or stale cache.
+	var before_release: Dictionary=hybrid._solve_cached(bigger,bigger_rhs)
+	assert(is_instance_valid(hybrid.linear_kernel))
+	hybrid.release_native()
+	hybrid.release_native()
+	assert(hybrid.linear_kernel==null and hybrid.last_native_matrix.is_empty())
+	var after_release: Dictionary=hybrid._solve_cached(bigger,bigger_rhs)
+	assert(after_release.ok and before_release.x==after_release.x)
+	hybrid.network_solver=Solver.new()
+	var nested=hybrid.network_solver
+	assert(nested._solve_cached(bigger,bigger_rhs).ok)
+	hybrid.reset()
+	assert(nested.linear_kernel==null and hybrid.network_solver==null)
+	kernel.Release()
+	solver.release_native()
+	hybrid.release_native()
+	old.release_native()
 	print("MNA_CSHARP_KERNEL PASS")
 	quit()

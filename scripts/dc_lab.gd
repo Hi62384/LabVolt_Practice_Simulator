@@ -71,6 +71,7 @@ func build(owner_game: Node) -> void:
 	ui=preload("res://scripts/dc_ui.gd").new();add_child(ui);ui.build(self)
 	game.session.restarted.connect(func():
 		native_host.close();native_transfer.uploads.clear();native_transfer.began.clear();io_pending.clear();io_guard.leases.clear()
+		_release_solver_resources()
 		ac_bridges.clear()
 		for state in game.session.labs:ac_bridges.append(preload("res://scripts/ac_supply_bridge.gd").new(state))
 		benches.clear();states.clear();input_holders.clear();held_input.clear();peer_fields.clear();external_links.clear();pending_endpoints.clear()
@@ -1639,8 +1640,14 @@ func upload_native(index: int,id: String,program: Dictionary,sources: Dictionary
 		sequence+=1
 	request(index,{"op":"native_finish","id":id,"board_epoch":epoch})
 
+func _release_solver_resources() -> void:
+	for bench in benches:bench.release_native()
+	for bridge in ac_bridges:
+		if is_instance_valid(bridge.solver):bridge.solver.release_native()
+
 func _exit_tree() -> void:
 	native_host.close()
+	_release_solver_resources()
 
 func equipment_capabilities(index: int) -> Dictionary:
 	if index<0 or index>=benches.size():return {}

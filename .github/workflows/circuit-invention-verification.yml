@@ -5,6 +5,7 @@ on:
     branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/electronics-workshop-overhaul, codex/invention-workshop-ui-overhaul, dev/invention-precision-overhaul-20261207]
     paths:
       - 'scripts/electronics_solver.gd'
+      - 'scripts/dc_lab.gd'
       - 'scripts/dc_station.gd'
       - 'scripts/breadboard_model.gd'
       - 'scripts/device_models.gd'
@@ -235,6 +236,7 @@ jobs:
             'tests/electronics/test_solver_blocks.gd' = ''
             'tests/electronics/test_stateful.gd' = 'STATEFUL FAILURES: 0'
             'tests/electronics/test_mna_csharp_kernel.gd' = 'MNA_CSHARP_KERNEL PASS'
+            'tests/campus/circuit_studio/native_kernel_lifecycle_test.gd' = 'NATIVE_KERNEL_LIFECYCLE PASS'
             'tests/campus/circuit_studio/source_contract_test.gd' = 'CIRCUIT_STUDIO_SOURCE_CONTRACT_OK'
             'tests/campus/circuit_studio/assembly_flow_test.gd' = 'ASSEMBLY_FLOW_PASS'
             'tests/campus/circuit_studio/pcb_panel_input_test.gd' = 'PCB_PANEL_INPUT PASS'
