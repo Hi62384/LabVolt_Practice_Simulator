@@ -111,7 +111,7 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 			rows[-1].last=i
 		else:rows.append({"key":key,"first":i,"last":i,"bounds":used,"region":region,"found":sample.found,"graphs":graph_list,"closeup":close})
 		mask_needed=mask_needed or close
-	if not graph_ids.is_empty() and rows.all(func(row):return row.graphs.is_empty()) and rows.all(func(row):return not row.found):return _fail("No visible teaching subject.")
+	if rows.all(func(row):return row.graphs.is_empty() and not row.found):return _fail("No visible teaching subject.")
 	var art_channels: Dictionary={"x":[],"y":[],"scale":[]}
 	var graph_channels: Dictionary={}
 	for id in graph_ids:graph_channels[id]={"x":[],"y":[],"width":[],"height":[]}
@@ -210,17 +210,34 @@ static func verify(scene: Dictionary,records: Dictionary,beats: Array,beat_secon
 	var times:=_times(player,beats,beat_seconds)
 	var issues: Array=[]
 	var seen: Dictionary={}
-	var allowed:=Rect2(30.,98.,900.,382.).grow(4.)
+	var fallback:=Rect2(30.,98.,900.,382.)
 	for at in times:
 		player.seek(at)
 		var shapes:=_ink(player,owners)
 		var beat_index:=mini(beats.size()-1,floori(float(at)/beat_seconds))
-		var closeup: bool=beats[beat_index].get("view","overview")=="closeup" and framing.get("closeup_mask",false)
-		for shape: Dictionary in shapes:
-			if not closeup and not allowed.encloses(shape.rect):
-				var key: String="clip:"+shape.id
-				if not seen.has(key) and issues.size()<40:
-					seen[key]=true;issues.append({"code":"geometry_clipping","field":shape.owner,"time":at,"message":"Visible semantic geometry leaves the reserved artwork: "+str(shape.owner)})
+		var view: Dictionary={}
+		for candidate: Dictionary in framing.get("views",[]):
+			if beat_index+1>=int(candidate.beats[0]) and beat_index+1<=int(candidate.beats[1]):
+				view=candidate;break
+		var region: Array=view.get("region",[])
+		var allowed:=fallback
+		if region.size()==4:allowed=Rect2(float(region[0]),float(region[1]),float(region[2]),float(region[3]))
+		allowed=allowed.grow(4.)
+		var closeup: bool=view.get("closeup",false)
+		var focus: Array=beats[beat_index].get("focus",[])
+		# Every visible rendered primitive, including paths, arrows and
+		# particles, is checked against the allocated region. Only unrelated
+		# context in an explicit closeup is permitted to leave that region.
+		for object: Dictionary in player.ordered:
+			if object.type in ["camera","group","text","equation","value","graph"] or not _visible(player,object):continue
+			var owner:=_owner(object,player,owners)
+			if owner.is_empty():continue
+			if closeup and not focus.any(func(id):return records.has(id) and _descendant(player,str(object.id),str(records[id].id))):continue
+			var bounds:=_world_bounds(player,object)
+			if allowed.encloses(bounds):continue
+			var key: String="clip:"+str(object.id)
+			if not seen.has(key) and issues.size()<40:
+				seen[key]=true;issues.append({"code":"geometry_clipping","field":owner,"time":at,"message":"Visible semantic geometry leaves its allocated artwork region: "+owner})
 		shapes.sort_custom(func(a,b):return (a.rect as Rect2).position.x<(b.rect as Rect2).position.x)
 		for i in shapes.size():
 			var a: Dictionary=shapes[i]

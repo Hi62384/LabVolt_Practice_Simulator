@@ -144,9 +144,13 @@ static func _mesh(row: Dictionary) -> Dictionary:
 			node.path=raw.points.duplicate(true);node.radius=raw.get("radius",.08);node.size=[1.,1.,1.]
 			if raw.shape=="particles":node.count=raw.get("count",8)
 		"lathe":
-			node.profile=raw.get("profile",[])
+			var profile: Variant=raw.get("profile")
+			if not profile is Array or profile.size()<2 or profile.size()>64 or not profile.all(func(p):return Spec.vector(p,2)):return fail(row.field,"Lathe needs 2–64 finite profile pairs.")
+			node.profile=profile.duplicate(true)
 		"extrusion":
-			node.outline=raw.get("outline",[])
+			var outline: Variant=raw.get("outline")
+			if not outline is Array or outline.size()<3 or outline.size()>48 or not outline.all(func(p):return Spec.vector(p,2)):return fail(row.field,"Extrusion needs 3–48 finite outline pairs.")
+			node.outline=outline.duplicate(true)
 		"surface":
 			node.surface=raw.get("surface",{})
 		"mesh":

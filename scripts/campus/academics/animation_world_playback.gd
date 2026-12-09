@@ -166,7 +166,7 @@ func reset_for_generation() -> void:
 	_set_state("idle")
 	timeline_changed.emit(0.,0.)
 
-func _install_items(minisegments: Array) -> bool:
+func _install_items(minisegments: Array,allow_compatibility: bool=true) -> bool:
 	if minisegments.is_empty() or minisegments.size()>MAX_SEGMENTS:
 		return _fail("There are no prepared animation segments to play.")
 	for value in minisegments:
@@ -179,7 +179,7 @@ func _install_items(minisegments: Array) -> bool:
 			return _fail("A prepared slide is missing its narration cues.")
 		if not slide.beats.all(func(beat):return beat is Dictionary and beat.get("narration") is String):
 			return _fail("A prepared narration cue is malformed.")
-		if str(slide.get("origin",""))=="ai_session_presentation" and not _offline_replay:
+		if allow_compatibility and str(slide.get("origin",""))=="ai_session_presentation":
 			slide=Storyboard.compatibility_windows(slide)
 		if slide.beats.any(func(beat):return beat.has("animation_windows")):
 			if not slide.elements.all(func(element):return element is Dictionary) or not Storyboard.window_errors(slide).is_empty():
@@ -202,7 +202,7 @@ func start(minisegments: Array,requested_speed: float=.85,require_cue_audio: boo
 	_started_ms=Time.get_ticks_msec()
 	if not is_instance_valid(client) or not is_finite(requested_speed) or requested_speed<.65 or requested_speed>1.25:
 		return _fail("The speech service or speaking speed is unavailable.")
-	if not _install_items(minisegments):return false
+	if not _install_items(minisegments,not require_cue_audio):return false
 	set_speed(requested_speed)
 	_configure_provider()
 	delivery=_voice_delivery()
@@ -221,7 +221,7 @@ func start_offline(minisegments: Array,timing: Dictionary,requested_speed: float
 	_ensure_nodes()
 	_started_ms=Time.get_ticks_msec()
 	if not set_speed(requested_speed):return _fail("Invalid diagnostic playback speed.")
-	if not _install_items(minisegments):return false
+	if not _install_items(minisegments,false):return false
 	_offline_replay=true
 	delivery={"provider":"offline_diagnostic","model":"none","voice":"none","speed":1.0}
 	var segments: Variant=timing.get("segments",[])

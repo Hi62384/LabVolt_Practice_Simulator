@@ -592,6 +592,8 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	report.title=title;report.narration=script
 	report.source_kind="generated_explanation" if mode=="topic" else "user_supplied_segment"
 	var stage:=stage_for_text(script,str(report.run_id),str(report.source_kind))
+	stage.semantic_review_source=source.duplicate(true)
+	stage.semantic_review_compilation=compiled.receipt.duplicate(true)
 	stage.animation_length_mode=length_mode
 	stage.animation_voice_speed=voice_speed
 	stage.generation_deadline_ms=capture.deadline_ms

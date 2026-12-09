@@ -1395,6 +1395,70 @@ static func install(state: Dictionary,stage: Dictionary,plan: Dictionary) -> voi
 		var receipt: Dictionary=ledger.get_or_add(str(id),{})
 		receipt.merge({"planned":true,"generated":true,"delivered":false,"independent_material":false,"practice":false,"understanding":"unassessed","clarification_required":false},false)
 
+## The complete compiled candidate remains local for capture, digest and
+## approval validation. The wire representation may describe compiler-owned
+## procedural profiles by their exact recipe instead of resending vertices.
+## Authored point sets, graph samples, formulas, tracks and custom geometry
+## are never replaced by a shape guess.
+static func _review_wire(group: Array,stage: Dictionary) -> Array:
+	var source: Variant=stage.get("semantic_review_source")
+	var receipt: Variant=stage.get("semantic_review_compilation")
+	if not source is Dictionary or not receipt is Dictionary or source.has("raw_scene"):return group
+	var identities: Dictionary=receipt.get("identities",{})
+	var recipes: Dictionary={}
+	var spatial_recipes: Dictionary={}
+	for raw in source.get("objects",[]):
+		if not raw is Dictionary or not identities.has(raw.get("id")):continue
+		var identity: Dictionary=identities[raw.id]
+		if raw.get("shape") in ["gear","spring"]:
+			recipes[str(identity.group)]={"semantic_id":raw.id,"kind":raw.shape,"teeth":raw.get("teeth",12),"turns":raw.get("turns",6)}
+		elif raw.get("shape")=="spatial" and raw.get("geometry",{}) is Dictionary:
+			var parts: Variant=raw.geometry.get("parts",[])
+			if not parts is Array:continue
+			var nodes: Dictionary={}
+			for part in parts:
+				if not part is Dictionary or part.get("shape")!="gear":continue
+				var alias:=str(raw.id)+"/"+str(part.get("id",""))
+				var resolved: Dictionary=identities.get(alias,{})
+				var node_id:=str(resolved.get("spatial_part",""))
+				if not node_id.is_empty():nodes[node_id]={"semantic_id":alias,"kind":"gear","teeth":part.get("teeth",10),"radius":.5}
+			if not nodes.is_empty():spatial_recipes[str(identity.body)]=nodes
+	if recipes.is_empty() and spatial_recipes.is_empty():return group
+	var wire: Array=group.duplicate(true)
+	for candidate: Dictionary in wire:
+		var compressed:=0
+		var original_slide: Dictionary=candidate.get("slide",{})
+		var fingerprint:=JSON.stringify(original_slide).sha256_text()
+		for element: Dictionary in original_slide.get("elements",[]):
+			var scene: Variant=element.get("scene")
+			if not scene is Dictionary:continue
+			for object: Dictionary in scene.get("objects",[]):
+				var parent:=str(object.get("parent",""))
+				if recipes.has(parent) and object.get("points") is Array and object.points.size()>8:
+					var recipe: Dictionary=recipes[parent].duplicate(true)
+					recipe.width=object.get("width")
+					recipe.height=object.get("height")
+					recipe.point_count=object.points.size()
+					recipe.points_sha256=JSON.stringify(object.points).sha256_text()
+					if recipe.kind=="spring":recipe.samples=57
+					object.erase("points")
+					object.generated_profile=recipe
+					compressed+=1
+				if spatial_recipes.has(str(object.get("id",""))) and object.get("spatial") is Dictionary:
+					var node_recipes: Dictionary=spatial_recipes[object.id]
+					for node: Dictionary in object.spatial.get("nodes",[]):
+						var node_parent:=str(node.get("parent",""))
+						if not node_recipes.has(node_parent) or node.get("type")!="extrusion" or not node.get("outline") is Array:continue
+						var recipe: Dictionary=node_recipes[node_parent].duplicate(true)
+						recipe.point_count=node.outline.size()
+						recipe.points_sha256=JSON.stringify(node.outline).sha256_text()
+						node.erase("outline")
+						node.generated_profile=recipe
+						compressed+=1
+		if compressed>0:
+			candidate.review_geometry_encoding={"kind":"compiler_profile_recipes","compiled_slide_sha256":fingerprint,"profiles":compressed,"note":"generated_profile replaces only deterministic compiler-generated profile vertices; all actual transforms, dimensions, motion, topology and authored data remain. Use exact compiled object IDs. Rendered evidence, when supplied, comes from the full scene."}
+	return wire if JSON.stringify(wire).length()<JSON.stringify(group).length() else group
+
 static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callable,approval_cache: Variant=null) -> Dictionary:
 	# Review a complete plan in bounded batches, once before any execution.
 	# Narration is reused afterwards; ordinary steps make no provider request.
@@ -1478,7 +1542,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			var supporting: String=str(established[id])
 			if supporting.is_empty():continue
 			candidate.established_material.append(supporting)
-			if not _fits_prompt(instruction+JSON.stringify([candidate])) or (id not in required and JSON.stringify(candidate.established_material).length()>2800):
+			if not _fits_prompt(instruction+JSON.stringify(_review_wire([candidate],stage))) or (id not in required and JSON.stringify(candidate.established_material).length()>2800):
 				candidate.established_material.pop_back()
 				if id in required:
 					# A candidate whose explicit prerequisite evidence cannot fit
@@ -1497,7 +1561,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		elif cached is String and cached==digest:
 			reviewed[str(item.id)]=true
 			continue
-		if candidate.has("prerequisite_budget_exceeded") or not _fits_prompt(instruction+JSON.stringify([candidate])):
+		if candidate.has("prerequisite_budget_exceeded") or not _fits_prompt(instruction+JSON.stringify(_review_wire([candidate],stage))):
 			errors.append(str(item.id)+": This minisegment exceeds the semantic review budget; simplify only this composition.")
 			approvals.erase(str(item.id))
 			continue
@@ -1506,17 +1570,18 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			if not batch.is_empty():batches.append(batch);batch=[]
 			batches.append([candidate])
 			continue
-		if not _fits_prompt(instruction+JSON.stringify(batch+[candidate])):
+		if not _fits_prompt(instruction+JSON.stringify(_review_wire(batch+[candidate],stage))):
 			batches.append(batch);batch=[]
 		batch.append(candidate)
 	if not batch.is_empty():batches.append(batch)
 	var requests: Array=[]
 	for group: Array in batches:
 		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
-		var request_seconds: float=_request_timeout(stage,60. if stage.get("generation_complexity","")=="complex" or JSON.stringify(group).length()>=12000 else 24.)
+		var wire_group:=_review_wire(group,stage)
+		var request_seconds: float=_request_timeout(stage,60. if stage.get("generation_complexity","")=="complex" or JSON.stringify(wire_group).length()>=12000 else 24.)
 		if request_seconds<=0.:
 			return _failure("Semantic review time budget reached.").merged({"review_requests":requests,"review_unavailable":true,"generation_deadline":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
-		var prompt:=instruction+JSON.stringify(group)
+		var prompt:=instruction+JSON.stringify(wire_group)
 		var visual: Dictionary={"status":"vision_or_renderer_unavailable" if not vision_available else "not_applicable"}
 		if capture_available and group.size()==1 and group[0].get("slide",{}).get("elements",[]).any(func(element):return element.get("kind","")=="animation"):
 			var capture_options: Dictionary={"max_jpeg_bytes":262144}
@@ -1530,9 +1595,9 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			var visual_instruction: String=instruction+"Inspect the attached actual renderer contact sheet in row-major order (two columns). The frame map follows. Check recognizable connected parts, legibility, moving-ink collisions, scientific accuracy and progression through the final beat. Camera bounds evidence identifies possible offscreen or cropped geometry; distinguish intentional crops. The final view should explain the result, not just display unrelated text. A meaningful hold is valid. Untimed frames are representative, not measured speech. Do not approve just because JSON describes an effect.\n"
 			visual_instruction+="Check progression over the whole narration including its last beats. Use sampled travel, visible counts, changing content and timing findings; a static tail is not meaningful motion. Identify any unintroduced line/arrow or excessive persistent detail. Full frame data is retained locally.\n"
 			var evidence: Dictionary=RenderedReview.provider_evidence(visual)
-			var augmented:=visual_instruction+JSON.stringify(evidence)+"\n"+JSON.stringify(group)
+			var augmented:=visual_instruction+JSON.stringify(evidence)+"\n"+JSON.stringify(wire_group)
 			if not _fits_prompt(augmented):
-				augmented=visual_instruction+JSON.stringify(RenderedReview.provider_evidence(visual,true))+"\n"+JSON.stringify(group)
+				augmented=visual_instruction+JSON.stringify(RenderedReview.provider_evidence(visual,true))+"\n"+JSON.stringify(wire_group)
 			if _fits_prompt(augmented):
 				actual_vision=true
 				prompt=augmented
@@ -1542,6 +1607,8 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		else:result=await client.respond_lecture_content(prompt,request_seconds,maxi(1800,group.size()*120),"segment_review",guard)
 		var record:=Generation.request_record(result,requests.size()+1,1,prompt.length())
 		record.purpose="segment_review"
+		record.compiled_candidate_chars=JSON.stringify(group).length()
+		record.review_wire_chars=JSON.stringify(wire_group).length()
 		var motion_evidence: Dictionary=visual.get("motion_analysis",{}).duplicate(true)
 		motion_evidence.erase("samples")
 		record.motion_analysis=motion_evidence
