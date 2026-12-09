@@ -61,8 +61,11 @@ func context(person: Dictionary, identity: String, activity: Dictionary, questio
 	# Generic saved prose/examples must not flatten the upgraded signature.
 	# Retain all canonical facts, but use the social signature for manner.
 	if person.get("role","")=="student" and SocialStyle.generated_id(str(person.get("id",""))):
-		data.dialogue_examples=[]
-		data.identity_drivers.manner=str(data.social_character.portrayal)
+		# Newly constrained dossiers retain individual lexical examples. Older
+		# generic examples can conflict with the upgraded social signature.
+		if not SocialStyle.anchored_examples(contextual.dossier,str(person.id)):
+			data.dialogue_examples=[]
+			data.identity_drivers.manner=str(data.social_character.portrayal)
 	if data.official_communication:
 		data.teaching_delivery="Use this character’s teaching effort, attention, humor and attitude. Convey the supplied course facts accurately in their individual manner, not generic textbook narration. Assigned courses are not evidence of personal expertise; distinguish reading a trusted note from understanding it. Low motivation and competence must produce genuinely brief, limited delivery."
 	data.erase("biography") # canonical personal_records already contain these facts

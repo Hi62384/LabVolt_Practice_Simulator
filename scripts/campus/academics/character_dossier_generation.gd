@@ -159,6 +159,7 @@ func _run(id: String, generation: int, store_revision: int) -> void:
 			return
 		_finish_failure(id,job,"Saved character is awaiting population storage recovery.",false)
 		return
+	if seed.is_empty() and job.get("seed") is Dictionary: seed=job.seed.duplicate(true)
 	if str(job.get("stage",""))=="publish" and not job.get("draft",{}).is_empty():
 		var current_canon := _capture_canon(id, seed)
 		if _defer_changed_canon(id, job, job.draft, current_canon): return
@@ -172,7 +173,6 @@ func _run(id: String, generation: int, store_revision: int) -> void:
 			return
 		_finish_failure(id,job,"Validated character is awaiting dossier storage recovery.",false)
 		return
-	if seed.is_empty() and job.get("seed") is Dictionary: seed=job.seed.duplicate(true)
 	if seed.is_empty(): seed = {"identity": {"id": id, "role": "student"}, "design_specification": "Create a distinct adult campus student. Any combination of ability, diligence, friendliness, confidence and sociability is possible; explain the person's actual motives rather than defaulting to cooperation."}
 	var request_canon := _capture_canon(id, seed)
 	job.canon_fingerprint = request_canon.fingerprint

@@ -3,8 +3,8 @@ extends RefCounted
 ## Keep academic ability, interests, biography, voice identity and memory independent.
 const MODES := ["reticent","gregarious","abrasive","dry","warm","focused"]
 const BOUNDS := {
-	"reticent":{"shyness":[.84,.99],"talkativeness":[.03,.14],"conversational_length":[.04,.16],"sociability":[.10,.28],"initiative":[.02,.16],"conversational_confidence":[.08,.30],"confidence":[.18,.44],"rambling":[.02,.12],"expressiveness":[.10,.32]},
-	"gregarious":{"shyness":[.02,.16],"talkativeness":[.88,.99],"conversational_length":[.78,.96],"sociability":[.85,.99],"initiative":[.88,.99],"conversational_confidence":[.78,.98],"rambling":[.64,.92],"expressiveness":[.75,.98],"friendliness":[.65,.90]},
+	"reticent":{"shyness":[.84,.99],"talkativeness":[.03,.14],"conversational_length":[.04,.16],"sociability":[.10,.28],"initiative":[.02,.16],"conversational_confidence":[.08,.30],"confidence":[.18,.44],"rambling":[.02,.12],"expressiveness":[.10,.32],"confrontation":[.05,.45],"meanness":[.04,.60]},
+	"gregarious":{"shyness":[.02,.16],"talkativeness":[.88,.99],"conversational_length":[.78,.96],"sociability":[.85,.99],"initiative":[.88,.99],"conversational_confidence":[.78,.98],"rambling":[.64,.92],"expressiveness":[.75,.98],"friendliness":[.65,.90],"meanness":[.04,.48],"warmth":[.55,.90]},
 	"abrasive":{"meanness":[.86,.99],"warmth":[.06,.24],"friendliness":[.04,.22],"empathy":[.08,.30],"politeness":[.03,.22],"bluntness":[.83,.99],"confrontation":[.77,.97],"sarcasm":[.70,.96],"patience":[.12,.38],"shyness":[.05,.34],"confidence":[.66,.94],"initiative":[.43,.76],"talkativeness":[.42,.72],"respectfulness":[.05,.30]},
 	"dry":{"humor":[.76,.94],"sarcasm":[.72,.94],"expressiveness":[.12,.36],"talkativeness":[.23,.44],"conversational_length":[.14,.36],"initiative":[.23,.48],"bluntness":[.62,.87],"warmth":[.30,.58]},
 	"warm":{"warmth":[.86,.98],"friendliness":[.85,.98],"empathy":[.82,.98],"meanness":[.02,.16],"politeness":[.68,.93],"sociability":[.58,.82],"talkativeness":[.44,.68],"initiative":[.47,.72],"patience":[.72,.94]},
@@ -62,7 +62,21 @@ static func initiative(person: Dictionary) -> float:
 static func greeting_cooldown(person: Dictionary) -> float:
 	return lerpf(240.,45.,initiative(person))
 
-static func direction(person: Dictionary,relationship: Dictionary,question: String,phase: String,official: bool,initiating: bool) -> Dictionary:
+static func may_reinitiate(person: Dictionary,phase: String) -> bool:
+	return phase in ["arrival","results"] and mode(person)=="gregarious"
+
+static func greeting_key(player: String,actor: String) -> String:
+	return player+"|"+actor
+
+static func anchored_examples(dossier: Dictionary,id: String) -> bool:
+	var expected:=constraints(id)
+	var authored: Dictionary=dossier.get("trait_constraints",{})
+	if expected.is_empty():return false
+	for key in expected:
+		if not authored.has(key):return false
+	return true
+
+static func direction(person: Dictionary,relationship: Dictionary,_question: String,phase: String,official: bool,initiating: bool) -> Dictionary:
 	var kind:=mode(person)
 	var t: Dictionary=person.get("traits",{})
 	var dimensions: Dictionary=relationship.get("dimensions",relationship)
@@ -80,7 +94,7 @@ static func direction(person: Dictionary,relationship: Dictionary,question: Stri
 				social="Look for real opportunities to continue the conversation, offer a related thought or ask something you actually want to know."
 			"abrasive","chad":
 				length="Prefer a sharp fragment or one or two blunt sentences for unimportant talk; become longer only when personally invested."
-				social="A neutral or friendly input does not neutralize your baseline contempt or irritation. Make the rudeness evident in the actual wording when appropriate; no forced polite closing."
+				social="Even a friendly input does not neutralize your baseline contempt. Default to rude, condescending or visibly impatient language with strangers; warmth is the exception, not the baseline. Do not invent provocation or force a polite closing." if not close else "With familiar people your sharp tongue remains; respect and genuine affection may soften it without turning you into a different person."
 			"dry","focused":
 				length="Usually one brief sentence or a fragment, longer only for a genuinely interesting topic or necessary explanation."
 				social="Do not automatically prolong an exchange."
