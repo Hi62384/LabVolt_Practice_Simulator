@@ -50,6 +50,14 @@ jobs:
           test -x "$GODOT"
           echo "SEMANTIC_GODOT=$GODOT" >> "$GITHUB_ENV"
           echo "SEMANTIC_PROJECT=$PROJECT" >> "$GITHUB_ENV"
+      - name: Check procedural script syntax
+        shell: bash
+        run: |
+          set -o pipefail
+          for file in semantic_assets semantic_spatial semantic_mechanical semantic_spatial_layout semantic_layout semantic_plan; do
+            "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --check-only --script "res://scripts/procedural_animation/$file.gd" 2>&1 | tee "$RUNNER_TEMP/semantic-logs/check-$file.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/check-$file.log"; then exit 1; fi
+          done
       - name: Semantic compiler and behavioral checks
         shell: bash
         run: |

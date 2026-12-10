@@ -385,10 +385,10 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 						var sign_value: float=-1. if ".left_" in str(joint_name) else 1.
 						var initial:=_base(wing,"rz")
 						var last:=at
-						for index in 6:
-							var finish:=lerpf(at,end,float(index+1)/6.)
-							var next:=initial+sign_value*float(angle) if index%2==0 else initial
-							if not _track(wing,"rz",last,finish,next):return fail(owner,"Conflicting wing motion.")
+						for stroke_index in range(6):
+							var finish: float=lerpf(at,end,float(stroke_index+1)/6.)
+							var wing_angle: float=initial+sign_value*float(angle) if stroke_index%2==0 else initial
+							if not _track(wing,"rz",last,finish,wing_angle):return fail(owner,"Conflicting wing motion.")
 							last=finish
 				"wave":
 					if not (name.ends_with(".left_arm") or name.ends_with(".right_arm")):return fail(owner,"Wave targets a reusable human's left_arm or right_arm.")

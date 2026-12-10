@@ -103,7 +103,7 @@ static func _insect(row: Dictionary,palette: Array) -> Dictionary:
 	var aliases: Dictionary={"head":head,"thorax":thorax,"abdomen":abdomen}
 	for side in ["left","right"]:
 		var sign_value: float=-1. if side=="left" else 1.
-		for index in (int(count)>>1):
+		for index in range(2 if int(count)==4 else 1):
 			var suffix: String=side+"_wing"+str(index+1)
 			var wing:=_node(prefix+"_"+suffix,prefix,"extrusion",Vector3(sign_value*w*.11,h*.19,(float(index)-.25)*d*.19),Vector3(w*.39,d*.40,h*.05),"b0dbe5","glass")
 			wing.outline=[[0.,-.20],[.32*sign_value,-.48],[.78*sign_value,-.38],[1.*sign_value,-.08],[.82*sign_value,.30],[.25*sign_value,.48],[0.,.18]]
