@@ -219,7 +219,7 @@ static func economics_scene() -> Dictionary:
 
 func test_benchmarks() -> void:
 	var records: Array=[]
-	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene()]:
 		var fresh: Dictionary=source.duplicate(true)
 		fresh.title=str(fresh.title)+" (benchmark)"
 		var started:=Time.get_ticks_usec()
@@ -253,6 +253,32 @@ func test_directed_views_and_native_focus() -> void:
 	var labeled:=Semantic.compile(atom())
 	check(labeled.get("ok",false) and labeled.receipt.automatic_annotations.size()>0,"Part names inferred from semantic identity at naming beats")
 
+static func belt_scene() -> Dictionary:
+	return {"title":"An ideal open belt transmission","objects":[{"id":"driver","shape":"pulley","size":[2,2],"material":"metal"},{"id":"driven","shape":"pulley","size":[1,1],"beside":"driver","clearance":.7,"material":"copper"}],"links":[{"id":"belt","from":"driver","to":"driven","route":"belt"}],"beats":[{"say":"An open belt connects the two pulleys without slipping.","focus":["driver","driven","belt"],"intent":"introduce"},{"say":"The smaller pulley turns twice as far as the larger one.","focus":["driver","driven","belt"],"intent":"process","actions":[{"op":"rotate","target":"driver","by":180}]}]}
+
+func test_mechanical_transmission() -> void:
+	var source:=belt_scene()
+	var built:=compile_fixture(source)
+	if built.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Ideal belt loads in playback")
+	if player.scene.is_empty():return
+	var receipt: Dictionary=built.receipt.mechanical_transmissions[0]
+	check(is_equal_approx(float(receipt.ratio),2.) and absf(float(receipt.analytic_length)-float(receipt.sampled_length))/float(receipt.analytic_length)<.005,"Belt uses tangent route and physical radius ratio")
+	for at in [4.,5.,6.,7.,8.]:
+		player.seek(float(at))
+		var ids: Dictionary=built.receipt.identities
+		var driver:=player.property(player.objects[ids.driver.group],"rotation")
+		var driven:=player.property(player.objects[ids.driven.group],"rotation")
+		check(absf(driven-2.*driver)<.001,"No-slip angular relation holds throughout the beat")
+		var path: Dictionary=player.path_geometry(str(receipt.route),false)
+		var expected: Dictionary=preload("res://scripts/procedural_animation/motion_math.gd").path_sample(path,-deg_to_rad(driver)*80./float(receipt.sampled_length),true)
+		var pose: Transform2D=player.object_pose(player.objects[receipt.route],false).transform
+		var actual: Transform2D=player.object_pose(player.objects[str(receipt.route)+"_m1"],false).transform
+		check(actual.origin.distance_to(pose*expected.position)<.05,"Belt marker shares exact driver phase")
+	var invalid:=source.duplicate(true);invalid.beats[1].actions.append({"op":"move","target":"driven","direction":"right","distance":.5})
+	check(not Semantic.compile(invalid).get("ok",false),"Moving a fixed-center belt pulley is rejected rather than disconnected")
+
 func native_frames() -> void:
 	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
@@ -282,7 +308,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

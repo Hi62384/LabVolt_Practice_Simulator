@@ -66,6 +66,21 @@ static func _matches(id: String,selected: Array,compiled: Dictionary) -> bool:
 		id=str(compiled.indexed[id].get("parent",""))
 	return false
 
+## A named primitive's transform group also contains mechanical children.
+## A cover attached to a shaft must not be mistaken for the shaft itself.
+## Reusable assets and explicit groups can contain several drawable leaves.
+static func target_mesh(id: String,selected: Array,compiled: Dictionary) -> bool:
+	for part in selected:
+		if id==part:return true
+		if not compiled.indexed.has(part) or compiled.indexed[part].type!="group":continue
+		var cursor:=id
+		while not cursor.is_empty() and compiled.indexed[cursor].get("parent","")!=part:
+			cursor=str(compiled.indexed[cursor].get("parent",""))
+		if cursor.is_empty():continue
+		var direct_drawable: bool=compiled.order.any(func(node):return node.get("parent","")==part and node.type!="group")
+		if not direct_drawable or compiled.indexed[cursor].type!="group":return true
+	return false
+
 ## Select one coherent native viewing direction based on the projected
 ## footprint and occlusion risk of named parts throughout the explanation.
 ## Explicit directions always win. The score is a composition heuristic.
@@ -103,7 +118,7 @@ static func _auto_direction(player: RefCounted,id: String,native: Dictionary,box
 					var pixel:=Vector2(right.dot(point),up.dot(point))
 					rect=Rect2(pixel,Vector2.ZERO) if k==0 else rect.expand(pixel)
 					lo=minf(lo,direction.dot(point));hi=maxf(hi,direction.dot(point))
-				projected.append({"id":node.id,"rect":rect,"lo":lo,"hi":hi,"focus":_matches(node.id,sample.focus,native),"opaque":float(sample.states[node.id].alpha)>=.995 and node.get("material","solid") not in ["glass","water"] and not node.has("cut")})
+				projected.append({"id":node.id,"rect":rect,"lo":lo,"hi":hi,"focus":target_mesh(node.id,sample.focus,native),"opaque":float(sample.states[node.id].alpha)>=.995 and node.get("material","solid") not in ["glass","water"] and not node.has("cut")})
 			for subject: Dictionary in projected:
 				if not subject.focus:continue
 				var area: float=maxf(.00001,(subject.rect as Rect2).get_area())
@@ -152,7 +167,7 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 			var states:=_pose(compiled,player.inputs,float(at))
 			for node: Dictionary in compiled.order:
 				if not boxes.has(node.id) or not states[node.id].visible:continue
-				if not selected.is_empty() and not _matches(node.id,selected,compiled):continue
+				if not selected.is_empty() and not target_mesh(node.id,selected,compiled):continue
 				var transform: Transform3D=states[node.id].transform
 				if node.type not in ["particles","label"]:transform=transform*Transform3D(Basis.from_scale(Spec.v3(node.get("size",[1,1,1]))),Vector3.ZERO)
 				var box: AABB=boxes[node.id]
@@ -255,7 +270,7 @@ static func target_rows(projection: Dictionary,part: String) -> Array:
 	var rows: Array=[]
 	if projection.is_empty():return rows
 	for id in projection.nodes:
-		if _matches(str(id),[part],projection.native):rows.append(projection.nodes[id])
+		if target_mesh(str(id),[part],projection.native):rows.append(projection.nodes[id])
 	return rows
 
 static func target_bounds(projection: Dictionary,part: String) -> Rect2:
@@ -296,7 +311,7 @@ static func focus_evidence(projection: Dictionary,part: String) -> Dictionary:
 		if not viewport.grow(2.).encloses(target.rect):clipped=true
 		var blocked:=false
 		for id in projection.nodes:
-			if _matches(str(id),[part],projection.native):continue
+			if target_mesh(str(id),[part],projection.native):continue
 			var candidate: Dictionary=projection.nodes[id]
 			if not candidate.opaque or float(candidate.depth_max)<=float(target.depth_min) or not (candidate.rect as Rect2).intersects(target.rect):continue
 			if _covered(target,candidate):

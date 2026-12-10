@@ -8,7 +8,8 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
-const VERSION:=8
+const Mechanical=preload("res://scripts/procedural_animation/semantic_mechanical.gd")
+const VERSION:=9
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -23,7 +24,7 @@ const MATERIALS:={
 	"paper":["d4d8c6","f5f3df","eeeddb"],"fabric":["655599","d7c9ff","9180ba"],
 	"ceramic":["9cbdc5","f0f4f4","d3e6e8"],"schematic":["163a4d","82c8dc","36869a"],
 	"abstract":["226b70","75e3cb","3d9f9e"]}
-const SHAPES:=["group","box","rectangle","sphere","ellipse","cylinder","gear","spring","polygon","path","arrow","line","component","particles","graph","spatial","custom"]
+const SHAPES:=["group","box","rectangle","sphere","ellipse","cylinder","gear","pulley","spring","polygon","path","arrow","line","component","particles","graph","spatial","custom"]
 static var cache: Dictionary={}
 static var cache_order: Array[String]=[]
 
@@ -81,7 +82,7 @@ static func _size(raw: Dictionary,target: Dictionary) -> Vector2:
 	var shape:=str(raw.get("shape"))
 	var default:=Vector2(160.,105.)
 	match shape:
-		"sphere","gear":default=Vector2(120.,120.)
+		"sphere","gear","pulley":default=Vector2(120.,120.)
 		"spring","line","arrow","path":default=Vector2(175.,40.)
 		"particles":default=Vector2(120.,64.)
 		"component":default=Vector2(130.,56.)
@@ -145,7 +146,7 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 				if target.raw.shape=="graph":return _fail(record.field,"A physical object cannot attach to a plot panel.")
 			var raw: Dictionary=record.raw
 			var size:=_size(raw,target)
-			if raw.shape in ["sphere","gear"] and not is_equal_approx(size.x,size.y):return _fail(record.field+".size","Sphere and gear diameters must be equal; use ellipse for an elongated body.")
+			if raw.shape in ["sphere","gear","pulley"] and not is_equal_approx(size.x,size.y):return _fail(record.field+".size","Sphere and gear diameters must be equal; use ellipse for an elongated body.")
 			if raw.shape=="spatial" and (size.x<96. or size.y<96. or size.y>427.):return _fail(record.field+".size","Spatial panel needs at least 96 pixels in both dimensions; use larger relative units.")
 			var relation: String=record.relation
 			var center:=Vector2.ZERO
@@ -186,7 +187,7 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 	return {"ok":true,"records":records}
 
 static func _extent(raw: Dictionary,size: Vector2,angle: float) -> Vector2:
-	if raw.shape in ["sphere","gear"]:return size
+	if raw.shape in ["sphere","gear","pulley"]:return size
 	if raw.shape=="ellipse":return Vector2(Vector2(cos(angle)*size.x,sin(angle)*size.y).length(),Vector2(sin(angle)*size.x,cos(angle)*size.y).length())
 	return Vector2(absf(cos(angle))*size.x+absf(sin(angle))*size.y,absf(sin(angle))*size.x+absf(cos(angle))*size.y)
 
@@ -267,6 +268,12 @@ static func _body(record: Dictionary,id: String,offset: Vector2,ordinal: int) ->
 			body.x=offset.x-size.x*.5+cap_width*.5;body.width=size.x-cap_width
 			body.paint={"kind":"linear","color":palette[2],"angle":90.}
 			return {"ok":true,"objects":[body,left,right]}
+		"pulley":
+			if raw.has("bindings") or raw.has("quantity"):return _fail(record.field,"A pulley is a fixed-size mechanical profile; use group actions.")
+			body.type="ellipse";body.x=offset.x;body.y=offset.y;body.stroke=3.
+			var hub: Dictionary={"id":id+"_hub","type":"ellipse","parent":record.id,"x":offset.x,"y":offset.y,"width":size.x*.28,"height":size.y*.28,"fill":palette[2],"color":palette[1],"stroke":2.,"layer":body.layer+1}
+			var mark: Dictionary={"id":id+"_mark","type":"line","parent":record.id,"x":offset.x+size.x*.17,"y":offset.y,"width":size.x*.27,"height":0.,"stroke":3.,"color":palette[1],"layer":body.layer+1}
+			return {"ok":true,"objects":[body,hub,mark]}
 		"gear","spring":
 			var profile: Dictionary
 			if raw.shape=="gear":profile=Geometry.profile({"kind":"gear","radius":size.x*.5,"teeth":raw.get("teeth",12)})
@@ -541,6 +548,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	if not links is Array or links.size()>18:return _fail("links","Use at most eighteen connected paths.")
 	var components: Array=[]
 	var connections: Array=[]
+	var belts: Array=[]
 	for name in physical:
 		var record: Dictionary=records[name]
 		if record.raw.shape=="component":components.append(record.body_id)
@@ -548,6 +556,16 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		var link: Variant=links[index]
 		if not link is Dictionary or not _known(link,["id","from","to","from_socket","to_socket","route"]) or not records.has(link.get("from")) or not records.has(link.get("to")) or link.from==link.to:return _fail("links[%d]"%index,"Connected path needs two distinct declared objects.")
 		var link_id: String="link%d"%(index+1)
+		if link.get("route","straight")=="belt":
+			if source.get("circuit",false) or link.has("from_socket") or link.has("to_socket"):return _fail("links","A mechanical belt cannot be an electrical terminal connection.")
+			var built:=Mechanical.belt(records[link.from],records[link.to],link_id)
+			if not built.ok:return built
+			built.from=link.from;built.to=link.to
+			belts.append(built);scene.objects.append(built.object);by_id[link_id]=built.object
+			if link.has("id"):
+				if not _text(link.id,80) or records.has(link.id):return _fail("links.id","Link names must be unique.")
+				records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path"},"field":"links[%d]"%index}
+			continue
 		var endpoints: Dictionary={}
 		for field in ["from","to"]:
 			var target: Dictionary=records[link[field]]
@@ -712,6 +730,9 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		var object: Dictionary=by_id[records[name].id]
 		object.x=0.;object.y=0.
 		object.follow={"path":follower.path,"progress":expression,"rotate":follower.orient}
+	var transmissions:=Mechanical.driven_belts(belts,records,by_id)
+	if not transmissions.ok:return transmissions
+	scene.objects.append_array(transmissions.markers)
 	# One declared rotation ratio drives related parts with exactly the same
 	# source timing and easing. Never invent a physical transmission ratio.
 	var pending_drives: Dictionary={}
@@ -761,7 +782,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	var checked:=Document.compile(normalized.scene)
 	if not checked.ok:return _fail("scene",str(checked.get("error","Canonical validation failed.")))
 	var layout_check:=SemanticLayout.verify(normalized.scene,records,beats,BEAT_SECONDS,framing)
-	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"automatic_annotations":automatic_labels,"framing":framing,"layout_check":layout_check,"callouts":callouts,"normalized_repairs":normalized.get("repairs",[]),"spatial":spatial_receipts,"view_policy":"Beat-local motion envelopes; stable framing across identical visibility states and explicit safe closeup crops."})
+	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"automatic_annotations":automatic_labels,"mechanical_transmissions":transmissions.receipts,"framing":framing,"layout_check":layout_check,"callouts":callouts,"normalized_repairs":normalized.get("repairs",[]),"spatial":spatial_receipts,"view_policy":"Beat-local motion envelopes; stable framing across identical visibility states and explicit safe closeup crops."})
 
 ## Infer short part names only when the plan explicitly names/inspects
 ## selected parts. Do not turn arbitrary IDs, graphs, comparisons or a whole
@@ -781,7 +802,7 @@ static func _automatic_annotations(beats: Array,records: Dictionary,aliases: Dic
 			if records.has(id):
 				var raw: Dictionary=records[id].raw
 				if raw.has("label"):text=raw.label
-				elif records.size()>1 and raw.shape not in ["group","graph","path","line","spatial"] and raw.has("inside") or records.size()>1 and raw.shape not in ["group","graph","path","line","spatial"] and raw.has("around"):
+				elif records.size()>1 and raw.shape not in ["group","graph","path","line","spatial"] and (raw.has("inside") or raw.has("around")):
 					text=str(id).replace("_"," ").replace("-"," ")
 			elif aliases.has(id):
 				text=str(id).get_slice("/",1).get_slice(".",str(id).get_slice("/",1).get_slice_count(".")-1).replace("_"," ").replace("-"," ")

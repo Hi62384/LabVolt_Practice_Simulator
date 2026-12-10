@@ -3,7 +3,38 @@ extends RefCounted
 const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 
+## All instances own their material, transform and morph weight. Static
+## meshes are immutable resources shared across views and recompiled
+## layouts. Exact geometry fields (not names, tracks or display framing)
+## key a bounded LRU; changing a label does not regenerate a mesh.
+const MESH_CACHE_BYTES:=12*1024*1024
+static var mesh_cache: Dictionary={}
+static var mesh_order: Array[String]=[]
+static var mesh_bytes:=0
+
 static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
+	var shape: Dictionary={"type":node.type}
+	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","vertices","triangles","morph_vertices","surface"]:
+		if node.has(key):shape[key]=node[key]
+	if node.type=="tube":shape.path=compiled.paths[node.id]
+	var key:=JSON.stringify([1,shape]).sha256_text()
+	if mesh_cache.has(key):
+		mesh_order.erase(key);mesh_order.append(key)
+		return mesh_cache[key].mesh
+	var built:=_primitive(node,compiled)
+	if built==null:return null
+	var bytes:=0
+	for index in built.get_surface_count():
+		bytes+=built.surface_get_array_len(index)*64+built.surface_get_array_index_len(index)*4
+		if node.has("morph_vertices"):bytes+=built.surface_get_array_len(index)*32
+	if bytes<=MESH_CACHE_BYTES:
+		while not mesh_order.is_empty() and (mesh_order.size()>=48 or mesh_bytes+bytes>MESH_CACHE_BYTES):
+			var old: String=mesh_order.pop_front()
+			mesh_bytes-=int(mesh_cache[old].bytes);mesh_cache.erase(old)
+		mesh_order.append(key);mesh_cache[key]={"mesh":built,"bytes":bytes};mesh_bytes+=bytes
+	return built
+
+static func _primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 	match str(node.type):
 		"box":return BoxMesh.new()
 		"sphere":

@@ -417,7 +417,7 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 					blocked_native=true;break
 				for side in ["bottom","left","right","top"]:points[side]=_face(bounds,side)
 				for part in projection.nodes:
-					if SpatialLayout._matches(str(part),[target.spatial_part],projection.native) or SpatialLayout._matches(target.spatial_part,[str(part)],projection.native):continue
+					if SpatialLayout.target_mesh(str(part),[target.spatial_part],projection.native):continue
 					var other: Dictionary=projection.nodes[part]
 					if other.opaque:obstacles.append((other.rect as Rect2).intersection(projection.viewport))
 			else:
