@@ -856,7 +856,7 @@ func _compile_payloads() -> void:
 	for edge in rigid_edges:
 		if not parts.has(edge.get("a")) or not parts.has(edge.get("b")):continue
 		# The user deliberately replaces this contact with a rotating joint.
-		if _followers.any(func(joint):return (joint.a==edge.a and joint.b==edge.b) or (joint.a==edge.b and joint.b==edge.a)):continue
+		if edge.get("kind","")!="fixed" and _followers.any(func(joint):return (joint.a==edge.a and joint.b==edge.b) or (joint.a==edge.b and joint.b==edge.a)):continue
 		adjacency[edge.a].append(edge.b);adjacency[edge.b].append(edge.a)
 	var owner:={}
 	for joint in _followers:
