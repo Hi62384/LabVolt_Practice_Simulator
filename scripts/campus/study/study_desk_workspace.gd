@@ -32,6 +32,9 @@ var backlog: PopupPanel
 var backlog_rows: VBoxContainer
 var confirmation: ConfirmationDialog
 var pending_delete := ""
+var rename_dialog: ConfirmationDialog
+var rename_field: LineEdit
+var pending_rename := ""
 var drag_id := ""
 var drag_offset := Vector2.ZERO
 
@@ -128,6 +131,15 @@ func build_toolbar(parent: Control) -> void:
 	confirmation.dialog_text="This permanently deletes the item and its saved contents."
 	confirmation.confirmed.connect(func():delete_item(pending_delete);pending_delete="")
 	add_child(confirmation)
+	rename_dialog=ConfirmationDialog.new()
+	rename_dialog.title="Rename desk item"
+	rename_field=LineEdit.new()
+	rename_field.max_length=80
+	rename_field.custom_minimum_size.x=320
+	rename_dialog.add_child(rename_field)
+	rename_dialog.register_text_enter(rename_field)
+	rename_dialog.confirmed.connect(func():rename_item(pending_rename,rename_field.text))
+	add_child(rename_dialog)
 	_spawn_options()
 	_refresh_tools()
 	_refresh_backlog()
@@ -166,6 +178,7 @@ func close() -> void:
 	focus_id=""
 	backlog.hide()
 	confirmation.hide()
+	rename_dialog.hide()
 	set_process(false)
 
 func spawn_item(kind: String,ruling := "lined",pages := 16) -> Dictionary:
@@ -211,7 +224,28 @@ func delete_item(id: String) -> bool:
 	_save()
 	return true
 
+func rename_item(id: String,value: String) -> bool:
+	var item := model.find(id)
+	var clean := value.strip_edges().left(80)
+	if item.is_empty() or clean.is_empty():return false
+	item.name=clean
+	if cards.has(id):cards[id].title.text=_description(item)
+	dirty=true
+	_refresh_backlog()
+	return true
+
+func _ask_rename(id: String) -> void:
+	var item := model.find(id)
+	if item.is_empty():return
+	backlog.hide()
+	pending_rename=id
+	rename_field.text=item.name
+	rename_dialog.popup_centered(Vector2i(440,160))
+	rename_field.grab_focus()
+	rename_field.select_all()
+
 func _ask_delete(id: String) -> void:
+	backlog.hide()
 	pending_delete=id
 	confirmation.popup_centered(Vector2i(440,160))
 
@@ -237,6 +271,7 @@ func _refresh_backlog() -> void:
 		line.add_child(label)
 		var restore := _button(line,"Restore",func():restore_item(id))
 		restore.disabled=model.active_count()>=Store.MAX_ACTIVE
+		_button(line,"Rename",func():_ask_rename(id))
 		_button(line,"Delete",func():_ask_delete(id))
 	if count==0:
 		var empty := Label.new()
@@ -278,7 +313,7 @@ func _mount(item: Dictionary) -> void:
 	title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title.mouse_filter=Control.MOUSE_FILTER_STOP
 	title.mouse_default_cursor_shape=Control.CURSOR_MOVE
-	title.tooltip_text="Drag to move this item"
+	title.tooltip_text="Drag to move; double-click to rename"
 	header.add_child(title)
 	title.gui_input.connect(func(event):_drag(event,id,title))
 	var zoom := _button(header,"Expand",func():_toggle_focus(id))
@@ -288,7 +323,7 @@ func _mount(item: Dictionary) -> void:
 	var body := VBoxContainer.new()
 	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	stack.add_child(body)
-	cards[id]={"shell":shell,"body":body,"zoom":zoom,"item":item}
+	cards[id]={"shell":shell,"body":body,"zoom":zoom,"item":item,"title":title}
 	match item.kind:
 		"paper","notebook":_mount_page(id)
 		"pencil_case":_mount_case(id)
@@ -323,6 +358,11 @@ func _drag(event: InputEvent,id: String,title: Label) -> void:
 	var shell: Control=card.shell
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
+			if event.double_click:
+				drag_id=""
+				_ask_rename(id)
+				title.accept_event()
+				return
 			if focus_id==id:_toggle_focus(id)
 			shell.move_to_front()
 			drag_id=id
@@ -336,6 +376,17 @@ func _drag(event: InputEvent,id: String,title: Label) -> void:
 		shell.position=pos
 		dirty=true
 		title.accept_event()
+
+func _input(event: InputEvent) -> void:
+	if not opened or not event is InputEventMouseButton or not event.pressed or event.button_index!=MOUSE_BUTTON_LEFT:return
+	if not canvas.get_global_rect().has_point(event.position):return
+	# Raise the topmost object under the pointer, even when clicked in its body.
+	var children := canvas.get_children()
+	children.reverse()
+	for child in children:
+		if child is Control and child.get_global_rect().has_point(event.position):
+			child.move_to_front()
+			return
 
 func _unmount(id: String) -> void:
 	var card: Dictionary=cards.get(id,{})
@@ -496,8 +547,9 @@ func _flush_card(id: String,finish: bool) -> void:
 	var card: Dictionary=cards[id]
 	var item: Dictionary=card.item
 	if card.has("page"):
-		if finish:card.page.finish()
-		_snapshot_page(card)
+		if finish:
+			card.page.finish()
+			_snapshot_page(card)
 	elif card.has("calculator"):
 		var calc: Control=card.calculator
 		var snapshot := {"text":calc.display.text,"result":calc.result.text,"answer":calc.answer,"memory":calc.memory,"pending_number":calc.pending_number,"pending_operator":calc.pending_operator,"replace_number":calc.replace_number}
@@ -505,7 +557,8 @@ func _flush_card(id: String,finish: bool) -> void:
 	elif card.has("browser"):
 		var snapshot: Dictionary=card.browser.parked_tabs()
 		# Do not overwrite saved URLs if Chromium is unavailable.
-		if not snapshot.get("urls",[]).is_empty() and item.state!=snapshot:item.state=snapshot;dirty=true
+		var urls: Array=snapshot.get("urls",[])
+		if urls.any(func(url):return str(url).begins_with("https://") or str(url).begins_with("http://")) and item.state!=snapshot:item.state=snapshot;dirty=true
 
 func _flush_all(finish: bool) -> void:
 	for id in cards.keys():_flush_card(id,finish)
@@ -516,6 +569,11 @@ func _save() -> void:
 		dirty=false
 		status.text="Saved locally"
 	else:status.text="Save failed — desk retained in memory"
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_WM_CLOSE_REQUEST and opened:
+		_flush_all(true)
+		_save()
 
 func _process(delta: float) -> void:
 	if not opened:return

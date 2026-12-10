@@ -16,7 +16,7 @@ func open(owner_identity: String) -> void:
 	for file in [path(), path()+".bak"]:
 		var cfg := ConfigFile.new()
 		if cfg.load(file) != OK:continue
-		var candidate: Variant = cfg.get_value("study", "items", [])
+		var candidate: Variant = cfg.get_value("study", "items", null)
 		if valid(candidate):
 			items = candidate
 			return
@@ -47,7 +47,10 @@ func spawn(kind: String, ruling := "lined", pages := 16) -> Dictionary:
 	var count := clampi(pages,1,MAX_PAGES) if kind == "notebook" else 1
 	var id := Crypto.new().generate_random_bytes(16).hex_encode()
 	var position := Vector2(fmod(float(active_count())*.17,.75),fmod(float(active_count())*.14,.55))
-	var item := {"id":id,"kind":kind,"name":kind.replace("_"," ").capitalize(),"stored":false,"position":position,"ruling":ruling,"page":0,"page_count":count,"page_rulings":{},"strokes":{},"annotations":{},"state":{}}
+	var number := 1
+	var title := kind.replace("_"," ").capitalize()
+	while items.any(func(existing):return existing.name=="%s %02d"%[title,number]):number+=1
+	var item := {"id":id,"kind":kind,"name":"%s %02d"%[title,number],"stored":false,"position":position,"ruling":ruling,"page":0,"page_count":count,"page_rulings":{},"strokes":{},"annotations":{},"state":{}}
 	items.append(item)
 	return item
 
