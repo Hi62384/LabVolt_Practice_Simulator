@@ -472,6 +472,7 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 					var path: Array=[start,end] if route=="straight" else [start,bend,end]
 					for i in range(1,path.size()):
 						var a: Vector2=path[i-1];var b: Vector2=path[i]
+						if not Rect2(3.,79.,954.,421.).has_point(a) or not Rect2(3.,79.,954.,421.).has_point(b):clear=false;break
 						cost+=a.distance_to(b)
 						for stroke: Dictionary in sample.strokes:
 							var segment_bounds:=Rect2(a,Vector2.ZERO).expand(b).grow(2.)

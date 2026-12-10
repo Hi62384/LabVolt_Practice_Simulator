@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/animation-annotation-contract-20261209, dev/animation-particle-contract-20261209, dev/intelligent-semantic-animation-20261209, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/animation-world-resilient-authoring-20261210, dev/animation-annotation-contract-20261209, dev/animation-particle-contract-20261209, dev/intelligent-semantic-animation-20261209, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          for file in semantic_assets semantic_spatial semantic_mechanical semantic_spatial_layout semantic_layout semantic_plan; do
+          for file in semantic_authoring_contract semantic_assets semantic_spatial semantic_mechanical semantic_spatial_layout semantic_layout semantic_plan; do
             "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --check-only --script "res://scripts/procedural_animation/$file.gd" 2>&1 | tee "$RUNNER_TEMP/semantic-logs/check-$file.log"
             if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/check-$file.log"; then exit 1; fi
           done

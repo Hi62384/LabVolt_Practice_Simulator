@@ -1477,7 +1477,7 @@ static func _static_bounds_issues(checked: Dictionary) -> Array:
 	return issues
 
 static func _static_placement(item: Dictionary,objects: Dictionary) -> bool:
-	if item.has("follow") or item.has("anchor") or item.has("clip") or item.has("route"):return false
+	if item.has("follow") or item.has("anchor") or item.has("clip") or item.has("route") or item.has("connection"):return false
 	for field in ["x","y","width","height","radius","rotation","scale","font","points"]:
 		if item.get("bindings",{}).has(field) or item.get("tracks",{}).has(field):return false
 	var parent:=str(item.get("parent",""))

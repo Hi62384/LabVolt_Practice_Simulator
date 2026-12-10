@@ -495,9 +495,43 @@ func native_frames() -> void:
 					check(evidence.tested>0 and evidence.outside.is_empty() and evidence.clipped.is_empty(),"Native overview keeps moving meshes in frame: "+str(evidence))
 		viewport.queue_free();await process_frame
 
+func test_live_authoring_contract() -> void:
+	var source: Dictionary={"title":"Real provider vocabulary","objects":[{"id":"vault","shape":"path","label":"Stone vault","material":"stone","points":[[-1,0],[0,1],[1,0]]},{"id":"battery","shape":"component","label":"Battery","material":"schematic","placement":{"beside":"vault","side":"right"}},{"id":"resistor","shape":"component","label":"Resistor","placement":{"beside":"battery"}}],"beats":[{"say":"The illustration identifies a stone vault beside two circuit symbols.","focus":["vault","battery","resistor"],"intent":"relationship"}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Known vocabulary and nested placement compile: "+str(built.get("error","")))
+	if built.get("ok",false):
+		check(built.semantic_source.objects[1].symbol=="battery" and built.semantic_source.objects[2].symbol=="resistor","Component names resolve to their actual symbols")
+		check(built.semantic_source.beats[0].intent=="static_relationship" and not built.semantic_source.objects[1].has("placement"),"Alias normalization preserves placement and intent")
+	var invalid:=source.duplicate(true)
+	invalid.objects[0].material="unknown_unverified_material"
+	invalid.objects[0].erase("points")
+	invalid.objects[1].symbol="not_a_symbol"
+	var rejected:=Semantic.compile(invalid)
+	check(not rejected.get("ok",false) and rejected.get("issues",[]).size()>=3,"Batch preflight finds independent field errors together")
+	var atom_source:=atom()
+	atom_source.objects[0].material="copper"
+	var clearer:=Semantic.compile(atom_source)
+	check(clearer.get("ok",false),"Recognizable atom glyph compiles")
+	if clearer.get("ok",false):
+		check(clearer.semantic_source.objects[0].shape=="atom" and clearer.semantic_source.objects[0].material=="atom_outline" and clearer.semantic_source.objects[2].material=="electron","Atoms and electrons have distinct schematic identities")
+	var people: Dictionary={"title":"A person and phone","objects":[{"id":"you","shape":"custom","label":"You"},{"id":"phone","shape":"component","label":"Phone","attach":"you","side":"right"}],"beats":[{"say":"A person can hold a phone while waiting at a stop.","focus":["you","phone"],"intent":"inspect"}]}
+	built=Semantic.compile(people)
+	check(built.get("ok",false),"Recognizable human and phone replace missing generic geometry: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var ids: Dictionary=built.receipt.identities
+		var objects: Array=built.slide.elements[0].scene.objects
+		check(objects.any(func(row):return row.id==ids.you.body+"_torso") and objects.any(func(row):return row.id==ids.phone.body+"_screen"),"Human and phone have defining geometry, not text placeholders")
+	var route: Dictionary={"title":"Count charge crossing a line","objects":[{"id":"wire","shape":"line","size":[4,.3],"material":"metal"},{"id":"marker","shape":"line","points":[[0,-.4],[0,.4]],"attach":"wire","side":"center","overlap":["wire"]},{"id":"packets","shape":"particles","carrier":"packet","route":"wire","motion":"flow","count":4}],"beats":[{"say":"Illustrative charge packets pass the marked point on this wire.","focus":["wire","marker","packets"],"intent":"continuous"}]}
+	built=Semantic.compile(route)
+	check(built.get("ok",false),"Line used as a route becomes an actual path: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var marker: String=built.receipt.identities.marker.body
+		var rows: Array=built.slide.elements[0].scene.objects.filter(func(row):return row.id==marker)
+		check(rows.size()==1 and absf(float(rows[0].width))<.001 and float(rows[0].height)>0.,"Explicit vertical line endpoints survive compilation")
+
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

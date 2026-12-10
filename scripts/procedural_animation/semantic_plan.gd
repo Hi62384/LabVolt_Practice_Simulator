@@ -11,13 +11,14 @@ const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair
 const Mechanical=preload("res://scripts/procedural_animation/semantic_mechanical.gd")
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
 const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
-const VERSION:=12
+const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
+const VERSION:=13
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
 const BEAT_SECONDS:=4.
 const UNIT:=80.
-const INTENTS:=["introduce","name_parts","static_relationship","process","comparison","inspect","continuous","transform","result"]
+const INTENTS=Contract.INTENTS
 const MATERIALS:={
 	"metal":["849bab","d9e5ef","afc1cf"],"copper":["ae633b","ffcb8d","d79762"],
 	"wood":["96704b","ebc49b","c4a079"],"glass":["284e6380","b5e8f5","b5e8f550"],
@@ -25,8 +26,10 @@ const MATERIALS:={
 	"liquid":["286eaa","8ed8ff","53a8d9"],"tissue":["b85b77","ffc4d3","e18ca3"],
 	"paper":["d4d8c6","f5f3df","eeeddb"],"fabric":["655599","d7c9ff","9180ba"],
 	"ceramic":["9cbdc5","f0f4f4","d3e6e8"],"schematic":["163a4d","82c8dc","36869a"],
-	"abstract":["226b70","75e3cb","3d9f9e"]}
-const SHAPES:=["group","box","rectangle","sphere","ellipse","cylinder","gear","pulley","spring","polygon","path","arrow","line","component","particles","graph","spatial","custom"]
+	"abstract":["226b70","75e3cb","3d9f9e"],"stone":["6c737c","e0dfd7","a8a79e"],
+	"electron":["2476bc","83d9ff","4b9ee9"],"positive_charge":["c54b55","ffaaaa","e36b64"],
+	"nucleus":["813f54","f4b1bb","c66476"],"atom_outline":["0e233c18","91c6ec","284d7440"]}
+const SHAPES=Contract.SHAPES
 static var cache: Dictionary={}
 static var cache_order: Array[String]=[]
 
@@ -67,6 +70,10 @@ static func compile(source: Variant,exact_narration: String="") -> Dictionary:
 		return reused
 	var started:=Time.get_ticks_usec()
 	var normalized:=SemanticRepair.normalize(source)
+	var issues:=Contract.preflight(normalized.source)
+	if not issues.is_empty():
+		var first: Dictionary=issues[0]
+		return _fail(str(first.field),str(first.message)).merged({"issues":issues,"source_normalizations":normalized.changes},true)
 	var result:=_compile(normalized.source,exact_narration)
 	if result.get("ok",false):
 		result.receipt.compiler_version=VERSION
@@ -84,7 +91,10 @@ static func _size(raw: Dictionary,target: Dictionary) -> Vector2:
 	var shape:=str(raw.get("shape"))
 	var default:=Vector2(160.,105.)
 	match shape:
-		"sphere","gear","pulley":default=Vector2(120.,120.)
+		"sphere","gear","pulley","atom":default=Vector2(120.,120.)
+		"human":default=Vector2(80.,175.)
+		"phone":default=Vector2(35.,60.)
+		"valve":default=Vector2(72.,42.)
 		"spring","line","arrow","path":default=Vector2(175.,40.)
 		"particles":default=Vector2(120.,64.)
 		"component":default=Vector2(130.,56.)
@@ -106,7 +116,7 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 	for index in raw_objects.size():
 		var raw: Variant=raw_objects[index]
 		var field:="objects[%d]"%index
-		if not raw is Dictionary or not _known(raw,["id","shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]):return _fail(field,"Unknown object fields or non-object descriptor.")
+		if not raw is Dictionary or not _known(raw,["id"]+Contract.OBJECT_FIELDS):return _fail(field,"Unknown object fields or non-object descriptor.")
 		if not _text(raw.get("id"),80) or records.has(raw.id):return _fail(field+".id","Use a unique nonempty semantic name.")
 		if raw.get("shape") not in SHAPES:return _fail(field+".shape","Choose a supported shape or custom geometry.")
 		var relations: Array=[]
@@ -158,7 +168,7 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 				if target.raw.shape=="graph":return _fail(record.field,"A physical object cannot attach to a plot panel.")
 			var raw: Dictionary=record.raw
 			var size:=_size(raw,target)
-			if raw.shape in ["sphere","gear","pulley"] and not is_equal_approx(size.x,size.y):return _fail(record.field+".size","Sphere and gear diameters must be equal; use ellipse for an elongated body.")
+			if raw.shape in ["sphere","gear","pulley","atom"] and not is_equal_approx(size.x,size.y):return _fail(record.field+".size","Sphere and gear diameters must be equal; use ellipse for an elongated body.")
 			if raw.shape=="spatial" and (size.x<96. or size.y<96. or size.y>427.):return _fail(record.field+".size","Spatial panel needs at least 96 pixels in both dimensions; use larger relative units.")
 			var relation: String=record.relation
 			var center:=Vector2.ZERO
@@ -199,7 +209,7 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 	return {"ok":true,"records":records}
 
 static func _extent(raw: Dictionary,size: Vector2,angle: float) -> Vector2:
-	if raw.shape in ["sphere","gear","pulley"]:return size
+	if raw.shape in ["sphere","gear","pulley","atom"]:return size
 	if raw.shape=="ellipse":return Vector2(Vector2(cos(angle)*size.x,sin(angle)*size.y).length(),Vector2(sin(angle)*size.x,cos(angle)*size.y).length())
 	return Vector2(absf(cos(angle))*size.x+absf(sin(angle))*size.y,absf(sin(angle))*size.x+absf(cos(angle))*size.y)
 
@@ -267,8 +277,29 @@ static func _body(record: Dictionary,id: String,offset: Vector2,ordinal: int) ->
 		"group":return {"ok":true,"objects":[]}
 		"rectangle":body.type="rectangle"
 		"box":pass
-		"sphere","ellipse":
+		"sphere","ellipse","atom":
 			body.type="ellipse";body.x=offset.x;body.y=offset.y
+			if raw.shape=="atom":body.stroke=2.;body.fill="0e233c18"
+		"human":
+			# A recognizable, readable silhouette built from body proportions,
+			# not a generic primitive with a name. All pieces share one root.
+			var w: float=size.x;var h: float=size.y
+			var head: Dictionary={"id":id,"type":"ellipse","parent":record.id,"x":offset.x,"y":offset.y-h*.36,"width":w*.5,"height":h*.21,"fill":"d7a682","color":"f3cfaa","stroke":2.,"layer":body.layer+2}
+			var torso: Dictionary={"id":id+"_torso","type":"round_rect","parent":record.id,"x":offset.x-w*.28,"y":offset.y-h*.23,"width":w*.56,"height":h*.42,"radius":w*.13,"fill":palette[2],"color":palette[1],"stroke":2.,"layer":body.layer+1}
+			var pieces: Array=[head,torso]
+			for side in [-1.,1.]:
+				var suffix: String="l" if side<0. else "r"
+				pieces.append({"id":id+"_arm_"+suffix,"type":"line","parent":record.id,"x":offset.x+side*w*.24,"y":offset.y-h*.18,"width":side*w*.21,"height":h*.30,"stroke":maxf(3.,w*.13),"color":palette[1],"layer":body.layer})
+				pieces.append({"id":id+"_leg_"+suffix,"type":"line","parent":record.id,"x":offset.x+side*w*.13,"y":offset.y+h*.13,"width":side*w*.10,"height":h*.34,"stroke":maxf(4.,w*.17),"color":"9caebe","layer":body.layer})
+			return {"ok":true,"objects":pieces}
+		"phone":
+			body.fill="1c2a3b";body.color="d3dce8"
+			var screen: Dictionary={"id":id+"_screen","type":"round_rect","parent":record.id,"x":offset.x-size.x*.36,"y":offset.y-size.y*.40,"width":size.x*.72,"height":size.y*.75,"radius":3.,"fill":"4b91bb","color":"9de0f5","stroke":1.,"layer":body.layer+1}
+			return {"ok":true,"objects":[body,screen]}
+		"valve":
+			body.type="polygon";body.x=offset.x;body.y=offset.y;body.points=[[-size.x*.30,-size.y*.4],[-size.x*.30,size.y*.4],[size.x*.20,0.]];body.fill=palette[2]
+			var seat: Dictionary={"id":id+"_seat","type":"line","parent":record.id,"x":offset.x+size.x*.25,"y":offset.y-size.y*.43,"width":0.,"height":size.y*.86,"stroke":3.,"color":palette[1],"layer":body.layer+1}
+			return {"ok":true,"objects":[body,seat]}
 		"cylinder":
 			# A schematic axial cylinder: a body plus two elliptical end
 			# faces. It is decorative depth, not additional physical parts.
@@ -295,6 +326,10 @@ static func _body(record: Dictionary,id: String,offset: Vector2,ordinal: int) ->
 			if raw.shape=="spring":body.erase("fill");body.stroke=4.
 		"line","arrow":
 			body.type=raw.shape;body.x=offset.x-size.x*.5;body.y=offset.y;body.height=0.;body.stroke=4.;body.erase("fill")
+			if raw.has("points"):
+				if not raw.points is Array or raw.points.size()!=2 or not raw.points.all(func(p):return _pair(p,-6.,6.)):return _fail(record.field+".points","A line or arrow needs exactly two local endpoints.")
+				var a:=_vec(raw.points[0])*UNIT;var b:=_vec(raw.points[1])*UNIT
+				body.x=offset.x+a.x;body.y=offset.y+a.y;body.width=b.x-a.x;body.height=b.y-a.y
 		"polygon","path":
 			if not raw.get("points") is Array or raw.points.size()<2 or raw.points.size()>64 or not raw.points.all(func(p):return _pair(p,-6.,6.)):return _fail(record.field+".points","Use 2–64 local design-unit points.")
 			body.type=raw.shape;body.points=raw.points.map(func(p):return [float(p[0])*UNIT,float(p[1])*UNIT]);body.x=offset.x;body.y=offset.y
@@ -325,6 +360,9 @@ static func _offsets(record: Dictionary,records: Dictionary) -> Array[Vector2]:
 	var raw: Dictionary=record.raw
 	var count:=1 if raw.shape=="particles" else int(raw.get("count",1))
 	var result: Array[Vector2]=[]
+	if record.relation=="around" and raw.shape=="path":
+		result.append(Vector2.ZERO)
+		return result
 	if record.relation=="around":
 		var target: Dictionary=records[record.target]
 		var parent_size: Vector2=target.size
@@ -480,7 +518,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	var narration: Array[String]=[]
 	for i in beats.size():
 		var beat: Variant=beats[i]
-		if not beat is Dictionary or not _known(beat,["say","focus","show","hide","actions","annotations","intent","view","observation_reason"]):return _fail("beats[%d]"%i,"Unknown beat field or malformed beat.")
+		if not beat is Dictionary or not _known(beat,["say"]+Contract.BEAT_FIELDS):return _fail("beats[%d]"%i,"Unknown beat field or malformed beat.")
 		for field in ["focus","show","hide","actions","annotations"]:
 			if not beat.get(field,[]) is Array:return _fail("beats[%d].%s"%[i,field],"Expected an array.")
 		if not _text(beat.get("say"),900):return _fail("beats[%d].say"%i,"A short complete spoken clause is required.")
@@ -564,6 +602,8 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		var root: String=record.root
 		if root not in roots:roots.append(root)
 		var offsets:=_offsets(record,records)
+		if record.relation=="around" and beats.any(func(beat):return beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="follow" and action.get("target")==name)):
+			offsets=[Vector2.ZERO]
 		record.offsets=offsets
 		var radius: float=(record.size as Vector2).length()*.5
 		for shift in offsets:
@@ -632,7 +672,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		if record.raw.shape=="component":components.append(record.body_id)
 	for index in links.size():
 		var link: Variant=links[index]
-		if not link is Dictionary or not _known(link,["id","from","to","from_socket","to_socket","route"]) or not records.has(link.get("from")) or not records.has(link.get("to")) or link.from==link.to:return _fail("links[%d]"%index,"Connected path needs two distinct declared objects.")
+		if not link is Dictionary or not _known(link,Contract.LINK_FIELDS) or not records.has(link.get("from")) or not records.has(link.get("to")) or link.from==link.to:return _fail("links[%d]"%index,"Connected path needs two distinct declared objects.")
 		var link_id: String="link%d"%(index+1)
 		if link.get("route","straight")=="belt":
 			if source.get("circuit",false) or link.has("from_socket") or link.has("to_socket"):return _fail("links","A mechanical belt cannot be an electrical terminal connection.")
@@ -717,8 +757,9 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			var end:=at+BEAT_SECONDS*.92
 			match op:
 				"follow":
-					if object.type!="group" or object.has("pivot") or not record.has("initial_position") or not str(record.parent_key).is_empty() or not action.get("path") is String or not records.has(action.path) or not Document._number(action.get("to"),0.,1.) or not Document._number(action.get("from",0.),0.,1.) or not action.get("orient",false) is bool:return _fail("beats[%d].follow"%i,"Follow needs an independent assembly, an existing path and progress in 0..1.")
+					if object.type!="group" or object.has("pivot") or not record.has("initial_position") or not action.get("path") is String or not records.has(action.path) or not Document._number(action.get("to"),0.,1.) or not Document._number(action.get("from",0.),0.,1.) or not action.get("orient",false) is bool:return _fail("beats[%d].follow"%i,"Follow needs an independent assembly, an existing path and progress in 0..1.")
 					var path: Dictionary=records[action.path]
+					if not str(record.parent_key).is_empty() and (record.relation!="around" or path.get("parent_key","")!=record.parent_key):return _fail("beats[%d].follow"%i,"Attached followers need a shared orbit parent; detach a mechanically fixed part explicitly.")
 					if target==action.path or not by_id.has(path.body_id) or by_id[path.body_id].type!="path" or object.get("tracks",{}).has("x") or object.get("tracks",{}).has("y"):return _fail("beats[%d].follow"%i,"Follow cannot target itself, a non-path or an independently translated object.")
 					if followers.has(target):
 						var previous: Dictionary=followers[target]

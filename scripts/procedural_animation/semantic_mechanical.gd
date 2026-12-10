@@ -9,7 +9,7 @@ static func _fail(message: String) -> Dictionary:
 	return {"ok":false,"error":"belt: "+message}
 
 static func belt(first: Dictionary,second: Dictionary,id: String) -> Dictionary:
-	if first.raw.shape!="pulley" or second.raw.shape!="pulley" or not str(first.parent_key).is_empty() or not str(second.parent_key).is_empty():return _fail("Use two independently positioned circular pulleys.")
+	if first.raw.shape not in ["pulley","gear"] or second.raw.shape not in ["pulley","gear"] or not str(first.parent_key).is_empty() or not str(second.parent_key).is_empty():return _fail("Use two independently positioned circular pulleys.")
 	for row in [first,second]:
 		if row.raw.has("bindings") or row.raw.has("quantity") or row.raw.get("pivot","center")!="center" or row.offsets.size()!=1:return _fail("Belt pulleys must be fixed-size centered wheels, not a repeated or independently bound shape.")
 	var a: Vector2=first.absolute_center
