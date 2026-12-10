@@ -548,6 +548,8 @@ func test_recorded_provider_plans() -> void:
 		var plan: Dictionary=fixture.plan
 		var original:=JSON.stringify(plan)
 		var script: String=" ".join(plan.beats.map(func(beat):return str(beat.say)))
+		var direct_result:=Semantic.compile(plan,script)
+		print("RECORDED_DIRECT "+JSON.stringify({"title":plan.title,"compiled":direct_result.get("ok",false),"error":direct_result.get("error",""),"layout":direct_result.get("receipt",{}).get("layout_check",{}).get("issues",[])}))
 		var recovered:=Recovery.recover(plan,script)
 		check(JSON.stringify(plan)==original,"Recorded plan stays immutable")
 		check(recovered.get("available",0)>0,plan.title+": recorded source yields real renderable artwork")
@@ -564,6 +566,16 @@ func test_recorded_provider_plans() -> void:
 			check(scene.objects.any(func(row):return row.type not in ["text","group","camera","value"]),plan.title+": recovered preview includes non-text artwork")
 		print("RECORDED_PLAN "+JSON.stringify({"title":plan.title,"kind":recovered.get("kind"),"available":recovered.get("available",0),"planned":recovered.get("scenes",[]).size(),"complete":recovered.get("complete",false)}))
 	check(complete==8,"Every recorded narration has playable artwork throughout")
+	for fixture: Dictionary in cases:
+		var retry: Dictionary=fixture.get("retry_reply",{})
+		if not retry.get("beats") is Array:continue
+		var script: String=" ".join(retry.beats.map(func(beat):return str(beat.say)))
+		var candidate:=Recovery.recover(retry,script)
+		print("RECORDED_RETRY "+JSON.stringify({"title":retry.title,"available":candidate.get("available",0),"planned":candidate.get("scenes",[]).size(),"complete":candidate.get("complete",false)}))
+		# Malformed secondary plans need not replace a better first plan.
+		# Every usable recovered section must retain its exact narration.
+		for section in candidate.get("scenes",[]):
+			if not section.result.is_empty():check(section.result.compiled.narration==section.narration,"Secondary recovery preserves the actual beat")
 	print("RECORDED_CORPUS direct=%d complete=%d total=%d"%[direct,complete,cases.size()])
 
 func native_recorded_frames() -> void:
