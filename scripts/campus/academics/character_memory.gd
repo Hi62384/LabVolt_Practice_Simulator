@@ -816,7 +816,12 @@ func _read_memory(path: String) -> Dictionary:
 			for field in exchange:
 				if field not in ["student","teacher","at","event_id","event","delivery_complete"]:return {"ok":false}
 			if exchange.student.length()>8000 or exchange.teacher.length()>8000:return {"ok":false}
-			if exchange.has("at") and not _whole(exchange.at,100000000000):return {"ok":false}
+			# Godot JSON parses numbers as floats. Restore the validated integer
+			# timestamp so a saved exchange has the same type and value on reload.
+			# Missing timestamps in legacy saves remain unknown, never fabricated.
+			if exchange.has("at"):
+				if not _whole(exchange.at,100000000000):return {"ok":false}
+				exchange.at=int(exchange.at)
 			if exchange.has("event_id") and (not exchange.event_id is String or exchange.event_id.length()>128):return {"ok":false}
 			if exchange.has("delivery_complete") and not exchange.delivery_complete is bool:return {"ok":false}
 	validated.conversations=turns

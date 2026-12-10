@@ -364,7 +364,12 @@ func _test_encounter_memory() -> void:
 	var loaded:=Brain.new();loaded.memory_path=memory_path
 	var loaded_mind:=Mind.new();loaded.bind_mind(loaded_mind)
 	check(loaded.load_memory(),"Existing memory format reloads all remembered interactions")
-	check(loaded.recall(person.id,identity)==brain.recall(person.id,identity),"Original timestamps and dialogue survive a disk save and reload")
+	var restored_turns:=loaded.recall(person.id,identity)
+	var original_turns:=brain.recall(person.id,identity)
+	check(restored_turns==original_turns,"Original timestamps and dialogue survive a disk save and reload")
+	check(restored_turns.size()==original_turns.size() and restored_turns.all(func(exchange):return exchange.get("at") is int),"Restored timestamps retain their original integer type")
+	if not restored_turns.is_empty():
+		check(int(restored_turns[0].at)==now-604800 and restored_turns[0].student=="An old memory from last week." and restored_turns[0].teacher=="I heard you then.","The earliest remembered exchange keeps its exact timestamp and both speakers' words")
 	var fresh:=Pipeline.new();fresh.bind(loaded_mind,loaded)
 	var restart:=fresh.context(person,identity,next_activity,"Hi",next_extra)
 	check(restart.prior_turns.is_empty() and "Good morning" in str(restart.earlier_turns),"A fresh runtime never resumes a previous conversation")
