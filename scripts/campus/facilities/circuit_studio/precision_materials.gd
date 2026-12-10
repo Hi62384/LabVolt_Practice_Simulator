@@ -100,6 +100,7 @@ const REFERENCE={
 	"permanent_magnet":["100–170","50–100","500–1000","—","0.5–1 × 10⁶ NdFeB assumption","6–12","400–600","80–200 service"],
 }
 static var _textures: Dictionary={}
+static var _swatches: Dictionary={}
 static var _surfaces: Dictionary={}
 
 static func friction(id: String) -> float:
@@ -121,6 +122,25 @@ static func engineering_reference(id: String) -> Dictionary:
 	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":"Reciprocal of conductivity when quantified","Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":"Not characterized; floor model does not simulate rebound"}
 
 ## Cached, material-specific seamless texture assets; no runtime noise generation.
+static func source_image(id: String) -> Image:
+	var path: String="res://scripts/campus/facilities/circuit_studio/material_textures/"+id+".svg"
+	var image:=Image.new()
+	if FileAccess.file_exists(path) and image.load_svg_from_string(FileAccess.get_file_as_string(path))==OK:return image
+	if ResourceLoader.exists(path):
+		var imported:=load(path) as Texture2D
+		if imported!=null:return imported.get_image()
+	return null
+
+static func swatch(id: String) -> Texture2D:
+	if _swatches.has(id):return _swatches[id]
+	if not DATA.has(id):return null
+	var image:=source_image(id)
+	if image==null or image.is_empty():return null
+	image.resize(26,26,Image.INTERPOLATE_LANCZOS)
+	var result:=ImageTexture.create_from_image(image)
+	_swatches[id]=result
+	return result
+
 static func texture(id: String) -> Texture2D:
 	if _textures.has(id):return _textures[id]
 	var data:=info(id)
@@ -146,7 +166,9 @@ static func surface(id: String) -> StandardMaterial3D:
 	if data.is_empty():return result
 	result.albedo_texture=texture(id)
 	result.uv1_triplanar=true
-	result.uv1_scale=Vector3(18.0,18.0,18.0)
+	var repetitions: float=6.0 if str(data.category)=="Wood" else 18.0
+	if id in ["carbon_fiber","fiberglass","concrete","cork"]:repetitions=10.0
+	result.uv1_scale=Vector3.ONE*repetitions
 	result.roughness=0.82
 	match str(data.category):
 		"Metals":result.metallic=0.74;result.roughness=0.42 if id!="cast_iron" else 0.68

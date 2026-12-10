@@ -5,6 +5,7 @@ var committed: Callable
 var observed_time:=0.0
 var failed_components: Dictionary={}
 var component_health: Dictionary={}
+var led_resistance: Dictionary={}
 var failed_wire_pairs: Dictionary={}
 var solved_parts: Array=[]
 var solved_wires: Array=[]
@@ -31,10 +32,19 @@ func netlist() -> Array:
 		var primitive: Dictionary=parts[i]
 		var id:=str(primitive.id)
 		var relative:=id.trim_prefix("board/")
-		var owner:=relative.get_slice("/",0)
 		if not id.begins_with("board/"):continue
-		var state: Dictionary=component_health.get(relative,component_health.get(owner,{}))
-		var failed: bool=failed_components.has(relative) or failed_components.has(owner)
+		if primitive.get("kind","")=="LED" and led_resistance.has(relative):
+			primitive=primitive.duplicate(true)
+			primitive.ron=led_resistance[relative];parts[i]=primitive
+		var owner:=relative
+		var state: Dictionary={}
+		var failed: bool=false
+		while not owner.is_empty():
+			if state.is_empty() and component_health.has(owner):state=component_health[owner]
+			if failed_components.has(owner):failed=true;break
+			var separator:=owner.rfind("/")
+			if separator<0:break
+			owner=owner.left(separator)
 		if not failed and state.is_empty():continue
 		if not primitive.has("a") or not primitive.has("b"):continue
 		if failed:

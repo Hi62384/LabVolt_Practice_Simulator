@@ -62,8 +62,9 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	_configure_wires()
 	for device in Board.devices(station.board):
 		var relative:=str(device.id).trim_prefix("board/")
-		if not relative.contains("/"):continue
 		var model:=Electrical.Catalog.simulation_entry(str(device.part.type))
+		if model.get("kind","")=="LED":station.led_resistance[relative]=float(model.get("ron",10.0))
+		if not relative.contains("/"):continue
 		var proxy:=Electrical.make_part(str(device.part.type))
 		if proxy.is_empty():continue
 		var rating:=Damage.limits(proxy,model)

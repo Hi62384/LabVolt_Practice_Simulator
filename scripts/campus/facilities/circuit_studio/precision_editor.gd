@@ -562,7 +562,10 @@ func _fill_library() -> void:
 
 func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	var kind:=str(entry.get("entry",{}).get("kind",entry.id))
-	if str(entry.id).begins_with("material:"):kind="block"
+	if str(entry.id).begins_with("material:"):
+		var swatch:=M.swatch(str(entry.id).trim_prefix("material:"))
+		if swatch!=null:return swatch
+		kind="block"
 	var color:=str(entry.get("color",M.info(str(entry.id).trim_prefix("material:")).get("color","64cfbe"))).trim_prefix("#")
 	var key:=kind+":"+color
 	if icon_cache.has(key):return icon_cache[key]
@@ -1028,7 +1031,7 @@ func _material_selector(role: String="",parent: Control=null,display_title: Stri
 		if on:populate.call();search.grab_focus())
 
 func _apply_material_pick(id: String,role: String,expected: Array,placing: bool,picker: Control,toggle: Button) -> void:
-	if locked or not is_instance_valid(picker) or picker.is_queued_for_deletion() or expected!=selection or placing!=placement_inspector:return
+	if locked or not is_instance_valid(picker) or picker.is_queued_for_deletion() or expected!=selection or expected_wire!=selected_wire or placing!=placement_inspector:return
 	picker.hide()
 	toggle.set_pressed_no_signal(false)
 	if not role.is_empty():_subpart_change(role,id)
@@ -1108,6 +1111,7 @@ func _selected_part() -> Dictionary:
 ## while the committed geometry stays stable. Mouse scrubbing remains live.
 func _bind_numeric_commit(number: LineEdit,key: String,action: Callable) -> void:
 	var expected:=selection.duplicate()
+	var expected_wire:=selected_wire
 	var placing:=placement_inspector
 	var finish:=func():
 		if field_sync or not is_instance_valid(number) or number.is_queued_for_deletion() or expected!=selection or placing!=placement_inspector:return
@@ -1150,6 +1154,14 @@ func _register_numeric(number: LineEdit,key: String,step: float,minimum: float,m
 		_sync_numeric_fields(""))
 
 func _field_value(key: String) -> Variant:
+	if key.begins_with("wire."):
+		for wire in blueprint.get("wires",[]):
+			if wire.id!=selected_wire:continue
+			if key=="wire.thickness":return float(wire.thickness)*1000.0
+			if key.begins_with("wire.point."):
+				var fields:=key.split(".")
+				if fields.size()==4 and int(fields[2])<wire.points.size():return float(wire.points[int(fields[2])][int(fields[3])])
+		return null
 	var part: Dictionary=view.prototype if placement_inspector else _selected_part()
 	if part.is_empty():return null
 	if key.begins_with("functional."):
@@ -1705,6 +1717,27 @@ func _functional_change(key: String,value: Variant) -> void:
 
 func _gear_assistant(part: Dictionary) -> void:
 	var panel:=_inspector_section(inspector,"Gear fit assistant","functional.gear_fit","spur gears",true)
+	if part.type not in ["worm","rack"]:
+		_label(panel,"Pitch diameter · keep tooth spacing")
+		var diameter:=LineEdit.new()
+		diameter.text=String.num(Mechanics.pitch_radius(part)*2000.0,3)
+		diameter.tooltip_text="Pitch diameter in mm; snaps to a whole tooth count without changing module"
+		panel.add_child(diameter)
+		var resize:=func():
+			if diameter.text.is_valid_float() and is_finite(float(diameter.text)):
+				_resize_gear(str(part.id),float(diameter.text)*.001)
+		diameter.text_submitted.connect(func(_value):resize.call())
+		_button(panel,"Resize · keep tooth size",resize)
+	var shafts:=OptionButton.new()
+	shafts.fit_to_longest_item=false
+	for target in blueprint.parts:
+		if target.id!=part.id and target.type in ["shaft","hinge","dc_motor","servo","generator"] and part.parameters.has("bore"):
+			shafts.add_item(str(target.name)+" · "+str(target.id).right(5))
+			shafts.set_item_metadata(shafts.item_count-1,target.id)
+	if shafts.item_count>0:
+		panel.add_child(shafts)
+		_button(panel,"Fit bore & mount to shaft",func():_mount_gear(str(part.id),str(shafts.get_item_metadata(shafts.selected))))
+	else:shafts.free()
 	var options:=OptionButton.new()
 	options.fit_to_longest_item=false
 	options.size_flags_horizontal=Control.SIZE_EXPAND_FILL
@@ -1728,6 +1761,30 @@ func _gear_assistant(part: Dictionary) -> void:
 	options.select(0);refresh.call(0)
 	_button(panel,"Match tooth spacing",func():_fit_gear(str(part.id),str(options.get_item_metadata(options.selected)),false))
 	_button(panel,"Match & align gear",func():_fit_gear(str(part.id),str(options.get_item_metadata(options.selected)),true))
+
+func _resize_gear(id: String,diameter: float) -> void:
+	var candidate:=blueprint.duplicate(true)
+	for i in candidate.parts.size():
+		if candidate.parts[i].id!=id:continue
+		var old: Dictionary=candidate.parts[i]
+		var next:=Mechanics.resize_gear_preserve_module(old,diameter)
+		if next.is_empty():status.text="Invalid gear size for the existing tooth module and bore.";return
+		candidate.parts[i]=Transforms.preserve_mount(old,next,blueprint)
+		_apply(candidate,"",true)
+		return
+
+func _mount_gear(id: String,target_id: String) -> void:
+	var candidate:=blueprint.duplicate(true)
+	var target: Dictionary={}
+	var index: int=-1
+	for i in candidate.parts.size():
+		if candidate.parts[i].id==target_id:target=candidate.parts[i]
+		if candidate.parts[i].id==id:index=i
+	if index<0 or target.is_empty():return
+	var next:=Mechanics.fit_bore_to_shaft(candidate.parts[index],target)
+	if next.is_empty():status.text="The shaft cannot fit inside this gear.";return
+	candidate.parts[index]=next
+	_apply(candidate,"",true)
 
 func _fit_gear(id: String,target_id: String,align: bool) -> void:
 	var candidate:=blueprint.duplicate(true)
@@ -1770,7 +1827,9 @@ func _connect_joint(kind: String) -> void:
 	if selection.size()!=2:return
 	var candidate:=blueprint.duplicate(true)
 	if not candidate.has("joints"):candidate.joints=[]
-	candidate.joints.append({"a":selection[0],"b":selection[1],"kind":kind})
+	var ordered:=P.leaves(blueprint,raw_selection)
+	if ordered.size()!=2:ordered=selection
+	candidate.joints.append({"a":ordered[0],"b":ordered[1],"kind":kind})
 	_apply(candidate,"",true)
 
 func _disconnect_joint(joint: Dictionary) -> void:
@@ -1804,11 +1863,12 @@ func _wire_inspector() -> void:
 	for color in ["e86161","252b35","49cdb8","f1c765","66a4eb","dddddd"]:
 		var button:=_button(colors,"●",_wire_property.bind("color",color))
 		button.modulate=Color(color);button.tooltip_text="Cable color"
-	var thickness:=SpinBox.new()
-	thickness.min_value=.05;thickness.max_value=20.0;thickness.step=.05
-	thickness.value=float(selected.get("thickness",.002))*1000.0;thickness.suffix=" mm"
+	_label(inspector,"Cable diameter · mm")
+	var thickness:=LineEdit.new()
+	thickness.text=String.num(float(selected.get("thickness",.002))*1000.0,4)
 	inspector.add_child(thickness)
-	thickness.value_changed.connect(func(value):_wire_property("thickness",value/1000.0))
+	_bind_numeric_commit(thickness,"wire.thickness",func(raw):_wire_property("thickness",float(raw)*.001))
+	_register_numeric(thickness,"wire.thickness",.05,.1,50.0)
 	_label(inspector,"Route points · metres")
 	for i in selected.get("points",[]).size():
 		var row:=HBoxContainer.new();inspector.add_child(row)
@@ -1816,8 +1876,9 @@ func _wire_inspector() -> void:
 			var number:=LineEdit.new();number.text=String.num(float(selected.points[i][axis]),4)
 			number.custom_minimum_size.x=40;number.add_theme_constant_override("minimum_character_width",3)
 			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(number)
-			number.text_changed.connect(func(raw):
-				if raw.is_valid_float() and is_finite(float(raw)):_wire_point(i,axis,float(raw)))
+			var key: String="wire.point.%d.%d"%[i,axis]
+			_bind_numeric_commit(number,key,func(raw):_wire_point(i,axis,float(raw)))
+			_register_numeric(number,key,.001,-100.0,100.0)
 		_button(row,"×",_remove_wire_point.bind(i))
 	var hint:=_label(inspector,"Double-click a cable to add a bend. Drag a square to reroute. Crossings remain separate; connect to the same terminal to make a junction.")
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.theme_type_variation="MutedLabel"

@@ -713,8 +713,12 @@ static func move_routes(before: Dictionary,after: Dictionary) -> Dictionary:
 		var a: String=wire.a.part
 		var b: String=wire.b.part
 		if not previous.has(a) or not previous.has(b) or not current.has(a) or not current.has(b):continue
-		var delta_a:=pose(current[a])*pose(previous[a]).affine_inverse()
-		var delta_b:=pose(current[b])*pose(previous[b]).affine_inverse()
+		var size_a:=dimensions(current[a])/dimensions(previous[a])
+		var size_b:=dimensions(current[b])/dimensions(previous[b])
+		var new_a:=pose(current[a]);new_a.basis=new_a.basis*Basis.from_scale(size_a)
+		var new_b:=pose(current[b]);new_b.basis=new_b.basis*Basis.from_scale(size_b)
+		var delta_a:=new_a*pose(previous[a]).affine_inverse()
+		var delta_b:=new_b*pose(previous[b]).affine_inverse()
 		if delta_a.is_equal_approx(Transform3D.IDENTITY) or not delta_a.is_equal_approx(delta_b):continue
 		wire.points=wire.get("points",[]).map(func(point):return encode(delta_a*vector(point)))
 	return result

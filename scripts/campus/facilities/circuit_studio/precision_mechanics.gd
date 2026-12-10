@@ -323,11 +323,33 @@ static func _shaft_interval(part: Dictionary) -> Vector2:
 	if str(part.type) in ["dc_motor","servo","generator"]:return Vector2(half-float(p.shaft_length),half)
 	return Vector2(-half,half)
 
+## Face-bonded coaxial discs form one rotor, unlike meshing teeth.
+static func coaxial_connection(a: Dictionary,b: Dictionary) -> Dictionary:
+	var discs:=["rotor","spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]
+	if a.get("type","") not in discs or b.get("type","") not in discs:return {}
+	var aa:=axis(a)
+	var alignment:=aa.dot(axis(b))
+	if absf(alignment)<0.999999:return {}
+	var offset:=_v(b.position)-_v(a.position)
+	var axial:=offset.dot(aa)
+	var tolerance:=0.000002
+	if (offset-aa*axial).length()>tolerance or absf(absf(axial)-(_width(a)+_width(b))*.5)>tolerance:return {}
+	var inner: float=0.0
+	var outer: float=INF
+	for part in [a,b]:
+		var radius:=float(part.dimensions[0])*.5
+		var hole:=float(part.parameters.get("bore",0.0))
+		if part.type=="internal_gear":hole=pitch_radius(part)+1.25*float(part.parameters.module)
+		elif part.type in GEARS:radius=pitch_radius(part)-1.25*float(part.parameters.module)
+		inner=maxf(inner,hole);outer=minf(outer,radius)
+	if outer-inner<=tolerance:return {}
+	return _edge(a,b,"shaft",1.0 if alignment>=0.0 else -1.0)
+
 static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	var ak:=str(a.get("type",""))
 	var bk:=str(b.get("type",""))
 	if ak not in ["shaft","hinge","dc_motor","servo","generator"]:
-		if bk not in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+		if bk not in ["shaft","hinge","dc_motor","servo","generator"]:return coaxial_connection(a,b)
 		var reverse:=shaft_connection(b,a)
 		return {} if reverse.is_empty() else _edge(a,b,str(reverse.kind),float(reverse.ratio),float(reverse.efficiency))
 	if bk not in ROTARY and bk not in ["bearing","commutator"]:return {}
@@ -395,6 +417,21 @@ static func _snap_bore(part: Dictionary,target: Dictionary) -> Dictionary:
 ## Match only tooth-system parameters; tooth count and electrical ratings
 ## are independent. This is an explicit editing operation, not auto-resizing
 ## a part while it passes near another gear.
+static func resize_gear_preserve_module(part: Dictionary,diameter: float) -> Dictionary:
+	if part.type not in GEARS or part.type in ["worm","rack"] or not is_finite(diameter) or diameter<=0.0:return {}
+	var result:=part.duplicate(true)
+	result.parameters.teeth=clampi(roundi(diameter/float(result.parameters.module)),3,256)
+	result=normalize(result)
+	return result if part_error(result).is_empty() else {}
+
+static func fit_bore_to_shaft(part: Dictionary,target: Dictionary) -> Dictionary:
+	if not part.get("parameters",{}).has("bore") or target.get("type","") not in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+	var next:=part.duplicate(true)
+	next.parameters.bore=_shaft_radius(target)
+	next=normalize(next)
+	if not part_error(next).is_empty():return {}
+	return _snap_bore(next,target)
+
 static func match_gear(part: Dictionary,target: Dictionary) -> Dictionary:
 	if part.type not in GEARS or target.type not in GEARS:return {}
 	if not part.parameters.has("module") or not target.parameters.has("module"):return {}
@@ -819,7 +856,7 @@ func _compile_payloads() -> void:
 	for edge in rigid_edges:
 		if not parts.has(edge.get("a")) or not parts.has(edge.get("b")):continue
 		# The user deliberately replaces this contact with a rotating joint.
-		if edge.get("kind","")!="fixed" and _followers.any(func(joint):return (joint.a==edge.a and joint.b==edge.b) or (joint.a==edge.b and joint.b==edge.a)):continue
+		if _followers.any(func(joint):return (joint.a==edge.a and joint.b==edge.b) or (joint.a==edge.b and joint.b==edge.a)):continue
 		adjacency[edge.a].append(edge.b);adjacency[edge.b].append(edge.a)
 	var owner:={}
 	for joint in _followers:
@@ -1187,7 +1224,9 @@ func poses() -> Dictionary:
 				moved.origin+=moved.basis.y*float(_states[joint.a].displacement)
 			elif str(source.type) not in GEARS and source.type not in ["shaft","rotor","coil"]:moved=moved*Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
 			var delta:=moved*original.affine_inverse()
-			for member in _payload_members.get(joint.b,[joint.b]):result[member]=delta*result[member]
+			for member in _payload_members.get(joint.b,[joint.b]):
+				# Direct rotor payload follows the parent's pose, not a second spin.
+				result[member]=delta*(_rest_poses[member] if member==joint.b and str(parts[member].type) in ROTARY else result[member])
 			done[joint.b]=true
 			remaining.erase(joint)
 			progressed=true
