@@ -442,7 +442,7 @@ static func compatibility_windows(document: Dictionary) -> Dictionary:
 		# Only an explicitly timed/revealed finite scene needs this
 		# compatibility path. A static picture or continuous free-running
 		# oscillator without authored endpoints keeps its normal clock.
-		var finite_events: bool=scene.get("objects",[]).any(func(object):return object is Dictionary and (object.has("tracks") or object.has("start") or object.has("end") or object.has("follow") or object.get("bindings",{}).has("progress")))
+		var finite_events:=_has_finite_authored_events(scene)
 		if not finite_events:continue
 		var active:=false
 		var previous_stage:=-1
@@ -468,3 +468,33 @@ static func compatibility_windows(document: Dictionary) -> Dictionary:
 				if beats[i].has("animation_windows"):result.source_spec.beats[i].animation_windows=beats[i].animation_windows.duplicate(true)
 		result.compatibility_timing={"source":"compiler_allocated_finite_event_windows","scenes":allocated,"limitations":"Narration alignment follows prepared audio; no precise word timestamps are invented."}
 	return result
+
+
+## A path expression such as t*pace is a continuously evaluated physical
+## clock, not an explicit authored endpoint. Retiming it changes its law.
+## Only finite, time-indexed changes provide unambiguous endpoint evidence.
+## Include native geometry tracks/visibility, but exclude camera-only motion.
+static func _has_finite_authored_events(scene: Dictionary) -> bool:
+	for object in scene.get("objects",[]):
+		if not object is Dictionary or object.get("type")=="camera":continue
+		if _finite_object_events(object):return true
+		if object.get("type")=="spatial" and object.get("spatial") is Dictionary:
+			for node in object.spatial.get("nodes",[]):
+				if node is Dictionary and _finite_object_events(node):return true
+	return false
+
+static func _finite_object_events(object: Dictionary) -> bool:
+	if object.has("start") and float(object.start)>0.:return true
+	if object.has("end"):return true
+	var tracks: Variant=object.get("tracks",{})
+	if not tracks is Dictionary:return false
+	for channel in tracks:
+		var keys: Variant=tracks[channel]
+		if keys is Array and keys.size()>1 and keys[-1] is Array and keys[0] is Array and keys[0].size()==2 and keys[-1].size()==2:
+			if JSON.stringify(keys[0][1])!=JSON.stringify(keys[-1][1]):return true
+			# A complete cycle may return to its starting value. Its intermediate
+			# keys are still explicitly timed events that must not be skipped.
+			if keys.size()>2:
+				for key in keys:
+					if key is Array and key.size()==2 and JSON.stringify(key[1])!=JSON.stringify(keys[0][1]):return true
+	return false

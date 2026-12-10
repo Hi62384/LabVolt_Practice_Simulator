@@ -528,13 +528,37 @@ func _inspect_scene() -> void:
 	_refresh_retry_button()
 	scene_objects.add_item("Inspect a rendered object…")
 	scene_objects.set_item_metadata(0, {})
+	var identities: Dictionary=_result.get("diagnostics",{}).get("semantic_compilation",{}).get("identities",{})
+	var rendered: Array=[]
+	var structural: Array=[]
 	for item in _selected_items():
 		if str(item.get("scene_id", "")) != str(row.get("id", "")): continue
 		for element in item.get("slide_document", item.get("prepared_slide", {})).get("elements", []):
 			if element.get("kind") != "animation": continue
 			for object in element.get("scene", {}).get("objects", []):
-				scene_objects.add_item(str(element.id) + "." + str(object.id) + " · " + str(object.type))
-				scene_objects.set_item_metadata(scene_objects.item_count - 1, object)
+				var names: Array=[]
+				for name in identities:
+					var identity: Dictionary=identities[name]
+					if not identity.has("spatial_part") and (identity.get("body")==object.id or identity.get("group")==object.id):names.append(str(name))
+				var definition: Dictionary={"element":element.id,"runtime_id":object.id,"semantic_names":names,"definition":object}
+				if object.type in ["group","camera"]:structural.append(definition)
+				else:rendered.append(definition)
+				if object.type=="spatial" and object.get("spatial") is Dictionary:
+					for node in object.spatial.get("nodes",[]):
+						var part_names: Array=[]
+						for name in identities:
+							var identity: Dictionary=identities[name]
+							if identity.get("body")==object.id and identity.get("spatial_part")==node.id:part_names.append(str(name))
+						var part: Dictionary={"element":element.id,"runtime_id":str(object.id)+"/"+str(node.id),"semantic_names":part_names,"definition":node,"spatial_region":object.id}
+						if node.type=="group":structural.append(part)
+						else:rendered.append(part)
+	# Prefer drawable geometry; compiler groups/cameras remain available.
+	# The labels refer to the source names rather than implementation IDs.
+	for record in rendered+structural:
+		var names: Array=record.semantic_names
+		var label: String=" / ".join(names) if not names.is_empty() else str(record.element)+"."+str(record.runtime_id)
+		scene_objects.add_item(label+" · "+str(record.definition.type))
+		scene_objects.set_item_metadata(scene_objects.item_count - 1, record)
 
 func _refresh_retry_button() -> void:
 	if not is_instance_valid(retry_scene_button): return
@@ -546,7 +570,9 @@ func _refresh_retry_button() -> void:
 func _inspect_object(index: int) -> void:
 	if index <= 0: _inspect_scene(); return
 	var value: Dictionary = scene_objects.get_item_metadata(index)
-	var details := "Object definition\n" + JSON.stringify(DebugLog.safe(value), "\t")
+	var omissions: Array=[]
+	var details := "Object definition\n" + JSON.stringify(Diagnostics.sanitize(value,omissions),"\t")
+	if not omissions.is_empty():details+="\n\nDiagnostic omissions\n"+JSON.stringify(omissions,"\t")
 	if not _imported_package.is_empty(): details += "\n\nExported measurements\n" + JSON.stringify(_imported_package.get("visual_analysis", {}), "\t")
 	scene_detail.text = details
 

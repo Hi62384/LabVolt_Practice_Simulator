@@ -3,6 +3,7 @@ extends SceneTree
 const Client=preload("res://scripts/campus/ai/host_openai_client.gd")
 const Generation=preload("res://scripts/campus/academics/animation_world_generation.gd")
 const Playback=preload("res://scripts/campus/academics/animation_world_playback.gd")
+const Storyboard=preload("res://scripts/campus/academics/animation_world_storyboard.gd")
 const SCRIPT:="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
 var checks:=0
 var failures: Array[String]=[]
@@ -32,7 +33,28 @@ func clock(player: Node) -> float:
 	var players: Dictionary=player.activity.get("presentation_playbacks",{})
 	return float(players.motion.clock) if players.has("motion") else 0.
 
+func check_compatibility_windows() -> void:
+	var document: Dictionary={"elements":[{"id":"motion","kind":"animation","stage":0,"scene":{"version":2,"title":"Finite events","duration":12.,"objects":[{"id":"marker","type":"circle","x":100.,"y":200.,"radius":10.,"tracks":{"x":[[0.,100.],[6.,300.],[12.,100.]]}}]}}],"beats":[{"id":"b1","stage":0,"reveal_ids":["motion"],"narration":"The marker moves away."},{"id":"b2","stage":0,"narration":"The marker comes back."}]}
+	var mapped:=Storyboard.compatibility_windows(document)
+	check(mapped.beats[0].animation_windows.motion==[0.,6.] and mapped.beats[1].animation_windows.motion==[6.,12.],"Explicit finite motion receives complete narration windows")
+	check(not document.beats[0].has("animation_windows"),"Compatibility mapping preserves the original authored document")
+	var continuous:=document.duplicate(true)
+	continuous.elements[0].scene.objects[0].erase("tracks")
+	continuous.elements[0].scene.objects[0].bindings={"x":"100+20*t"}
+	check(not Storyboard.compatibility_windows(continuous).beats[0].has("animation_windows"),"Continuous physical time formula is not stretched into a finite action")
+	var follow:=continuous.duplicate(true)
+	follow.elements[0].scene.objects[0].erase("bindings")
+	follow.elements[0].scene.objects[0].follow={"path":"track","progress":"t*.1"}
+	check(not Storyboard.compatibility_windows(follow).beats[0].has("animation_windows"),"Formula-driven path retains independent clock")
+	var simulation:=document.duplicate(true)
+	simulation.elements[0].scene.simulation={"clock":"presentation"}
+	check(not Storyboard.compatibility_windows(simulation).beats[0].has("animation_windows"),"Explicit independent simulation clock remains untouched")
+	var explicit:=document.duplicate(true)
+	explicit.beats[0].animation_windows={"motion":[0.,2.]}
+	check(Storyboard.compatibility_windows(explicit).beats[0].animation_windows.motion==[0.,2.],"Explicit narration timing is never overwritten")
+
 func run() -> void:
+	check_compatibility_windows()
 	create_timer(110.).timeout.connect(func():push_error("Animation playback test timed out");quit(1))
 	fixture="http://127.0.0.1:%s/v1"%OS.get_environment("LABVOLT_OPENAI_FIXTURE_PORT")
 	var client:=Client.new();root.add_child(client)
