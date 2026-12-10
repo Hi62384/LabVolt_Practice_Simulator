@@ -45,9 +45,13 @@ func test_atom() -> void:
 	var inner: Transform2D=player.object_pose(player.objects[ids.nucleus.group]).transform
 	check(outer.origin.distance_to(inner.origin)<.001,"Nucleus is centered by a containment relationship")
 	var copies:=0
+	var signs:=0
 	for key in player.objects:
-		if str(key).begins_with(str(ids.electrons.group)+"_b"):copies+=1
-	check(copies==6,"Radial pattern creates exactly six bodies")
+		if not str(key).begins_with(str(ids.electrons.group)+"_b"):continue
+		if player.objects[key].type=="ellipse":copies+=1
+		elif player.objects[key].type=="line" and str(key).ends_with("_minus"):signs+=1
+	check(copies==6,"Radial pattern creates exactly six electron bodies")
+	check(signs==copies,"Every electron has a distinct negative charge glyph")
 	var repeat:=Semantic.compile(source)
 	check(repeat.ok and repeat.receipt.cache_hit,"Bounded structural cache reuses an identical plan")
 	repeat.slide.title="changed"
@@ -562,9 +566,46 @@ func test_recorded_provider_plans() -> void:
 	check(complete==8,"Every recorded narration has playable artwork throughout")
 	print("RECORDED_CORPUS direct=%d complete=%d total=%d"%[direct,complete,cases.size()])
 
+func native_recorded_frames() -> void:
+	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
+	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+	if path.is_empty():return
+	var cases: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_live_semantic_plans.json"))
+	if not cases is Array:return
+	var frame_count:=0
+	for i in cases.size():
+		var plan: Dictionary=cases[i].plan
+		var script: String=" ".join(plan.beats.map(func(beat):return str(beat.say)))
+		var recovered:=Recovery.recover(plan,script)
+		var sections: Array=recovered.get("scenes",[])
+		for j in sections.size():
+			var section: Dictionary=sections[j]
+			if section.result.is_empty():continue
+			var built: Dictionary=section.result.compiled
+			var player:=Player.new()
+			if not player.load_scene(built.slide.elements[0].scene):
+				check(false,"Recorded frame source loads");continue
+			var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+			root.add_child(viewport)
+			var canvas:=Canvas.new();canvas.size=Vector2(960,520);canvas.show_progress=false;viewport.add_child(canvas)
+			for k in built.slide.beats.size():
+				var interval: Array=built.slide.beats[k].animation_windows.visual
+				player.seek(lerpf(float(interval[0]),float(interval[1]),.5));player.playing=false
+				canvas.show_checkpoint("recorded_plan",player.snapshot())
+				for tick in 3:await process_frame
+				await RenderingServer.frame_post_draw
+				var image:=viewport.get_texture().get_image()
+				check(not image.is_empty(),"Recorded generation renders real pixels")
+				if not image.is_empty():
+					check(image.save_png(path.path_join("recorded_%02d_section_%02d_beat_%02d.png"%[i+1,j+1,k+1]))==OK,"Recorded frame saved")
+					frame_count+=1
+			viewport.queue_free();await process_frame
+	print("RECORDED_NATIVE_FRAMES count=%d"%frame_count)
+
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
 	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_recorded_provider_plans();test_benchmarks()
 	await native_frames()
+	await native_recorded_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)
