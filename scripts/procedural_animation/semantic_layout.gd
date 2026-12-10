@@ -411,7 +411,7 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 			result.unrouted.append(annotation.target);continue
 		# A radial or row repetition's group origin is not the actual glyph.
 		# Give the first visible leaf its own named attachment sockets.
-		if not is_native and target.get("offsets",[]).size()>1 and player.objects.has(target.body_id):
+		if not is_native and (target.get("offsets",[]).size()>1 or target.get("offsets",[]).any(func(offset):return offset is Vector2 and offset.length_squared()>.0001)) and player.objects.has(target.body_id):
 			var leaf: Dictionary=player.objects[target.body_id]
 			var bounds: Rect2=player.object_bounds(leaf)
 			var sockets: Dictionary={}
@@ -444,6 +444,10 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 					var other: Dictionary=projection.nodes[part]
 					if other.opaque:obstacles.append((other.rect as Rect2).intersection(projection.viewport))
 			else:
+				var leaf: Dictionary=player.objects[id]
+				var pose: Dictionary=player.object_pose(leaf)
+				if not player.visible_at_time(leaf) or float(pose.alpha)<.15:
+					blocked_native=true;break
 				for side in ["bottom","left","right","top"]:points[side]=player.socket_world(id,side)
 			# Reuse the actual stroke geometry, including wires and arrowheads,
 			# rather than treating their entire bounding box as occupied ink.

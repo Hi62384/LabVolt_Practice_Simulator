@@ -4,7 +4,7 @@ extends RefCounted
 ## unknown physical constraints or infer a numerical measurement.
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
 const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","intent","observation_reason"]
-const LINK_FIELDS: Array=["id","from","to","from_socket","to_socket","route"]
+const LINK_FIELDS: Array=["id","from","to","from_socket","to_socket","route","label"]
 const RELATIONS: Array=["inside","around","attach","beside","above","below","left","right"]
 const INTENTS: Array=["introduce","name_parts","static_relationship","process","comparison","inspect","continuous","transform","result"]
 const SHAPES: Array=["group","box","rectangle","sphere","ellipse","cylinder","gear","pulley","spring","polygon","path","arrow","line","component","particles","graph","spatial","custom","human","phone","valve","atom"]
@@ -16,8 +16,8 @@ const SYMBOLS: Array=["resistor","capacitor","inductor","battery","ac_source","s
 const COMPONENT_ALIASES: Dictionary={"cell":"battery","dc source":"battery","dc voltage source":"battery","battery":"battery","resistor":"resistor","capacitor":"capacitor","inductor":"inductor","ac source":"ac_source","alternating source":"ac_source","switch":"switch","diode":"diode","led":"led","transistor":"transistor","transformer":"transformer","motor":"motor","ammeter":"meter","voltmeter":"meter","meter":"meter","ground":"ground"}
 
 static func prompt() -> String:
-	return "Canonical source vocabulary (generated from the compiler contract): shapes="+JSON.stringify(SHAPES)+"; material="+JSON.stringify(MATERIALS)+"; teaching intent="+JSON.stringify(INTENTS)+"; component.symbol="+JSON.stringify(SYMBOLS)+". Object fields: "+", ".join(OBJECT_FIELDS)+". Use named links with explicit terminal sockets for circuits and named path objects for motion; choose straight, horizontal_first, vertical_first or belt link routing. A path requires 2–64 local points unless it is an explicitly named connection. Use human for a recognizable person, phone for a phone, valve for a schematic check valve, and atom for a schematic outline with separately named nucleus/electrons. Do not use a metal material for atomic particles. Use a real shape or a supported spatial recipe for unfamiliar objects. Never invent numeric quantities. "
-	
+	return "Shapes: "+", ".join(SHAPES)+". Materials: "+", ".join(MATERIALS)+". Intents: "+", ".join(INTENTS)+". Component symbols: "+", ".join(SYMBOLS)+". Named paths need 2–64 local points or an explicitly named link. Use human, phone, valve and atom for recognizable forms. Do not color atomic particles as metal. "
+
 static func _note(changes: Array,field: String,kind: String,before: Variant,after: Variant) -> void:
 	changes.append({"field":field,"kind":kind,"before":before,"after":after})
 
@@ -43,12 +43,12 @@ static func _alias(row: Dictionary,field: String,mapping: Dictionary,path: Strin
 		_note(changes,path+"."+field,"canonical_vocabulary",old,value)
 
 static func _kind(row: Dictionary,shape: String,path: String,changes: Array) -> void:
-	if row.get("shape")!=shape:
+	if not row.get("shape") is String or row.shape!=shape:
 		_note(changes,path+".shape","recognizable_illustration",row.get("shape"),shape)
 		row.shape=shape
 
 static func _material(row: Dictionary,material: String,path: String,changes: Array) -> void:
-	if row.get("material")!=material:
+	if not row.get("material") is String or row.material!=material:
 		_note(changes,path+".material","semantic_color",row.get("material"),material)
 		row.material=material
 
@@ -61,7 +61,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 		if item is Dictionary and item.get("id") is String:by_name[item.id]=item
 	for index in objects.size():
 		var row: Variant=objects[index]
-		if not row is Dictionary:continue
+		if not row is Dictionary or not row.get("shape") is String:continue
 		var field: String="objects[%d]"%index
 		var nested: Variant=row.get("placement")
 		if nested is Dictionary and not nested.is_empty() and nested.keys().all(func(key):return key in RELATIONS or key in ["side","clearance"]) and nested.keys().filter(func(key):return key in RELATIONS).size()==1:
@@ -90,7 +90,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 			elif name in ["inlet valve","outlet valve","check valve","one way valve"] or label in ["inlet valve","outlet valve","inlet check valve","outlet check valve","check valve","one way valve"]:_kind(row,"valve",field,changes)
 		if row.get("shape")=="custom" and not row.has("geometry") and (name in ["you","stranger","person","human","pedestrian","student","teacher","worker","customer","passenger"] or label in ["you","stranger","person","human","pedestrian","student","teacher","worker","customer","passenger"]):
 			_kind(row,"human",field,changes)
-		if row.get("shape")=="group" and name in ["nearby people","other people","people","crowd"] and not objects.any(func(other):return other is Dictionary and RELATIONS.any(func(key):return other.get(key)==row.get("id"))):
+		if row.get("shape")=="group" and name in ["nearby people","other people","people","crowd"] and not objects.any(func(other):return other is Dictionary and RELATIONS.any(func(key):return other.get(key) is String and other[key]==str(row.get("id","")))):
 			_kind(row,"human",field,changes)
 			row.count=3;row.pattern="row"
 			_note(changes,field+".count","illustrative_people_group",null,3)
@@ -106,12 +106,23 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 				_material(row,"electron",field,changes)
 			elif name in ["proton","protons"] or label in ["proton (+)","protons (+)"]:
 				_material(row,"positive_charge",field,changes)
-		if row.get("shape")=="particles" and row.get("carrier")=="electron":_material(row,"electron",field,changes)
+		if row.get("shape")=="particles" and row.get("carrier") is String and row.carrier=="electron":_material(row,"electron",field,changes)
 	var links: Variant=source.get("links",[])
 	if links is Array:
 		for index in links.size():
 			var link: Variant=links[index]
 			if link is Dictionary:_alias(link,"route",ROUTE_ALIASES,"links[%d]"%index,changes)
+	# A duplicate empty path can be represented by its already-declared link.
+	if links is Array:
+		for index in range(objects.size()-1,-1,-1):
+			var row: Variant=objects[index]
+			if not row is Dictionary or not row.get("shape") is String or row.shape!="path" or row.has("points"):continue
+			if not row.keys().all(func(k):return k in ["id","shape","label","material"]):continue
+			var matches: Array=links.filter(func(link):return link is Dictionary and link.get("id") is String and link.id==str(row.get("id","")))
+			if matches.size()!=1:continue
+			if row.get("label") is String and not matches[0].has("label"):matches[0].label=row.label
+			objects.remove_at(index)
+			_note(changes,"objects[%d]"%index,"named_endpoint_geometry",row,matches[0].id)
 	# An explicitly named ellipse orbit is a geometric curve, not a filled
 	# disk. Construct points around its declared center; radius is an
 	# illustrative design dimension, not a physical distance.
@@ -124,9 +135,9 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 		_alias(beat,"intent",INTENT_ALIASES,field,changes)
 		if not beat.get("actions") is Array:continue
 		for action in beat.actions:
-			if not action is Dictionary or action.get("op")!="follow":continue
+			if not action is Dictionary or not action.get("op") is String or action.op!="follow":continue
 			var path: Variant=by_name.get(action.get("path"),{})
-			if not path is Dictionary or path.get("shape")!="ellipse" or not path.get("around") is String:continue
+			if not path is Dictionary or not path.get("shape") is String or path.shape!="ellipse" or not path.get("around") is String:continue
 			var orbit_name: String=_name(path)
 			if "orbit" not in orbit_name and "orbit" not in _label(path):continue
 			var center: Dictionary=by_name.get(path.around,{})
@@ -148,8 +159,8 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 	# used as a route. Keep the identity and relative placement unchanged.
 	for index in objects.size():
 		var row: Variant=objects[index]
-		if not row is Dictionary or row.get("shape")!="line":continue
-		if objects.any(func(other):return other is Dictionary and other.get("route")==row.get("id")) or beats.any(func(beat):return beat is Dictionary and beat.get("actions") is Array and beat.actions.any(func(action):return action is Dictionary and action.get("path")==row.get("id"))):
+		if not row is Dictionary or not row.get("shape") is String or row.shape!="line":continue
+		if objects.any(func(other):return other is Dictionary and other.get("route") is String and other.route==str(row.get("id",""))) or beats.any(func(beat):return beat is Dictionary and beat.get("actions") is Array and beat.actions.any(func(action):return action is Dictionary and action.get("path") is String and action.path==str(row.get("id","")))):
 			var field: String="objects[%d]"%index
 			_kind(row,"path",field,changes)
 			if not row.has("points"):
@@ -172,7 +183,7 @@ static func preflight(source: Dictionary) -> Array:
 				if key!="id" and key not in OBJECT_FIELDS:issues.append({"field":field+"."+str(key),"code":"unknown_object_field","message":"Unknown object field '"+str(key)+"'. Use a canonical field or remove only irrelevant metadata."})
 			if row.get("material","abstract") not in MATERIALS:issues.append({"field":field+".material","code":"unknown_material","message":"Use a supported material style: "+", ".join(MATERIALS)+"."})
 			if row.get("shape") not in SHAPES:issues.append({"field":field+".shape","code":"unknown_shape","message":"Use a supported semantic shape."})
-			if row.get("shape")=="component" and row.get("symbol") not in SYMBOLS:issues.append({"field":field+".symbol","code":"unknown_component","message":"Use an exact electrical component symbol; for a non-electrical object use an appropriate shape."})
+			if row.get("shape") is String and row.shape=="component" and row.get("symbol") not in SYMBOLS:issues.append({"field":field+".symbol","code":"unknown_component","message":"Use an exact electrical component symbol; for a non-electrical object use an appropriate shape."})
 			if row.get("shape") in ["path","polygon"] and (not row.get("points") is Array or row.points.size()<(3 if row.shape=="polygon" else 2) or row.points.size()>64):issues.append({"field":field+".points","code":"missing_path_geometry","message":"Provide bounded local points or an explicit named endpoint connection."})
 	var beats: Variant=source.get("beats")
 	if beats is Array:

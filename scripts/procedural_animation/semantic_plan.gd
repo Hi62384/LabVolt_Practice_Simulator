@@ -682,7 +682,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			belts.append(built);scene.objects.append(built.object);by_id[link_id]=built.object
 			if link.has("id"):
 				if not _text(link.id,80) or records.has(link.id):return _fail("links.id","Link names must be unique.")
-				records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path"},"field":"links[%d]"%index}
+				records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path","label":str(link.get("label",""))},"field":"links[%d]"%index}
 			continue
 		var endpoints: Dictionary={}
 		for field in ["from","to"]:
@@ -698,7 +698,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		scene.objects.append(line);by_id[link_id]=line;connections.append(link_id)
 		if link.has("id"):
 			if not _text(link.id,80) or records.has(link.id):return _fail("links.id","Link names must be unique.")
-			records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path"},"field":"links[%d]"%index}
+			records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path","label":str(link.get("label",""))},"field":"links[%d]"%index}
 	if not source.get("circuit",false) is bool:return _fail("circuit","Circuit flag must be boolean.")
 	if source.get("circuit",false):scene.topology={"closed":true,"components":components,"connections":connections}
 	for name in physical:

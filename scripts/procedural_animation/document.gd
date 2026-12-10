@@ -1431,7 +1431,7 @@ static func _animated_label_bounds_issues(checked: Dictionary) -> Array:
 	if not player.load_scene(checked.scene):return issues
 	var candidates: Array=[]
 	for item: Dictionary in checked.scene.objects:
-		if item.type!="text" or _static_placement(item,player.objects):continue
+		if (item.type!="text" and not item.has("connection")) or _static_placement(item,player.objects):continue
 		var parent:=str(item.get("parent",""))
 		var clipped:=false
 		while not parent.is_empty():
@@ -1453,7 +1453,7 @@ static func _animated_label_bounds_issues(checked: Dictionary) -> Array:
 			var bounds: Rect2=(pose.transform as Transform2D)*(player.visual_bounds(item) as Rect2)
 			if bounds.has_area() and not stage.encloses(bounds):
 				failed[item.id]=true
-				issues.append({"category":"visual","field":str(item.id),"message":"Moving label clips outside the readable artwork at %.3fs. Reposition the anchor or reserve room along the full trajectory."%at})
+				issues.append({"category":"visual","field":str(item.id),"message":"Moving label or connection clips outside the readable artwork at %.3fs. Reposition the anchor or reserve room along the full trajectory."%at})
 	return issues
 
 static func _static_bounds_issues(checked: Dictionary) -> Array:

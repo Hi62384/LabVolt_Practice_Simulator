@@ -189,7 +189,9 @@ static func _compiler_field(allowed: Array,source: Dictionary,field: String,erro
 	if not rows is Array or index>=rows.size() or not rows[index] is Dictionary:return
 	var kind: String={"objects":"object","beats":"beat","links":"link"}[section]
 	var id:=str(rows[index].get("id","")) if section=="objects" else kind+str(index+1)
-	_add(allowed,source,{"section":kind,"id":id,"field":matched.get_string(3)},false,error)
+	var member:=matched.get_string(3)
+	if kind=="beat" and member in ["follow","move","rotate","scale","draw","orbit","motion"]:member="actions"
+	_add(allowed,source,{"section":kind,"id":id,"field":member},false,error)
 
 static func compiler_scope(source: Dictionary,field: String,error: String,issues: Array=[]) -> Array:
 	var allowed: Array=[]
