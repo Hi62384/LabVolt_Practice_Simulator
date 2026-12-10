@@ -10,7 +10,8 @@ const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const Mechanical=preload("res://scripts/procedural_animation/semantic_mechanical.gd")
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
-const VERSION:=11
+const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
+const VERSION:=12
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -525,6 +526,10 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	if not model is Dictionary or not _known(model,["parameters","derived","simulation"]):return _fail("model","Use bounded parameters, derived expressions and optional simulation clock.")
 	for field in model:
 		if not model[field] is Dictionary:return _fail("model."+field,"Expected a dictionary.")
+	var annotation_errors:=Annotations.preflight(beats,model)
+	if not annotation_errors.is_empty():
+		var first: Dictionary=annotation_errors[0]
+		return _fail(str(first.field),str(first.message)).merged({"issues":annotation_errors},true)
 	var scene: Dictionary={"version":2,"title":source.title,"duration":duration,"loop":false,"objects":[]}
 	for field in model:scene[field]=model[field].duplicate(true)
 	var art: Dictionary={"id":"art","type":"group","presentation_group":true}
@@ -766,6 +771,8 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		for label in labels:
 			if not label is Dictionary or not _text(label.get("text"),64):return _fail("beats[%d].annotations"%i,"Callout needs short single-line text.")
 			var minimum:=maxf(100.,ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,22).x+24.)
+			var unit_caption:=Annotations.unit_caption(label)
+			if not unit_caption.is_empty():minimum=maxf(minimum,ThemeDB.fallback_font.get_string_size(unit_caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,22).x+24.)
 			widths.append(minimum);required_width+=minimum
 		if required_width>900.:return _fail("beats[%d].annotations"%i,"Essential callouts cannot fit at readable size. Use shorter technical labels or successive beats.")
 		var slot_x:=30.
@@ -787,6 +794,14 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 				if not label.quantity is String or not label.get("unit","") is String:return _fail("beats[%d].annotations"%i,"Readout needs a declared model quantity and unit.")
 				var readout: Dictionary={"id":"label%d"%annotation_count,"type":"value","x":x+8.,"y":487.,"width":width-16.,"font":24.,"unit":label.get("unit",""),"color":"e2edf4","start":at,"end":stop,"layer":30,"quantity":{"name":label.quantity,"channel":"value","unit":label.get("unit",""),"drive":true}}
 				scene.objects.append(readout);annotation_count+=1
+			else:
+				var caption:=Annotations.unit_caption(label)
+				if not caption.is_empty():
+					var unit_size:=_fit_font(caption,width-16.)
+					if unit_size==0:return _fail("beats[%d].annotations[%d].unit"%[i,j],"Unit caption does not fit its callout slot.")
+					var unit_width:=ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,unit_size).x
+					scene.objects.append({"id":"label%d"%annotation_count,"type":"text","text":caption,"x":x+maxf(8.,(width-unit_width)*.5),"y":487.,"width":width-16.,"font":unit_size,"color":"e2edf4","start":at,"end":stop,"layer":30,"label_orientation":"screen"})
+					annotation_count+=1
 			slot_x+=width
 	# A single safe numeric expression drives the original path evaluator.
 	# All beat intervals and intermediate states remain seekable.

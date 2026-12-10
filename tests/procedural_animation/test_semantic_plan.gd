@@ -256,7 +256,7 @@ func test_shared_plot_and_assets() -> void:
 
 func test_benchmarks() -> void:
 	var records: Array=[]
-	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene(),particle_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene(),particle_scene(),annotation_scene()]:
 		var fresh: Dictionary=source.duplicate(true)
 		fresh.title=str(fresh.title)+" (benchmark)"
 		var started:=Time.get_ticks_usec()
@@ -395,6 +395,64 @@ func test_particle_contract() -> void:
 	var invalid_runtime:=Document.compile(raw)
 	check(not invalid_runtime.get("ok",false) and invalid_runtime.get("issues",[{}])[0].get("code")=="invalid_charge_carrier","Direct runtime error identifies invalid carrier field")
 
+static func annotation_scene() -> Dictionary:
+	return {"title":"Electric charge and its unit","objects":[{"id":"sample","shape":"sphere","size":[1.4,1.4],"material":"copper"}],"beats":[{"say":"Electric charge is measured in coulombs. The diagram identifies the unit without claiming a measured amount.","focus":["sample"],"intent":"inspect","annotations":[{"target":"sample","text":"Electric charge","quantity":"coulomb","unit":"C"}]}]}
+
+func test_annotation_contract() -> void:
+	for pair in [["coulomb","C"],["volts","V"],["amperes","A"],["ohms","Ω"],["newtons","N"],["seconds","s"],["degrees celsius","°C"],["meters per second","m/s"],["microcoulombs","µC"]]:
+		var source:=annotation_scene()
+		var label: Dictionary=source.beats[0].annotations[0]
+		label.quantity=pair[0];label.unit=pair[1]
+		var built:=Semantic.compile(source,source.beats[0].say)
+		check(built.get("ok",false),"Unit-only annotation compiles: "+str(pair)+": "+str(built.get("error","")))
+		if not built.get("ok",false):continue
+		var objects: Array=built.slide.elements[0].scene.objects
+		check(not objects.any(func(o):return o.type=="value") and objects.any(func(o):return o.type=="text" and o.get("text")=="Unit: "+str(pair[1])),"Unit caption never invents a numeric readout")
+		check(not built.semantic_source.beats[0].annotations[0].has("quantity") and source.beats[0].annotations[0].quantity==pair[0],"Normalization preserves original source and exact narration")
+		check(built.receipt.source_normalizations.any(func(row):return row.kind=="unit_only_annotation"),"Unit correction is recorded")
+	var bare:=annotation_scene()
+	bare.beats[0].annotations[0].erase("unit")
+	var built:=Semantic.compile(bare)
+	check(built.get("ok",false) and built.get("semantic_source",{}).get("beats",[{}])[0].get("annotations",[{}])[0].get("unit")=="C","Missing explicit unit gets recognized descriptive symbol")
+	var valid:=annotation_scene()
+	valid.model={"parameters":{"q":[2.,0.,5.]},"derived":{"charge":{"expression":"q","unit":"C"}}}
+	valid.beats[0].say="In this illustrative model the charge is two coulombs."
+	valid.beats[0].annotations[0].quantity="charge"
+	valid.beats[0].annotations[0].erase("unit")
+	built=Semantic.compile(valid)
+	check(built.get("ok",false),"Declared numeric readout inherits model unit: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Declared charge readout loads")
+		var values: Array=player.scene.objects.filter(func(o):return o.type=="value")
+		check(values.size()==1 and values[0].unit=="C" and is_equal_approx(player.property(values[0],"value"),2.),"Real charge value remains numerical")
+	valid.beats[0].annotations[0].unit="coulombs"
+	built=Semantic.compile(valid)
+	check(built.get("ok",false) and built.semantic_source.beats[0].annotations[0].unit=="C","Equivalent unit spelling retains valid readout")
+	valid.beats[0].annotations[0].unit="mA"
+	var invalid:=Semantic.compile(valid)
+	check(not invalid.get("ok",false) and invalid.get("field")=="beats[0].annotations[0].unit","Incompatible unit is not silently converted")
+	var named:=annotation_scene()
+	named.model={"parameters":{"coulomb":[3.,0.,4.]}}
+	built=Semantic.compile(named)
+	check(built.get("ok",false) and built.slide.elements[0].scene.objects.any(func(o):return o.type=="value" and o.quantity.name=="coulomb"),"Exact model declaration wins over unit vocabulary")
+	var unknown:=annotation_scene()
+	unknown.beats[0].annotations[0].quantity="missing_charge"
+	unknown.beats[0].annotations.append({"target":"sample","text":"Current","quantity":"missing_current","unit":"A"})
+	invalid=Semantic.compile(unknown)
+	check(not invalid.get("ok",false) and invalid.get("field")=="beats[0].annotations[0].quantity" and invalid.get("issues",[]).size()==2,"All undefined annotations identify exact source fields")
+	var scope:=SemanticRepair.compiler_scope(unknown,str(invalid.get("field","")),str(invalid.get("error","")),invalid.get("issues",[]))
+	check(scope.size()==2 and scope[0].target.id=="beat1/annotation1" and scope[1].target.id=="beat1/annotation2","One patch can repair multiple missing readouts")
+	var patched:=SemanticRepair.apply(unknown,scope,{"semantic_patch":[{"section":"annotation","id":"beat1/annotation1","field":"quantity","value":null},{"section":"annotation","id":"beat1/annotation2","field":"quantity","value":null}]})
+	check(patched.get("ok",false) and Semantic.compile(patched.get("source",{})).get("ok",false),"Exact optional quantity removal retains text and unit")
+	check(not SemanticRepair.apply(unknown,scope,{"semantic_patch":[{"section":"annotation","id":"beat1/annotation1","field":"text","value":"Invented claim"}]}).get("ok",false),"Quantity repair cannot change unrelated text")
+	var salvage:=SemanticRepair.annotation_preview(unknown,invalid.get("issues",[]))
+	check(not salvage.is_empty() and salvage.changes.size()==2 and Semantic.compile(salvage.source,unknown.beats[0].say).get("ok",false),"Local annotation salvage is structurally playable")
+	var conflict:=annotation_scene()
+	conflict.beats[0].annotations[0].unit="V"
+	invalid=Semantic.compile(conflict)
+	check(not invalid.get("ok",false) and invalid.get("field")=="beats[0].annotations[0].unit" and SemanticRepair.annotation_preview(conflict,invalid.get("issues",[])).is_empty(),"Conflicting units require correction instead of hidden salvage")
+
 func test_native_mesh_cache() -> void:
 	var geometry: Script=preload("res://scripts/procedural_animation/spatial_geometry.gd")
 	for kind in ["sphere","cylinder","cone","box","torus","vector"]:
@@ -411,7 +469,7 @@ func native_frames() -> void:
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 	if path.is_empty():return
 	test_native_mesh_cache()
-	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene(),particle_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene(),particle_scene(),annotation_scene()]:
 		var compiled:=Semantic.compile(source)
 		if not compiled.ok:continue
 		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -439,7 +497,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

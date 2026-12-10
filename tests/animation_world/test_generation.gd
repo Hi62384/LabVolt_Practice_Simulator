@@ -327,6 +327,7 @@ func run() -> void:
 		var objects: Array=electrons.minisegments[0].slide_document.elements[0].scene.objects
 		var particles: Array=objects.filter(func(row):return row.type=="particles")
 		check(particles.size()==1 and particles[0].carrier=="electron" and particles[0].motion=="flow" and int(particles[0].count)==24,"Production scene contains the real canonical electron field")
+		check(objects.any(func(row):return row.type=="text" and row.get("text")=="Unit: C") and not objects.any(func(row):return row.type=="value"),"Production unit caption does not create an undefined numeric readout")
 	client.queue_free();await process_frame;await process_frame
 	print("ANIMATION_WORLD_GENERATION ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
 	quit(0 if failures.is_empty() else 1)
