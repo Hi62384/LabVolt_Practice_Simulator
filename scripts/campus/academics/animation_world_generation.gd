@@ -553,6 +553,8 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	var compile_attempts: Array=[]
 	var compile_patch_scope: Array=[]
 	var compile_patch_base: Dictionary={}
+	var preview_candidate: Dictionary={}
+	var diagnostic_errors: Array=[]
 	for attempt in 2:
 		var patch_prompt:=SemanticRepair.prompt(compile_patch_base,compile_patch_scope,exact) if not compile_patch_scope.is_empty() else ""
 		var prompt:=patch_prompt if not patch_prompt.is_empty() else semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
@@ -592,14 +594,34 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		if source is Dictionary:
 			compile_patch_base=SemanticRepair.normalize(source).source
 			compile_patch_scope=SemanticRepair.compiler_scope(compile_patch_base,str(compiled.get("field","")),feedback,compiled.get("issues",[]))
+			var candidate:=SemanticRepair.annotation_preview(compile_patch_base,compiled.get("issues",[]))
+			if not candidate.is_empty():
+				preview_candidate=candidate
+				preview_candidate.original_source=source.duplicate(true)
+				preview_candidate.original_error=feedback
 		if capture.requests.size()>=3:break
+	# Failed optional readouts must not destroy otherwise safe visuals.
+	# Use the most recent source that has specifically diagnosed undefined
+	# readouts. Recompile it without those numeric bindings; never create a
+	# dummy value or grant approval to a reduced diagnostic story.
+	if not compiled.get("ok",false) and not preview_candidate.is_empty() and valid.call():
+		var fallback:=Semantic.compile(preview_candidate.source,exact)
+		var length_ok: bool=fallback.get("ok",false) and (mode!="topic" or Length.accepts_narration(str(fallback.get("narration","")),length_mode,voice_speed))
+		report.semantic_preview_fallback={"kind":"undefined_readouts_to_text","changes":preview_candidate.changes,"original_error":preview_candidate.original_error,"compiled":length_ok,"approval":"none"}
+		capture.checkpoint("annotation_preview_fallback",report.semantic_preview_fallback)
+		if length_ok:
+			compiled=fallback
+			source=preview_candidate.source
+			report.semantic_preview_fallback.original_source=preview_candidate.original_source
+			diagnostic_errors=["Undefined numerical readouts were omitted from this text-only diagnostic preview. Correct the missing model quantities before approval.",str(preview_candidate.original_error)]
+			capture.checkpoint("semantic_compile",compiled)
 	if not compiled.get("ok",false):
 		report.semantic_error=feedback
 		capture.checkpoint("run_finished",{"status":"failed","phase":"semantic_compile","error":feedback})
 		report.recovery_error=capture.journal.error
 		capture.queue_free()
 		return _failed(result,report,feedback if not feedback.is_empty() else "Semantic compilation failed.",started)
-	report.semantic_original_source=source
+	report.semantic_original_source=preview_candidate.original_source if not diagnostic_errors.is_empty() else source
 	source=compiled.get("semantic_source",source)
 	report.semantic_source=source
 	report.semantic_compilation=compiled.receipt
@@ -632,11 +654,11 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	capture.stage=stage;capture.ledger_entry=entry
 	result.session_state=session
 	if progress.is_valid():progress.call("Preparing your animation",{"phase":"narration_ready","run_id":session.run_id,"title":title,"narration":safe_diagnostics(script)})
-	var outcome:=await _check_semantic_candidate(capture,stage,session.state,compiled,title,script,valid,progress)
+	var outcome:=await _check_semantic_candidate(capture,stage,session.state,compiled,title,script,valid,progress,diagnostic_errors)
 	# One precise repair attempt only when a host diagnostic or independent
 	# reviewer names a resolvable semantic field. Never buy another full
 	# renderer document or change unrelated physics to force admission.
-	var scope:=SemanticRepair.scope(source,compiled.receipt,outcome) if not outcome.get("ok",false) else []
+	var scope:=SemanticRepair.scope(source,compiled.receipt,outcome) if not outcome.get("ok",false) and diagnostic_errors.is_empty() else []
 	var patch_prompt:=SemanticRepair.prompt(source,scope,script) if not scope.is_empty() else ""
 	if not patch_prompt.is_empty() and valid.call() and not outcome.get("review_unavailable",false) and capture.requests.size()+2<=capture.request_ceiling and capture.deadline_ms-Time.get_ticks_msec()>12000:
 		Ledger.update(entry,"repairing",outcome.get("errors",[]))
@@ -676,18 +698,19 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		else:outcome={"ok":false,"errors":document.get("errors",["Approved scene does not preserve narration."])}
 	if not outcome.get("ok",false):
 		var errors: Array=outcome.get("errors",[outcome.get("error","Semantic animation validation failed.")])
-		Ledger.update(entry,"semantically_rejected" if capture.best_phase=="review" else "structurally_invalid",errors)
+		var failed_status: String="structurally_valid" if outcome.get("diagnostic_only",false) else "semantically_rejected" if capture.best_phase=="review" else "structurally_invalid"
+		Ledger.update(entry,failed_status,errors)
 		if not capture.best_preview.is_empty():
 			var preview: Dictionary=capture.best_preview.duplicate(true)
 			preview.id=str(entry.id)+"_preview";preview.scene_id=entry.id;preview.scene_index=1;preview.candidate_id=capture.best_candidate_id
 			session.preview_items[entry.id]=preview;entry.available=true;entry.selected_candidate_id=preview.candidate_id
 			entry.selected_validation={"phase":capture.best_phase,"request_index":capture.best_request_index,"candidate_id":capture.best_candidate_id,"errors":capture.best_errors.duplicate(true)}
 	entry.last_request=capture.requests.size()
-	session.overall_review={"ok":Ledger.coverage(session.ledger).fully_approved,"kind":"single_scene_review"}
+	session.overall_review={"ok":Ledger.coverage(session.ledger).fully_approved,"kind":"single_scene_review" if diagnostic_errors.is_empty() else "unapproved_annotation_preview"}
 	capture.ledger_entry={}
 	return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,session,started,lease_valid,progress)
 
-static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,state: Dictionary,compiled: Dictionary,title: String,script: String,valid: Callable,progress: Callable) -> Dictionary:
+static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,state: Dictionary,compiled: Dictionary,title: String,script: String,valid: Callable,progress: Callable,diagnostic_errors: Array=[]) -> Dictionary:
 	capture.stage=stage
 	var item: Dictionary={"id":"semantic_scene","method":"brief_explanation","purpose":"Explain "+title+" through the depicted relationships.","concept_ids":["animation_world_text"],"depends_on":[],"narration":script,"slide":compiled.slide}
 	capture.retain_candidate(item,"semantic_compilation")
@@ -706,6 +729,11 @@ static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,
 		else:checked.plan.readability_findings=audit.get("findings",[])
 	capture.animation_world_validation("structure",checked,candidates)
 	var outcome: Dictionary=checked
+	if not diagnostic_errors.is_empty():
+		if checked.get("ok",false):
+			capture.best_errors=diagnostic_errors.duplicate(true)
+			return {"ok":false,"errors":diagnostic_errors.duplicate(true),"review_unavailable":true,"diagnostic_only":true}
+		return checked
 	if checked.get("ok",false) and valid.call():
 		outcome=await Plans.review(capture,stage,checked.plan,valid,{})
 		capture.animation_world_validation("review",outcome,candidates)

@@ -797,7 +797,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			else:
 				var caption:=Annotations.unit_caption(label)
 				if not caption.is_empty():
-					var unit_size:=_fit_font(caption,width-16.)
+					var unit_size:=mini(24,_fit_font(caption,width-16.))
 					if unit_size==0:return _fail("beats[%d].annotations[%d].unit"%[i,j],"Unit caption does not fit its callout slot.")
 					var unit_width:=ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,unit_size).x
 					scene.objects.append({"id":"label%d"%annotation_count,"type":"text","text":caption,"x":x+maxf(8.,(width-unit_width)*.5),"y":487.,"width":width-16.,"font":unit_size,"color":"e2edf4","start":at,"end":stop,"layer":30,"label_orientation":"screen"})

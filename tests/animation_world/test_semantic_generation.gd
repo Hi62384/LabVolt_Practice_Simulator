@@ -13,11 +13,19 @@ class Fixture extends Node:
 	var patched:=false
 	var reviews:=0
 	var particle_case:=false
+	var annotation_case: String=""
 	func ready_for_class() -> bool:return true
 	func respond_lecture_content(prompt: String,_timeout: float,_output_limit: int,purpose: String,_guard: Callable) -> Dictionary:
 		purposes.append(purpose);prompts.append(prompt)
 		if fail_primary:return {"ok":false,"error":"Synthetic provider unavailable","retryable":false}
 		if purpose=="teaching_content":
+			if not annotation_case.is_empty():
+				if prompt.begins_with("Repair only"):
+					patched=true
+					if annotation_case=="failed_repair":return {"ok":false,"error":"Synthetic annotation repair unavailable","retryable":false}
+					return {"ok":true,"text":JSON.stringify({"semantic_patch":[{"section":"annotation","id":"beat1/annotation1","field":"quantity","value":null}]})}
+				var name: String="coulomb" if annotation_case=="unit" else "undeclared_charge"
+				return {"ok":true,"text":JSON.stringify({"title":"Electric charge unit","objects":[{"id":"sample","shape":"sphere","material":"copper"}],"beats":[{"say":"The coulomb is the unit used to measure electric charge.","focus":["sample"],"intent":"inspect","annotations":[{"target":"sample","text":"Electric charge","quantity":name,"unit":"C"}]}]})}
 			if particle_case:
 				if prompt.begins_with("Repair only"):
 					patched=true
@@ -86,7 +94,22 @@ func run() -> void:
 	check(attempts.size()==2 and attempts[0].get("field")=="objects[1].carrier" and attempts[1].get("ok",false),"Repair diagnostics retain exact bad field and successful recompilation")
 	check(result.get("playable_preview",false),"Repaired carrier remains playable even if independent review rejects approval")
 	check(result.get("diagnostics",{}).get("semantic_source",{}).get("objects",[{},{}])[1].get("carrier")=="electron","Scoped repair canonicalizes the replacement alias")
-	fixture.purposes.clear();fixture.particle_case=false;fixture.fail_primary=true
+	fixture.particle_case=false
+	for mode in ["unit","scoped","failed_repair"]:
+		fixture.purposes.clear();fixture.patched=false;fixture.annotation_case=mode
+		var narration: String="The coulomb is the unit used to measure electric charge."
+		result=await Generation.generate(fixture,narration,"segment",guard,Callable(),{"semantic_authoring":true})
+		check(result.get("playable_preview",false) and not result.get("ok",false),"Unit annotation case retains an unapproved preview: "+mode+" / "+str(result.get("errors",[])))
+		var diagnostics: Dictionary=result.get("diagnostics",{})
+		check(result.get("narration","")==narration,"Unit annotation repair preserves exact script: "+mode)
+		if mode=="unit":
+			check(fixture.purposes==["teaching_content","segment_review"] and diagnostics.get("semantic_compile_attempts",[]).size()==1,"Unit vocabulary repair costs no extra composition request")
+		elif mode=="scoped":
+			check(fixture.patched and fixture.purposes==["teaching_content","teaching_content","segment_review"],"Exact annotation repair is independently reviewed")
+		else:
+			check(fixture.patched and fixture.purposes==["teaching_content","teaching_content"] and diagnostics.get("semantic_preview_fallback",{}).get("compiled",false),"Failed readout repair gets local preview without another request or approval")
+			check(diagnostics.get("coverage",{}).get("approved",0)==0,"Fallback cannot grant teaching credit")
+	fixture.purposes.clear();fixture.annotation_case="";fixture.fail_primary=true
 	result=await Generation.generate(fixture,"Explain an atom.","topic",guard,Callable(),{"semantic_authoring":true})
 	check(not result.get("ok",false) and fixture.purposes.size()==1,"Provider unavailability is bounded without purchasing a legacy composition")
 	fixture.queue_free()
