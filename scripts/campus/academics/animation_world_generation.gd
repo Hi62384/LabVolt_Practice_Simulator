@@ -18,6 +18,7 @@ const Journal=preload("res://scripts/campus/academics/animation_world_journal.gd
 const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const SemanticContract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
+const SemanticRecovery=preload("res://scripts/procedural_animation/semantic_recovery.gd")
 const MAX_INPUT_CHARS:=4000
 const MAX_GENERATION_MS:=240000
 const MAX_COMPLEX_GENERATION_MS:=420000
@@ -557,6 +558,7 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	var compile_patch_base: Dictionary={}
 	var preview_candidate: Dictionary={}
 	var diagnostic_errors: Array=[]
+	var retained_sources: Array=[]
 	for attempt in 2:
 		var patch_prompt:=SemanticRepair.prompt(compile_patch_base,compile_patch_scope,exact) if not compile_patch_scope.is_empty() else ""
 		var prompt:=patch_prompt if not patch_prompt.is_empty() else semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
@@ -582,6 +584,7 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		if source is Dictionary and source.get("beats") is Array:
 			for beat in source.beats:
 				if beat is Dictionary and beat.get("say") is String:beat.say=normalized_narration(beat.say)
+		if source is Dictionary:retained_sources.append(source.duplicate(true))
 		capture.checkpoint("semantic_source",{"attempt":attempt+1,"source":source})
 		if progress.is_valid():progress.call("Building objects, connections and timing locally",{"phase":"semantic_compile"})
 		compiled=Semantic.compile(source,exact)
@@ -618,6 +621,9 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 			diagnostic_errors=["Undefined numerical readouts were omitted from this text-only diagnostic preview. Correct the missing model quantities before approval.",str(preview_candidate.original_error)]
 			capture.checkpoint("semantic_compile",compiled)
 	if not compiled.get("ok",false):
+		var recovered:=_recover_semantic_preview(retained_sources,exact,report,capture,mode,input_text,length_mode,voice_speed,valid)
+		if not recovered.is_empty():
+			return _finish_composition(result,report,{"generated":{"ok":false,"error":feedback},"generation_requests":capture.requests.duplicate(true)},capture,recovered.session,started,lease_valid,progress)
 		report.semantic_error=feedback
 		capture.checkpoint("run_finished",{"status":"failed","phase":"semantic_compile","error":feedback})
 		report.recovery_error=capture.journal.error
@@ -707,10 +713,64 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 			preview.id=str(entry.id)+"_preview";preview.scene_id=entry.id;preview.scene_index=1;preview.candidate_id=capture.best_candidate_id
 			session.preview_items[entry.id]=preview;entry.available=true;entry.selected_candidate_id=preview.candidate_id
 			entry.selected_validation={"phase":capture.best_phase,"request_index":capture.best_request_index,"candidate_id":capture.best_candidate_id,"errors":capture.best_errors.duplicate(true)}
+	if not outcome.get("ok",false) and session.preview_items.is_empty() and valid.call():
+		retained_sources.push_front(source)
+		var recovered:=_recover_semantic_preview(retained_sources,script,report,capture,mode,input_text,length_mode,voice_speed,valid)
+		if not recovered.is_empty():
+			return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,recovered.session,started,lease_valid,progress)
 	entry.last_request=capture.requests.size()
 	session.overall_review={"ok":Ledger.coverage(session.ledger).fully_approved,"kind":"single_scene_review" if diagnostic_errors.is_empty() else "unapproved_annotation_preview"}
 	capture.ledger_entry={}
 	return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,session,started,lease_valid,progress)
+
+## Never promote a projection to approved content. The same production
+## presentation compiler admits each recovered animation, and the ledger
+## explicitly identifies unavailable beats and any lost continuity.
+static func _recover_semantic_preview(sources: Array,exact: String,report: Dictionary,capture: RequestCapture,mode: String,input_text: String,length_mode: String,voice_speed: float,valid: Callable) -> Dictionary:
+	if not valid.call():return {}
+	var run_id: String=str(report.run_id)
+	var kind: String="generated_explanation" if mode=="topic" else "user_supplied_segment"
+	var accept:=func(built: Dictionary) -> Dictionary:
+		var stage:=stage_for_text(str(built.narration),run_id,kind)
+		return Storyboard.compile_draft({"id":"recovered_visual","purpose":"Unapproved visual recovery","narration":built.narration,"slide":built.slide},stage)
+	var best: Dictionary={}
+	for source in sources:
+		if not source is Dictionary or not valid.call():continue
+		var recovered:=SemanticRecovery.recover(source,exact,accept,valid)
+		if recovered.get("available",0)<=0:continue
+		if best.is_empty() or (recovered.complete and not best.complete) or (recovered.complete==best.complete and recovered.available>best.available):best=recovered
+		if recovered.complete:break
+	if best.is_empty():return {}
+	var session:=SessionState.new()
+	session.semantic_authoring=true;session.run_id=run_id;session.mode=mode;session.input_text=input_text;session.title=best.title;session.active=true
+	session.stage=stage_for_text(best.narration,run_id,kind)
+	session.stage.animation_length_mode=length_mode;session.stage.animation_voice_speed=voice_speed
+	session.stage.generation_deadline_ms=capture.deadline_ms
+	session.state={"presentation_session_id":run_id,"lecture_taught_facts":{}}
+	for section: Dictionary in best.scenes:
+		session.scenes.append({"goal":best.title,"narration":section.narration,"objectives":[best.title],"intent":"inspect"})
+	session.ledger=Ledger.create(session.scenes)
+	for index in best.scenes.size():
+		var section: Dictionary=best.scenes[index]
+		var entry: Dictionary=session.ledger[index]
+		entry.attempts=1;entry.first_request=1;entry.last_request=capture.requests.size()
+		if section.result.is_empty():
+			Ledger.update(entry,"structurally_invalid",section.notes);continue
+		var item: Dictionary=section.result.preview
+		item.id=str(entry.id)+"_preview";item.scene_id=entry.id;item.scene_index=index+1
+		item.preview_limitations=section.notes
+		item.prepared_slide.preview_limitations=section.notes
+		item.slide_document.preview_limitations=section.notes
+		capture.retain_candidate(item,"semantic_diagnostic_recovery")
+		item.candidate_id=capture.last_candidate_id
+		entry.available=true;entry.selected_candidate_id=item.candidate_id
+		session.preview_items[entry.id]=item
+		Ledger.update(entry,"structurally_valid",section.notes)
+	session.overall_review={"ok":false,"kind":"unapproved_semantic_recovery","errors":["Recovered artwork has not passed independent semantic review. Missing or altered visual relationships are not verified."]}
+	report.semantic_recovery={"kind":best.kind,"available":best.available,"planned":best.scenes.size(),"complete":best.complete,"elapsed_ms":best.get("elapsed_ms",0),"approval":"none","notes":best.scenes.map(func(section):return section.notes)}
+	capture.checkpoint("semantic_recovery",report.semantic_recovery)
+	capture.ledger_entry={}
+	return {"session":session}
 
 static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,state: Dictionary,compiled: Dictionary,title: String,script: String,valid: Callable,progress: Callable,diagnostic_errors: Array=[]) -> Dictionary:
 	capture.stage=stage

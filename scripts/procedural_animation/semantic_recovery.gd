@@ -1,0 +1,192 @@
+extends RefCounted
+## Bounded diagnostic recovery. Keep actual authored objects and words, never
+## replace a failed explanation with a fabricated numerical model or claim
+## independent approval. Each isolated beat is recompiled from source.
+const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const Repair=preload("res://scripts/procedural_animation/semantic_repair.gd")
+const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
+const MAX_RECOVERY_MS:=5000
+
+static func _normalized(text: String) -> String:
+	return RegEx.create_from_string("\\s+").sub(text," ",true).strip_edges()
+
+static func _strings(value: Variant) -> Array:
+	return value.filter(func(id):return id is String and not id.is_empty()) if value is Array else []
+
+static func _add_id(ids: Array,value: Variant) -> void:
+	if value is String and not value.is_empty() and value not in ids:ids.append(value)
+
+static func _ids_for_beat(beat: Dictionary) -> Array:
+	var ids:=_strings(beat.get("focus",[]))
+	var actions: Variant=beat.get("actions",[])
+	if actions is Array:
+		for action in actions:
+			if not action is Dictionary:continue
+			for key in ["target","path","to"]:_add_id(ids,action.get(key))
+	for id in _strings(beat.get("show",[])):_add_id(ids,id)
+	return ids
+
+static func _catalog(source: Dictionary) -> Dictionary:
+	var catalog: Dictionary={}
+	var rows: Variant=source.get("objects",[])
+	if rows is Array:
+		for row in rows:
+			if row is Dictionary and row.get("id") is String and not catalog.has(row.id):catalog[row.id]=row
+	return catalog
+
+static func _links(source: Dictionary) -> Array:
+	var rows: Variant=source.get("links",[])
+	return rows.filter(func(row):return row is Dictionary and row.get("from") is String and row.get("to") is String) if rows is Array else []
+
+static func _closure(ids: Array,catalog: Dictionary,links: Array) -> Array:
+	var chosen: Array=[]
+	for id in ids:
+		if catalog.has(id):_add_id(chosen,id)
+		elif id is String and "/" in id and catalog.has(id.get_slice("/",0)):_add_id(chosen,id.get_slice("/",0))
+		else:
+			for link: Dictionary in links:
+				if link.get("id") is String and link.id==id:
+					_add_id(chosen,link.from);_add_id(chosen,link.to)
+	# Include parent and route dependencies, not every object in the story.
+	for unused in 24:
+		var before:=chosen.size()
+		for id in chosen.duplicate():
+			if not catalog.has(id):continue
+			var row: Dictionary=catalog[id]
+			for field in Contract.RELATIONS+["route","overlay"]:
+				if row.get(field) is String and catalog.has(row[field]):_add_id(chosen,row[field])
+				elif field=="route" and row.get(field) is String:
+					for link: Dictionary in links:
+						if link.get("id") is String and link.id==row[field]:
+							_add_id(chosen,link.from);_add_id(chosen,link.to)
+			if row.get("drive") is Dictionary:_add_id(chosen,row.drive.get("source"))
+		if chosen.size()==before:break
+	return chosen.filter(func(id):return catalog.has(id)).slice(0,24)
+
+static func _clean_row(original: Dictionary,chosen: Array,links: Array,independent: bool) -> Dictionary:
+	var row:=original.duplicate(true)
+	for key in row.keys():
+		if key!="id" and key not in Contract.OBJECT_FIELDS:row.erase(key)
+	if not row.get("shape") is String or row.shape not in Contract.SHAPES:return {}
+	if row.get("material","abstract") not in Contract.MATERIALS:row.erase("material")
+	if row.get("shape")=="component" and row.get("symbol") not in Contract.SYMBOLS:return {}
+	if row.get("shape") in ["path","polygon"] and (not row.get("points") is Array or row.points.size()<(3 if row.shape=="polygon" else 2)):return {}
+	if row.shape=="group" and independent:return {}
+	if row.get("label") is String:
+		row.label=str(row.label).replace("\n"," ").strip_edges().left(40)
+		if row.label.is_empty():row.erase("label")
+	else:row.erase("label")
+	for field in Contract.RELATIONS:
+		if row.has(field) and (independent or not row[field] is String or row[field] not in chosen):
+			row.erase(field);row.erase("relative_size")
+	if independent:
+		for field in ["drive","overlap","overlay","pivot","relative_size"]:row.erase(field)
+	elif row.get("overlap") is Array:
+		row.overlap=row.overlap.filter(func(id):return id is String and id in chosen)
+	if row.has("route") and (not row.route is String or (row.route not in chosen and not links.any(func(link):return link.get("id") is String and link.id==row.route and link.from in chosen and link.to in chosen))):
+		# A missing route is not an excuse to draw flow in a random direction.
+		return {}
+	if independent and row.has("route"):return {}
+	return row
+
+static func _candidate(source: Dictionary,beat: Dictionary,requested: Array,independent: bool,actions: bool) -> Dictionary:
+	var catalog:=_catalog(source)
+	var links:=_links(source)
+	var chosen: Array=requested.filter(func(id):return catalog.has(id)) if independent else _closure(requested,catalog,links)
+	var rows: Array=[]
+	for id in chosen:
+		var row:=_clean_row(catalog[id],chosen,links,independent)
+		if not row.is_empty():rows.append(row)
+	var actual: Array=rows.map(func(row):return row.id)
+	if actual.is_empty():return {}
+	# Removing an invalid object can invalidate its dependents. Repeat
+	# relationship cleanup against the objects actually retained.
+	for i in range(rows.size()-1,-1,-1):
+		var row:=_clean_row(rows[i],actual,links,independent)
+		if row.is_empty():rows.remove_at(i)
+		else:rows[i]=row
+	actual=rows.map(func(row):return row.id)
+	if actual.is_empty():return {}
+	var kept_links: Array=[]
+	if not independent:
+		for link: Dictionary in links:
+			if link.from in actual and link.to in actual and link.get("route","straight") in ["straight","horizontal_first","vertical_first","belt"]:
+				kept_links.append(link)
+				if link.get("id") is String:_add_id(actual,link.id)
+	var focus: Array=[]
+	for id in _strings(beat.get("focus",[])):
+		if id in actual:_add_id(focus,id)
+	if focus.is_empty():focus=actual.slice(0,3)
+	else:focus=focus.slice(0,3)
+	var reduced: Dictionary={"say":str(beat.say),"focus":focus,"intent":"inspect"}
+	if actions and beat.get("actions") is Array:
+		var retained: Array=[]
+		for action in beat.actions:
+			if not action is Dictionary:continue
+			if action.get("op") is String and action.op=="sweep":
+				retained.append(action);continue
+			if not action.get("target") is String or action.target not in actual:continue
+			if action.has("path") and (not action.path is String or action.path not in actual):continue
+			if action.get("to") is String and action.to not in actual:continue
+			retained.append(action)
+		if not retained.is_empty():reduced.actions=retained;reduced.intent="process"
+	var plan: Dictionary={"title":str(source.get("title","Visual preview")).left(80),"objects":rows,"beats":[reduced]}
+	if not kept_links.is_empty():plan.links=kept_links
+	if source.get("model") is Dictionary:plan.model=source.model
+	return plan
+
+static func _try(plan: Dictionary,script: String,accept: Callable) -> Dictionary:
+	if plan.is_empty():return {}
+	var built:=Semantic.compile(plan,script)
+	if not built.get("ok",false):return {}
+	if accept.is_valid():
+		var value: Variant=accept.call(built)
+		if value is Dictionary and not value.is_empty():return {"compiled":built,"preview":value}
+		return {}
+	return {"compiled":built}
+
+static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable(),guard: Callable=Callable()) -> Dictionary:
+	var source: Dictionary=Repair.normalize(raw).source
+	var beats: Variant=source.get("beats",[])
+	if not beats is Array or beats.is_empty() or beats.size()>12:return {}
+	var spoken: Array=[]
+	for beat in beats:
+		if not beat is Dictionary or not beat.get("say") is String or str(beat.say).strip_edges().is_empty():return {}
+		spoken.append(str(beat.say))
+	var script: String=" ".join(spoken)
+	if not exact.is_empty() and _normalized(script)!=_normalized(exact):return {}
+	var title: String=str(source.get("title","Visual preview")).left(80)
+	var started:=Time.get_ticks_msec()
+	var scenes: Array=[]
+	var whole:=_try(source,script,accept)
+	if not whole.is_empty():
+		return {"title":title,"narration":script,"scenes":[{"narration":script,"result":whole,"notes":["Full authored scene retained for unapproved playback."]}],"available":1,"complete":true,"kind":"full_source_preview"}
+	var catalog:=_catalog(source)
+	var available:=0
+	var previous: Array=[]
+	for beat: Dictionary in beats:
+		var ids:=_ids_for_beat(beat)
+		if ids.is_empty():ids=previous.duplicate()
+		if not ids.is_empty():previous=ids.duplicate()
+		var result: Dictionary={}
+		var notes: Array=["Isolated view: continuous scene state and omitted relationships are not independently approved."]
+		if (not guard.is_valid() or bool(guard.call())) and Time.get_ticks_msec()-started<MAX_RECOVERY_MS:
+			# Try original actions first, then static inspection, then a
+			# smaller independent view of only the referenced valid parts.
+			for pass_index in 3:
+				var independent: bool=pass_index==2
+				var names: Array=ids.slice(0,4) if independent else ids
+				result=_try(_candidate(source,beat,names,independent,pass_index==0),str(beat.say),accept)
+				if not result.is_empty():
+					if pass_index>0:notes.append("This inspection omits actions that could not be safely reconstructed.")
+					break
+			if result.is_empty():
+				for id in ids:
+					if not catalog.has(id):continue
+					result=_try(_candidate(source,beat,[id],true,false),str(beat.say),accept)
+					if not result.is_empty():
+						notes.append("Only the named valid part "+str(id)+" could be reconstructed; additional parts or motion are missing.")
+						break
+		if not result.is_empty():available+=1
+		scenes.append({"narration":str(beat.say),"result":result,"notes":notes if not result.is_empty() else ["No valid referenced artwork could be reconstructed for this narration beat."]})
+	return {"title":title,"narration":script,"scenes":scenes,"available":available,"complete":available==scenes.size(),"kind":"isolated_beat_preview","elapsed_ms":Time.get_ticks_msec()-started}
