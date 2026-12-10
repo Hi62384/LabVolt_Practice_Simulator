@@ -1,6 +1,7 @@
 extends SceneTree
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Runtime=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical_runtime.gd")
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const Solver=preload("res://scripts/electronics_solver.gd")
 var checks:=0
 var failures: Array=[]
@@ -137,6 +138,23 @@ func run() -> void:
 		check(float(runtime.snapshot().measurements[load.id].current)>.006,"adjusted battery supplies increased load current")
 		check(runtime.set_input(supply.id,{"source_voltage":1000.0}),"out of range voltage clamps")
 		check(float(runtime.input_states()[supply.id].state.source_voltage)<=12.0,"direct voltage respects configured upper limit")
+	# Explicitly wired material faces use the same circuit solver as components.
+	var bulk_battery:=E.make_part("battery")
+	var bulk_load:=E.make_part("r1000")
+	var copper:=P.block("copper",Vector3(0,.1,0),Vector3(.1,.1,.1))
+	var wood:=P.block("softwood",Vector3(.1,.1,0),Vector3(.1,.1,.1))
+	var bulk: Dictionary={"parts":[bulk_battery,bulk_load,copper,wood],"wires":[wire(bulk_battery,0,copper,0),wire(copper,1,bulk_load,0),wire(bulk_load,1,bulk_battery,1)],"attachments":[{"a":copper.id,"b":wood.id,"a_face":1,"b_face":0}]}
+	check(runtime.configure(bulk),"wired structural copper configures")
+	runtime.step(.001)
+	var copper_current:=absf(float(runtime.snapshot().measurements[bulk_load.id].current))
+	check(copper_current>.001,"copper conducts through its explicit bulk terminals")
+	runtime.damage[copper.id].temperature=80.0
+	runtime._advance_thermal(.1)
+	check(float(runtime.damage[wood.id].temperature)>20.0 and float(runtime.damage[copper.id].temperature)<80.0,"heat transfers between touching materials")
+	bulk.parts[2].material="softwood"
+	check(runtime.configure(bulk),"wired structural wood configures")
+	runtime.step(.001)
+	check(absf(float(runtime.snapshot().measurements[bulk_load.id].current))<copper_current*.001,"dry wood bulk resistance strongly reduces current")
 	check(runtime.configure(design),"configure actual circuit station")
 	check(runtime.step(.001).ok,"open circuit solves")
 	near(float(runtime.snapshot().measurements[resistor.id].current),0,1e-8,"open switch blocks resistor current")

@@ -57,7 +57,7 @@ static func price(id: String,dimensions: Vector3) -> int:
 
 ## Illustrative room-temperature ranges for generic, unspecified grades.
 ## Rounded educational approximations, not material certificates or solver
-## strength, fracture, heat or electromagnetic inputs. Wood and composites
+## grade certification. The bulk electrical/thermal solver uses representative values. Wood and composites
 ## are directional; elastomers, moisture, grades and resin vary widely.
 const REFERENCE={
 	"softwood":["6–14","25–100 along grain","25–55 along grain","—","10⁻¹¹–10⁻⁷ dry","0.09–0.17","1400–2000","Degrades ~150–250"],
@@ -197,6 +197,11 @@ static func representative_properties(id: String) -> Dictionary:
 		out.Resistivity={"value":1.0/float(out.Conductivity.value),"unit":"Ω·m","category":"electrical","source":"Reciprocal of representative conductivity; "+str(row[4])}
 	_properties[id]=out.duplicate(true)
 	return out
+
+## Access a single cached physical property without copying the inspector table.
+static func property_value(id: String,name: String,fallback: float=0.0) -> float:
+	if not _properties.has(id):representative_properties(id)
+	return float(_properties.get(id,{}).get(name,{}).get("value",fallback))
 
 ## Cached, material-specific seamless texture assets; no runtime noise generation.
 static func source_image(id: String) -> Image:

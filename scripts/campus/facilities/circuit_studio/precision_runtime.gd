@@ -50,7 +50,7 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 	if not error.is_empty():
 		close()
 		return error
-	_has_circuit=blueprint.parts.any(func(part):return Electrical.is_electrical(part))
+	_has_circuit=blueprint.parts.any(func(part):return Electrical.is_electrical(part)) or not blueprint.get("wires",[]).is_empty()
 	if _has_circuit:
 		electrical=Circuit.new()
 		if not electrical.configure(blueprint,library):

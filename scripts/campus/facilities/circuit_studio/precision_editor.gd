@@ -1011,14 +1011,14 @@ func _show_material_details(id: String) -> void:
 	var reference:=M.representative_properties(id)
 	if reference.is_empty():return
 	var header:=_inspector_section(inspector,"Reference only","material.reference","other",false)
-	header.tooltip_text="Illustrative generic-grade values, not structural solver inputs."
+	header.tooltip_text="Illustrative generic-grade strength and stiffness; not yet structural deformation inputs."
 	var help: Dictionary={"Stiffness":"Resistance to elastic bending or stretching.","Tensile strength":"Resistance to being pulled apart.","Crushing strength":"Resistance to compression.","Yield strength":"Stress at which permanent deformation starts.","Conductivity":"How easily current flows.","Resistivity":"How strongly the material resists current.","Heat conduction":"Heat transferred through the material.","Specific heat":"Energy needed to warm one kilogram by one degree.","Temperature limit":"Approximate limit for generic material grades."}
 	for category in ["mechanical","electrical","thermal"]:
-		var section:=_inspector_section(header,category.capitalize(),"material."+category,"structural",true)
+		var section:=_inspector_section(header if category=="mechanical" else properties,category.capitalize(),"material."+category,"structural",false)
 		for name in reference:
 			var item: Dictionary=reference[name]
 			if item.category!=category:continue
-			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+"\nRepresentative reference value; not simulated for structural blocks.")
+			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+("\nReference only; continuum deformation is not simulated." if category=="mechanical" else "\nApproximate bulk model. Wire opposite local X faces for current; heat transfers across attached surfaces in an active electrical simulation."))
 
 func _quantity(value: float,unit: String) -> String:
 	if not is_finite(value):return "Unavailable"
@@ -1337,6 +1337,7 @@ func _numeric_text(field: String,axis: int,raw: String) -> void:
 		status.text="Enter a finite number before saving."
 		return
 	_number(field,axis,float(raw))
+	_sync_numeric_fields("",true)
 
 func _number(field: String,axis: int,raw: float) -> void:
 	if locked or field_sync or selection.size()!=1:return
