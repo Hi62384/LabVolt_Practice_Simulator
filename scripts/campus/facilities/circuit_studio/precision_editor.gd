@@ -462,6 +462,7 @@ func _tool_button(parent: Node,title: String,id: String,action: Callable) -> But
 	button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	button.add_theme_constant_override("icon_max_width",21)
 	button.tooltip_text=title
+	button.name="Tool_"+id
 	button.custom_minimum_size=Vector2(34,29)
 	return button
 
@@ -1249,7 +1250,7 @@ func _number(field: String,axis: int,raw: float) -> void:
 		if field=="dimensions":
 			var dimensions:=P.dimensions(part)
 			dimensions[axis]=raw/1000.0
-			candidate.parts[i]=P.normalize_dimensions(part,dimensions)
+			candidate.parts[i]=Transforms.preserve_mount(part,P.normalize_dimensions(part,dimensions),blueprint)
 		else:part[field][axis]=raw if field=="rotation" else raw/1000.0
 	_apply(candidate,field+str(axis),false)
 
@@ -1699,7 +1700,7 @@ func _functional_change(key: String,value: Variant) -> void:
 		else:
 			if not part.has("parameters"):part.parameters={}
 			part.parameters[key]=value
-			candidate.parts[i]=Mechanics.normalize(part)
+			candidate.parts[i]=Transforms.preserve_mount(blueprint.parts[i],Mechanics.normalize(part),blueprint)
 	_apply(candidate,"functional."+key,false)
 
 func _gear_assistant(part: Dictionary) -> void:

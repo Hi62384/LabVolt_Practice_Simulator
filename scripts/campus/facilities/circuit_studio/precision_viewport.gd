@@ -86,6 +86,9 @@ var pressed:=false
 var dragging:=false
 var press_at:=Vector2.ZERO
 var drag_requested_delta:=Vector3.ZERO
+var scale_reference: Dictionary={}
+var scale_pointer:=Vector2.ZERO
+var scale_shift:=false
 var handle: Dictionary={}
 var start: Dictionary={}
 var proposed: Dictionary={}
@@ -358,16 +361,17 @@ func _screen_direction(axis: int,basis: Basis,pivot: Vector3) -> Vector2:
 
 func _scale_handles() -> Array:
 	var result: Array=[]
-	if selection.size()!=1:return result
-	var part: Variant=_part(selection[0])
-	if part==null:return result
-	var pivot:=P.center(part)
-	var basis:=P.orientation(part)
+	if selection.is_empty():return result
+	var frame:=TransformTools.group_frame(blueprint.parts,selection)
+	if frame.is_empty():return result
+	var pivot: Vector3=frame.center
+	var basis: Basis=frame.basis
+	var bounds: AABB=frame.bounds
 	var center_screen:=camera.unproject_position(pivot)
 	for axis in 3:
 		var direction:=_screen_direction(axis,basis,pivot)
 		for sign_value in [-1,1]:
-			var world:=pivot+basis[axis]*P.dimensions(part)[axis]*.5*float(sign_value)
+			var world:=pivot+basis[axis]*bounds.size[axis]*.5*float(sign_value)
 			if camera.is_position_behind(world):continue
 			var offset:=camera.unproject_position(world)-center_screen
 			var radius:=maxf(absf(offset.dot(direction)),65.0 if tool=="select" else 23.0)
@@ -421,11 +425,13 @@ func _move_handles() -> Array:
 
 func _extra_scale_handles() -> Array:
 	var result: Array=[]
-	if tool!="scale" or selection.size()!=1:return result
-	var part: Dictionary=_part(selection[0])
-	var pivot:=P.center(part)
-	var basis:=P.orientation(part)
-	var dims:=P.dimensions(part)
+	if tool!="scale" or selection.is_empty():return result
+	var frame:=TransformTools.group_frame(blueprint.parts,selection)
+	if frame.is_empty():return result
+	var pivot: Vector3=frame.center
+	var basis: Basis=frame.basis
+	var bounds: AABB=frame.bounds
+	var dims:=bounds.size
 	var unit:=_world_for_pixels(pivot,1.0)
 	for axis in 3:
 		var low:=Vector2(maxf(dims[(axis+1)%3]*.28,unit*30.0),maxf(dims[(axis+2)%3]*.28,unit*30.0))
@@ -634,20 +640,23 @@ func _replace(source: Dictionary,changed: Dictionary) -> void:
 			source.parts[i]=changed
 			return
 
-func _axis_travel(at: Vector2,pivot: Vector3,direction: Vector3) -> float:
+func _axis_travel(at: Vector2,pivot: Vector3,direction: Vector3,origin: Vector2=Vector2.INF,fallback: Vector2=Vector2.UP) -> float:
+	var origin_pointer:=press_at if origin==Vector2.INF else origin
 	var reference:=maxf(distance*.1,.0001)
 	var projected:=_axis_screen(direction,pivot)
-	if projected.length()>1.0:return (at-press_at).dot(projected.normalized())*reference/projected.length()
-	return (press_at.y-at.y)*distance/maxf(size.y,1.0)
+	var pixels_per_reference:=reference/maxf(_world_for_pixels(pivot,1.0),1e-9)
+	if projected.length()<maxf(1.0,pixels_per_reference*.12):return (at-origin_pointer).dot(fallback)*_world_for_pixels(pivot,1.0)
+	return (at-origin_pointer).dot(projected.normalized())*reference/maxf(projected.length(),pixels_per_reference*.24)
 
-func _plane_delta(at: Vector2,pivot: Vector3,normal: Vector3) -> Vector3:
-	var ray0:=_ray(press_at)
+func _plane_delta(at: Vector2,pivot: Vector3,normal: Vector3,origin: Vector2=Vector2.INF) -> Vector3:
+	var origin_pointer:=press_at if origin==Vector2.INF else origin
+	var ray0:=_ray(origin_pointer)
 	var ray1:=_ray(at)
 	var plane:=Plane(normal,normal.dot(pivot))
 	var a: Variant=plane.intersects_ray(ray0[0],ray0[1])
 	var b: Variant=plane.intersects_ray(ray1[0],ray1[1])
 	if a!=null and b!=null:return b-a
-	var delta: Vector3=(camera.basis.x*(at.x-press_at.x)-camera.basis.y*(at.y-press_at.y))*distance/maxf(size.y,1.0)
+	var delta: Vector3=(camera.basis.x*(at.x-origin_pointer.x)-camera.basis.y*(at.y-origin_pointer.y))*distance/maxf(size.y,1.0)
 	return delta-normal*delta.dot(normal)
 
 func _support_normal() -> Vector3:
@@ -722,17 +731,25 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 	transform_warning=""
 	proposal_overlap=""
 	if kind in ["scale","plane_scale","uniform_scale"]:
+		if scale_reference.is_empty():
+			scale_reference=start.duplicate(true);scale_pointer=press_at;scale_shift=shift
+		elif scale_shift!=shift and kind!="uniform_scale":
+			scale_reference=(proposed if not proposed.is_empty() else start).duplicate(true)
+			scale_pointer=at;scale_shift=shift
+		var frame:=TransformTools.group_frame(scale_reference.parts,selection)
+		if frame.is_empty():return
+		var scale_basis: Basis=frame.basis
+		var scale_bounds: AABB=frame.bounds
+		var scale_center: Vector3=frame.center
 		var travel:=0.0
 		var planar:=Vector3.ZERO
 		if kind=="scale":
-			var part: Dictionary=_part(selection[0],start)
-			var direction:=P.orientation(part)[axis]*(1.0 if handle.positive else -1.0)
-			travel=_axis_travel(at,pivot,direction)
+			var direction:=scale_basis[axis]*(1.0 if handle.positive else -1.0)
+			var fallback:=_screen_direction(axis,scale_basis,scale_center)*(1.0 if handle.positive else -1.0)
+			travel=_axis_travel(at,scale_center,direction,scale_pointer,fallback)
 			if snap_enabled:travel=snappedf(travel,snap_step)
 		elif kind=="plane_scale":
-			var part: Dictionary=_part(selection[0],start)
-			var axes:=P.orientation(part)
-			planar=axes.inverse()*_plane_delta(at,pivot,axes[axis])
+			planar=scale_basis.inverse()*_plane_delta(at,scale_center,scale_basis[axis],scale_pointer)
 			planar[axis]=0.0
 			if snap_enabled:planar=P.snap_point(planar,snap_step)
 		else:
@@ -741,32 +758,37 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 				var width:=maxf(_ring_radius(),P.MIN_DIMENSION)
 				travel=snappedf(travel*width,snap_step)/width
 		var make:=func(fraction):return _scaled(pivot,kind,axis,travel,shift,fraction,planar)
-		var single: Dictionary=_part(selection[0],start)
-		# Independent face sweeps also cover parametrically resized mechanisms.
-		# Their coupled radial axes remain circular.
-		if selection.size()==1 and kind in ["scale","plane_scale"]:
+		var single: Dictionary=_part(selection[0],scale_reference)
+		if kind in ["scale","plane_scale"]:
 			var requests: Array=[]
 			if kind=="scale":
 				requests.append({"axis":axis,"positive":bool(handle.positive),"travel":travel})
 				if shift:requests.append({"axis":axis,"positive":not bool(handle.positive),"travel":travel})
 			else:
-				var dims:=P.dimensions(single)
+				var dims:=scale_bounds.size
 				if shift:
 					var u:=(axis+1)%3
 					var z:=(axis+2)%3
 					var factor:=planar[u]/dims[u] if absf(planar[u]/dims[u])>=absf(planar[z]/dims[z]) else planar[z]/dims[z]
 					planar[u]=dims[u]*factor;planar[z]=dims[z]*factor
-				var radial_pair: bool=single.type not in ["structural_block","electrical","rack"] and axis==1
+				var radial_pair: bool=selection.size()==1 and single.type not in ["structural_block","electrical","rack"] and axis==1
 				var radial_axis:=0 if absf(planar.x)>=absf(planar.z) else 2
 				for i in 3:
 					if i==axis or (radial_pair and i!=radial_axis):continue
 					requests.append({"axis":i,"positive":true,"travel":planar[i]})
 					if shift:requests.append({"axis":i,"positive":false,"travel":planar[i]})
-			var resized:=TransformTools.resize_faces(start,str(single.id),requests,_definitions(),obstruct_enabled)
+			var resized: Dictionary
+			if selection.size()==1:
+				resized=TransformTools.resize_faces(scale_reference,str(single.id),requests,_definitions(),obstruct_enabled)
+			else:
+				if not frame.stretchable and kind=="plane_scale":
+					var primary: int=(axis+1)%3 if absf(planar[(axis+1)%3]/scale_bounds.size[(axis+1)%3])>=absf(planar[(axis+2)%3]/scale_bounds.size[(axis+2)%3]) else (axis+2)%3
+					requests=requests.filter(func(request):return int(request.axis)==primary)
+				resized=TransformTools.resize_group_faces(scale_reference,selection,requests,_definitions(),obstruct_enabled)
 			candidate=resized.design;transform_warning=resized.warning
 		else:
 			candidate=make.call(1.0)
-		if obstruct_enabled and not (selection.size()==1 and kind in ["scale","plane_scale"]):
+		if obstruct_enabled and kind=="uniform_scale":
 			var motion:=planar.length()*2.0 if kind=="plane_scale" else absf(travel)*(2.0 if shift else 1.0)*(1.0 if kind=="scale" else _ring_radius()*3.0)
 			var swept:=TransformTools.sweep(start,selection,make,motion,_definitions())
 			candidate=swept.design;transform_warning=swept.warning
@@ -867,6 +889,7 @@ func cancel_action() -> bool:
 	dragging=false
 	proposal_dirty=false
 	start.clear()
+	scale_reference.clear()
 	proposed.clear()
 	handle.clear()
 	_clear_ghost()
@@ -936,6 +959,7 @@ func _gui_input(event: InputEvent) -> void:
 					press_at=event.position
 					start=blueprint.duplicate(true)
 					drag_requested_delta=Vector3.ZERO
+					scale_reference.clear();scale_pointer=press_at;scale_shift=event.shift_pressed
 					drag_camera_basis=camera.global_basis
 					drag_trackball_center=camera.unproject_position(_pivot(start))
 					drag_trackball_radius=clampf(_ring_radius()/_world_for_pixels(_pivot(start),1.0),55.0,240.0)

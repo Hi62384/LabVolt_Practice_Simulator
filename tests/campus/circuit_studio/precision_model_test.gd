@@ -83,6 +83,18 @@ func _initialize() -> void:
 	var ghost:=P.block("steel",Vector3(.1,.15,0))
 	var cleared:=P.clear_placement(ghost,[base],Vector3.RIGHT)
 	check(P.relation(base,cleared)==0 and P.center(cleared).x>.29,"placement resolves overlap along surface normal")
+	var group_left:=P.block("steel",Vector3(.3,.1,0),Vector3(.2,.2,.2))
+	var group_right:=P.block("steel",Vector3(.5,.1,0),Vector3(.2,.2,.2))
+	var blocker:=P.block("steel",Vector3(.1,.1,0),Vector3(.2,.2,.2))
+	var group_design:=P.empty()
+	group_design.parts=[blocker,group_left,group_right]
+	group_design=P.with_contacts(group_design)
+	var ids: Array=[group_left.id,group_right.id]
+	group_design=P.grouped(group_design,ids,"rigid","Joined blocks")
+	var stretched:=T.resize_group_faces(group_design,ids,[{"axis":0,"positive":false,"travel":.1},{"axis":0,"positive":true,"travel":.1}])
+	var stretch_result: Dictionary=P.with_contacts(stretched.design)
+	check(P.group_error(stretch_result).is_empty(),"independent group scaling preserves rigid contact")
+	check(P.world_bounds(stretch_result.parts[1]).position.x>=.19999 and P.world_bounds(stretch_result.parts[2]).end.x>.6999,"blocked group face does not cancel expansion of opposite face")
 	var free:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[],0.0)
 	check(is_equal_approx(P.center(free).x,.123) and is_equal_approx(P.center(free).z,.456),"free positioning")
 	var snapped:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[],.01)

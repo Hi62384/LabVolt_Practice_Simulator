@@ -11,7 +11,7 @@ func _initialize() -> void:
 
 func _button(parent: Node,label: String) -> Button:
 	for node in parent.find_children("*","Button",true,false):
-		if node.text==label:return node
+		if node.text==label or str(node.name)=="Tool_"+label.to_lower():return node
 	return null
 
 func _choose(choice: OptionButton,value: Variant) -> bool:

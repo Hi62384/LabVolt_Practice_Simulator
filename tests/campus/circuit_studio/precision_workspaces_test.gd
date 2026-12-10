@@ -34,7 +34,7 @@ func surface_area(mesh: ArrayMesh) -> float:
 
 func find_button(parent: Node,title: String) -> Button:
 	for child in parent.get_children():
-		if child is Button and child.text==title:return child
+		if child is Button and (child.text==title or str(child.name)=="Tool_"+("view" if title=="Perspective" else title.to_lower())):return child
 		var found:=find_button(child,title)
 		if found!=null:return found
 	return null
