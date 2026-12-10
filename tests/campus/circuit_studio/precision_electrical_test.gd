@@ -153,6 +153,17 @@ func run() -> void:
 	check(runtime.configure(led_circuit),"configure LED circuit")
 	runtime.step(.001)
 	check(float(runtime.snapshot().measurements[led.id].brightness)>0,"LED brightness follows actual forward current")
+	check(float(runtime.snapshot().measurements[led.id].health)>.999,"rated LED remains healthy")
+	var overload: Dictionary={"parts":[battery,led],"wires":[wire(battery,0,led,0),wire(led,1,battery,1)]}
+	check(runtime.configure(overload),"configure LED overcurrent regression")
+	runtime.step(.1)
+	runtime.step(.01)
+	var burned: Dictionary=runtime.snapshot().measurements[led.id]
+	check(burned.failed and float(burned.brightness)==0.0,"overdriven LED fails and goes dark")
+	check(absf(float(burned.current))<.000001,"failed LED becomes electrically open")
+	check(runtime.configure(led_circuit),"restart restores undamaged electrical parts")
+	runtime.step(.001)
+	check(float(runtime.snapshot().measurements[led.id].health)>.999,"damage is runtime only")
 	var custom: Dictionary={"ic:resistor":{"name":"Resistor package","revision":1,"pins":[{"name":"A","node":"a"},{"name":"B","node":"b"}],"parts":[{"id":"r","type":"r1000","a":"a","b":"b"}],"wires":[]}}
 	check(E.definitions_error(custom).is_empty(),"existing custom IC schema remains authoritative")
 	var ic:=E.make_part("ic:resistor",Vector3(0,.05,0),custom)

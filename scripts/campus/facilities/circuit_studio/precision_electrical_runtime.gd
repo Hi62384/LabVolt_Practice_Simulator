@@ -25,6 +25,9 @@ var _native_revision:=-1
 var _audio_board: Dictionary={}
 var _audio_owners: Dictionary={}
 var _integrated_signals: Dictionary={}
+const Damage=preload("res://scripts/campus/facilities/circuit_studio/precision_damage.gd")
+var damage: Dictionary={}
+var _damage_models: Dictionary={}
 
 func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	close()
@@ -42,6 +45,12 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	station.portable_slot=true
 	station.board=Electrical.to_board(design,definitions)
 	station.board_epoch=1
+	for part in design.get("parts",[]):
+		var model:=Electrical.entry(part,definitions)
+		var rating:=Damage.limits(part,model)
+		if not rating.is_empty():
+			damage[part.id]=Damage.initial()
+			_damage_models[part.id]=rating
 	var expanded:=Board.expand(station.board)
 	_has_native=expanded.parts.any(func(p):return p.kind=="native_controller")
 	_audio_board={"parts":[],"definitions":{}}
@@ -71,6 +80,7 @@ func close() -> void:
 	_has_native=false;_native_revision=-1
 	_audio_board.clear();_audio_owners.clear()
 	_integrated_signals.clear()
+	damage.clear();_damage_models.clear()
 
 func step(dt: float,feedback: Dictionary={}) -> Dictionary:
 	elapsed=0.0
@@ -121,6 +131,7 @@ func has_pending_step() -> bool:
 
 func _on_committed(dt: float) -> void:
 	_update_signals(dt)
+	_update_damage(dt)
 	for id in signals:
 		if not _integrated_signals.has(id):_integrated_signals[id]={"current":0.0,"voltage":0.0}
 		for field in ["current","voltage"]:_integrated_signals[id][field]+=float(signals[id].get(field,0.0))*dt
@@ -228,6 +239,22 @@ func input_states() -> Dictionary:
 		out[str(device.id).trim_prefix("board/")]={"name":str(model.get("name",part.type)),"kind":kind,"state":state,"schema":Electrical.input_schema({"type":"electrical","parameters":{"catalog_id":str(part.type)}})}
 	return out
 
+func _update_damage(dt: float) -> void:
+	if damage.is_empty() or not station.result.get("ok",false):return
+	var currents: Dictionary=station.result.get("i",{})
+	var voltages: Dictionary=station.result.get("v",{})
+	var islands: Dictionary=station.result.get("islands",{})
+	for id in damage:
+		if damage[id].failed:continue
+		var prefix: String="board/"+str(id)
+		var a:=prefix+"/p0"
+		var b:=prefix+"/p1"
+		if not voltages.has(a) or not voltages.has(b) or islands.get(a,"a")!=islands.get(b,"b"):continue
+		var voltage:=float(voltages[a])-float(voltages[b])
+		var current:=float(currents.get(prefix,0.0))
+		damage[id]=Damage.advance(damage[id],_damage_models[id],voltage,current,dt)
+		if damage[id].failed:station.failed_components[id]=true
+
 func _measurement(part: Dictionary,expanded: Array,device_states: Dictionary) -> Dictionary:
 	var prefix:="board/"+str(part.id)
 	var terminals:=Electrical.terminals(part,definitions)
@@ -249,7 +276,8 @@ func _measurement(part: Dictionary,expanded: Array,device_states: Dictionary) ->
 		if str(net.get(primitive.get("b",""),""))==target:current-=amps
 	var model:=Electrical.entry(part,definitions)
 	var result: Dictionary={"voltage":drop,"current":current,"power":drop*current,"voltage_valid":valid,"brightness":0.0,"kind":str(model.get("kind","")),"rating":str(model.get("rating",""))}
-	if model.get("kind","")=="LED":result.brightness=clampf(current/.02,0,1)
+	if damage.has(part.id):result.merge(damage[part.id],true)
+	if model.get("kind","")=="LED":result.brightness=Damage.led_brightness(current,model,damage.get(part.id,{}))
 	if model.get("kind","")=="seven_segment":
 		var levels: Array=[]
 		for index in 8:levels.append(clampf(float(currents.get(prefix+"/"+str(index),0))/.02,0,1))

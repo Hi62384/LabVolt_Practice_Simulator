@@ -266,6 +266,17 @@ static func update_state(root: Node3D,measurement: Dictionary,input_state: Dicti
 		if kind=="io_rgb" and state.get("levels",[]).size()==3:
 			color=Color(float(state.levels[0]),float(state.levels[1]),float(state.levels[2]));brightness=maxf(color.r,maxf(color.g,color.b))
 		material.albedo_color=color.darkened(.82*(1.0-brightness));material.emission_enabled=brightness>.001;material.emission=color;material.emission_energy_multiplier=brightness*2.5
+	if measurement.has("health"):
+		var wear:=1.0-clampf(float(measurement.health),0.0,1.0)
+		if absf(wear-float(root.get_meta("display_wear",-1.0)))>.015 or (wear>=1.0 and float(root.get_meta("display_wear",-1.0))<1.0):
+			root.set_meta("display_wear",wear)
+			for child in root.get_children():
+				if not child is MeshInstance3D or child==lamp or (lamp!=null and child.material_override==lamp.material_override):continue
+				var material:=child.material_override as StandardMaterial3D
+				if material==null:continue
+				if not child.has_meta("undamaged_color"):child.set_meta("undamaged_color",material.albedo_color)
+				var original: Color=child.get_meta("undamaged_color")
+				material.albedo_color=original.lerp(Color("362825"),wear*.86)
 	var input:=root.get_node_or_null("Input") as Node3D
 	if input!=null:
 		var values: Dictionary=input_state.get("state",input_state)

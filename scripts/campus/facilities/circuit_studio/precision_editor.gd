@@ -1868,8 +1868,8 @@ func _update_readout() -> void:
 	if not is_instance_valid(readout) or selection.is_empty():return
 	var values: Dictionary=last_snapshot.get("measurements",{}).get(selection[0],{})
 	var lines: PackedStringArray=[]
-	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","mass":"kg","brightness":"%"}
-	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","ratio":"Transmission ratio","brightness":"Brightness"}
+	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
+	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
 	for key in units:
@@ -1884,9 +1884,10 @@ func _update_readout() -> void:
 			lines.append("Voltage: isolated terminals");continue
 		var value: Variant=values[key]
 		if value is float or value is int:
-			var display_value:=float(value)*100.0 if key=="brightness" else float(value)
-			lines.append(str(labels.get(key,str(key).capitalize()))+": "+String.num(display_value,2 if key=="brightness" else 5)+" "+str(units[key]))
+			var display_value:=float(value)*100.0 if key in ["brightness","health"] else float(value)
+			lines.append(str(labels.get(key,str(key).capitalize()))+": "+String.num(display_value,2 if key in ["brightness","health","temperature"] else 5)+" "+str(units[key]))
 	if bool(values.get("locked",false)):lines.append("⚠ Mechanism is locked")
+	if not str(values.get("warning","")).is_empty():lines.append("⚠ "+str(values.warning))
 	readout.text="\n".join(lines) if not lines.is_empty() else "No active measurement for this component."
 
 func _open_program(id: String) -> void:
