@@ -74,6 +74,19 @@ func _run() -> void:
 	var stale_practice: Dictionary={"identity":identity,"project":{"title":"Old session sheet","practice_scope":"ungraded"},"answers":{"old":"work"},"strokes":{}}
 	_check(practice_store.write(identity,{1:stale_practice})==OK,"Could not seed a worksheet from an old session")
 	var old_practice_digest:=FileAccess.get_sha256(practice_store._path(identity))
+	# Guard against accidentally reintroducing the December 9 presentation.
+	var classic_theme=preload("res://scripts/ui/design_system/theme.gd").create()
+	_check(front.screen.theme.default_font_size==classic_theme.default_font_size,"Classic startup theme was not restored")
+	_check(front.title.text=="College Simulator" and front.title.get_theme_font_size("font_size")==38,"Classic startup title missing")
+	var classic_subtitle:=false
+	for label_node in front.panel.find_children("*","Label",true,false):
+		if label_node.text=="Y O U R   C A M P U S   •   Y O U R   L A B":classic_subtitle=true
+	_check(classic_subtitle,"Classic startup subtitle missing")
+	_check(front.body.get_child(0).text=="Learn. Explore. Experiment.","Classic home introduction missing")
+	_check(front.panel.get_theme_stylebox("panel").bg_color.is_equal_approx(Color(0.055,0.115,0.15,0.84)),"Classic startup panel missing")
+	_check(_button(front.body,"Host Game").theme_type_variation=="PrimaryButton" and _button(front.body,"Singleplayer").theme_type_variation=="Button","Classic home button hierarchy missing")
+	_check(front.body.find_children("*","HSeparator",true,false).is_empty(),"Redesigned home separator still present")
+	_check(front.body.modulate.a==1.0,"Startup page unexpectedly faded")
 	var viewport_rect := root.get_viewport().get_visible_rect()
 	for label in ["Host Game", "Singleplayer", "View Courses", "Join Game", "Character Customizer", "Settings", "Animation World (Debug)", "Quit"]:
 		_usable(_button(front.body, label), viewport_rect, label)
@@ -88,6 +101,8 @@ func _run() -> void:
 			_check(front.menu_scroll.get_global_rect().encloses(compact_button.get_global_rect()) and root.get_visible_rect().encloses(compact_button.get_global_rect()),label+" is not reachable at 960 by 600")
 	root.size=original_window_size
 	for index in 4:await process_frame
+	front.menu_scroll.scroll_vertical=0
+	await process_frame
 	var animation_world:=_button(front.body,"Animation World (Debug)")
 	if is_instance_valid(animation_world):
 		_check(front.menu_scroll.get_global_rect().encloses(animation_world.get_global_rect()) and viewport_rect.encloses(animation_world.get_global_rect()),"Animation World home button is clipped")
@@ -114,7 +129,7 @@ func _run() -> void:
 		for caption in ["Back","Play"]:
 			var action := _button(front.body,caption)
 			_check(is_instance_valid(action) and front.menu_scroll.get_global_rect().encloses(action.get_global_rect()) and viewport_rect.encloses(action.get_global_rect()), label + " clips " + caption)
-		# Keep the original no-scroll contract and exercise the redesigned
+		# Keep the original no-scroll contract and exercise the restored
 		# form at the same compact window size as the home-page checks.
 		root.size=Vector2i(960,600)
 		for index in 4:await process_frame
