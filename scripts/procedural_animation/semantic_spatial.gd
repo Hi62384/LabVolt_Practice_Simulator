@@ -270,7 +270,7 @@ static func _camera(records: Dictionary,groups: Dictionary,view: String) -> Dict
 	return {"position":arr(eye),"target":arr(center),"projection":"orthographic","size":clampf(radius*2.4,.5,200.)}
 
 static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: float) -> Dictionary:
-	if not Spec.known(raw,["parts","view"]) or raw.get("view","isometric") not in ["front","side","top","isometric"]:return fail(owner,"Use parts and an optional front/side/top/isometric view.")
+	if not Spec.known(raw,["parts","view"]) or raw.get("view","auto") not in ["auto","front","side","top","isometric"]:return fail(owner,"Use parts and an optional front/side/top/isometric view.")
 	var parts: Variant=raw.get("parts")
 	if not parts is Array or parts.is_empty() or parts.size()>MAX_PARTS:return fail(owner,"Use 1–18 semantic spatial parts.")
 	var resolved:=_resolve(parts)
@@ -357,8 +357,9 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					var channel: String={"flow":"progress","deform":"deform","section":"cut_offset"}[op]
 					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices")) or (op=="section" and not mesh.has("cut")) or not Spec.number(action.get("to"),-10. if op=="section" else 0.,10. if op in ["section","flow"] else 1.) or not _track(mesh,channel,at,end,float(action.to)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
 				_:return fail(owner,"Unsupported spatial action "+str(action.get("op","")))
-	var camera:=_camera(records,groups,str(raw.get("view","isometric")))
+	var view: String=str(raw.get("view","auto"))
+	var camera:=_camera(records,groups,"isometric" if view=="auto" else view)
 	if camera.is_empty():return fail(owner,"Assembly motion exceeds the bounded spatial camera extent.")
 	var aliases: Dictionary={}
 	for name in targets:aliases[prefix+str(name)]=targets[name].id
-	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
+	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"auto_view":view=="auto","camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}

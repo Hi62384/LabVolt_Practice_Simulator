@@ -66,17 +66,67 @@ static func _matches(id: String,selected: Array,compiled: Dictionary) -> bool:
 		id=str(compiled.indexed[id].get("parent",""))
 	return false
 
-static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,beat_seconds: float,times: Array) -> Dictionary:
+## Select one coherent native viewing direction based on the projected
+## footprint and occlusion risk of named parts throughout the explanation.
+## Explicit directions always win. The score is a composition heuristic.
+static func _auto_direction(player: RefCounted,id: String,native: Dictionary,boxes: Dictionary,beats: Array,records: Dictionary,seconds: float) -> Vector3:
+	var directions: Array[Vector3]=[Vector3(1.,.55,1.).normalized(),Vector3(-1.,.55,1.).normalized(),Vector3.BACK,Vector3.RIGHT,Vector3.LEFT,Vector3(0.,.94,.34).normalized()]
+	var samples: Array=[]
+	for index in beats.size():
+		var focus: Array=[]
+		for name in beats[index].get("focus",[]):
+			var record: Dictionary=records.get(name,{})
+			if record.get("body_id")==id and record.has("spatial_part"):focus.append(record.spatial_part)
+		if focus.is_empty():continue
+		for fraction in [.05,.5,.9]:
+			var at: float=(float(index)+float(fraction))*seconds
+			player.seek(at)
+			samples.append({"focus":focus,"states":_pose(native,player.inputs,at)})
+	if samples.is_empty():return directions[0]
+	var best: Vector3=directions[0]
+	var best_score:=-INF
+	for direction in directions:
+		var right:=Vector3.UP.cross(direction).normalized()
+		var up:=direction.cross(right).normalized()
+		var score:=0.
+		for sample: Dictionary in samples:
+			var projected: Array=[]
+			for node: Dictionary in native.order:
+				if not boxes.has(node.id) or not sample.states[node.id].visible:continue
+				var transform: Transform3D=sample.states[node.id].transform
+				if node.type not in ["particles","label"]:transform=transform*Transform3D(Basis.from_scale(Spec.v3(node.get("size",[1,1,1]))),Vector3.ZERO)
+				var box: AABB=boxes[node.id]
+				var rect:=Rect2()
+				var lo:=INF;var hi:=-INF
+				for k in 8:
+					var point: Vector3=transform*box.get_endpoint(k)
+					var pixel:=Vector2(right.dot(point),up.dot(point))
+					rect=Rect2(pixel,Vector2.ZERO) if k==0 else rect.expand(pixel)
+					lo=minf(lo,direction.dot(point));hi=maxf(hi,direction.dot(point))
+				projected.append({"id":node.id,"rect":rect,"lo":lo,"hi":hi,"focus":_matches(node.id,sample.focus,native),"opaque":float(sample.states[node.id].alpha)>=.995 and node.get("material","solid") not in ["glass","water"] and not node.has("cut")})
+			for subject: Dictionary in projected:
+				if not subject.focus:continue
+				var area: float=maxf(.00001,(subject.rect as Rect2).get_area())
+				score+=log(1.+area)
+				for other: Dictionary in projected:
+					if other.focus or not other.opaque or float(other.lo)<=float(subject.hi):continue
+					score-=4.*(subject.rect as Rect2).intersection(other.rect).get_area()/area
+		if direction==directions[0]:score+=.015
+		if score>best_score:best_score=score;best=direction
+	return best
+
+static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,beat_seconds: float,times: Array,auto_view: bool=false) -> Dictionary:
 	var compiled: Dictionary=player.compiled.spatial_scenes[id]
 	var original: Dictionary=compiled.spec.camera
 	var direction: Vector3=(Spec.v3(original.position)-Spec.v3(original.target)).normalized()
-	var up:=Vector3.UP if absf(direction.y)<.999 else Vector3.FORWARD
-	var right:=up.cross(direction).normalized()
-	up=direction.cross(right).normalized()
 	var aspect:=maxf(.15,player.property(player.objects[id],"width")/maxf(1.,player.property(player.objects[id],"height")))
 	var boxes: Dictionary={}
 	for node: Dictionary in compiled.order:
 		if node.type!="group":boxes[node.id]=_bounds(node,compiled)
+	if auto_view:direction=_auto_direction(player,id,compiled,boxes,beats,records,beat_seconds)
+	var up:=Vector3.UP if absf(direction.y)<.999 else Vector3.FORWARD
+	var right:=up.cross(direction).normalized()
+	up=direction.cross(right).normalized()
 	var rows: Array=[]
 	for index in beats.size():
 		var selected: Array=[]
@@ -143,4 +193,116 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 			frames.append([at-.001,values[i-1][axis]]);frames.append([at,values[i][axis]])
 		if frames.size()>1:tracks[["x","y","z","tx","ty","tz","size"][axis]]=frames
 	if not tracks.is_empty():camera.tracks=tracks
-	return {"ok":true,"camera":camera,"views":receipts}
+	return {"ok":true,"camera":camera,"views":receipts,"auto_view":auto_view,"direction":[direction.x,direction.y,direction.z]}
+
+
+## Project the actual native primitive's conservative local bounds through
+## exactly the camera and parent/pivot transforms used for playback. An
+## opaque, uncut box has an exact convex projected silhouette; other mesh
+## hulls are bounds evidence only, never proof of visible surface coverage.
+static func projected(player: RefCounted,id: String,boxes: Dictionary={}) -> Dictionary:
+	if not player.compiled.spatial_scenes.has(id) or not player.objects.has(id):return {}
+	var native: Dictionary=player.compiled.spatial_scenes[id]
+	var camera: Dictionary=native.spec.camera
+	if camera.get("projection","orthographic")!="orthographic" or camera.has("frame_ids"):return {}
+	var item: Dictionary=player.objects[id]
+	var pose: Dictionary=player.object_pose(item)
+	if not player.visible_at_time(item) or float(pose.alpha)<.15:return {}
+	var at: float=player.clock
+	var inputs: Array=player.inputs
+	var programs: Dictionary=native.camera_programs
+	var eye:=_vector(camera,programs,["x","y","z"],Spec.v3(camera.get("position",[6,4,8])),inputs,at)
+	var target:=_vector(camera,programs,["tx","ty","tz"],Spec.v3(camera.get("target",[0,0,0])),inputs,at)
+	var direction: Vector3=(eye-target).normalized()
+	if direction.length_squared()<.001:return {}
+	var up:=Vector3.UP if absf(direction.y)<.999 else Vector3.FORWARD
+	var right:=up.cross(direction).normalized()
+	up=direction.cross(right).normalized()
+	var height:=clampf(Spec.sample(camera,programs,"size",inputs,at,float(camera.get("size",8.))),.1,200.)
+	var dims:=Vector2(player.property(item,"width"),player.property(item,"height"))
+	var mapping: Transform2D=pose.transform
+	var viewport: Rect2=mapping*Rect2(Vector2.ZERO,dims)
+	var states:=_pose(native,inputs,at)
+	var rows: Dictionary={}
+	for node: Dictionary in native.order:
+		if node.type=="group" or not states[node.id].visible:continue
+		if not boxes.has(node.id):boxes[node.id]=_bounds(node,native)
+		var bounds: AABB=boxes[node.id]
+		var transform: Transform3D=states[node.id].transform
+		if node.type not in ["particles","label"]:transform=transform*Transform3D(Basis.from_scale(Spec.v3(node.get("size",[1,1,1]))),Vector3.ZERO)
+		var points:=PackedVector2Array()
+		var low:=INF
+		var high:=-INF
+		var front:=false
+		for k in 8:
+			var world: Vector3=transform*bounds.get_endpoint(k)
+			var relative:=world-target
+			var depth:=direction.dot(relative)
+			front=front or direction.dot(world-eye)<-.03
+			low=minf(low,depth);high=maxf(high,depth)
+			points.append(mapping*(dims*.5+Vector2(right.dot(relative),-up.dot(relative))*dims.y/height))
+		if not front:continue
+		var rect:=Rect2(points[0],Vector2.ZERO)
+		for point in points:rect=rect.expand(point)
+		if not rect.position.is_finite() or not rect.size.is_finite():continue
+		var hull:=Geometry2D.convex_hull(points)
+		if hull.size()>1 and hull[0].is_equal_approx(hull[-1]):hull.resize(hull.size()-1)
+		var opaque: bool=float(states[node.id].alpha)*Color(str(node.get("color","82c8dc"))).a>=.995 and node.get("material","solid") not in ["glass","water"] and not node.has("cut")
+		rows[node.id]={"rect":rect,"depth_min":low,"depth_max":high,"polygon":hull,"opaque":opaque,"exact_box":node.type=="box" and opaque,"node":node}
+	return {"viewport":viewport,"nodes":rows,"native":native}
+
+static func target_rows(projection: Dictionary,part: String) -> Array:
+	var rows: Array=[]
+	if projection.is_empty():return rows
+	for id in projection.nodes:
+		if _matches(str(id),[part],projection.native):rows.append(projection.nodes[id])
+	return rows
+
+static func target_bounds(projection: Dictionary,part: String) -> Rect2:
+	var rect:=Rect2()
+	var found:=false
+	for row in target_rows(projection,part):
+		rect=row.rect if not found else rect.merge(row.rect)
+		found=true
+	return rect
+
+static func _covered(target: Dictionary,blocker: Dictionary) -> bool:
+	if not blocker.exact_box or float(blocker.depth_min)<=float(target.depth_max)+.0001:return false
+	var bounds: Rect2=target.rect
+	if not (blocker.rect as Rect2).encloses(bounds):return false
+	var polygon: PackedVector2Array=blocker.polygon
+	if polygon.size()<3:return false
+	for point in [bounds.position,Vector2(bounds.end.x,bounds.position.y),bounds.end,Vector2(bounds.position.x,bounds.end.y)]:
+		if not Geometry2D.is_point_in_polygon(point,polygon):return false
+	return true
+
+## A fully covered focus bounding rectangle, with every corner inside the
+## exact nearer box silhouette and disjoint depth intervals, is a proven
+## obstruction for this sample. Other overlap is explicitly reported as
+## uncertain rather than equated to surface occlusion.
+static func focus_evidence(projection: Dictionary,part: String) -> Dictionary:
+	if projection.is_empty():return {"status":"unavailable"}
+	var targets:=target_rows(projection,part)
+	if targets.is_empty():return {"status":"hidden"}
+	var outside:=true
+	var clipped:=false
+	var all_blocked:=true
+	var blockers: Array=[]
+	var possible: Array=[]
+	var viewport: Rect2=projection.viewport
+	for target: Dictionary in targets:
+		if not viewport.intersects(target.rect):continue
+		outside=false
+		if not viewport.grow(2.).encloses(target.rect):clipped=true
+		var blocked:=false
+		for id in projection.nodes:
+			if _matches(str(id),[part],projection.native):continue
+			var candidate: Dictionary=projection.nodes[id]
+			if not candidate.opaque or float(candidate.depth_max)<=float(target.depth_min) or not (candidate.rect as Rect2).intersects(target.rect):continue
+			if _covered(target,candidate):
+				blocked=true
+				if id not in blockers:blockers.append(id)
+			elif (candidate.rect as Rect2).encloses(target.rect) and id not in possible:possible.append(id)
+		all_blocked=all_blocked and blocked
+	if outside:return {"status":"outside"}
+	return {"status":"occluded" if all_blocked else "clipped" if clipped else "visible_bounds","blockers":blockers,"possible_occluders":possible}

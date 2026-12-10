@@ -8,7 +8,7 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
-const VERSION:=7
+const VERSION:=8
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -413,7 +413,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			if not beat.get(field,[]) is Array:return _fail("beats[%d].%s"%[i,field],"Expected an array.")
 		if not _text(beat.get("say"),900):return _fail("beats[%d].say"%i,"A short complete spoken clause is required.")
 		if beat.get("intent","process" if not beat.get("actions",[]).is_empty() else "static_relationship") not in INTENTS:return _fail("beats[%d].intent"%i,"Unknown teaching intent.")
-		if beat.get("view","overview") not in ["overview","closeup"]:return _fail("beats[%d].view"%i,"View is overview or closeup.")
+		if beat.get("view","auto") not in ["auto","overview","closeup"]:return _fail("beats[%d].view"%i,"View is auto, overview or closeup.")
 		narration.append(beat.say)
 	var script: String=" ".join(narration)
 	var spaces:=RegEx.create_from_string("\\s+")
@@ -463,6 +463,8 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		if records[name].raw.shape=="graph":graphs.append(name)
 		else:physical.append(name)
 	if graphs.size()>2 or (not physical.is_empty() and graphs.size()>1):return _fail("objects","Use at most one graph alongside physical artwork or two comparison graphs; split further views into separate plans.")
+	beats=beats.duplicate(true)
+	var automatic_labels:=_automatic_annotations(beats,records,spatial_aliases)
 	var has_annotations: bool=beats.any(func(b):return not b.get("annotations",[]).is_empty() or b.get("focus",[]).any(func(id):return records.has(id) and records[id].raw.has("label")))
 	var bottom:=423. if has_annotations else 480.
 	var art_region:=Rect2(30.,98.,900.,bottom-98.)
@@ -689,7 +691,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			var stop:=duration if i==beats.size()-1 else at+BEAT_SECONDS-.002
 			var entry: Dictionary={"id":"label%d"%annotation_count,"type":"text","text":label.text,"x":baseline_x,"y":457.,"width":x+width-8.-baseline_x,"font":size,"color":color[1],"start":at,"end":stop,"layer":30,"label_orientation":"screen"}
 			scene.objects.append(entry);annotation_count+=1
-			annotation_targets.append({"target":label.target,"start":at,"end":stop,"endpoint":Vector2(baseline_x+ink_width*.5,431.),"color":color[1]})
+			annotation_targets.append({"target":label.target,"start":at,"end":stop,"endpoint":Vector2(baseline_x+ink_width*.5,425.),"color":color[1]})
 			if label.has("quantity"):
 				if not label.quantity is String or not label.get("unit","") is String:return _fail("beats[%d].annotations"%i,"Readout needs a declared model quantity and unit.")
 				var readout: Dictionary={"id":"label%d"%annotation_count,"type":"value","x":x+8.,"y":487.,"width":width-16.,"font":24.,"unit":label.get("unit",""),"color":"e2edf4","start":at,"end":stop,"layer":30,"quantity":{"name":label.quantity,"channel":"value","unit":label.get("unit",""),"drive":true}}
@@ -751,7 +753,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		scene.parameters.erase(name)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("objects","Expansion exceeds the existing bounded runtime object budget; reduce repeated decorative detail.")
 	var graph_ids: Array=graphs.map(func(name):return records[name].id)
-	var framing:=SemanticLayout.frame(scene,art,graph_ids,beats,records,has_annotations,BEAT_SECONDS,spatial_receipts.keys().map(func(name):return records[name].body_id))
+	var framing:=SemanticLayout.frame(scene,art,graph_ids,beats,records,has_annotations,BEAT_SECONDS,spatial_receipts.keys().map(func(name):return records[name].body_id),spatial_receipts.keys().filter(func(name):return spatial_receipts[name].get("auto_view",false)).map(func(name):return records[name].body_id))
 	if not framing.ok:return framing
 	var callouts:=SemanticLayout.route_callouts(scene,annotation_targets,records)
 	var normalized:=Document.normalize_authoring_scene(scene)
@@ -759,7 +761,36 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	var checked:=Document.compile(normalized.scene)
 	if not checked.ok:return _fail("scene",str(checked.get("error","Canonical validation failed.")))
 	var layout_check:=SemanticLayout.verify(normalized.scene,records,beats,BEAT_SECONDS,framing)
-	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"framing":framing,"layout_check":layout_check,"callouts":callouts,"normalized_repairs":normalized.get("repairs",[]),"spatial":spatial_receipts,"view_policy":"Beat-local motion envelopes; stable framing across identical visibility states and explicit safe closeup crops."})
+	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"automatic_annotations":automatic_labels,"framing":framing,"layout_check":layout_check,"callouts":callouts,"normalized_repairs":normalized.get("repairs",[]),"spatial":spatial_receipts,"view_policy":"Beat-local motion envelopes; stable framing across identical visibility states and explicit safe closeup crops."})
+
+## Infer short part names only when the plan explicitly names/inspects
+## selected parts. Do not turn arbitrary IDs, graphs, comparisons or a whole
+## single-object overview into unnecessary text. Explicit callouts win.
+static func _automatic_annotations(beats: Array,records: Dictionary,aliases: Dictionary) -> Array:
+	var generated: Array=[]
+	var word_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z _-]{2,39}$")
+	for index in beats.size():
+		var beat: Dictionary=beats[index]
+		if not beat.get("annotations",[]).is_empty() or beat.get("intent") not in ["name_parts","inspect","introduce"]:continue
+		var focus: Array=beat.get("focus",[])
+		if focus.is_empty() or focus.size()>3:continue
+		var labels: Array=[]
+		for id in focus:
+			if not id is String:continue
+			var text: String=""
+			if records.has(id):
+				var raw: Dictionary=records[id].raw
+				if raw.has("label"):text=raw.label
+				elif records.size()>1 and raw.shape not in ["group","graph","path","line","spatial"] and raw.has("inside") or records.size()>1 and raw.shape not in ["group","graph","path","line","spatial"] and raw.has("around"):
+					text=str(id).replace("_"," ").replace("-"," ")
+			elif aliases.has(id):
+				text=str(id).get_slice("/",1).get_slice(".",str(id).get_slice("/",1).get_slice_count(".")-1).replace("_"," ").replace("-"," ")
+			if text.is_empty() or word_pattern.search(text)==null:continue
+			text=text.capitalize()
+			if text.length()<=40:
+				labels.append({"target":id,"text":text});generated.append({"beat":index+1,"target":id,"text":text})
+		if not labels.is_empty():beat.annotations=labels
+	return generated
 
 static func _slide(title: String,script: String,beats: Array,scene: Dictionary,records: Dictionary,receipt: Dictionary) -> Dictionary:
 	var compiled_beats: Array=[]

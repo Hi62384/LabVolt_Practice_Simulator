@@ -4,6 +4,7 @@ extends RefCounted
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
+const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
 const MAX_SAMPLES:=193
 const SOLIDS:=["rectangle","round_rect","ellipse","circle","polygon","component","spatial"]
 
@@ -137,7 +138,7 @@ static func _sample_window(player: RefCounted,focus: Array,start: float,finish: 
 				selected=box if not focused else selected.merge(box);focused=true
 	return {"ok":true,"bounds":bounds,"found":found,"selected":selected,"focused":focused,"visible":visible_ids.keys(),"graphs":active_graphs.keys()}
 
-static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Array,records: Dictionary,has_annotations: bool,beat_seconds: float,spatial_ids: Array=[]) -> Dictionary:
+static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Array,records: Dictionary,has_annotations: bool,beat_seconds: float,spatial_ids: Array=[],automatic_native_views: Array=[]) -> Dictionary:
 	var player:=Player.new()
 	if not player.load_scene(scene):return _fail(str(Document.compile(scene).get("error","Cannot evaluate the scene.")))
 	var times:=_times(player,beats,beat_seconds)
@@ -145,7 +146,7 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 	for item: Dictionary in scene.objects:by_id[item.id]=item
 	var spatial_views: Dictionary={}
 	for id in spatial_ids:
-		var fitted:=SpatialLayout.fit(player,str(id),beats,records,beat_seconds,times)
+		var fitted:=SpatialLayout.fit(player,str(id),beats,records,beat_seconds,times,id in automatic_native_views)
 		if not fitted.ok:return _fail(str(fitted.error))
 		by_id[id].spatial.camera=fitted.camera
 		spatial_views[id]=fitted.views
@@ -153,6 +154,8 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 	var rows: Array=[]
 	var bottom:=423. if has_annotations else 480.
 	var mask_needed:=false
+	var auto_crops: Array=[]
+	var connected: bool=scene.objects.any(func(item):return item.has("connection") or item.has("route") or item.has("follow"))
 	for i in beats.size():
 		var focus: Array=[]
 		for name in beats[i].get("focus",[]):
@@ -163,8 +166,28 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 		if not sample.ok:return sample
 		var graph_list: Array=sample.graphs
 		graph_list.sort()
-		var close: bool=beats[i].get("view","overview")=="closeup" and sample.focused and graph_list.is_empty()
+		var close: bool=beats[i].get("view","auto")=="closeup" and sample.focused and graph_list.is_empty()
 		var used: Rect2=sample.selected if close else sample.bounds
+		# Local successive views: only isolate a complete independent assembly
+		# in a named inspection beat. Never crop a connected demonstration,
+		# graph relationship, comparison, or an explicitly requested overview.
+		if not close and not connected and graph_list.is_empty() and beats[i].get("view","auto")=="auto" and beats[i].get("intent") in ["name_parts","inspect"]:
+			var roots: Array=[]
+			for name in beats[i].get("focus",[]):
+				var record: Dictionary=records.get(name,{})
+				var root: String=str(record.get("root",""))
+				if not root.is_empty() and root not in roots:roots.append(root)
+			if roots.size()==1 and records.has(roots[0]):
+				var root_id: String=records[roots[0]].id
+				var selected:=_sample_window(player,[root_id],at,finish,times)
+				if selected.ok and selected.focused and selected.selected.has_area() and sample.bounds.has_area():
+					var a: Rect2=sample.bounds
+					var b: Rect2=selected.selected
+					var full_scale:=minf(900./maxf(1.,a.size.x),325./maxf(1.,a.size.y))
+					var local_scale:=minf(900./maxf(1.,b.size.x),325./maxf(1.,b.size.y))
+					if local_scale>full_scale*1.65 and b.get_area()<a.get_area()*.48:
+						focus=[root_id];close=true;used=b
+						auto_crops.append({"beat":i+1,"assembly":roots[0],"reason":"Independent inspection enlarged without breaking physical relationships."})
 		var region:=Rect2(30.,98.,438. if not graph_list.is_empty() else 900.,bottom-98.)
 		var ids: Array=sample.visible.duplicate();ids.sort()
 		var focus_key: Array=focus.duplicate() if close else [];focus_key.sort()
@@ -196,7 +219,7 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 			if row.found:graph_region=Rect2(490.,98.,440.,bottom-98.)
 			elif row.graphs.size()>1:graph_region=Rect2(30.+float(maxi(0,index))*460.,98.,440.,bottom-98.)
 			for pair in [["x",graph_region.position.x],["y",graph_region.position.y],["width",graph_region.size.x],["height",graph_region.size.y]]:graph_channels[id][pair[0]].append(pair[1])
-		receipts.append({"beats":[int(row.first)+1,int(row.last)+1],"region":_rect(region),"world_bounds":_rect(bounds),"scale":prior[2],"graphs":row.graphs,"closeup":row.closeup,"cut":receipts.size()>0})
+		receipts.append({"beats":[int(row.first)+1,int(row.last)+1],"region":_rect(region),"world_bounds":_rect(bounds),"scale":prior[2],"graphs":row.graphs,"closeup":row.closeup,"focus_ids":row.key[3],"cut":receipts.size()>0})
 	if by_id.has("art"):
 		_assign(art,art_channels,rows,beat_seconds)
 		if mask_needed:
@@ -205,7 +228,7 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 			var mask: Dictionary={"id":"art_mask","type":"group","clip":[30.,98.,900.,bottom-98.],"presentation_group":true}
 			art.parent="art_mask";scene.objects.append(mask)
 	for id in graph_ids:_assign(by_id[id],graph_channels[id],rows,beat_seconds)
-	return {"ok":true,"samples":times.size(),"views":receipts,"coverage":"Beat boundaries, interior samples and renderer critical times; continuous formula extrema are not proven.","closeup_mask":mask_needed,"spatial_views":spatial_views}
+	return {"ok":true,"samples":times.size(),"views":receipts,"coverage":"Beat boundaries, interior samples and renderer critical times; continuous formula extrema are not proven.","closeup_mask":mask_needed,"spatial_views":spatial_views,"automatic_successive_views":auto_crops}
 
 static func _polygon(player: RefCounted,item: Dictionary) -> PackedVector2Array:
 	var bounds: Rect2=player.object_bounds(item)
@@ -273,7 +296,9 @@ static func verify(scene: Dictionary,records: Dictionary,beats: Array,beat_secon
 	var refined:=_refine_times(player,records,_times(player,beats,beat_seconds),beat_seconds)
 	var times: Array=refined.times
 	var issues: Array=[]
+	var uncertain: Array=[]
 	var seen: Dictionary={}
+	var native_boxes: Dictionary={}
 	var fallback:=Rect2(30.,98.,900.,382.)
 	for at in times:
 		player.seek(at)
@@ -289,6 +314,8 @@ static func verify(scene: Dictionary,records: Dictionary,beats: Array,beat_secon
 		allowed=allowed.grow(4.)
 		var closeup: bool=view.get("closeup",false)
 		var focus: Array=beats[beat_index].get("focus",[])
+		var required_roots: Array=view.get("focus_ids",[])
+		if closeup:shapes=shapes.filter(func(shape):return allowed.intersects(shape.rect))
 		# Every visible rendered primitive, including paths, arrows and
 		# particles, is checked against the allocated region. Only unrelated
 		# context in an explicit closeup is permitted to leave that region.
@@ -296,12 +323,28 @@ static func verify(scene: Dictionary,records: Dictionary,beats: Array,beat_secon
 			if object.type in ["camera","group","text","equation","value","graph"] or not _visible(player,object):continue
 			var owner:=_owner(object,player,owners)
 			if owner.is_empty():continue
-			if closeup and not focus.any(func(id):return records.has(id) and _descendant(player,str(object.id),str(records[id].id))):continue
+			if closeup and not required_roots.any(func(id):return _descendant(player,str(object.id),str(id))):continue
 			var bounds:=_world_bounds(player,object)
 			if allowed.encloses(bounds):continue
 			var key: String="clip:"+str(object.id)
 			if not seen.has(key) and issues.size()<40:
 				seen[key]=true;issues.append({"code":"geometry_clipping","field":owner,"time":at,"message":"Visible semantic geometry leaves its allocated artwork region: "+owner})
+		# Check the focus inside the *native* projection, not merely the 2D
+		# viewport rectangle. Exact nearer opaque box silhouettes are
+		# distinguishable from uncertain projected bounds of curved meshes.
+		var projections: Dictionary={}
+		for name in focus:
+			var record: Dictionary=records.get(name,{})
+			if not record.has("spatial_part"):continue
+			var panel: String=record.body_id
+			if not projections.has(panel):projections[panel]=SpatialLayout.projected(player,panel,native_boxes.get_or_add(panel,{}))
+			var evidence:=SpatialLayout.focus_evidence(projections[panel],record.spatial_part)
+			var status: String=evidence.status
+			var key: String="native:"+str(name)+":"+status
+			if status in ["hidden","outside","occluded","clipped"] and not seen.has(key) and issues.size()<40:
+				seen[key]=true;issues.append({"code":"native_focus_"+status,"field":name,"time":at,"evidence":evidence,"message":"Native focused part "+str(name)+" is "+status+" in its sampled teaching view."})
+			elif not evidence.get("possible_occluders",[]).is_empty() and uncertain.size()<24 and not seen.has("possible:"+str(name)):
+				seen["possible:"+str(name)]=true;uncertain.append({"field":name,"time":at,"evidence":evidence,"limitation":"Projected mesh bounds suggest possible obstruction; actual surface visibility needs rendered inspection."})
 		shapes.sort_custom(func(a,b):return (a.rect as Rect2).position.x<(b.rect as Rect2).position.x)
 		for i in shapes.size():
 			var a: Dictionary=shapes[i]
@@ -319,7 +362,7 @@ static func verify(scene: Dictionary,records: Dictionary,beats: Array,beat_secon
 				seen[key]=true;issues.append({"code":"unintended_overlap","field":pair,"time":at,"overlap_pixels":overlap,"message":"Unrelated visible solid silhouettes overlap: "+str(pair)+". Declare intentional contact only if it is actually required."})
 	if int(refined.unresolved_intervals)>0:
 		issues.append({"code":"swept_coverage_limit","field":"motion","message":"Potential swept intersections exceeded the bounded adaptive sampling budget; simplify or split simultaneous motion.","unresolved_intervals":refined.unresolved_intervals})
-	return {"ok":issues.is_empty(),"issues":issues,"sample_count":times.size(),"adaptive_samples":refined.added,"unresolved_intervals":refined.unresolved_intervals,"coverage":"Silhouette intersections at bounded keyframe, event, simulation phase and adaptive swept-risk samples. No claim of a continuous collision proof or internal native 3D occlusion."}
+	return {"ok":issues.is_empty(),"issues":issues,"sample_count":times.size(),"adaptive_samples":refined.added,"unresolved_intervals":refined.unresolved_intervals,"native_uncertain_occlusions":uncertain,"coverage":"Silhouette intersections at bounded keyframe, event, simulation phase and adaptive swept-risk samples. Native focus uses sampled projected bounds and exact fully covering opaque-box silhouettes; arbitrary mesh occlusion and continuous collision freedom are not proven."}
 
 ## Route a thin leader into the reserved annotation strip. Try target faces
 ## and straight/orthogonal routes against visible unrelated silhouettes.
@@ -335,20 +378,64 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 	rails.append(rail)
 	var result: Dictionary={"routed":0,"unrouted":[]}
 	var additions: Array=[]
+	var native_boxes: Dictionary={}
+	var previous_routes: Array=[]
 	for annotation: Dictionary in annotations:
 		var target: Dictionary=records.get(annotation.target,{})
 		var id: String=str(target.get("id",""))
-		if target.has("spatial_part") or not player.objects.has(id) or not player.objects[id].get("sockets",{}).has("bottom"):
+		var is_native: bool=target.has("spatial_part")
+		if not is_native and not player.objects.has(id):
+			result.unrouted.append(annotation.target);continue
+		# A radial or row repetition's group origin is not the actual glyph.
+		# Give the first visible leaf its own named attachment sockets.
+		if not is_native and target.get("offsets",[]).size()>1 and player.objects.has(target.body_id):
+			var leaf: Dictionary=player.objects[target.body_id]
+			var bounds: Rect2=player.object_bounds(leaf)
+			var sockets: Dictionary={}
+			for side in ["bottom","left","right","top"]:
+				var p:=_face(bounds,side);sockets[side]=[p.x,p.y]
+			leaf.sockets=sockets
+			for raw: Dictionary in scene.objects:
+				if raw.id==leaf.id:raw.sockets=sockets.duplicate(true);break
+			id=leaf.id
+		if not is_native and not player.objects[id].get("sockets",{}).has("bottom"):
 			result.unrouted.append(annotation.target);continue
 		var samples: Array=[]
+		var blocked_native:=false
 		for fraction in [0.,.25,.5,.75,1.]:
 			player.seek(lerpf(float(annotation.start),float(annotation.end),float(fraction)))
 			var obstacles: Array=[]
 			for shape: Dictionary in _ink(player,owners):
+				if is_native and shape.id==target.body_id:continue
 				if not _related(str(annotation.target),str(shape.owner),records):obstacles.append(shape.rect)
 			var points: Dictionary={}
-			for side in ["bottom","left","right","top"]:points[side]=player.socket_world(id,side)
-			samples.append({"points":points,"obstacles":obstacles})
+			if is_native:
+				var panel: String=target.body_id
+				var projection:=SpatialLayout.projected(player,panel,native_boxes.get_or_add(panel,{}))
+				var bounds:=SpatialLayout.target_bounds(projection,target.spatial_part)
+				if not bounds.has_area():
+					blocked_native=true;break
+				for side in ["bottom","left","right","top"]:points[side]=_face(bounds,side)
+				for part in projection.nodes:
+					if SpatialLayout._matches(str(part),[target.spatial_part],projection.native) or SpatialLayout._matches(target.spatial_part,[str(part)],projection.native):continue
+					var other: Dictionary=projection.nodes[part]
+					if other.opaque:obstacles.append((other.rect as Rect2).intersection(projection.viewport))
+			else:
+				for side in ["bottom","left","right","top"]:points[side]=player.socket_world(id,side)
+			# Reuse the actual stroke geometry, including wires and arrowheads,
+			# rather than treating their entire bounding box as occupied ink.
+			var ink:=InkLayout.sample(player,Transform2D.IDENTITY,Rect2(0.,76.,960.,427.))
+			var strokes: Array=[]
+			for shape: Dictionary in ink.shapes:
+				if shape.kind not in ["stroke","arrow","graph_curve"]:continue
+				if shape.id==id or (not is_native and _descendant(player,str(shape.id),id)):continue
+				strokes.append(shape)
+			for prior: Dictionary in previous_routes:
+				if is_equal_approx(float(prior.start),float(annotation.start)):
+					for segment in prior.paths[samples.size()]:strokes.append(segment)
+			samples.append({"points":points,"obstacles":obstacles,"strokes":strokes})
+		if blocked_native:
+			result.unrouted.append(annotation.target);continue
 		var best: Dictionary={}
 		var best_cost:=INF
 		var end: Vector2=annotation.endpoint
@@ -363,6 +450,18 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 					for i in range(1,path.size()):
 						var a: Vector2=path[i-1];var b: Vector2=path[i]
 						cost+=a.distance_to(b)
+						for stroke: Dictionary in sample.strokes:
+							var segment_bounds:=Rect2(a,Vector2.ZERO).expand(b).grow(2.)
+							if not segment_bounds.intersects(stroke.rect):continue
+							var polygon: PackedVector2Array=stroke.polygon
+							if polygon.size()<3:continue
+							if Geometry2D.is_point_in_polygon(a,polygon) or Geometry2D.is_point_in_polygon(b,polygon):
+								clear=false;break
+							for k in polygon.size():
+								if Geometry2D.segment_intersects_segment(a,b,polygon[k],polygon[(k+1)%polygon.size()])!=null:
+									clear=false;break
+							if not clear:break
+						if not clear:break
 						for obstacle: Rect2 in sample.obstacles:
 							var box:=obstacle.grow(4.)
 							if box.has_point(a) or box.has_point(b):clear=false;break
@@ -375,13 +474,48 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 				if clear and cost<best_cost:best={"side":side,"route":route};best_cost=cost
 		if best.is_empty() or scene.objects.size()+additions.size()+rails.size()+2>Document.OBJECTS_V2:
 			result.unrouted.append(annotation.target);continue
-		var slot: String="s"+str(roundi(end.x))
-		if not rail.sockets.has(slot) and rail.sockets.size()>=12:
-			rail={"id":"ann_rail"+str(rails.size()),"type":"group","sockets":{}}
-			rails.append(rail)
-		rail.sockets[slot]=[end.x,end.y]
-		additions.append({"id":"leader"+str(additions.size()),"type":"path","stroke":1.5,"color":annotation.color,"layer":-1,"start":annotation.start,"end":annotation.end,"connection":{"from":{"object":id,"socket":best.side},"to":{"object":rail.id,"socket":slot},"route":best.route}})
+		var paths: Array=[]
+		var frames: Array=[]
+		for index in samples.size():
+			var start: Vector2=samples[index].points[best.side]
+			var bend:=Vector2(start.x,end.y) if best.route=="vertical_first" else Vector2(end.x,start.y)
+			var path: Array=[start,end] if best.route=="straight" else [start,bend,end]
+			var segments: Array=[]
+			for k in range(1,path.size()):
+				var a: Vector2=path[k-1];var b: Vector2=path[k]
+				var normal: Vector2=(b-a).normalized().orthogonal()*2.
+				segments.append({"rect":Rect2(a,Vector2.ZERO).expand(b).grow(2.),"polygon":PackedVector2Array([a+normal,b+normal,b-normal,a-normal])})
+			paths.append(segments)
+			var points: Array=path.map(func(p):return [p.x,p.y])
+			frames.append([lerpf(float(annotation.start),float(annotation.end),float(index)/float(samples.size()-1)),points])
+		var leader: Dictionary={"id":"leader"+str(additions.size()),"type":"path","stroke":1.5,"color":annotation.color,"layer":26,"start":annotation.start,"end":annotation.end}
+		if is_native:
+			# Fixed screen-space label with a sampled native part projection.
+			# Morphing this short path is independent of physical motion.
+			leader.points=frames[0][1];leader.tracks={"points":frames};leader.easing="linear"
+			result.native_routed=int(result.get("native_routed",0))+1
+		else:
+			var slot: String="s"+str(roundi(end.x))
+			if not rail.sockets.has(slot) and rail.sockets.size()>=12:
+				rail={"id":"ann_rail"+str(rails.size()),"type":"group","sockets":{}}
+				rails.append(rail)
+			rail.sockets[slot]=[end.x,end.y]
+			leader.connection={"from":{"object":id,"socket":best.side},"to":{"object":rail.id,"socket":slot},"route":best.route}
+		additions.append(leader)
+		previous_routes.append({"start":annotation.start,"paths":paths})
 		result.routed+=1
 	if not additions.is_empty():
-		scene.objects.append_array(rails);scene.objects.append_array(additions)
+		for root in rails:
+			if not root.sockets.is_empty():scene.objects.append(root)
+		scene.objects.append_array(additions)
 	return result
+
+
+static func _face(rect: Rect2,side: String) -> Vector2:
+	var p:=rect.get_center()
+	match side:
+		"bottom":p.y=rect.end.y
+		"top":p.y=rect.position.y
+		"left":p.x=rect.position.x
+		"right":p.x=rect.end.x
+	return p

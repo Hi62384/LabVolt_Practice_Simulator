@@ -754,7 +754,7 @@ static func compile(raw: Variant) -> Dictionary:
 		var parent: String=object.get("parent","")
 		var visited: Array=[object.id]
 		while not parent.is_empty():
-			if visited.size()>4 or parent in visited or not objects.has(parent) or objects[parent].type!="group":return _fail("Invalid or cyclic object hierarchy.")
+			if visited.size()>6 or parent in visited or not objects.has(parent) or objects[parent].type!="group":return _fail("Invalid or cyclic object hierarchy.")
 			visited.append(parent)
 			parent=objects[parent].get("parent","")
 	if JSON.stringify(raw).to_utf8_buffer().size()>(MAX_BYTES_V2 if modern else MAX_BYTES):return _fail("Scene is too large.")

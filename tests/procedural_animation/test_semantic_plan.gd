@@ -235,6 +235,24 @@ func test_benchmarks() -> void:
 		records.append({"subject":source.title,"source_bytes":receipt.source_bytes,"expanded_bytes":receipt.expanded_bytes,"cold_ms":elapsed,"cached_ms":cache_elapsed,"layout_ok":receipt.get("layout_check",{}).get("ok",false)})
 	print("SEMANTIC_BENCHMARK "+JSON.stringify({"evidence":"authored fixture; no provider calls or token estimates","subjects":records}))
 
+func test_directed_views_and_native_focus() -> void:
+	var crowded: Dictionary={"title":"Inspect separated subjects","objects":[{"id":"large","shape":"box","size":[4,4]},{"id":"small","shape":"sphere","size":[.6,.6]},{"id":"other","shape":"box","size":[3,3]}],"beats":[{"say":"These are three independent examples.","focus":["large","small","other"],"intent":"comparison"},{"say":"Inspect the small round example in more detail.","focus":["small"],"intent":"inspect"}]}
+	var built:=Semantic.compile(crowded)
+	check(built.get("ok",false),"Independent views compile: "+str(built.get("error","")))
+	if built.get("ok",false):check(not built.receipt.framing.automatic_successive_views.is_empty(),"Small independent inspection gets automatic close-up")
+	var covered: Dictionary={"title":"An opaque obstruction","objects":[{"id":"panel","shape":"spatial","geometry":{"view":"front","parts":[{"id":"subject","shape":"sphere","size":[1,1,1]},{"id":"screen","shape":"box","size":[3,3,.3],"attach":"subject","side":"behind","material":"metal"}]}}],"beats":[{"say":"Inspect the named round subject behind the obstruction.","focus":["panel/subject"],"intent":"inspect","annotations":[{"target":"panel/subject","text":"Subject"}]}]}
+	var hidden:=Semantic.compile(covered)
+	check(hidden.get("ok",false),"Occlusion diagnostic retains a structurally safe scene: "+str(hidden.get("error","")))
+	if hidden.get("ok",false):check(hidden.receipt.layout_check.issues.any(func(issue):return issue.code=="native_focus_occluded"),"Native opaque box obstruction is diagnosed rather than approved")
+	covered.objects[0].geometry.parts[1].material="glass"
+	var clear:=Semantic.compile(covered)
+	check(clear.get("ok",false),"Transparent housing compiles")
+	if clear.get("ok",false):
+		check(not clear.receipt.layout_check.issues.any(func(issue):return issue.code=="native_focus_occluded"),"Transparent housing does not count as opaque occlusion")
+		check(int(clear.receipt.callouts.get("native_routed",0))==1,"Native part receives a screen-space leader")
+	var labeled:=Semantic.compile(atom())
+	check(labeled.get("ok",false) and labeled.receipt.automatic_annotations.size()>0,"Part names inferred from semantic identity at naming beats")
+
 func native_frames() -> void:
 	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
@@ -264,7 +282,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)
