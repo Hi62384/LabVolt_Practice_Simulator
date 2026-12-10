@@ -191,10 +191,6 @@ func _ready() -> void:
 	magnet.button_pressed=true
 	magnet.tooltip_text="Snap grid and compatible mechanical connections; independent of obstruction."
 	magnet.toggled.connect(func(on):view.snap_enabled=on;view.update_grid();view.refresh_placement_preview();_status())
-	var center_snap:=_button(constraints,"Center",func():pass)
-	center_snap.toggle_mode=true
-	center_snap.tooltip_text="Snap the incoming mounting center to the center of the pointed face."
-	center_snap.toggled.connect(func(on):view.surface_center_snap=on;view.refresh_placement_preview())
 	var obstruct:=_tool_button(constraints,"Obstruct","obstruct",func():pass)
 	build_only_controls.append(obstruct)
 	obstruct.toggle_mode=true;obstruct.button_pressed=true
@@ -1338,7 +1334,7 @@ func _number(field: String,axis: int,raw: float) -> void:
 		if part.id!=selection[0]:continue
 		if field=="dimensions":
 			var dimensions:=P.dimensions(part)
-			dimensions[axis]=raw/1000.0
+			dimensions[axis]=clampf(raw/1000.0,P.MIN_DIMENSION,P.MAX_DIMENSION)
 			candidate.parts[i]=Transforms.preserve_mount(part,P.normalize_dimensions(part,dimensions),blueprint)
 		else:part[field][axis]=raw if field=="rotation" else raw/1000.0
 	_apply(candidate,field+str(axis),false)
@@ -1824,7 +1820,8 @@ func _create_rotational_support(id: String) -> void:
 	candidate.parts.append_array([shaft,bearing])
 	var issue:=P.geometry_error(candidate.parts,[shaft.id,bearing.id],_definitions())
 	if not issue.is_empty():status.text="Cannot add support: "+issue;return
-	_apply(candidate,"",true)
+	var grouped:=P.grouped(P.with_contacts(candidate),[gear.id,shaft.id,bearing.id],"assembly","Rotational support")
+	_apply(grouped if not grouped.is_empty() else candidate,"",true)
 
 func _mount_gear(id: String,target_id: String) -> void:
 	var candidate:=blueprint.duplicate(true)

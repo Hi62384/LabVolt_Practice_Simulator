@@ -365,7 +365,7 @@ static func snap_on_surface(point: Vector3,basis: Basis,face_axis: int,origin: V
 
 ## New blocks can align their local Y to the exposed face; the surface's
 ## normal coordinate is never quantized.
-static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true,_obstruct: bool=false,center_surface: bool=false) -> Dictionary:
+static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true,obstruct: bool=false,center_surface: bool=false) -> Dictionary:
 	var candidate:=prototype.duplicate(true)
 	var hit:=ray_hit(origin,direction,parts,excluded)
 	var floor_hit: Variant=Plane(Vector3.UP,0.0).intersects_ray(origin,direction)
@@ -398,9 +398,57 @@ static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,p
 			candidate.rotation=encode(basis.get_euler()*180.0/PI)
 	# Never snap the resulting normal coordinate, even at coarse increments.
 	candidate.position=encode(point+n*support(basis,dimensions(candidate)*.5,n))
-	# Keep the exact targeted face. The caller validates this pose and blocks
-	# invalid placement instead of lifting it onto a neighboring obstacle.
+	if obstruct:return constrained_placement(candidate,parts,n,excluded)
 	return candidate
+
+## Resolve floor penetration along the surface tangent first. Search nearby
+## tangent positions, never silently switch to another supporting face.
+static func constrained_placement(part: Dictionary,parts: Array,normal: Vector3,excluded: Array=[]) -> Dictionary:
+	var candidate:=part.duplicate(true)
+	var n:=normal.normalized()
+	var tangent_up:=Vector3.UP-n*n.y
+	var deficit:=maxf(0.0,-world_bounds(candidate).position.y)
+	if deficit>EPS:
+		if tangent_up.y>1e-7:
+			candidate.position=encode(center(candidate)+tangent_up*deficit/tangent_up.y)
+		elif n.y>0.0:
+			candidate.position=encode(center(candidate)+n*deficit/n.y)
+		else:return candidate
+	var obstacles: Array=parts.filter(func(other):return other.id not in excluded and other.id!=candidate.id)
+	if _placement_clear(candidate,obstacles):return candidate
+	var best: Dictionary={}
+	var best_distance:=INF
+	var u:=tangent_up.normalized()
+	if u.is_zero_approx():u=Vector3.RIGHT-n*n.x
+	u=u.normalized()
+	var v:=n.cross(u).normalized()
+	var span:=maxf(.001,dimensions(candidate).length()*.5)
+	# Candidate displacements are based on actual obstacle extents, not grid
+	# steps. A short bounded search covers the adjacent face edges.
+	var offsets: Array=[Vector3.ZERO]
+	for obstacle in obstacles:
+		if relation(candidate,obstacle)!=1 or Mechanics.allowed_overlap(candidate,obstacle):continue
+		for direction in [u,-u,v,-v]:
+			var extent:=support(orientation(candidate),dimensions(candidate)*.5,direction)+support(orientation(obstacle),dimensions(obstacle)*.5,direction)
+			var shift:=extent-(center(candidate)-center(obstacle)).dot(direction)
+			if shift>=0.0 and shift<=span*2.0:offsets.append(direction*(shift+EPS))
+	for i in 8:
+		var angle:=TAU*float(i)/8.0
+		for factor in [.25,.5,1.0]:
+			offsets.append((u*cos(angle)+v*sin(angle))*span*factor)
+	for offset in offsets:
+		var trial:=candidate.duplicate(true)
+		trial.position=encode(center(candidate)+offset)
+		if offset.length_squared()>=best_distance or not _placement_clear(trial,obstacles):continue
+		best=trial;best_distance=offset.length_squared()
+	return best if not best.is_empty() else candidate
+
+static func _placement_clear(part: Dictionary,obstacles: Array) -> bool:
+	if world_bounds(part).position.y < -EPS:return false
+	for obstacle in obstacles:
+		if Mechanics.allowed_overlap(part,obstacle):continue
+		if relation(part,obstacle)==1:return false
+	return true
 
 ## Keep the snapped tangent coordinates, moving only along the hit surface
 ## normal until every intersecting oriented box has been cleared.
@@ -511,6 +559,17 @@ static func leaves(design: Dictionary,ids: Array) -> Array:
 		if map.has(id):queue.append_array(map[id].members)
 		else:result.append(id)
 	result.sort()
+	return result
+
+static func assembly_root(design: Dictionary,id: String) -> String:
+	var owner:=parents(design)
+	var groups:=group_map(design)
+	var result:=id
+	var visited: Dictionary={}
+	while owner.has(id) and not visited.has(id):
+		visited[id]=true
+		id=str(owner[id])
+		if groups.has(id) and groups[id].kind in ["assembly","rigid"]:result=id
 	return result
 
 static func expand_rigid(design: Dictionary,ids: Array) -> Array:

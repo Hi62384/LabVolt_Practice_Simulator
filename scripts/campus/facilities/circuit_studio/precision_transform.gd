@@ -199,7 +199,7 @@ static func resize_faces(before: Dictionary,id: String,requests: Array,definitio
 		var origin: Dictionary=working.parts[index]
 		var make:=func(fraction: float)->Dictionary:
 			var candidate:=working.duplicate(true)
-			candidate.parts[index]=P.face_resize(origin,int(request.axis),bool(request.positive),float(request.travel)*fraction)
+			candidate.parts[index]=P.face_resize(origin,int(request.axis),bool(request.positive),float(request.travel)*fraction,bool(request.get("symmetric",false)))
 			return candidate
 		if obstruct:
 			var swept:=sweep(working,[id],make,absf(float(request.travel)),definitions)
@@ -232,16 +232,16 @@ static func group_frame(parts: Array,ids: Array) -> Dictionary:
 			if maxf(n.x,maxf(n.y,n.z))<.999999:stretchable=false
 	return {"basis":basis,"bounds":bounds,"center":basis*bounds.get_center(),"stretchable":stretchable}
 
-static func _group_face_candidate(before: Dictionary,ids: Array,axis: int,positive: bool,travel: float) -> Dictionary:
+static func _group_face_candidate(before: Dictionary,ids: Array,axis: int,positive: bool,travel: float,symmetric: bool=false) -> Dictionary:
 	var frame:=group_frame(before.parts,ids)
 	if frame.is_empty():return before.duplicate(true)
 	var basis: Basis=frame.basis
 	var inverse:=basis.inverse()
 	var box: AABB=frame.bounds
 	var uniform: bool=not frame.stretchable
-	var factor:=clampf(1.0+travel/maxf(box.size[axis],P.MIN_DIMENSION),.001,1000.0)
+	var factor:=clampf(1.0+travel*(2.0 if symmetric else 1.0)/maxf(box.size[axis],P.MIN_DIMENSION),.001,1000.0)
 	var anchor:=box.get_center()
-	anchor[axis]=box.position[axis] if positive else box.end[axis]
+	if not symmetric:anchor[axis]=box.position[axis] if positive else box.end[axis]
 	var factors:=Vector3.ONE*factor if uniform else Vector3.ONE
 	factors[axis]=factor
 	var candidate:=before.duplicate(true)
@@ -269,7 +269,7 @@ static func resize_group_faces(before: Dictionary,ids: Array,requests: Array,def
 		if absf(float(request.travel))<1e-10:continue
 		var origin:=working
 		var make:=func(fraction: float)->Dictionary:
-			return _group_face_candidate(origin,ids,int(request.axis),bool(request.positive),float(request.travel)*fraction)
+			return _group_face_candidate(origin,ids,int(request.axis),bool(request.positive),float(request.travel)*fraction,bool(request.get("symmetric",false)))
 		var extent: AABB=frame.bounds
 		var motion:=absf(float(request.travel))*(maxf(1.0,extent.size.length()/maxf(extent.size[int(request.axis)],P.MIN_DIMENSION)) if not frame.stretchable else 1.0)
 		if obstruct:
@@ -281,7 +281,7 @@ static func resize_group_faces(before: Dictionary,ids: Array,requests: Array,def
 
 ## Preserve the mounting plane of functional packages during inspector edits.
 static func preserve_mount(original: Dictionary,target: Dictionary,design: Dictionary) -> Dictionary:
-	if original.type=="structural_block" or P.dimensions(original).is_equal_approx(P.dimensions(target)):return target
+	if P.dimensions(original).is_equal_approx(P.dimensions(target)):return target
 	var basis:=P.orientation(original)
 	var normal:=Vector3.ZERO
 	var priority:=-INF
@@ -295,10 +295,16 @@ static func preserve_mount(original: Dictionary,target: Dictionary,design: Dicti
 		var change:=absf(P.support(basis,P.dimensions(target)*.5,n)-P.support(basis,P.dimensions(original)*.5,n))
 		if change<=P.EPS:continue
 		if n.y>priority:normal=n;priority=n.y
-	if normal.is_zero_approx():return target
+	if normal.is_zero_approx():
+		var next:=target.duplicate(true)
+		var deficit:=maxf(0.0,-P.world_bounds(next).position.y)
+		if deficit>P.EPS:next.position=P.encode(P.center(next)+Vector3.UP*deficit)
+		return next
 	var next:=target.duplicate(true)
 	var change:=P.support(P.orientation(target),P.dimensions(target)*.5,normal)-P.support(basis,P.dimensions(original)*.5,normal)
 	next.position=P.encode(P.center(original)+normal*change)
+	var deficit:=maxf(0.0,-P.world_bounds(next).position.y)
+	if deficit>P.EPS:next.position=P.encode(P.center(next)+Vector3.UP*deficit)
 	return next
 
 ## Apply typed inspector geometry edits with the same swept rules as gizmos.
@@ -342,4 +348,9 @@ static func inspector_limit(before: Dictionary,after: Dictionary,id: String,key:
 			part=preserve_mount(original,part,before)
 		result.parts[index]=part
 		return result
+	# A typed dimension is an absolute target, not a mouse-travel budget.
+	# Shrinking a mounted box cannot cross an intervening obstacle if its
+	# final pose is valid; accept the requested value in one transaction.
+	if key.begins_with("dimensions") and original.type in ["structural_block","electrical"] and _error(before,after,[id],definitions).is_empty():
+		return {"design":after,"warning":"","fraction":1.0}
 	return sweep(before,[id],make,motion,definitions)

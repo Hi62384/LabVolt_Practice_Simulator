@@ -257,6 +257,7 @@ static func engagement(a: Dictionary,b: Dictionary) -> Dictionary:
 	var direction:=1.0 if alignment>=0.0 else -1.0
 	var efficiency:=minf(float(ap.get("efficiency",0.97)),float(bp.get("efficiency",0.97)))
 	if ak=="rack":
+		if bk=="rack":return {}
 		var inverted:=engagement(b,a)
 		if not inverted.is_empty():return _edge(a,b,"rack",1.0/float(inverted.ratio),efficiency)
 		return {}
@@ -463,6 +464,7 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 		result.position=_enc(_v(target.position)+axis(target)*clampf(axial,-reach,reach))
 		return result
 	if kind in ["spur_gear","helical_gear","internal_gear"] and target_kind in ["spur_gear","helical_gear","internal_gear"]:
+		if absf(axis(part).dot(axis(target)))<.98:return result
 		result.rotation=target.rotation.duplicate()
 		var distance:=absf(pitch_radius(result)-pitch_radius(target)) if "internal_gear" in [kind,target_kind] else pitch_radius(result)+pitch_radius(target)
 		var direction:=_v(result.position)-_v(target.position)
@@ -471,7 +473,8 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 		direction=direction.normalized()
 		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
 		var reach:=(_width(part)+_width(target))*0.5-minf(_width(part),_width(target))*0.25
-		result.position=_enc(_v(target.position)+direction*distance+axis(target)*clampf(axial,-reach,reach))
+		if absf(axial)>reach+maxf(float(result.parameters.module)*3.0,_width(result)):return part.duplicate(true)
+		result.position=_enc(_v(target.position)+direction*distance)
 		if kind=="spur_gear" and target_kind=="spur_gear":
 			# Involute teeth are centered at integer tooth phases. Rotate the
 			# follower by less than half a tooth so a tooth faces a gap.
@@ -626,7 +629,11 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 	if allowed_overlap(source,payload):return ""
 	# An offset gear is not a shaft-mounted follower. Coaxial gears are
 	# already handled by transmission edges, never implicit rigid payloads.
-	if str(payload.type) in GEARS and kind in GEARS:return ""
+	if str(payload.type) in GEARS and kind in GEARS:
+		# Coaxial pairs are solved in the transmission graph. Offset face
+		# bonds are rigid payloads, not free independently rotating gears.
+		if face==3 and payload.type!="rack" and kind!="rack" and _cap_intersects(source,payload,_v(source.dimensions).x*.5):return "rotor"
+		return ""
 	if kind in ["dc_motor","generator","servo"] and face==3 and _cap_intersects(source,payload,_shaft_radius(source)):return "rotor"
 	if kind=="solenoid" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*0.35):return "slider"
 	if kind=="hinge" and face not in [2,3]:

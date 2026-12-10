@@ -577,7 +577,7 @@ func _ray(at: Vector2) -> Array:
 
 func _placement(at: Vector2,prototype: Dictionary,excluded: Array=[],align:=true) -> Dictionary:
 	var ray:=_ray(at)
-	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align,obstruct_enabled,surface_center_snap)
+	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align,obstruct_enabled,Input.is_key_pressed(KEY_CTRL))
 
 func _preview_materials(node: Node) -> void:
 	if node is MeshInstance3D:
@@ -636,7 +636,7 @@ func _placement_preview(at: Vector2) -> void:
 	draft=P.scaled_part(draft,placement_multiplier)
 	draft.id="part:000000000000000000000000"
 	ghost=_placement(at,draft)
-	if not ghost.is_empty() and snap_enabled and not surface_center_snap and Mechanics.CATALOG.has(str(ghost.get("type"))):
+	if not ghost.is_empty() and snap_enabled and not Input.is_key_pressed(KEY_CTRL) and Mechanics.CATALOG.has(str(ghost.get("type"))):
 		var best:=INF
 		var snapped: Dictionary={}
 		var attraction:=maxf(.003,minf(.08,P.dimensions(ghost).length()*.4))
@@ -644,7 +644,7 @@ func _placement_preview(at: Vector2) -> void:
 		var pointed:=P.ray_hit(pointer_ray[0],pointer_ray[1],blueprint.parts)
 		for target in blueprint.parts:
 			if not Mechanics.CATALOG.has(str(target.get("type"))):continue
-			var pointed_gear: bool=pointed.get("id","")==target.id and target.type in Mechanics.GEARS and ghost.type in Mechanics.GEARS
+			var pointed_gear: bool=target.type in Mechanics.GEARS and ghost.type in Mechanics.GEARS
 			if P.world_bounds(target).grow(attraction).intersects(P.world_bounds(ghost)) or pointed_gear:
 				var requested:=ghost
 				var limit:=attraction
@@ -658,12 +658,12 @@ func _placement_preview(at: Vector2) -> void:
 						var radial: Vector3=point-P.center(target)
 						var pitch:=Mechanics.pitch_radius(target)
 						var module:=float(target.parameters.module)
-						if radial.length()>=maxf(module,pitch*.55):
+						if absf(radial.length()-pitch)<=maxf(Mechanics.pitch_radius(ghost),module*3.0) and radial.length()>=maxf(module,pitch*.55):
 							requested=ghost.duplicate(true)
 							requested.position=P.encode(point)
 							limit=maxf(attraction,Mechanics.pitch_radius(ghost)+module*2.0)
 				var candidate:=Mechanics.snap_to(requested,target)
-				if candidate.is_empty() or not Mechanics.allowed_overlap(candidate,target):continue
+				if candidate.is_empty() or (Mechanics.engagement(candidate,target).is_empty() if ghost.type in Mechanics.GEARS and target.type in Mechanics.GEARS else not Mechanics.allowed_overlap(candidate,target)):continue
 				var preview_parts: Array=blueprint.parts.duplicate()
 				preview_parts.append(candidate)
 				if obstruct_enabled and not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
@@ -767,7 +767,7 @@ func _ball_point(at: Vector2) -> Vector3:
 func _free_rotation(at: Vector2) -> Quaternion:
 	return Quaternion(_ball_point(press_at),_ball_point(at)).normalized()
 
-func _drag_proposal(at: Vector2,shift: bool) -> void:
+func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 	if selection.is_empty():return
 	var pivot:=_pivot(start)
 	var axis:=int(handle.get("axis",0))
@@ -820,8 +820,7 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 				var radial_axis:=0 if absf(planar.x)>=absf(planar.z) else 2
 				for i in 3:
 					if i==axis or (radial_pair and i!=radial_axis):continue
-					requests.append({"axis":i,"positive":true,"travel":planar[i]})
-					if shift:requests.append({"axis":i,"positive":false,"travel":planar[i]})
+					requests.append({"axis":i,"positive":true,"travel":planar[i],"symmetric":true})
 			var resized: Dictionary
 			if selection.size()==1:
 				resized=TransformTools.resize_faces(scale_reference,str(single.id),requests,_definitions(),obstruct_enabled)
@@ -870,7 +869,7 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 			if snap_enabled:travel=snappedf(travel,snap_step)
 			delta=basis[axis]*travel
 		else:
-			var normal:=basis[axis] if kind=="plane_move" else _support_normal()
+			var normal:=basis[axis] if kind=="plane_move" else drag_camera_basis.z
 			motion_plane=normal
 			delta=_plane_delta(at,pivot,normal)
 			if snap_enabled:
@@ -895,8 +894,8 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 		else:candidate=_moved(delta)
 		if selection.size()==1 and kind!="axis_move":
 			var raw:=_moved(delta)
-			if surface_center_snap and kind=="move":
-				var centered:=_center_move_snap(at,raw)
+			if (shift or ctrl) and kind=="move":
+				var centered:=_center_move_snap(at,raw,ctrl)
 				if centered!=raw:candidate=centered
 			elif snap_enabled:
 				# Evaluate attraction from the mouse's requested pose, not from
@@ -917,7 +916,7 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 	feedback.emit(("Release to confirm · "+("Right click to cancel" if warning.is_empty() else warning)) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
 
-func _center_move_snap(at: Vector2,candidate: Dictionary) -> Dictionary:
+func _center_move_snap(at: Vector2,candidate: Dictionary,centered: bool=true) -> Dictionary:
 	var moved: Dictionary=_part(selection[0],candidate)
 	var ray:=_ray(at)
 	var hit:=P.ray_hit(ray[0],ray[1],candidate.parts,selection)
@@ -925,11 +924,10 @@ func _center_move_snap(at: Vector2,candidate: Dictionary) -> Dictionary:
 	var target: Dictionary=_part(hit.id,candidate)
 	if target.is_empty():return candidate
 	var n: Vector3=hit.normal
-	var point:=P.center(target)+n*(Vector3(hit.point)-P.center(target)).dot(n)
+	var point: Vector3=P.center(target)+n*(Vector3(hit.point)-P.center(target)).dot(n) if centered else hit.point
 	var aligned:=moved.duplicate(true)
 	aligned.position=P.encode(point+n*P.support(P.orientation(moved),P.dimensions(moved)*.5,n))
-	var attraction:=maxf(.002,minf(.04,P.dimensions(moved).length()*.35))
-	if P.center(aligned).distance_to(P.center(moved))>attraction:return candidate
+	if obstruct_enabled:aligned=P.constrained_placement(aligned,candidate.parts,n,selection)
 	var trial:=candidate.duplicate(true)
 	_replace(trial,aligned)
 	if not P.geometry_error(trial.parts,selection,_definitions(),not obstruct_enabled).is_empty():return candidate
@@ -945,7 +943,9 @@ func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 		if target.id==moved.id or not Mechanics.CATALOG.has(str(target.type)):continue
 		if not P.world_bounds(target).grow(attraction).intersects(P.world_bounds(moved)):continue
 		var aligned:=Mechanics.snap_to(moved,target)
-		if not Mechanics.allowed_overlap(aligned,target):continue
+		if moved.type in Mechanics.GEARS and target.type in Mechanics.GEARS:
+			if Mechanics.engagement(aligned,target).is_empty():continue
+		elif not Mechanics.allowed_overlap(aligned,target):continue
 		var gap:=P.center(aligned).distance_to(P.center(moved))
 		if gap>best:continue
 		var trial:=candidate.duplicate(true)
@@ -995,7 +995,7 @@ func _finish_marquee(at: Vector2,add: bool,toggle: bool) -> void:
 				if not camera.is_position_behind(corner):projected=projected.expand(camera.unproject_position(corner))
 			if rect.intersects(projected,true):hits.append(part.id)
 	selection=marquee_base.duplicate() if add or toggle else []
-	for id in P.expand_rigid(blueprint,hits):
+	for id in P.expand_rigid(blueprint,hits.map(func(id):return P.assembly_root(blueprint,id))):
 		if toggle and id in marquee_base:selection.erase(id)
 		elif id not in selection:selection.append(id)
 	selection=P.expand_rigid(blueprint,selection)
@@ -1039,6 +1039,9 @@ func _gui_input(event: InputEvent) -> void:
 					if handle.is_empty():
 						var ray:=_ray(event.position)
 						var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+						var picked: String=str(hit.get("id",""))
+						if not picked.is_empty() and not event.double_click:picked=P.assembly_root(blueprint,picked)
+						var picked_ids: Array=P.leaves(blueprint,[picked]) if not picked.is_empty() else []
 						if hit.is_empty() and tool=="select":
 							marquee_active=true;marquee_origin=event.position;marquee_end=event.position
 							marquee_base=selection.duplicate()
@@ -1049,7 +1052,7 @@ func _gui_input(event: InputEvent) -> void:
 								var remove:=P.expand_rigid(blueprint,[hit.id])
 								selection=selection.filter(func(id):return id not in remove)
 							elif hit.id not in selection:selection.append(hit.id)
-						elif hit.id not in selection:selection=[hit.id]
+						elif event.double_click or not picked_ids.all(func(id):return id in selection):selection=picked_ids
 						selection=P.expand_rigid(blueprint,selection)
 						selection_changed.emit(selection.duplicate())
 						if not hit.is_empty() and not selection.is_empty() and hit.id in selection:
@@ -1105,7 +1108,7 @@ func _gui_input(event: InputEvent) -> void:
 		elif pressed:
 			if dragging or press_at.distance_to(event.position)>5.0:
 				dragging=true
-				_drag_proposal(event.position,event.shift_pressed)
+				_drag_proposal(event.position,event.shift_pressed,event.ctrl_pressed)
 		elif tool=="place" and not inspection_only:_placement_preview(event.position)
 		elif workspace=="build":
 			hovered_handle=_handle_at(event.position)

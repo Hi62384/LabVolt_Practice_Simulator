@@ -135,6 +135,7 @@ func _run() -> void:
 	edge=M.engagement(worm,wheel)
 	_check(not edge.is_empty() and is_equal_approx(absf(float(edge.ratio)),0.05),"Two-start worm to forty-tooth wheel reduction")
 	var rack:=_part("rack")
+	_check(M.engagement(rack,_part("rack")).is_empty(),"rack versus rack terminates without recursive engagement")
 	var rack_pinion:=_part("spur_gear",Vector3(0,0.216,0),{"teeth":12})
 	rack_pinion.rotation=[90,0,0]
 	edge=M.engagement(rack_pinion,rack)
