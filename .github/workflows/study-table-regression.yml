@@ -1,9 +1,10 @@
 name: Study table regressions
 on:
   push:
-    branches: [dev/study-tables-20261209]
+    branches: [dev/study-tables-20261209, dev/study-table-overhead-ui-20261209]
     paths:
       - 'scripts/campus/presentation/decor/social_rooms/quiet_study.gd'
+      - 'assets/campus/decor/social_rooms/study_desk_overhead.svg'
       - 'scripts/campus_integration.gd'
       - 'scripts/game.gd'
       - 'tests/campus/academics/test_study_room.gd'

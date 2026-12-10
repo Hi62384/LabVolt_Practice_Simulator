@@ -40,7 +40,7 @@ func run():
     if other!=chair:
      if not _check(Vector2(chair.position.x-other.position.x,chair.position.z-other.position.z).length()>.72,"Study room contract: Vector2(chair.position.x-other.position.x,chair.position.z-other.position.z).length()>.72"):return
   if not _check(count==8,"Study room contract: count==8"):return
- # Both real tabletop targets open the same empty local interface, while
+ # Both real tabletop targets open the decorated local desk interface, while
  # the ordinary role and physics collider remain available for placement.
  # The headless DisplayServer in Godot 4.5.1 discards mouse_set_mode
  # and always returns MOUSE_MODE_VISIBLE. A native run checks the
@@ -65,7 +65,20 @@ func run():
   game.current_target=table
   game.activate()
   if not _check(study.panel_open() and study.active_table==table,"Study room contract: study.panel_open() and study.active_table==table"):return
-  if not _check(study.panel_body.get_child_count()==0,"Study room contract: study.panel_body.get_child_count()==0"):return
+  if not _check(study.panel_body.get_child_count()==0,"reserved study workspace must remain empty"):return
+  if not _check(study.desk_view is TextureRect and study.desk_view.texture!=null,"decorated desk illustration is loaded"):return
+  if not _check(study.desk_view.texture.get_size()==Vector2(1600,800),"desk artwork has expected overhead aspect"):return
+  if not _check(study.table_caption.text==("Table %02d" % (study.tables.find(table)+1)),"desk header follows selected table"):return
+  if not _check(study.desk_view.mouse_filter==Control.MOUSE_FILTER_IGNORE and study.panel_body.mouse_filter==Control.MOUSE_FILTER_IGNORE,"art and empty workspace must not intercept future item controls"):return
+  # Containers sort on idle, so measure the actual frame after layout.
+  await process_frame
+  await process_frame
+  var art_rect: Rect2=study.desk_view.get_global_rect()
+  var workspace_rect: Rect2=study.panel_body.get_global_rect()
+  if not _check(art_rect.size.x>0 and art_rect.size.y>0 and absf(art_rect.size.aspect()-2.0)<.02,"desk illustration is fitted without stretching"):return
+  if not _check(art_rect.encloses(workspace_rect) and workspace_rect.size.x>0 and workspace_rect.size.y>0,"empty workspace stays aligned inside artwork"):return
+  if not _check(root.get_visible_rect().grow(1).encloses(art_rect),"desk art remains inside the viewport"):return
+  if not _check(root.get_visible_rect().grow(1).encloses(study.close_button.get_global_rect()),"Close is within viewport"):return
   if not _check(not game.player.enabled and game.front.in_game and not game.front.screen.visible,"opening the table must suspend controls without leaving gameplay"):return
   if has_display and not _check(Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"opening the table must release the cursor"):return
   # Gameplay shortcuts must not open another overlay behind the study UI.

@@ -9,6 +9,10 @@ var active_table: StaticBody3D
 var panel_layer: CanvasLayer
 var panel_body: Control
 var close_button: Button
+var desk_view: TextureRect
+var desk_frame: Control
+var table_caption: Label
+const DESK_ART := preload("res://assets/campus/decor/social_rooms/study_desk_overhead.svg")
 func build(campus: Node3D) -> bool:
  var room: Dictionary=campus.registry.get_room("study")
  if room.is_empty():return false
@@ -71,6 +75,7 @@ func interact(target: StaticBody3D) -> bool:
  if game.player.global_position.distance_to(target.global_position)>4.5:return true
  if not is_instance_valid(panel_layer):_build_panel()
  active_table=target
+ table_caption.text="Table %02d" % (tables.find(target)+1)
  game.release_mouse()
  panel_layer.show()
  return true
@@ -80,35 +85,89 @@ func _build_panel() -> void:
  panel_layer.name="StudyTableUI"
  panel_layer.layer=27
  add_child(panel_layer)
- var center:=CenterContainer.new()
- center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- center.mouse_filter=Control.MOUSE_FILTER_STOP
- panel_layer.add_child(center)
- var panel:=PanelContainer.new()
- panel.custom_minimum_size=Vector2(480,300)
- center.add_child(panel)
+
+ # An opaque 2D workspace, not a second camera or a live 3D render.
+ var screen:=Control.new()
+ screen.name="StudyWorkspace"
+ screen.mouse_filter=Control.MOUSE_FILTER_STOP
+ screen.theme=preload("res://scripts/ui/design_system/theme.gd").create()
+ panel_layer.add_child(screen)
+ screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ var backdrop:=ColorRect.new()
+ backdrop.color=Color("17242b")
+ backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ screen.add_child(backdrop)
+ backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
  var margin:=MarginContainer.new()
- for edge in ["left","right","top","bottom"]:margin.add_theme_constant_override("margin_"+edge,16)
- panel.add_child(margin)
+ screen.add_child(margin)
+ margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ for edge in ["left","right"]:margin.add_theme_constant_override("margin_"+edge,24)
+ for edge in ["top","bottom"]:margin.add_theme_constant_override("margin_"+edge,14)
  var column:=VBoxContainer.new()
- column.add_theme_constant_override("separation",12)
+ column.add_theme_constant_override("separation",8)
  margin.add_child(column)
+
  var header:=HBoxContainer.new()
+ header.custom_minimum_size.y=48
  column.add_child(header)
+ var identity:=VBoxContainer.new()
+ identity.add_theme_constant_override("separation",0)
+ identity.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+ header.add_child(identity)
  var title:=Label.new()
  title.text="Study Table"
- title.add_theme_font_size_override("font_size",22)
- title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
- header.add_child(title)
+ title.add_theme_font_size_override("font_size",24)
+ identity.add_child(title)
+ table_caption=Label.new()
+ table_caption.theme_type_variation="MutedLabel"
+ identity.add_child(table_caption)
  close_button=Button.new()
+ close_button.name="CloseStudyTable"
  close_button.text="Close"
+ close_button.tooltip_text="Return to the study room (Esc)"
+ close_button.custom_minimum_size=Vector2(104,40)
+ close_button.size_flags_vertical=Control.SIZE_SHRINK_CENTER
  header.add_child(close_button)
  close_button.pressed.connect(close_panel)
- # Future study features belong in this intentionally empty content area.
+
+ # A single aspect-fit frame keeps art and the reserved work area aligned
+ # on wide, tall and resized viewports; the illustration is never stretched.
+ var fit:=AspectRatioContainer.new()
+ fit.name="DeskAspectFit"
+ fit.ratio=2.0
+ fit.stretch_mode=AspectRatioContainer.STRETCH_FIT
+ fit.alignment_horizontal=AspectRatioContainer.ALIGNMENT_CENTER
+ fit.alignment_vertical=AspectRatioContainer.ALIGNMENT_CENTER
+ fit.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ column.add_child(fit)
+ desk_frame=Control.new()
+ desk_frame.name="DeskFrame"
+ desk_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ fit.add_child(desk_frame)
+ desk_view=TextureRect.new()
+ desk_view.name="DecoratedDesk"
+ desk_view.texture=DESK_ART
+ desk_view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+ desk_view.stretch_mode=TextureRect.STRETCH_SCALE
+ desk_view.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ desk_frame.add_child(desk_view)
+ desk_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+ # Blank, proportionally anchored area over the clear part of the desk.
+ # Future study widgets can be added here, separate from the illustration.
  panel_body=Control.new()
  panel_body.name="StudyContent"
- panel_body.size_flags_vertical=Control.SIZE_EXPAND_FILL
- column.add_child(panel_body)
+ panel_body.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ desk_frame.add_child(panel_body)
+ panel_body.anchor_left=.30
+ panel_body.anchor_top=.20
+ panel_body.anchor_right=.72
+ panel_body.anchor_bottom=.80
+ panel_body.offset_left=0
+ panel_body.offset_top=0
+ panel_body.offset_right=0
+ panel_body.offset_bottom=0
  panel_layer.hide()
 
 func panel_open() -> bool:
