@@ -43,22 +43,7 @@ static func _vector(node: Dictionary,programs: Dictionary,keys: Array,base: Vect
 	return Vector3(Spec.sample(node,programs,keys[0],inputs,time,base.x),Spec.sample(node,programs,keys[1],inputs,time,base.y),Spec.sample(node,programs,keys[2],inputs,time,base.z))
 
 static func _pose(compiled: Dictionary,inputs: Array,time: float) -> Dictionary:
-	var states: Dictionary={}
-	for node: Dictionary in compiled.order:
-		var programs: Dictionary=compiled.programs[node.id]
-		var parent: Dictionary=states.get(node.get("parent",""),{"transform":Transform3D.IDENTITY,"alpha":1.,"visible":true})
-		var position:=_vector(node,programs,["x","y","z"],Spec.v3(node.get("position",[0,0,0])),inputs,time).clamp(Vector3.ONE*-100.,Vector3.ONE*100.)
-		if node.has("attach"):position+=Spec.v3(compiled.indexed[node.parent].sockets[node.attach])
-		var rotation:=Basis.from_euler(_vector(node,programs,["rx","ry","rz"],Spec.v3(node.get("rotation",[0,0,0])),inputs,time)*PI/180.)
-		var scale:=_vector(node,programs,["sx","sy","sz"],Spec.v3(node.get("scale",[1,1,1])),inputs,time)
-		var zero: bool=node.type=="vector" and absf(scale.y)<.001
-		if node.type=="vector" and scale.y<0.:
-			scale.y=absf(scale.y);rotation=rotation*Basis(Quaternion(Vector3.RIGHT,PI))
-		scale=scale.clamp(Vector3.ONE*.01,Vector3.ONE*100.)
-		var transform: Transform3D=parent.transform*Transform3D(rotation*Basis.from_scale(scale),position)*Transform3D(Basis.IDENTITY,-Spec.v3(node.get("pivot",[0,0,0])))
-		var alpha: float=float(parent.alpha)*clampf(Spec.sample(node,programs,"alpha",inputs,time,float(node.get("alpha",1.))),0.,1.)
-		states[node.id]={"transform":transform,"alpha":alpha,"visible":bool(parent.visible) and alpha>.001 and not zero and time>=float(node.get("start",0.)) and time<float(node.get("end",INF))}
-	return states
+	return Spec.world_states(compiled,inputs,time)
 
 static func _matches(id: String,selected: Array,compiled: Dictionary) -> bool:
 	while not id.is_empty():

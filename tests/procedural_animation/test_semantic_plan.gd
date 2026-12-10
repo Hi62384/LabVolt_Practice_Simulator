@@ -219,7 +219,7 @@ static func economics_scene() -> Dictionary:
 
 func test_benchmarks() -> void:
 	var records: Array=[]
-	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene()]:
 		var fresh: Dictionary=source.duplicate(true)
 		fresh.title=str(fresh.title)+" (benchmark)"
 		var started:=Time.get_ticks_usec()
@@ -279,6 +279,37 @@ func test_mechanical_transmission() -> void:
 	var invalid:=source.duplicate(true);invalid.beats[1].actions.append({"op":"move","target":"driven","direction":"right","distance":.5})
 	check(not Semantic.compile(invalid).get("ok",false),"Moving a fixed-center belt pulley is rejected rather than disconnected")
 
+static func grip_scene() -> Dictionary:
+	return {"title":"A rigidly carried object","objects":[{"id":"panel","shape":"spatial","geometry":{"view":"front","parts":[{"id":"carrier","shape":"box","size":[1.3,1.2,1],"material":"metal"},{"id":"cargo","shape":"sphere","size":[.5,.5,.5],"beside":"carrier","side":"right","clearance":0.,"material":"copper"}]}}],"beats":[{"say":"The carrier holds the object after establishing contact.","focus":["panel/carrier","panel/cargo"],"intent":"inspect","actions":[{"op":"grab","target":"panel/cargo","carrier":"panel/carrier"}]},{"say":"As the carrier turns and moves, the held object travels with it.","focus":["panel/carrier","panel/cargo"],"intent":"process","actions":[{"op":"rotate","target":"panel/carrier","axis":"z","by":90},{"op":"move","target":"panel/carrier","direction":"above","distance":1.}]},{"say":"After release the object stays at its last position as the carrier moves away.","focus":["panel/cargo","panel/carrier"],"intent":"process","actions":[{"op":"release","target":"panel/cargo"},{"op":"move","target":"panel/carrier","direction":"left","distance":1.5}]}]}
+
+func test_rigid_grasp() -> void:
+	var source:=grip_scene()
+	var built:=compile_fixture(source)
+	if built.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Timed grasp uses production spatial document")
+	if player.scene.is_empty():return
+	var ids: Dictionary=built.receipt.identities
+	var native: Dictionary=player.compiled.spatial_scenes[ids.panel.body]
+	var held: String=ids["panel/cargo"].spatial_part
+	var carrier: String=ids["panel/carrier"].spatial_part
+	var spatial: Script=preload("res://scripts/procedural_animation/spatial_document.gd")
+	var initial: Dictionary=spatial.world_states(native,player.inputs,0.)
+	var expected_offset: Vector3=initial[carrier].transform.basis.orthonormalized().transposed()*(initial[held].transform.origin-initial[carrier].transform.origin)
+	for at in [0.,4.,5.,6.,7.99]:
+		player.seek(float(at))
+		var states: Dictionary=spatial.world_states(native,player.inputs,float(at))
+		var actual: Vector3=states[carrier].transform.basis.orthonormalized().transposed()*(states[held].transform.origin-states[carrier].transform.origin)
+		check(actual.distance_to(expected_offset)<.002,"Held object maintains rigid local contact at "+str(at))
+	var released: Dictionary=spatial.world_states(native,player.inputs,8.)
+	var ending: Dictionary=spatial.world_states(native,player.inputs,12.)
+	check(released[held].transform.is_equal_approx(ending[held].transform),"Released object holds its deterministic endpoint")
+	check(not released[carrier].transform.is_equal_approx(ending[carrier].transform),"Carrier independently moves away after release")
+	var invalid:=source.duplicate(true);invalid.objects[0].geometry.parts[1].clearance=3.
+	check(not Semantic.compile(invalid).get("ok",false),"Remote grasp is rejected")
+	invalid=source.duplicate(true);invalid.beats[2].actions.append({"op":"move","target":"panel/cargo","direction":"right","distance":1.})
+	check(not Semantic.compile(invalid).get("ok",false),"Competing held-object transforms are rejected")
+
 func native_frames() -> void:
 	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
@@ -308,7 +339,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

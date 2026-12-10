@@ -295,6 +295,8 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 			if records.has(qualified) or targets.has(qualified):return fail(owner,"Duplicate generated asset joint "+qualified)
 			targets[qualified]=made.aliases[alias];meshes[qualified]=made.aliases[alias]
 	var prefix:=owner+"/"
+	var grip_events: Array=[]
+	var exploded: Dictionary={}
 	var first_shows: Dictionary={}
 	for index in beats.size():
 		for id in beats[index].get("show",[]):
@@ -316,11 +318,59 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		for action in beat.get("actions",[]):
 			if not action is Dictionary or not action.get("target") is String or not action.target.begins_with(prefix):continue
 			var name: String=action.target.trim_prefix(prefix)
-			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to"]):return fail(owner,"Invalid spatial action.")
+			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface"]):return fail(owner,"Invalid spatial action.")
 			var node: Dictionary=targets[name]
 			var axis: String=str(action.get("axis","y"))
 			if axis not in AXES:return fail(owner,"Action axis is x, y or z.")
 			match str(action.get("op","")):
+				"grab","release":
+					if not records.has(name) or node.has("parent") or node.type!="group":return fail(owner,"Timed rigid grip targets an independent spatial object.")
+					var event: Dictionary={"op":action.op,"target":name,"at":at}
+					if action.op=="grab":
+						if not action.get("carrier") is String or not action.carrier.begins_with(prefix):return fail(owner,"Grab names a carrier in the same spatial region.")
+						var carrier: String=action.carrier.trim_prefix(prefix)
+						if not targets.has(carrier) or carrier==name:return fail(owner,"Unknown or identical grip carrier.")
+						event.carrier=carrier
+					grip_events.append(event)
+				"explode","reassemble":
+					if not records.has(name):return fail(owner,"Exploded inspection needs a physical assembly.")
+					if action.op=="explode" and (exploded.has(name) or not Spec.number(action.get("factor",1.7),1.1,3.)):return fail(owner,"Explosion factor is 1.1–3 and the assembly must be assembled.")
+					if action.op=="reassemble" and not exploded.has(name):return fail(owner,"Reassembly needs a previous exploded view.")
+					var children: Array=[]
+					for child_name in records:
+						if records[child_name].parent==node.id:children.append(child_name)
+					if children.is_empty():return fail(owner,"No directly attached physical parts to separate.")
+					for child_name in children:
+						var child: Dictionary=targets[child_name]
+						var original: Vector3=records[child_name].position
+						var current:=Vector3(_base(child,"x"),_base(child,"y"),_base(child,"z"))
+						if action.op=="explode" and not current.is_equal_approx(original):return fail(owner,"Exploded inspection requires an assembled starting pose.")
+						if action.op=="explode" and original.length_squared()<.00001:return fail(owner,"A centered part has no unique separation direction. Specify its actual slide/translation instead.")
+						var next: Vector3=original*float(action.get("factor",1.7)) if action.op=="explode" else original
+						for n in 3:
+							var channel: String=["x","y","z"][n]
+							if not is_equal_approx(current[n],next[n]) and not _track(child,channel,at,end,next[n]):return fail(owner,"Conflicting assembly separation.")
+					if action.op=="explode":exploded[name]=true
+					else:exploded.erase(name)
+				"surface_slide":
+					if not records.has(name) or not action.get("surface") is String or not action.surface.begins_with(prefix):return fail(owner,"Surface slide needs an attached object and its declared planar support.")
+					var surface_name: String=action.surface.trim_prefix(prefix)
+					if not records.has(surface_name) or records[name].relation!="attach" or records[name].target!=surface_name or records[surface_name].raw.shape!="box":return fail(owner,"Surface slide needs attachment to a planar box face.")
+					var raw_part: Dictionary=records[name].raw
+					var normal: Vector3=SIDES[raw_part.get("side","right")]
+					var direction: Variant=SIDES.get(action.get("direction","right"))
+					if not direction is Vector3 or direction==Vector3.ZERO or normal==Vector3.ZERO or absf(normal.dot(direction))>.0001 or not Spec.number(action.get("distance",1.),.01,12.) or float(raw_part.get("clearance",0.))>.0001:return fail(owner,"Slide direction must be tangential to a touching support face.")
+					var support_size: Vector3=records[surface_name].size
+					var child_size: Vector3=records[name].size
+					var basis:=Basis.from_euler(Spec.v3(raw_part.get("rotation",[0,0,0]))*PI/180.)
+					var extent:=basis.x.abs()*child_size.x+basis.y.abs()*child_size.y+basis.z.abs()*child_size.z
+					if node.get("tracks",{}).keys().any(func(channel):return channel in ["rx","ry","rz","sx","sy","sz"]):return fail(owner,"Changing the slider's orientation or scale would break planar contact.")
+					var previous:=Vector3(_base(node,"x"),_base(node,"y"),_base(node,"z"))
+					var next: Vector3=previous+direction*float(action.get("distance",1.))
+					for n in 3:
+						if absf(normal[n])<.001 and absf(next[n])+extent[n]*.5>support_size[n]*.5+.001:return fail(owner,"The slide would leave the support face.")
+						var channel: String=["x","y","z"][n]
+						if not is_equal_approx(previous[n],next[n]) and not _track(node,channel,at,end,next[n]):return fail(owner,"Conflicting surface motion.")
 				"wave":
 					if not (name.ends_with(".left_arm") or name.ends_with(".right_arm")):return fail(owner,"Wave targets a reusable human's left_arm or right_arm.")
 					var actor:=name.get_slice(".",0)
@@ -357,9 +407,77 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					var channel: String={"flow":"progress","deform":"deform","section":"cut_offset"}[op]
 					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices")) or (op=="section" and not mesh.has("cut")) or not Spec.number(action.get("to"),-10. if op=="section" else 0.,10. if op in ["section","flow"] else 1.) or not _track(mesh,channel,at,end,float(action.to)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
 				_:return fail(owner,"Unsupported spatial action "+str(action.get("op","")))
+	var grip_receipt:=_build_grips(grip_events,records,targets,nodes,float(beats.size())*beat_seconds)
+	if not grip_receipt.ok:return grip_receipt
 	var view: String=str(raw.get("view","auto"))
 	var camera:=_camera(records,groups,"isometric" if view=="auto" else view)
 	if camera.is_empty():return fail(owner,"Assembly motion exceeds the bounded spatial camera extent.")
 	var aliases: Dictionary={}
 	for name in targets:aliases[prefix+str(name)]=targets[name].id
-	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"auto_view":view=="auto","camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
+	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"timed_grips":grip_receipt.get("windows",[]),"auto_view":view=="auto","camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
+
+
+## Compile a grip from an already established contact pose. Preserve the
+## exact relative transform throughout carrier movement, including rotation.
+## Release is a deterministic endpoint, not an integration-dependent event.
+static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,nodes: Array,duration: float) -> Dictionary:
+	if events.is_empty():return {"ok":true,"windows":[]}
+	if events.size()>24:return fail("grips","At most 12 grab/release windows.")
+	var indexed: Dictionary={}
+	var programs: Dictionary={}
+	for node in nodes:indexed[node.id]=node;programs[node.id]={}
+	var pending: Dictionary={}
+	var windows: Array=[]
+	var target_names: Array=[]
+	for event in events:
+		if event.target not in target_names:target_names.append(event.target)
+	for name in target_names:
+		var target: Dictionary=targets[name]
+		for channel in ["x","y","z","rx","ry","rz","sx","sy","sz"]:
+			if target.get("tracks",{}).has(channel) or target.get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform actions.")
+	# Pair exact authored beat events; an unreleased grip remains attached
+	# until scene end. The carrier cannot itself be a timed held object.
+	for event in events:
+		var name: String=event.target
+		if event.op=="grab":
+			if pending.has(name):return fail("grips","Release the existing grasp before grabbing again.")
+			var carrier: Dictionary=targets[event.carrier]
+			var id: String=carrier.id
+			while not id.is_empty():
+				var ancestor: Dictionary=indexed[id]
+				if target_names.any(func(target_name):return targets[target_name].id==id) or ["x","y","z","rx","ry","rz","sx","sy","sz"].any(func(channel):return ancestor.get("bindings",{}).has(channel)):return fail("grips","Carrier must be a track-driven part outside all held-object subtrees.")
+				id=str(ancestor.get("parent",""))
+			pending[name]=event
+		else:
+			if not pending.has(name) or float(event.at)<=float(pending[name].at):return fail("grips","Release must follow a grab in a later beat.")
+			windows.append({"target":name,"carrier":pending[name].carrier,"start":pending[name].at,"end":event.at})
+			pending.erase(name)
+	for name in pending:windows.append({"target":name,"carrier":pending[name].carrier,"start":pending[name].at,"end":duration})
+	windows.sort_custom(func(a,b):return float(a.start)<float(b.start))
+	var receipts: Array=[]
+	for window in windows:
+		var arranged:=Spec.order_nodes(nodes,indexed)
+		if not arranged.ok:return arranged
+		var compiled: Dictionary={"order":arranged.order,"indexed":indexed,"programs":programs}
+		var target: Dictionary=targets[window.target]
+		var carrier: Dictionary=targets[window.carrier]
+		if target.get("grips",[]).size()>=4:return fail("grips","One held object supports at most four rigid grasps.")
+		var states:=Spec.world_states(compiled,[],float(window.start))
+		var held_pose: Transform3D=states[target.id].transform
+		var carrier_pose: Transform3D=states[carrier.id].transform
+		var target_size: Vector3=records[window.target].size
+		var carrier_size: Vector3=records[window.carrier].size if records.has(window.carrier) else Spec.v3(carrier.get("size",[1,1,1]))
+		# Refuse remote grabs. This conservative bounding reach is not a
+		# contact-physics solver; actual depicted contact is independently reviewed.
+		var reach: float=(target_size.length()*held_pose.basis.get_scale().length()/sqrt(3.)+carrier_size.length()*carrier_pose.basis.get_scale().length()/sqrt(3.))*.5+.08
+		if held_pose.origin.distance_to(carrier_pose.origin)>reach:return fail("grips","Establish physical contact before grabbing; remote attachment is not inferred.")
+		var orientation:=carrier_pose.basis.orthonormalized()
+		var relative:=orientation.transposed()*held_pose.basis.orthonormalized()
+		var offset:=orientation.transposed()*(held_pose.origin-carrier_pose.origin)
+		var grip: Dictionary={"start":window.start,"end":window.end,"carrier":carrier.id,"offset":arr(offset),"rotation":arr(relative.get_euler()*180./PI)}
+		var end_states:=Spec.world_states(compiled,[],float(window.end))
+		var release:=Spec.active_grip_transform(grip,end_states[carrier.id].transform,Spec.v3(target.get("scale",[1,1,1])))
+		grip.release_position=arr(release.origin);grip.release_rotation=arr(release.basis.orthonormalized().get_euler()*180./PI)
+		target.get_or_add("grips",[]).append(grip)
+		receipts.append({"target":window.target,"carrier":window.carrier,"start":window.start,"end":window.end,"release_position":grip.release_position,"mode":"rigid illustrative grasp; track-driven carrier, no remote snap"})
+	return {"ok":true,"windows":receipts}

@@ -93,6 +93,11 @@ func apply_state(inputs: Array,time: float) -> void:
 			vector_scale.y=clampf(evaluated_scale.y,.001,100.)
 			transform_node.scale=vector_scale
 		content.position=-Spec.v3(node.get("pivot",[0,0,0]))
+		if node.has("grips"):
+			var grip:=Spec.grip_at(node,time)
+			if not grip.is_empty():
+				var carrier: Node3D=entries[grip.carrier].content
+				transform_node.transform=Spec.grip_transform(grip,carrier.global_transform,transform_node.scale,time)
 		entry.alpha=parent_alpha*clampf(Spec.sample(node,programs,"alpha",inputs,time,float(node.get("alpha",1.))),0.,1.)
 		transform_node.visible=time>=float(node.get("start",0.)) and time<float(node.get("end",INF)) and float(entry.alpha)>.001 and not zero_vector
 		var paint:=Color(str(node.get("color","82c8dc")));paint.a*=float(entry.alpha)

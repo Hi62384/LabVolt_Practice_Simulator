@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform","inner_radius","angle_start","angle_span","segments","caps","repeat"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform","inner_radius","angle_start","angle_span","segments","caps","repeat","grips"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -168,7 +168,10 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if not number(node.get("deform",0.),0.,1.):return failure("Invalid deformation weight.")
 		var checked:=channels(node,NODE_CHANNELS,names,duration)
 		if not checked.ok:return checked
-		motion=motion or checked.motion or node.has("start") or node.has("end")
+		if node.has("grips"):
+			var error:=grip_error(node,duration)
+			if not error.is_empty():return failure("Spatial node "+str(node.id)+": "+error)
+		motion=motion or checked.motion or node.has("start") or node.has("end") or node.has("grips")
 		programs[node.id]=checked.programs
 		match str(node.type):
 			"group":pass
@@ -238,9 +241,20 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 				triangles+=2*int(resolution[0])*int(resolution[1])
 		if triangles>12000:return failure("Spatial triangle budget exceeded at "+str(node.id)+": "+str(triangles)+"/12000 estimated triangles. Simplify repeated geometry or reduce particle counts.")
 		indexed[node.id]=node
-	var ordered: Array=[]
 	for id in camera.get("frame_ids",[]):
 		if not indexed.has(id):return failure("Camera frame_ids contains unknown node: "+str(id))
+	var arranged:=order_nodes(nodes,indexed)
+	if not arranged.ok:return arranged
+	var compiled: Dictionary={"ok":true,"spec":raw,"order":arranged.order,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"paths":paths,"triangles":triangles,"motion":motion,"repeat_instances":expanded.instances}
+	var grip_validation:=validate_grips(compiled,names.size())
+	if not grip_validation.ok:return grip_validation
+	compiled.grip_count=grip_validation.count
+	return compiled
+
+## Union of static parent and potential timed-carrier dependencies. A
+## dependency cycle at any point is rejected before a runtime node exists.
+static func order_nodes(nodes: Array,indexed: Dictionary) -> Dictionary:
+	var ordered: Array=[]
 	var depths: Dictionary={}
 	while ordered.size()<nodes.size():
 		var before:=ordered.size()
@@ -248,13 +262,106 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			if depths.has(node.id):continue
 			var parent: String=node.get("parent","")
 			if not parent.is_empty() and not depths.has(parent):continue
+			if node.get("grips",[]).any(func(grip):return not depths.has(grip.carrier)):continue
 			if node.has("attach") and not indexed[parent].get("sockets",{}).has(node.attach):return failure("Unknown spatial socket.")
 			var depth:=0 if parent.is_empty() else int(depths[parent])+1
 			if depth>6:return failure("Spatial hierarchy is too deep.")
 			depths[node.id]=depth
 			ordered.append(node)
-		if before==ordered.size():return failure("Unknown or cyclic spatial parent.")
-	return {"ok":true,"spec":raw,"order":ordered,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"paths":paths,"triangles":triangles,"motion":motion,"repeat_instances":expanded.instances}
+		if before==ordered.size():return failure("Unknown or cyclic spatial parent/carrier.")
+	return {"ok":true,"order":ordered}
+
+static func grip_error(node: Dictionary,duration: float) -> String:
+	var windows: Variant=node.grips
+	if node.type!="group" or node.has("parent") or node.has("attach") or v3(node.get("pivot",[0,0,0])).length_squared()>.000001 or not windows is Array or windows.is_empty() or windows.size()>4:return "Timed grips need an independent transform group, with 1–4 windows and no shifted pivot."
+	for channel in ["x","y","z","rx","ry","rz","sx","sy","sz"]:
+		if node.get("tracks",{}).has(channel) or node.get("bindings",{}).has(channel):return "A gripped object cannot also have independent transform tracks."
+	var last:=-1.
+	for grip in windows:
+		if not grip is Dictionary or not known(grip,["start","end","carrier","offset","rotation","release_position","release_rotation"]) or not identity(grip.get("carrier")) or grip.carrier==node.id:return "Invalid timed rigid-grip fields."
+		if not number(grip.get("start"),0.,duration) or not number(grip.get("end"),float(grip.start)+.00001,duration) or float(grip.start)<last:return "Grip windows must be increasing and nonoverlapping."
+		if not vector(grip.get("offset"),3) or not vector(grip.get("release_position"),3) or not vector(grip.get("rotation"),3,-3600.,3600.) or not vector(grip.get("release_rotation"),3,-3600.,3600.):return "Grip transforms must be finite bounded coordinates and rotations."
+		last=float(grip.end)
+	return ""
+
+static func grip_at(node: Dictionary,time: float) -> Dictionary:
+	var selected: Dictionary={}
+	for window: Dictionary in node.get("grips",[]):
+		if time<float(window.start):break
+		selected=window
+	return selected
+
+static func active_grip_transform(grip: Dictionary,carrier: Transform3D,scale: Vector3) -> Transform3D:
+	# Rigid coupling: carrier orientation and position determine the grasp,
+	# but scaling a hand/handle never stretches the held object's dimensions.
+	var orientation:=carrier.basis.orthonormalized()
+	var relative:=Basis.from_euler(v3(grip.rotation)*PI/180.)
+	return Transform3D(orientation*relative*Basis.from_scale(scale),carrier.origin+orientation*v3(grip.offset))
+
+static func grip_transform(grip: Dictionary,carrier: Transform3D,scale: Vector3,time: float) -> Transform3D:
+	if time<float(grip.end):return active_grip_transform(grip,carrier,scale)
+	return Transform3D(Basis.from_euler(v3(grip.release_rotation)*PI/180.)*Basis.from_scale(scale),v3(grip.release_position))
+
+static func _vector(node: Dictionary,programs: Dictionary,keys: Array,base: Vector3,inputs: Array,time: float) -> Vector3:
+	return Vector3(sample(node,programs,keys[0],inputs,time,base.x),sample(node,programs,keys[1],inputs,time,base.y),sample(node,programs,keys[2],inputs,time,base.z))
+
+## Pure deterministic transforms, also used by the layout director. Normal
+## native rendering stays on its efficient Node3D transform path; the same
+## exact grip kernel is used by both paths, with no frame-step integration.
+static func world_states(compiled: Dictionary,inputs: Array,time: float) -> Dictionary:
+	var states: Dictionary={}
+	for node: Dictionary in compiled.order:
+		var programs: Dictionary=compiled.programs[node.id]
+		var parent: Dictionary=states.get(node.get("parent",""),{"transform":Transform3D.IDENTITY,"alpha":1.,"visible":true})
+		var position:=_vector(node,programs,["x","y","z"],v3(node.get("position",[0,0,0])),inputs,time).clamp(Vector3.ONE*-100.,Vector3.ONE*100.)
+		if node.has("attach"):position+=v3(compiled.indexed[node.parent].sockets[node.attach])
+		var rotation:=Basis.from_euler(_vector(node,programs,["rx","ry","rz"],v3(node.get("rotation",[0,0,0])),inputs,time)*PI/180.)
+		var scale:=_vector(node,programs,["sx","sy","sz"],v3(node.get("scale",[1,1,1])),inputs,time)
+		var zero: bool=node.type=="vector" and absf(scale.y)<.001
+		if node.type=="vector" and scale.y<0.:
+			scale.y=absf(scale.y);rotation=rotation*Basis(Quaternion(Vector3.RIGHT,PI))
+		var original_y:=scale.y
+		scale=scale.clamp(Vector3.ONE*.01,Vector3.ONE*100.)
+		if node.type=="vector" and not zero:scale.y=clampf(original_y,.001,100.)
+		var transform: Transform3D=parent.transform*Transform3D(rotation*Basis.from_scale(scale),position)*Transform3D(Basis.IDENTITY,-v3(node.get("pivot",[0,0,0])))
+		if node.has("grips"):
+			var grip:=grip_at(node,time)
+			if not grip.is_empty():transform=grip_transform(grip,states[grip.carrier].transform,scale,time)
+		var alpha: float=float(parent.alpha)*clampf(sample(node,programs,"alpha",inputs,time,float(node.get("alpha",1.))),0.,1.)
+		states[node.id]={"transform":transform,"alpha":alpha,"visible":bool(parent.visible) and alpha>.001 and not zero and time>=float(node.get("start",0.)) and time<float(node.get("end",INF))}
+	return states
+
+static func _same_pose(a: Transform3D,b: Transform3D) -> bool:
+	return a.origin.distance_to(b.origin)<.002 and a.basis.x.distance_to(b.basis.x)<.002 and a.basis.y.distance_to(b.basis.y)<.002 and a.basis.z.distance_to(b.basis.z)<.002
+
+## Ensure the serialized release transform is not a forged discontinuity.
+## Historical carrier transforms are track-only: no time-dependent external
+## parameter or formula can invalidate the saved deterministic endpoint.
+static func validate_grips(compiled: Dictionary,input_count: int) -> Dictionary:
+	var count:=0
+	var inputs: Array=[]
+	inputs.resize(input_count);inputs.fill(0.)
+	for node: Dictionary in compiled.order:
+		if not node.has("grips"):continue
+		var scale:=v3(node.get("scale",[1,1,1]))
+		var previous:=Transform3D(Basis.from_euler(v3(node.get("rotation",[0,0,0]))*PI/180.)*Basis.from_scale(scale),v3(node.get("position",[0,0,0])))
+		for grip: Dictionary in node.grips:
+			var id: String=grip.carrier
+			while not id.is_empty():
+				if not compiled.indexed.has(id):return failure("Unknown grip carrier.")
+				var ancestor: Dictionary=compiled.indexed[id]
+				if ancestor.has("grips") or ["x","y","z","rx","ry","rz","sx","sy","sz"].any(func(channel):return ancestor.get("bindings",{}).has(channel)):return failure("Grip carriers need a deterministic track-driven hierarchy without nested timed grips.")
+				id=str(ancestor.get("parent",""))
+			var start_states:=world_states(compiled,inputs,float(grip.start))
+			var starting: Transform3D=active_grip_transform(grip,start_states[grip.carrier].transform,scale)
+			if not _same_pose(previous,starting):return failure("Rigid grip would jump at its starting event.")
+			var end_states:=world_states(compiled,inputs,float(grip.end))
+			var end_pose:=active_grip_transform(grip,end_states[grip.carrier].transform,scale)
+			var release:=grip_transform(grip,end_states[grip.carrier].transform,scale,float(grip.end))
+			if not _same_pose(end_pose,release):return failure("Rigid grip release pose does not match its carrier endpoint.")
+			previous=release;count+=1
+			if count>12:return failure("Spatial timed grip budget exceeded.")
+	return {"ok":true,"count":count}
 
 static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Array,time: float,base: float) -> float:
 	if programs.has(key):return Formula.value(programs[key],inputs,base)
@@ -273,6 +380,7 @@ static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Arra
 static func state_signature(compiled: Dictionary,inputs: Array,time: float) -> Array:
 	var result: Array=[]
 	var visibility: Dictionary={}
+	var grip_states: Dictionary=world_states(compiled,inputs,time) if int(compiled.get("grip_count",0))>0 else {}
 	for node: Dictionary in compiled.order:
 		var parent:=str(node.get("parent",""))
 		var programs: Dictionary=compiled.programs[node.id]
@@ -281,6 +389,13 @@ static func state_signature(compiled: Dictionary,inputs: Array,time: float) -> A
 		visibility[node.id]=visible
 		result.append([node.id,visible])
 		if not visible:continue
+		if node.has("grips") and grip_states.has(node.id):
+			var pose: Transform3D=grip_states[node.id].transform
+			result.append([node.id,"grip_x",pose.origin.x])
+			result.append([node.id,"grip_y",pose.origin.y])
+			result.append([node.id,"grip_z",pose.origin.z])
+			for axis in 3:
+				for component in 3:result.append([node.id,"grip_basis_%d_%d"%[axis,component],pose.basis[axis][component]])
 		for key in NODE_CHANNELS:
 			if not programs.has(key) and not node.get("tracks",{}).has(key):continue
 			result.append([node.id,key,sample(node,programs,key,inputs,time,0.)])
