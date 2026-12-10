@@ -30,6 +30,8 @@ func _find_button(parent: Node,title: String) -> Button:
 	return null
 
 func _run() -> void:
+	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
+	root.size=Vector2i(1280,800)
 	var design:=P.empty("Precision fixture")
 	var base: Dictionary=design.parts[0]
 	var second:=P.block("aluminum",Vector3(0,.35,0),Vector3(.2,.1,.2))
@@ -64,6 +66,32 @@ func _run() -> void:
 	check(absf(float(editor._rounded(0.0000003))-0.0000003)<1e-12,"scientific display preserves miniature component volume")
 	for i in 3:await process_frame
 	check(editor.placement_bar.size.y<64.0 and editor.view.size.y>=120.0 and editor.view.viewport.get_instance_id()==persistent_viewport,"placement scale remains a compact row without consuming the viewport")
+	# Placement material details used to pin the inspector at its minimum.
+	# Check actual sizes, not only scrollbar flags, before the native suite.
+	for index in [0,2]:
+		var divider: SplitContainer=editor.layout_splits[index]
+		var left: Control=divider.get_child(0)
+		var right: Control=divider.get_child(1)
+		var original_offset:=divider.split_offset
+		var original_left:=left.size.x
+		var original_right:=right.size.x
+		divider.split_offset=original_offset-40
+		for frame in 3:await process_frame
+		check(left.size.x<original_left-2.0,"split %d left side can shrink (%s -> %s, min %s)"%[index,original_left,left.size.x,left.get_combined_minimum_size().x])
+		divider.split_offset=original_offset+40
+		for frame in 3:await process_frame
+		check(right.size.x<original_right-2.0,"split %d right side can shrink (%s -> %s, min %s)"%[index,original_right,right.size.x,right.get_combined_minimum_size().x])
+		var scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
+		check(editor.inspector.get_rect().end.x<=scroll.size.x+1.0,"inspector reflows rather than overflowing after splitter movement")
+		divider.split_offset=original_offset
+		for frame in 3:await process_frame
+	root.size=Vector2i(960,600)
+	for frame in 5:await process_frame
+	var compact_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
+	check(editor.view.size.x>=150.0 and editor.view.size.y>=120.0,"compact layout preserves construction viewport")
+	check(editor.inspector.get_rect().end.x<=compact_scroll.size.x+1.0,"compact inspector remains within vertical scroll area")
+	root.size=Vector2i(1280,800)
+	for frame in 4:await process_frame
 	editor._choose_catalogue("battery")
 	editor._functional_change("value",8.0)
 	check(is_equal_approx(float(E.entry(editor.view.prototype).value),8.0),"electrical prototype rating configured before placement")
@@ -80,6 +108,30 @@ func _run() -> void:
 	check(editor.invalid_fields.is_empty(),"returning to original value clears invalid input")
 	editor._numeric_text("dimensions",0,"180")
 	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,.18),"live numeric inspector edit")
+	var dimension_field: LineEdit=editor.numeric_fields["dimensions0"].control
+	dimension_field.text="19"
+	dimension_field.text_changed.emit("19")
+	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,.18),"typing intermediate digits does not resize")
+	dimension_field.text="180"
+	dimension_field.text_changed.emit("180")
+	dimension_field.text_submitted.emit("180")
+	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,.18),"Enter commits final numeric text")
+	var initial_value:=P.dimensions(editor.blueprint.parts[1]).x
+	var history_size:=editor.undo.size()
+	var scrub_press:=InputEventMouseButton.new()
+	scrub_press.button_index=MOUSE_BUTTON_LEFT;scrub_press.pressed=true;scrub_press.position=Vector2(5,5)
+	editor._numeric_input(dimension_field,"dimensions0",1.0,.1,20000.0,scrub_press)
+	var scrub_motion:=InputEventMouseMotion.new()
+	scrub_motion.position=Vector2(25,5);scrub_motion.relative=Vector2(20,0);scrub_motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	editor._numeric_input(dimension_field,"dimensions0",1.0,.1,20000.0,scrub_motion)
+	check(P.dimensions(editor.blueprint.parts[1]).x>initial_value+.01,"numeric scrub changes geometry live")
+	var scrub_cancel:=InputEventMouseButton.new()
+	scrub_cancel.button_index=MOUSE_BUTTON_RIGHT;scrub_cancel.pressed=true
+	editor._numeric_input(dimension_field,"dimensions0",1.0,.1,20000.0,scrub_cancel)
+	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,initial_value) and editor.undo.size()==history_size,"right-click restores numeric value and undo history")
+	check(editor.placement_bar.get_parent()==editor.palette_panel,"placement scale controls live in component library")
+	var inspector_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
+	check(inspector_scroll!=null and inspector_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"inspector never requires horizontal scrolling")
 	editor._numeric_text("dimensions",1,"200")
 	check(P.dimensions(editor.blueprint.parts[1]).y<.1001,"obstructed inspector resize stays at contact")
 	check(absf(float(editor.numeric_fields["dimensions1"].control.text)-P.dimensions(editor.blueprint.parts[1]).y*1000.0)<.01,"numeric display matches applied geometry")

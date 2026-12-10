@@ -25,7 +25,7 @@ func press(button: Button) -> void:
 
 func action(parent: Node,title: String) -> Button:
 	for node in parent.get_children():
-		if node is Button and node.text==title:return node
+		if node is Button and (node.text==title or str(node.name)=="Tool_"+title.to_lower()):return node
 		var found:=action(node,title)
 		if found!=null:return found
 	return null

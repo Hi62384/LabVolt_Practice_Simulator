@@ -67,6 +67,11 @@ static func translation_limit(parts: Array,ids: Array,delta: Vector3) -> Diction
 			if b.id in ids or not swept.intersects(P.world_bounds(b).grow(P.EPS)):continue
 			if Mechanics.allowed_overlap(target,b):continue
 			if Mechanics.allowed_overlap(a,b) and P.relation(target,b)<=0:continue
+			if P.relation(a,b)==1 and not Mechanics.allowed_overlap(a,b):
+				var depth:=P.overlap_depth(a,b)
+				if P.overlap_depth(_translated(a,delta*.001),b)<=depth+P.tolerance(a,b) and P.overlap_depth(target,b)<=depth+P.tolerance(a,b):continue
+				fraction=0.0;warning=str(b.name);normal=(P.center(a)-P.center(b)).normalized()
+				continue
 			var hit:=_entry_contact(a,b,delta)
 			if not hit.is_empty() and float(hit.fraction)<fraction:
 				fraction=float(hit.fraction);warning=str(b.name);normal=hit.normal
@@ -91,7 +96,7 @@ static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_norma
 			if candidate[i].id in ids:candidate[i]=_translated(candidate[i],accepted)
 		# Float rounding or a construction bound must not invalidate the
 		# whole drag. Retain the last valid swept interval.
-		if not P.geometry_error(candidate,ids,definitions).is_empty():
+		if not P.transition_error(working,candidate,ids,definitions).is_empty():
 			var lo:=0.0
 			var hi:=fraction
 			for step in 18:
@@ -99,7 +104,7 @@ static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_norma
 				var probe: Array=working.duplicate(true)
 				for i in probe.size():
 					if probe[i].id in ids:probe[i]=_translated(probe[i],remaining*mid)
-				if P.geometry_error(probe,ids,definitions).is_empty():lo=mid;candidate=probe
+				if P.transition_error(working,probe,ids,definitions).is_empty():lo=mid;candidate=probe
 				else:hi=mid
 			fraction=lo
 			accepted=remaining*fraction
@@ -123,8 +128,14 @@ static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_norma
 		remaining-=tangent_normal*inward
 	return {"delta":total,"parts":working,"warning":warning}
 
-static func _error(design: Dictionary,ids: Array,definitions: Dictionary) -> String:
-	return P.geometry_error(design.parts,ids,definitions)
+static func _error(before: Dictionary,design: Dictionary,ids: Array,definitions: Dictionary) -> String:
+	var issue:=P.transition_error(before.parts,design.parts,ids,definitions)
+	if not issue.is_empty():return issue
+	if not design.get("groups",[]).is_empty():
+		issue=P.group_error(P.with_contacts(design))
+		if not issue.is_empty():return issue
+	if not design.get("joints",[]).is_empty():return Mechanics.joint_error(design)
+	return ""
 
 ## For rotations and shape changes, sample the actual transform path rather
 ## than merely testing its end. Never jump beyond the checked interval when
@@ -149,7 +160,7 @@ static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion:
 		nearby=true
 		var d:=P.dimensions(part)
 		feature=minf(feature,minf(d.x,minf(d.y,d.z)))
-	var final_error:=_error(end,ids,definitions)
+	var final_error:=_error(before,end,ids,definitions)
 	if not nearby and final_error.is_empty():return {"design":end,"warning":"","fraction":1.0}
 	var required:=maxi(1,ceili(motion/maxf(feature*.25,.000025)))
 	var count:=mini(required,MAX_SWEEP_STEPS)
@@ -158,7 +169,7 @@ static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion:
 	for index in range(1,count+1):
 		var fraction:=float(index)/float(required)
 		var candidate: Dictionary=make_candidate.call(fraction)
-		var issue:=_error(candidate,ids,definitions)
+		var issue:=_error(before,candidate,ids,definitions)
 		if issue.is_empty():
 			good=fraction
 			result=candidate
@@ -167,13 +178,128 @@ static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion:
 		for _iteration in 20:
 			var middle: float=(good+bad)*.5
 			var trial: Dictionary=make_candidate.call(middle)
-			if _error(trial,ids,definitions).is_empty():
+			if _error(before,trial,ids,definitions).is_empty():
 				good=middle
 				result=trial
 			else:bad=middle
 		return {"design":result,"warning":issue,"fraction":good}
 	return {"design":result,"warning":"Transform stopped at the checked collision interval" if good<1.0 else "","fraction":good}
 
+
+## Independent face requests: keep accepted faces even if another face is
+## obstructed. Each step is swept against the geometry accepted so far.
+static func resize_faces(before: Dictionary,id: String,requests: Array,definitions: Dictionary={},obstruct: bool=true) -> Dictionary:
+	var working:=before.duplicate(true)
+	var warning:=""
+	for request in requests:
+		var index:=-1
+		for i in working.parts.size():
+			if working.parts[i].id==id:index=i;break
+		if index<0:break
+		var origin: Dictionary=working.parts[index]
+		var make:=func(fraction: float)->Dictionary:
+			var candidate:=working.duplicate(true)
+			candidate.parts[index]=P.face_resize(origin,int(request.axis),bool(request.positive),float(request.travel)*fraction)
+			return candidate
+		if obstruct:
+			var swept:=sweep(working,[id],make,absf(float(request.travel)),definitions)
+			working=swept.design
+			if not str(swept.warning).is_empty():warning=str(swept.warning)
+		else:working=make.call(1.0)
+	return {"design":working,"warning":warning}
+
+## Exact axis stretches for aligned boxes, uniform shape-preserving
+## scaling for mixed orientations and mechanisms (no unrepresentable shear).
+static func group_frame(parts: Array,ids: Array) -> Dictionary:
+	var first: Dictionary={}
+	for part in parts:
+		if part.id in ids:first=part;break
+	if first.is_empty():return {}
+	var basis:=P.orientation(first)
+	var inverse:=basis.inverse()
+	var bounds:=AABB()
+	var initialized:=false
+	var stretchable:=true
+	for part in parts:
+		if part.id not in ids:continue
+		var local:=inverse*P.orientation(part)
+		var box:=Transform3D(local,inverse*P.center(part))*AABB(-P.dimensions(part)*.5,P.dimensions(part))
+		bounds=box if not initialized else bounds.merge(box)
+		initialized=true
+		if part.type not in ["structural_block","electrical"]:stretchable=false
+		for i in 3:
+			var n:=local[i].abs()
+			if maxf(n.x,maxf(n.y,n.z))<.999999:stretchable=false
+	return {"basis":basis,"bounds":bounds,"center":basis*bounds.get_center(),"stretchable":stretchable}
+
+static func _group_face_candidate(before: Dictionary,ids: Array,axis: int,positive: bool,travel: float) -> Dictionary:
+	var frame:=group_frame(before.parts,ids)
+	if frame.is_empty():return before.duplicate(true)
+	var basis: Basis=frame.basis
+	var inverse:=basis.inverse()
+	var box: AABB=frame.bounds
+	var uniform: bool=not frame.stretchable
+	var factor:=clampf(1.0+travel/maxf(box.size[axis],P.MIN_DIMENSION),.001,1000.0)
+	var anchor:=box.get_center()
+	anchor[axis]=box.position[axis] if positive else box.end[axis]
+	var factors:=Vector3.ONE*factor if uniform else Vector3.ONE
+	factors[axis]=factor
+	var candidate:=before.duplicate(true)
+	for i in candidate.parts.size():
+		var part: Dictionary=before.parts[i]
+		if part.id not in ids:continue
+		var local_center:=inverse*P.center(part)
+		var next: Dictionary
+		if uniform:next=P.scaled_part(part,factor)
+		else:
+			var local_basis:=inverse*P.orientation(part)
+			var dimensions:=P.dimensions(part)
+			for j in 3:dimensions[j]*=(local_basis[j]*factors).length()
+			next=P.normalize_dimensions(part,dimensions)
+		next.position=P.encode(basis*(anchor+(local_center-anchor)*factors))
+		candidate.parts[i]=next
+	return candidate
+
+static func resize_group_faces(before: Dictionary,ids: Array,requests: Array,definitions: Dictionary={},obstruct: bool=true) -> Dictionary:
+	var working:=before.duplicate(true)
+	var frame:=group_frame(before.parts,ids)
+	if frame.is_empty():return {"design":working,"warning":""}
+	var warning:=""
+	for request in requests:
+		if absf(float(request.travel))<1e-10:continue
+		var origin:=working
+		var make:=func(fraction: float)->Dictionary:
+			return _group_face_candidate(origin,ids,int(request.axis),bool(request.positive),float(request.travel)*fraction)
+		var extent: AABB=frame.bounds
+		var motion:=absf(float(request.travel))*(maxf(1.0,extent.size.length()/maxf(extent.size[int(request.axis)],P.MIN_DIMENSION)) if not frame.stretchable else 1.0)
+		if obstruct:
+			var swept:=sweep(working,ids,make,motion,definitions)
+			working=swept.design
+			if not str(swept.warning).is_empty():warning=str(swept.warning)
+		else:working=make.call(1.0)
+	return {"design":working,"warning":warning}
+
+## Preserve the mounting plane of functional packages during inspector edits.
+static func preserve_mount(original: Dictionary,target: Dictionary,design: Dictionary) -> Dictionary:
+	if original.type=="structural_block" or P.dimensions(original).is_equal_approx(P.dimensions(target)):return target
+	var basis:=P.orientation(original)
+	var normal:=Vector3.ZERO
+	var priority:=-INF
+	if P.world_bounds(original).position.y<=P.EPS:
+		normal=Vector3.UP;priority=2.0
+	for edge in design.get("attachments",[]):
+		if edge.a!=original.id and edge.b!=original.id:continue
+		var face:=int(edge.a_face if edge.a==original.id else edge.b_face)
+		var outward:=basis[int(face/2)]*(1.0 if face%2==1 else -1.0)
+		var n: Vector3=-outward
+		var change:=absf(P.support(basis,P.dimensions(target)*.5,n)-P.support(basis,P.dimensions(original)*.5,n))
+		if change<=P.EPS:continue
+		if n.y>priority:normal=n;priority=n.y
+	if normal.is_zero_approx():return target
+	var next:=target.duplicate(true)
+	var change:=P.support(P.orientation(target),P.dimensions(target)*.5,normal)-P.support(basis,P.dimensions(original)*.5,normal)
+	next.position=P.encode(P.center(original)+normal*change)
+	return next
 
 ## Apply typed inspector geometry edits with the same swept rules as gizmos.
 ## Discrete functional settings must be accepted or rejected as a whole.
@@ -212,6 +338,8 @@ static func inspector_limit(before: Dictionary,after: Dictionary,id: String,key:
 		else:
 			part.parameters[parameter]=lerpf(float(original.parameters[parameter]),float(target.parameters[parameter]),fraction)
 			part=Mechanics.normalize(part)
+		if key.begins_with("dimensions") or key.begins_with("functional."):
+			part=preserve_mount(original,part,before)
 		result.parts[index]=part
 		return result
 	return sweep(before,[id],make,motion,definitions)

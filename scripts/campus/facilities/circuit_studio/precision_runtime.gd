@@ -168,10 +168,16 @@ func snapshot() -> Dictionary:
 		wire_points[wire.id]=wire.points.duplicate(true)
 	var warnings: Array=mechanical_state.diagnostics.duplicate()
 	warnings.append_array(_environment.warnings)
+	for id in electrical_state.get("wire_measurements",{}):
+		var reading: Dictionary=electrical_state.wire_measurements[id]
+		if not str(reading.get("warning","")).is_empty():warnings.append("Cable "+str(id).right(4)+" · "+str(reading.warning))
+	for id in measurements:
+		var reading: Dictionary=measurements[id]
+		if not str(reading.get("warning","")).is_empty():warnings.append("Component "+str(id).right(4)+" · "+str(reading.warning))
 	if not error.is_empty():warnings.append(error)
 	if _slow:warnings.append("The simulation is running below the requested speed; physical time remains bounded.")
 	if not _disconnected.is_empty():warnings.append("%d loose components are free to fall onto the floor."%_disconnected.size())
-	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"measurements":measurements,"inputs":electrical_state.get("inputs",{}),"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections}
+	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":electrical_state.get("inputs",{}),"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections}
 	return _last_snapshot.duplicate(true)
 
 func probe(a: Dictionary,b: Dictionary) -> Dictionary:

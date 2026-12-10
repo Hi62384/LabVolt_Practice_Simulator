@@ -5,14 +5,14 @@ static func build(parent: Control,id: String,schema: Dictionary,record: Dictiona
 	var kind:=str(schema.get("kind",record.get("kind","")))
 	var state: Dictionary=record.get("state",record)
 	if kind in ["controller","native_controller"]:
-		var row:=HBoxContainer.new();parent.add_child(row)
+		var row:=HFlowContainer.new();parent.add_child(row)
 		for item in [["Run",{"run":true}],["Stop",{"run":false}],["Reset",{"reset":true}]]:
 			_button(row,item[0],submit.bind(id,{"native_control":item[1]} if kind=="native_controller" else item[1]))
 	elif kind=="toggle":_button(parent,"Toggle switch",submit.bind(id,{"toggle":true}))
 	elif kind=="button":
 		_held_button(parent,"Hold pushbutton",submit.bind(id,{"pressed":true}),submit.bind(id,{"pressed":false}))
 	elif kind=="io_encoder":
-		var row:=HBoxContainer.new();parent.add_child(row)
+		var row:=HFlowContainer.new();parent.add_child(row)
 		_button(row,"↶ Turn",submit.bind(id,{"op":"turn","steps":-1}))
 		_button(row,"↷ Turn",submit.bind(id,{"op":"turn","steps":1}))
 	elif kind=="io_keypad":
@@ -20,7 +20,7 @@ static func build(parent: Control,id: String,schema: Dictionary,record: Dictiona
 		for i in 12:
 			_held_button(keys,str(i+1) if i<9 else ["*","0","#"][i-9],submit.bind(id,{"op":"key","key":i,"pressed":true}),submit.bind(id,{"op":"key","key":i,"pressed":false}))
 	elif kind=="io_selector":
-		var selector:=OptionButton.new();parent.add_child(selector)
+		var selector:=OptionButton.new();selector.fit_to_longest_item=false;parent.add_child(selector)
 		for i in 3:selector.add_item("Position %d"%(i+1))
 		selector.select(int(state.get("position",0)))
 		selector.item_selected.connect(func(index):submit.call(id,{"op":"select","position":index}))
@@ -36,7 +36,7 @@ static func build(parent: Control,id: String,schema: Dictionary,record: Dictiona
 				submit.call(id,command))
 		if kind!="io_slider":_button(parent,"Release",submit.bind(id,{"op":"release"}))
 	elif schema.has("source_adjust") or kind in ["dc","ac","function"]:
-		var row:=HBoxContainer.new();parent.add_child(row)
+		var row:=HFlowContainer.new();parent.add_child(row)
 		for property in schema.get("source_adjust",{}).get("options",["voltage"]):
 			_button(row,property.capitalize(),submit.bind(id,{"source_adjust":property}))
 	elif schema.has("setting") or kind in ["pot","variable_resistor","variable_cap","variable_inductor","photoresistor","photodiode","solar_panel"]:
@@ -46,7 +46,7 @@ static func build(parent: Control,id: String,schema: Dictionary,record: Dictiona
 
 static func rotary(parent: Control,id: String,submit: Callable,torque: float=.1) -> void:
 	_label(parent,"Manual torque · %.2f N·m"%torque)
-	var row:=HBoxContainer.new();parent.add_child(row)
+	var row:=HFlowContainer.new();parent.add_child(row)
 	for direction in [-1,1]:
 		_held_button(row,"Hold ↶" if direction<0 else "Hold ↷",submit.bind(id,{"torque":float(direction)*torque}),submit.bind(id,{"torque":0.0}))
 
@@ -61,7 +61,7 @@ static func _held_button(parent: Node,title: String,pressed: Callable,released: 
 	return button
 
 static func _label(parent: Node,title: String) -> Label:
-	var label:=Label.new();label.text=title;parent.add_child(label)
+	var label:=Label.new();label.text=title;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;parent.add_child(label)
 	return label
 
 static func _button(parent: Node,title: String,action: Callable) -> Button:

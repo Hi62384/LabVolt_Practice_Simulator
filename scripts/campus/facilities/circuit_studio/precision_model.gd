@@ -117,6 +117,24 @@ static func relation(a: Dictionary,b: Dictionary) -> int:
 ## Face contacts must have positive area; an isolated edge or corner does not
 ## anchor two blocks. The two parallel outward faces are stored in local axes.
 ## Face numbers are 2*axis + (1 for positive, 0 for negative).
+## Minimum penetration of the two oriented bounds, zero for separation or contact.
+static func overlap_depth(a: Dictionary,b: Dictionary) -> float:
+	var ar:=orientation(a)
+	var br:=orientation(b)
+	var ah:=dimensions(a)*.5
+	var bh:=dimensions(b)*.5
+	var offset:=center(b)-center(a)
+	var axes: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
+	for i in 3:
+		for j in 3:
+			var cross:=ar[i].cross(br[j])
+			if cross.length_squared()>1e-12:axes.append(cross.normalized())
+	var depth:=INF
+	for n in axes:
+		depth=minf(depth,support(ar,ah,n)+support(br,bh,n)-absf(offset.dot(n)))
+		if depth<=tolerance(a,b):return 0.0
+	return depth
+
 static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 	if relation(a,b)!=0:return {}
 	var eps:=tolerance(a,b)
@@ -148,7 +166,11 @@ static func contacts(parts: Array) -> Array:
 		# never an implicit rigid bond across the rotating interfaces.
 		if Mechanics.allowed_overlap(a,b):continue
 		var edge:=face_contact(a,b)
-		if not edge.is_empty():result.append(edge)
+		if not edge.is_empty():
+			# Radial box faces of two gears are not physical bonded faces.
+			# Mesh engagement and shaft support are tracked independently.
+			if a.type in Mechanics.GEARS and b.type in Mechanics.GEARS and a.type!="rack" and b.type!="rack" and (int(edge.a_face) not in [2,3] or int(edge.b_face) not in [2,3]):continue
+			result.append(edge)
 	result.sort_custom(func(a,b):return (str(a.a)+str(a.b))<(str(b.a)+str(b.b)))
 	return result
 
@@ -216,6 +238,24 @@ static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionar
 		if not changed.is_empty() and parts[i].id not in changed and parts[j].id not in changed:continue
 		if Mechanics.allowed_overlap(parts[i],parts[j]):continue
 		if relation(parts[i],parts[j])==1:return "Components intersect: "+str(parts[i].name)+" / "+str(parts[j].name)
+	return ""
+
+## Editor recovery permits unchanged or reduced pre-existing intersections.
+## Persisted/fabricated/simulated blueprints still use strict validate().
+static func transition_error(before: Array,after: Array,changed: Array=[],definitions: Dictionary={}) -> String:
+	var hard_error:=geometry_error(after,changed,definitions,true)
+	if not hard_error.is_empty():return hard_error
+	var old: Dictionary={}
+	for part in before:old[part.id]=part
+	for pair in nearby_pairs(after):
+		var a: Dictionary=after[pair[0]]
+		var b: Dictionary=after[pair[1]]
+		if not changed.is_empty() and a.id not in changed and b.id not in changed:continue
+		if Mechanics.allowed_overlap(a,b) or relation(a,b)!=1:continue
+		if old.has(a.id) and old.has(b.id) and not Mechanics.allowed_overlap(old[a.id],old[b.id]):
+			var previous:=overlap_depth(old[a.id],old[b.id])
+			if previous>0.0 and overlap_depth(a,b)<=previous+tolerance(a,b):continue
+		return "Components intersect: "+str(a.name)+" / "+str(b.name)
 	return ""
 
 static func validate(design: Variant,allow_overlap: bool=false) -> String:
@@ -325,7 +365,7 @@ static func snap_on_surface(point: Vector3,basis: Basis,face_axis: int,origin: V
 
 ## New blocks can align their local Y to the exposed face; the surface's
 ## normal coordinate is never quantized.
-static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true) -> Dictionary:
+static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true,obstruct: bool=false) -> Dictionary:
 	var candidate:=prototype.duplicate(true)
 	var hit:=ray_hit(origin,direction,parts,excluded)
 	var n:=Vector3.UP
@@ -354,6 +394,40 @@ static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,p
 			candidate.rotation=encode(basis.get_euler()*180.0/PI)
 	# Never snap the resulting normal coordinate, even at coarse increments.
 	candidate.position=encode(point+n*support(basis,dimensions(candidate)*.5,n))
+	if obstruct:candidate=clear_placement(candidate,parts,n,excluded)
+	return candidate
+
+## Keep the snapped tangent coordinates, moving only along the hit surface
+## normal until every intersecting oriented box has been cleared.
+static func clear_placement(part: Dictionary,parts: Array,normal: Vector3,excluded: Array=[]) -> Dictionary:
+	var candidate:=part.duplicate(true)
+	var direction:=normal.normalized()
+	if direction.is_zero_approx():return candidate
+	for _iteration in range(mini(parts.size()+1,64)):
+		var distance:=0.0
+		for obstacle in parts:
+			if obstacle.id in excluded or Mechanics.allowed_overlap(candidate,obstacle) or relation(candidate,obstacle)!=1:continue
+			var ar:=orientation(candidate)
+			var br:=orientation(obstacle)
+			var ah:=dimensions(candidate)*.5
+			var bh:=dimensions(obstacle)*.5
+			var offset:=center(candidate)-center(obstacle)
+			var axes: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
+			for i in 3:
+				for j in 3:
+					var cross:=ar[i].cross(br[j])
+					if cross.length_squared()>1e-12:axes.append(cross.normalized())
+			var exit_distance:=INF
+			for axis in axes:
+				var speed:=direction.dot(axis)
+				if absf(speed)<1e-9:continue
+				var extent:=support(ar,ah,axis)+support(br,bh,axis)
+				var separation:=offset.dot(axis)
+				exit_distance=minf(exit_distance,(extent-separation*signf(speed))/absf(speed))
+			if is_finite(exit_distance):distance=maxf(distance,exit_distance)
+		if distance<=EPS:return candidate
+		candidate.position=encode(center(candidate)+direction*distance)
+		if world_bounds(candidate).position.y < -EPS:return part
 	return candidate
 
 ## Single-face resizing preserves the opposite face in world space. Shift
@@ -639,8 +713,12 @@ static func move_routes(before: Dictionary,after: Dictionary) -> Dictionary:
 		var a: String=wire.a.part
 		var b: String=wire.b.part
 		if not previous.has(a) or not previous.has(b) or not current.has(a) or not current.has(b):continue
-		var delta_a:=pose(current[a])*pose(previous[a]).affine_inverse()
-		var delta_b:=pose(current[b])*pose(previous[b]).affine_inverse()
+		var size_a:=dimensions(current[a])/dimensions(previous[a])
+		var size_b:=dimensions(current[b])/dimensions(previous[b])
+		var new_a:=pose(current[a]);new_a.basis=new_a.basis*Basis.from_scale(size_a)
+		var new_b:=pose(current[b]);new_b.basis=new_b.basis*Basis.from_scale(size_b)
+		var delta_a:=new_a*pose(previous[a]).affine_inverse()
+		var delta_b:=new_b*pose(previous[b]).affine_inverse()
 		if delta_a.is_equal_approx(Transform3D.IDENTITY) or not delta_a.is_equal_approx(delta_b):continue
 		wire.points=wire.get("points",[]).map(func(point):return encode(delta_a*vector(point)))
 	return result

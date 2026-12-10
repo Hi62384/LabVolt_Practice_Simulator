@@ -90,7 +90,7 @@ static func specs(part: Dictionary) -> Array:
 		"commutator":
 			_ring(out,"segments","copper",r,float(p.bore),l,0,"rotor")
 		"contact":
-			_box(out,"housing",body,Vector3(r*2,l*.3,r),Vector3(0,-l*.3,0))
+			_box(out,"housing",body,Vector3(r*2,l*.4,r),Vector3(0,-l*.3,0))
 			_box(out,"contact_leaf","copper",Vector3(r*1.8,l*.1,r*.5),Vector3(0,l*.2,0))
 	return out
 

@@ -174,6 +174,17 @@ static func configure_property(part: Dictionary,key: String,value: Variant,defin
 	copy.parameters.catalog_id=configured.id
 	return {"ok":true,"part":copy,"error":""}
 
+## Local mounting height of a horizontal axial package. Keep its body
+## circular at nonuniform dimensions and rest the body on the work surface.
+static func axial_center(model: Dictionary,size: Vector3) -> float:
+	var kind:=str(model.get("kind",""))
+	var family:=str(model.get("worker_model",kind)) if kind=="worker_model" else kind
+	var radial:=minf(size.y,size.z)
+	if family=="fuse":return -size.y*.5+radial*.315
+	if family in ["R","D","diode","zener","tvs"]:return -size.y*.5+radial*.3434
+	if family=="L":return -size.y*.5+maxf(size.y*.3,radial*.37)
+	return 0.0
+
 static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
 	var model:=entry(part,definitions)
 	if model.is_empty():return []
@@ -188,7 +199,7 @@ static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
 			var pin: Vector2i=preload("res://scripts/package_editor/package_geometry.gd").position(package.pins[i])
 			position=Vector3((float(pin.x+.5)/maxf(1,float(package.footprint.width))-.5)*size.x,size.y*.25,(float(pin.y+.5)/maxf(1,float(package.footprint.height))-.5)*size.z)
 		elif names.size()==2:
-			position=Vector3(size.x*(-.5 if i==0 else .5),0,0)
+			position=Vector3(size.x*(-.5 if i==0 else .5),axial_center(model,size),0)
 		elif names.size()<=4 and kind not in ["module","commutator"]:
 			position=Vector3((float(i)/maxf(1,names.size()-1)-.5)*size.x*.8,-size.y*.2,size.z*.5)
 		else:
@@ -307,7 +318,13 @@ static func expand_board(board: Dictionary,prefix: String,voltages: Dictionary={
 			var flat:=Custom.flatten(str(part.type),board.definitions,id+"/",nodes,voltages,runtime)
 			parts.append_array(flat.parts);wires.append_array(flat.wires)
 		else:
-			parts.append_array(Devices.expand(Catalog.simulation_entry(str(part.type)),id,nodes,part,voltages,runtime))
+			var model:=Catalog.simulation_entry(str(part.type))
+			var expanded:=Devices.expand(model,id,nodes,part,voltages,runtime)
+			# Maximum brightness is an optical rating, not a series resistor.
+			if model.get("kind","")=="LED":
+				for primitive in expanded:
+					if primitive.kind=="LED":primitive.ron=float(model.get("ron",10.0))
+			parts.append_array(expanded)
 	for part in board.get("precision_components",[]):
 		if str(part.type)=="electrical":continue
 		var id:=prefix+str(part.id)

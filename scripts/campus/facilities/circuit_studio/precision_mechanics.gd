@@ -123,6 +123,13 @@ static func resized(part: Dictionary,new_dimensions: Vector3) -> Dictionary:
 	var old:=_v(part.dimensions)
 	var changed_x:=absf(new_dimensions.x-old.x)>absf(new_dimensions.z-old.z)
 	var diameter:=new_dimensions.x if changed_x else new_dimensions.z
+	# Preserve a valid bore and motor shaft when reducing the body diameter.
+	var bore:=float(p.get("bore",0.0))
+	if kind in GEARS and kind not in ["rack","worm"]:
+		var count:=float(p.teeth)
+		diameter=maxf(diameter,bore*2.0002*(count+(5.0 if kind=="internal_gear" else 2.0))/maxf(count-2.5,1.0))
+	elif kind=="worm":diameter=maxf(diameter,bore*2.0002)
+	elif kind!="rack":diameter=maxf(diameter,2.0002*maxf(bore,float(p.get("shaft_radius",0.0))))
 	if kind=="rack":
 		p.module=new_dimensions.x/(float(p.teeth)*PI)
 		p.face_width=new_dimensions.z
@@ -316,11 +323,33 @@ static func _shaft_interval(part: Dictionary) -> Vector2:
 	if str(part.type) in ["dc_motor","servo","generator"]:return Vector2(half-float(p.shaft_length),half)
 	return Vector2(-half,half)
 
+## Face-bonded coaxial discs form one rotor, unlike meshing teeth.
+static func coaxial_connection(a: Dictionary,b: Dictionary) -> Dictionary:
+	var discs:=["rotor","spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]
+	if a.get("type","") not in discs or b.get("type","") not in discs:return {}
+	var aa:=axis(a)
+	var alignment:=aa.dot(axis(b))
+	if absf(alignment)<0.999999:return {}
+	var offset:=_v(b.position)-_v(a.position)
+	var axial:=offset.dot(aa)
+	var tolerance:=0.000002
+	if (offset-aa*axial).length()>tolerance or absf(absf(axial)-(_width(a)+_width(b))*.5)>tolerance:return {}
+	var inner: float=0.0
+	var outer: float=INF
+	for part in [a,b]:
+		var radius:=float(part.dimensions[0])*.5
+		var hole:=float(part.parameters.get("bore",0.0))
+		if part.type=="internal_gear":hole=pitch_radius(part)+1.25*float(part.parameters.module)
+		elif part.type in GEARS:radius=pitch_radius(part)-1.25*float(part.parameters.module)
+		inner=maxf(inner,hole);outer=minf(outer,radius)
+	if outer-inner<=tolerance:return {}
+	return _edge(a,b,"shaft",1.0 if alignment>=0.0 else -1.0)
+
 static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	var ak:=str(a.get("type",""))
 	var bk:=str(b.get("type",""))
 	if ak not in ["shaft","hinge","dc_motor","servo","generator"]:
-		if bk not in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+		if bk not in ["shaft","hinge","dc_motor","servo","generator"]:return coaxial_connection(a,b)
 		var reverse:=shaft_connection(b,a)
 		return {} if reverse.is_empty() else _edge(a,b,str(reverse.kind),float(reverse.ratio),float(reverse.efficiency))
 	if bk not in ROTARY and bk not in ["bearing","commutator"]:return {}
@@ -385,6 +414,39 @@ static func _snap_bore(part: Dictionary,target: Dictionary) -> Dictionary:
 	result.rotation=target.rotation.duplicate()
 	return result if not shaft_connection(target,result).is_empty() else {}
 
+## Match only tooth-system parameters; tooth count and electrical ratings
+## are independent. This is an explicit editing operation, not auto-resizing
+## a part while it passes near another gear.
+static func resize_gear_preserve_module(part: Dictionary,diameter: float) -> Dictionary:
+	if part.type not in GEARS or part.type in ["worm","rack"] or not is_finite(diameter) or diameter<=0.0:return {}
+	var result:=part.duplicate(true)
+	result.parameters.teeth=clampi(roundi(diameter/float(result.parameters.module)),3,256)
+	result=normalize(result)
+	return result if part_error(result).is_empty() else {}
+
+static func fit_bore_to_shaft(part: Dictionary,target: Dictionary) -> Dictionary:
+	if not part.get("parameters",{}).has("bore") or target.get("type","") not in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+	var next:=part.duplicate(true)
+	next.parameters.bore=_shaft_radius(target)
+	next=normalize(next)
+	if not part_error(next).is_empty():return {}
+	return _snap_bore(next,target)
+
+static func match_gear(part: Dictionary,target: Dictionary) -> Dictionary:
+	if part.type not in GEARS or target.type not in GEARS:return {}
+	if not part.parameters.has("module") or not target.parameters.has("module"):return {}
+	var next:=part.duplicate(true)
+	next.parameters.module=target.parameters.module
+	if next.parameters.has("pressure_angle") and target.parameters.has("pressure_angle"):
+		next.parameters.pressure_angle=target.parameters.pressure_angle
+	if part.type=="helical_gear" and target.type=="helical_gear":
+		next.parameters.helix_angle=target.parameters.helix_angle
+		next.parameters.handedness=-int(target.parameters.handedness)
+	if part.type in ["worm","worm_wheel"] and target.type in ["worm","worm_wheel"]:
+		next.parameters.handedness=target.parameters.handedness
+	next=normalize(next)
+	return next if part_error(next).is_empty() else {}
+
 static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 	var result:=part.duplicate(true)
 	if not result.has("parameters") or not target.has("parameters"):return result
@@ -406,7 +468,19 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 		var direction:=_v(result.position)-_v(target.position)
 		direction-=axis(target)*direction.dot(axis(target))
 		if direction.length()<0.00001:direction=orientation(target).x
-		result.position=_enc(_v(target.position)+direction.normalized()*distance)
+		direction=direction.normalized()
+		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
+		var reach:=(_width(part)+_width(target))*0.5-minf(_width(part),_width(target))*0.25
+		result.position=_enc(_v(target.position)+direction*distance+axis(target)*clampf(axial,-reach,reach))
+		if kind=="spur_gear" and target_kind=="spur_gear":
+			# Involute teeth are centered at integer tooth phases. Rotate the
+			# follower by less than half a tooth so a tooth faces a gap.
+			var target_local:=orientation(target).inverse()*direction
+			var own_local:=orientation(result).inverse()*(-direction)
+			var target_phase:=fposmod(atan2(target_local.z,target_local.x)*float(target.parameters.teeth)/TAU,1.0)
+			var own_phase:=fposmod(atan2(own_local.z,own_local.x)*float(result.parameters.teeth)/TAU,1.0)
+			var turn:=wrapf(0.5-target_phase-own_phase,-0.5,0.5)*TAU/float(result.parameters.teeth)
+			result.rotation=_enc((orientation(result)*Basis(Vector3.UP,turn)).get_euler()*180.0/PI)
 		if kind=="helical_gear" and target_kind=="helical_gear":result.parameters.handedness=-int(target.parameters.handedness)
 	elif kind=="bevel_gear" and target_kind=="bevel_gear":
 		var target_cone:=deg_to_rad(float(target.parameters.cone_angle))
@@ -555,7 +629,7 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 		if absf(local.y)+span<=_width(source)*0.23:return "hinge"
 	# An exposed upper disc face can carry a rigid payload, while its lower
 	# mounting face remains available for a stationary support.
-	if kind in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ROTARY:
+	if kind in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ["bearing","hinge","dc_motor","servo","generator","coil"]:
 		var radius:=_v(source.dimensions).x*0.5
 		if _cap_intersects(source,payload,radius):return "rotor"
 	return ""
@@ -1150,7 +1224,9 @@ func poses() -> Dictionary:
 				moved.origin+=moved.basis.y*float(_states[joint.a].displacement)
 			elif str(source.type) not in GEARS and source.type not in ["shaft","rotor","coil"]:moved=moved*Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
 			var delta:=moved*original.affine_inverse()
-			for member in _payload_members.get(joint.b,[joint.b]):result[member]=delta*result[member]
+			for member in _payload_members.get(joint.b,[joint.b]):
+				# Direct rotor payload follows the parent's pose, not a second spin.
+				result[member]=delta*(_rest_poses[member] if member==joint.b and str(parts[member].type) in ROTARY else result[member])
 			done[joint.b]=true
 			remaining.erase(joint)
 			progressed=true

@@ -100,6 +100,7 @@ const REFERENCE={
 	"permanent_magnet":["100–170","50–100","500–1000","—","0.5–1 × 10⁶ NdFeB assumption","6–12","400–600","80–200 service"],
 }
 static var _textures: Dictionary={}
+static var _swatches: Dictionary={}
 static var _surfaces: Dictionary={}
 
 static func friction(id: String) -> float:
@@ -120,35 +121,41 @@ static func engineering_reference(id: String) -> Dictionary:
 	elif id=="permanent_magnet":magnetic="Hard magnetic; typical NdFeB remanence ~1–1.4 T"
 	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":"Reciprocal of conductivity when quantified","Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":"Not characterized; floor model does not simulate rebound"}
 
-## Seamless, cached textures at physical scale. Local triplanar projection
-## preserves texture density when a component is resized.
+## Cached, material-specific seamless texture assets; no runtime noise generation.
+static func source_image(id: String) -> Image:
+	var path: String="res://scripts/campus/facilities/circuit_studio/material_textures/"+id+".svg"
+	var image:=Image.new()
+	if FileAccess.file_exists(path) and image.load_svg_from_string(FileAccess.get_file_as_string(path))==OK:return image
+	if ResourceLoader.exists(path):
+		var imported:=load(path) as Texture2D
+		if imported!=null:return imported.get_image()
+	return null
+
+static func swatch(id: String) -> Texture2D:
+	if _swatches.has(id):return _swatches[id]
+	if not DATA.has(id):return null
+	var image:=source_image(id)
+	if image==null or image.is_empty():return null
+	image.resize(26,26,Image.INTERPOLATE_LANCZOS)
+	var result:=ImageTexture.create_from_image(image)
+	_swatches[id]=result
+	return result
+
 static func texture(id: String) -> Texture2D:
 	if _textures.has(id):return _textures[id]
 	var data:=info(id)
 	if data.is_empty():return null
-	var image:=Image.create(64,64,false,Image.FORMAT_RGBA8)
-	var base:=Color(str(data.color))
-	for y in 64:
-		for x in 64:
-			var u:=TAU*float(x)/64.0
-			var v:=TAU*float(y)/64.0
-			var grain:=sin(u*2.0+sin(v)*0.8)+0.35*sin(u*5.0+sin(v*2.0)*0.7)
-			var speck:=sin(u*13.0+v*17.0+sin(v*19.0)*3.0)*sin(u*19.0-v*11.0)
-			var detail:=0.0
-			match str(data.category):
-				"Wood":
-					if id in ["mdf","particleboard"]:detail=0.04*grain+0.10*speck
-					elif id=="plywood":detail=0.09*sin(u*8.0)+0.035*speck
-					else:detail=grain*(0.11 if id=="hardwood" else 0.075)+0.035*speck
-				"Metals":detail=0.026*sin(u*23.0+sin(v)*0.15)+0.022*speck
-				"Rubber & polymers":detail=0.055*speck
-				"Composites":detail=0.085*sin(u*8.0)*sin(v*8.0)+0.02*speck
-				"Other":detail=0.10*speck+0.025*grain
-				"Magnetic materials":detail=0.025*grain+0.035*speck
-				_:detail=0.018*speck
-			image.set_pixel(x,y,base.lightened(detail) if detail>=0.0 else base.darkened(-detail))
-	image.generate_mipmaps()
-	var result:=ImageTexture.create_from_image(image)
+	var path: String="res://scripts/campus/facilities/circuit_studio/material_textures/"+id+".svg"
+	var result: Texture2D
+	if ResourceLoader.exists(path):result=load(path) as Texture2D
+	if result==null:
+		var image:=Image.new()
+		if FileAccess.file_exists(path) and image.load_svg_from_string(FileAccess.get_file_as_string(path))==OK:
+			image.generate_mipmaps()
+		else:
+			image=Image.create(4,4,false,Image.FORMAT_RGBA8)
+			image.fill(Color(str(data.color)))
+		result=ImageTexture.create_from_image(image)
 	_textures[id]=result
 	return result
 
@@ -159,7 +166,9 @@ static func surface(id: String) -> StandardMaterial3D:
 	if data.is_empty():return result
 	result.albedo_texture=texture(id)
 	result.uv1_triplanar=true
-	result.uv1_scale=Vector3(18.0,18.0,18.0)
+	var repetitions: float=6.0 if str(data.category)=="Wood" else 18.0
+	if id in ["carbon_fiber","fiberglass","concrete","cork"]:repetitions=10.0
+	result.uv1_scale=Vector3.ONE*repetitions
 	result.roughness=0.82
 	match str(data.category):
 		"Metals":result.metallic=0.74;result.roughness=0.42 if id!="cast_iron" else 0.68

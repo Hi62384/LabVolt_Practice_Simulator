@@ -153,6 +153,47 @@ func run() -> void:
 	check(runtime.configure(led_circuit),"configure LED circuit")
 	runtime.step(.001)
 	check(float(runtime.snapshot().measurements[led.id].brightness)>0,"LED brightness follows actual forward current")
+	check(float(runtime.snapshot().measurements[led.id].health)>.999,"rated LED remains healthy")
+	var normal_led_current:=float(runtime.snapshot().measurements[led.id].current)
+	var brighter:=E.configure_property(led,"brightness",100.0)
+	check(brighter.get("ok",false),"LED supports configurable optical maximum")
+	if brighter.get("ok",false):
+		var bright_circuit:=led_circuit.duplicate(true)
+		bright_circuit.parts[2]=brighter.part
+		check(runtime.configure(bright_circuit),"configure high-brightness LED")
+		runtime.step(.001)
+		var bright_reading: Dictionary=runtime.snapshot().measurements[led.id]
+		near(float(bright_reading.current),normal_led_current,1e-10,"maximum brightness does not alter electrical resistance")
+		check(is_equal_approx(float(bright_reading.brightness_max),100.0) and float(bright_reading.brightness_output)>float(bright_reading.brightness),"LED optical output honors maximum 100")
+	var overload: Dictionary={"parts":[battery,led],"wires":[wire(battery,0,led,0),wire(led,1,battery,1)]}
+	check(runtime.configure(overload),"configure LED overcurrent regression")
+	runtime.step(.1)
+	runtime.step(.01)
+	var burned: Dictionary=runtime.snapshot().measurements[led.id]
+	check(burned.failed and float(burned.brightness)==0.0,"overdriven LED fails and goes dark")
+	check(absf(float(burned.current))<.000001,"failed LED becomes electrically open")
+	check(runtime.configure(led_circuit),"restart restores undamaged electrical parts")
+	runtime.step(.001)
+	check(float(runtime.snapshot().measurements[led.id].health)>.999,"damage is runtime only")
+	var wire_overload: Dictionary={"parts":[battery,resistor],"wires":[wire(battery,0,resistor,0),wire(resistor,1,battery,1)]}
+	wire_overload.wires[0].thickness=.0001
+	# Use a 100 Ω load so the thin conductor, not the battery, is overstressed.
+	var small_load:=E.make_part("r100")
+	wire_overload.parts[1]=small_load
+	wire_overload.wires[0].b.part=small_load.id;wire_overload.wires[1].a.part=small_load.id
+	check(runtime.configure(wire_overload),"thin cable regression circuit")
+	runtime.step(.001)
+	var first_wire: Dictionary=runtime.snapshot().wire_measurements[wire_overload.wires[0].id]
+	near(absf(float(first_wire.current)),5.0/101.0,1e-7,"wire current reconstructed from solved branches")
+	check(first_wire.current_valid,"wire current conserves Kirchhoff balance")
+	runtime.step(.2);runtime.step(.02)
+	var open_wire: Dictionary=runtime.snapshot().wire_measurements[wire_overload.wires[0].id]
+	check(open_wire.failed and absf(float(runtime.snapshot().measurements[small_load.id].current))<1e-7,"overheated wire opens the actual circuit")
+	var thermal=preload("res://scripts/campus/facilities/circuit_studio/precision_damage.gd")
+	var cap_model:=E.make_part("passive_supercap_10e-1")
+	var cap_limits: Dictionary=thermal.limits(cap_model,E.entry(cap_model))
+	var cap_state: Dictionary=thermal.advance(thermal.initial(),cap_limits,5.0,0.0,.5)
+	check(cap_state.health<1.0 and cap_state.warning=="Overvoltage","2.7 V supercapacitor degrades at 5 V")
 	var custom: Dictionary={"ic:resistor":{"name":"Resistor package","revision":1,"pins":[{"name":"A","node":"a"},{"name":"B","node":"b"}],"parts":[{"id":"r","type":"r1000","a":"a","b":"b"}],"wires":[]}}
 	check(E.definitions_error(custom).is_empty(),"existing custom IC schema remains authoritative")
 	var ic:=E.make_part("ic:resistor",Vector3(0,.05,0),custom)

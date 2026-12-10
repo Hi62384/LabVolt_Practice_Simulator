@@ -85,7 +85,7 @@ func open_station(owner_game: Node) -> void:
 	game=owner_game;profile=game.electronics.profile
 	title="Invention Assembly Studio";borderless=true;theme=StudioTheme.create()
 	var available:=Vector2i(game.get_viewport().get_visible_rect().size)
-	size=Vector2i(maxi(650,mini(1280,available.x-32)),maxi(470,mini(850,available.y-42)))
+	size=Vector2i(maxi(650,available.x-8),maxi(470,available.y-8))
 	for type in ["Button","OptionButton","LineEdit","SpinBox","Label"]:theme.set_font_size("font_size",type,14)
 	for type in ["Button","OptionButton"]:
 		for state in ["normal","hover","pressed","disabled","hover_pressed"]:
@@ -241,7 +241,7 @@ func _ui(title_text: String) -> void:
 	body=VBoxContainer.new();body.name="StudioBody";body.size_flags_horizontal=Control.SIZE_EXPAND_FILL;body.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	column.add_child(body)
 	notice=_label(column,"");notice.theme_type_variation="MutedLabel";notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	notice.custom_minimum_size.y=22
+	notice.custom_minimum_size.y=16 if page=="precision" else 22
 
 func _sidebar(parent: Control,title_text: String,width: int) -> VBoxContainer:
 	var panel:=PanelContainer.new();panel.custom_minimum_size.x=width
