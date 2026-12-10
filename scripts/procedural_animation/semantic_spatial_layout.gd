@@ -267,7 +267,9 @@ static func target_bounds(projection: Dictionary,part: String) -> Rect2:
 	return rect
 
 static func _covered(target: Dictionary,blocker: Dictionary) -> bool:
-	if not blocker.exact_box or float(blocker.depth_min)<=float(target.depth_max)+.0001:return false
+	# A foreground box can touch the foremost subject plane while
+	# still completely covering it; require actual foreground thickness.
+	if not blocker.exact_box or float(blocker.depth_min)+.00001<float(target.depth_max) or float(blocker.depth_max)<=float(target.depth_max)+.00001:return false
 	var bounds: Rect2=target.rect
 	if not (blocker.rect as Rect2).encloses(bounds):return false
 	var polygon: PackedVector2Array=blocker.polygon

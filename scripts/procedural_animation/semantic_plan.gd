@@ -9,7 +9,7 @@ const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spati
 const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const Mechanical=preload("res://scripts/procedural_animation/semantic_mechanical.gd")
-const VERSION:=9
+const VERSION:=10
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -104,7 +104,7 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 	for index in raw_objects.size():
 		var raw: Variant=raw_objects[index]
 		var field:="objects[%d]"%index
-		if not raw is Dictionary or not _known(raw,["id","shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive"]):return _fail(field,"Unknown object fields or non-object descriptor.")
+		if not raw is Dictionary or not _known(raw,["id","shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]):return _fail(field,"Unknown object fields or non-object descriptor.")
 		if not _text(raw.get("id"),80) or records.has(raw.id):return _fail(field+".id","Use a unique nonempty semantic name.")
 		if raw.get("shape") not in SHAPES:return _fail(field+".shape","Choose a supported shape or custom geometry.")
 		var relations: Array=[]
@@ -124,6 +124,9 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 		if not Geometry.integer(raw.get("count",1),1,20) or raw.get("pattern","grid") not in ["grid","row","radial"]:return _fail(field+".count","Patterns need 1–20 copies and grid, row or radial layout.")
 		if raw.shape in ["group","graph","spatial"] and int(raw.get("count",1))!=1:return _fail(field+".count","Repeat a primitive or procedural profile, not a whole panel or particle field.")
 		if raw.shape=="graph" and not relation.is_empty():return _fail(field,"A graph is an independent supporting panel.")
+		if (raw.has("overlay") or raw.has("legend")) and raw.shape!="graph":return _fail(field,"Overlay and legend belong to graph objects.")
+		if raw.has("overlay") and not _text(raw.overlay,80):return _fail(field+".overlay","Overlay names another graph.")
+		if raw.has("legend") and not _text(raw.legend,24):return _fail(field+".legend","Use a short curve name.")
 		if raw.has("bindings") and not raw.bindings is Dictionary:return _fail(field+".bindings","Bindings must be safe numeric expressions.")
 		if raw.has("overlap") and (not raw.overlap is Array or raw.overlap.size()>12 or not raw.overlap.all(func(id):return id is String)):return _fail(field+".overlap","List only named parts with intentional contact or layering.")
 		if raw.has("quantity") and not raw.quantity is Dictionary:return _fail(field+".quantity","Quantity encoding must be an object.")
@@ -377,6 +380,59 @@ static func _graph(record: Dictionary,region: Rect2) -> Dictionary:
 	else:return _fail(record.field,"Graph requires a shared model, a formula or empirical data.")
 	return {"ok":true,"object":graph}
 
+static func _model_unit(model: Dictionary,name: String) -> String:
+	var definitions: Variant=model.get("derived",{})
+	if not definitions is Dictionary:return ""
+	var definition: Variant=definitions.get(name,{})
+	return str(definition.get("unit","")) if definition is Dictionary else ""
+
+## A shared plot plane must have a single meaning for both axes.
+static func _graph_planes(graphs: Array,records: Dictionary,model: Dictionary) -> Dictionary:
+	var planes: Dictionary={}
+	var groups: Dictionary={}
+	if graphs.size()>4:return _fail("objects","At most four graph traces per semantic scene.")
+	for name in graphs:
+		var raw: Dictionary=records[name].raw
+		var base: String=str(raw.get("overlay",name))
+		if base not in graphs or (raw.has("overlay") and (base==name or records[base].raw.has("overlay"))):return _fail(records[name].field+".overlay","Name a primary graph; chained or cyclic overlays are unsupported.")
+		planes[records[name].id]=records[base].id
+		groups.get_or_add(base,[]).append(name)
+	for base in groups:
+		var members: Array=groups[base]
+		if members.size()==1:continue
+		var primary: Dictionary=records[base].raw
+		if not primary.get("model") is String:return _fail(records[base].field,"Shared overlays require model-derived quantities.")
+		var expected_unit:=_model_unit(model,primary.model)
+		var names: Array=[]
+		for name in members:
+			var raw: Dictionary=records[name].raw
+			if not raw.get("model") is String or raw.get("argument")!=primary.get("argument") or raw.get("range")!=primary.get("range") or raw.get("x_label")!=primary.get("x_label") or raw.get("y_label")!=primary.get("y_label"):return _fail(records[name].field,"Overlay curves need the same model argument, domain and axis meanings.")
+			if _model_unit(model,raw.model)!=expected_unit:return _fail(records[name].field,"Overlay quantities use different units; use independent panels.")
+			var legend: String=str(raw.get("legend",raw.get("label",raw.model)))
+			if not _text(legend,24) or legend in names:return _fail(records[name].field+".legend","Overlay curves need unique names of at most 24 characters.")
+			names.append(legend)
+	return {"ok":true,"planes":planes,"groups":groups}
+
+## Union actual model-derived display ranges after beat sweeps exist.
+static func _shared_graph_ranges(scene: Dictionary,groups: Dictionary,records: Dictionary,by_id: Dictionary) -> Dictionary:
+	if not groups.values().any(func(members):return members.size()>1):return {"ok":true}
+	var normalized:=Document.normalize_authoring_scene(scene)
+	if not normalized.ok:return normalized
+	var compiled: Dictionary={}
+	for object in normalized.scene.objects:
+		if object.type=="graph":compiled[object.id]=object
+	for members in groups.values():
+		if members.size()<2:continue
+		var low:=INF
+		var high:=-INF
+		for name in members:
+			var item: Dictionary=compiled[records[name].id]
+			low=minf(low,float(item.y_min));high=maxf(high,float(item.y_max))
+		for name in members:
+			var item: Dictionary=by_id[records[name].id]
+			item.y_min=low;item.y_max=high;item.model.erase("auto_y")
+	return {"ok":true}
+
 static func _fit_art(scene: Dictionary,art: Dictionary,region: Rect2) -> Dictionary:
 	# Sample the real geometry evaluator at event edges and midpoints. This is
 	# conservative sampled evidence, not a proof for arbitrary formulas.
@@ -469,7 +525,11 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	for name in records:
 		if records[name].raw.shape=="graph":graphs.append(name)
 		else:physical.append(name)
-	if graphs.size()>2 or (not physical.is_empty() and graphs.size()>1):return _fail("objects","Use at most one graph alongside physical artwork or two comparison graphs; split further views into separate plans.")
+	var graph_plan:=_graph_planes(graphs,records,model)
+	if not graph_plan.ok:return graph_plan
+	var graph_planes: Dictionary=graph_plan.planes
+	var graph_groups: Dictionary=graph_plan.groups
+	if graph_groups.size()>2 or (not physical.is_empty() and graph_groups.size()>1):return _fail("objects","Use one plot plane beside artwork or two independent plot planes.")
 	beats=beats.duplicate(true)
 	var automatic_labels:=_automatic_annotations(beats,records,spatial_aliases)
 	var has_annotations: bool=beats.any(func(b):return not b.get("annotations",[]).is_empty() or b.get("focus",[]).any(func(id):return records.has(id) and records[id].raw.has("label")))
@@ -539,10 +599,15 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		var record: Dictionary=records[graphs[index]]
 		var region:=Rect2(30.,98.,900.,bottom-98.)
 		if not physical.is_empty():region=Rect2(490.,98.,440.,bottom-98.)
-		elif graphs.size()==2:region=Rect2(30.+float(index)*460.,98.,440.,bottom-98.)
+		elif graph_groups.size()==2:region=Rect2(30.+float(graph_groups.keys().find(record.raw.get("overlay",graphs[index])))*460.,98.,440.,bottom-98.)
 		var graph:=_graph(record,region)
 		if not graph.ok:return graph
 		record.body_id=record.id
+		var members: Array=graph_groups[record.raw.get("overlay",graphs[index])]
+		if members.size()>1:
+			graph.object.legend=str(record.raw.get("legend",record.raw.get("label",record.raw.model)))
+			graph.object.color=["46dfc1","ffc671","c4a2ff","86b6ff"][members.find(graphs[index])]
+		elif record.raw.has("legend"):graph.object.legend=record.raw.legend
 		scene.objects.append(graph.object);by_id[record.id]=graph.object
 	var links: Variant=source.get("links",[])
 	if not links is Array or links.size()>18:return _fail("links","Use at most eighteen connected paths.")
@@ -773,8 +838,10 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		derived[name]={"expression":formula,"min":float(parameter[1]),"max":float(parameter[2])}
 		scene.parameters.erase(name)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("objects","Expansion exceeds the existing bounded runtime object budget; reduce repeated decorative detail.")
+	var shared_ranges:=_shared_graph_ranges(scene,graph_groups,records,by_id)
+	if not shared_ranges.ok:return _fail("graphs",str(shared_ranges.get("error","Shared plot range failed.")))
 	var graph_ids: Array=graphs.map(func(name):return records[name].id)
-	var framing:=SemanticLayout.frame(scene,art,graph_ids,beats,records,has_annotations,BEAT_SECONDS,spatial_receipts.keys().map(func(name):return records[name].body_id),spatial_receipts.keys().filter(func(name):return spatial_receipts[name].get("auto_view",false)).map(func(name):return records[name].body_id))
+	var framing:=SemanticLayout.frame(scene,art,graph_ids,beats,records,has_annotations,BEAT_SECONDS,spatial_receipts.keys().map(func(name):return records[name].body_id),spatial_receipts.keys().filter(func(name):return spatial_receipts[name].get("auto_view",false)).map(func(name):return records[name].body_id),graph_planes)
 	if not framing.ok:return framing
 	var callouts:=SemanticLayout.route_callouts(scene,annotation_targets,records)
 	var normalized:=Document.normalize_authoring_scene(scene)

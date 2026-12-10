@@ -3,7 +3,7 @@ extends RefCounted
 ## procedural construction. No topic-specific lesson or physical claim is
 ## embedded in these parameterized geometry recipes.
 const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
-const TYPES:=["human","pulley","vessel","leaf"]
+const TYPES:=["human","pulley","vessel","leaf","flower","insect","bottle"]
 const SKIN:={"light":"d7a785","medium":"b67e58","dark":"79503b"}
 
 static func _arr(v: Vector3) -> Array:
@@ -70,13 +70,70 @@ static func _human(row: Dictionary,palette: Array) -> Dictionary:
 		nodes.append(foot);aliases[side+"_foot"]=foot
 	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"articulated_illustrative_human_v1"}
 
+static func _flower(row: Dictionary,palette: Array) -> Dictionary:
+	var size: Vector3=row.size
+	if minf(size.x,minf(size.y,size.z))<.25:return {"ok":false,"error":"Flower dimensions need at least .25 units."}
+	var count: Variant=row.raw.get("petals",5)
+	if not Spec.number(count,3.,8.) or int(count)!=float(count):return {"ok":false,"error":"Use 3–8 petals."}
+	var prefix: String=row.id
+	var w:=size.x;var h:=size.y;var d:=size.z
+	var stem:=_node(prefix+"_stem",prefix,"cylinder",Vector3(0.,-h*.13,0.),Vector3(w*.06,h*.72,d*.10),"609d68")
+	var center:=_node(prefix+"_center",prefix,"sphere",Vector3(0.,h*.31,0.),Vector3(w*.32,h*.14,d*.32),"f5bd62")
+	var nodes: Array=[stem,center]
+	var aliases: Dictionary={"stem":stem,"center":center}
+	for i in int(count):
+		var angle:=TAU*float(i)/float(count)
+		var petal:=_node(prefix+"_petal"+str(i+1),prefix,"sphere",Vector3(cos(angle)*w*.30,h*.30,sin(angle)*d*.30),Vector3(w*.40,h*.08,d*.22),str(palette[0]),"tissue")
+		petal.rotation=[0.,-rad_to_deg(angle),0.]
+		nodes.append(petal);aliases["petal"+str(i+1)]=petal
+	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_radial_flower_v1"}
+
+static func _insect(row: Dictionary,palette: Array) -> Dictionary:
+	var size: Vector3=row.size
+	if minf(size.x,minf(size.y,size.z))<.25:return {"ok":false,"error":"Insect dimensions need at least .25 units."}
+	var count: Variant=row.raw.get("wings",2)
+	if not Spec.number(count,2.,4.) or int(count) not in [2,4] or float(count)!=int(count):return {"ok":false,"error":"Wing count must be two or four."}
+	var prefix: String=row.id
+	var w:=size.x;var h:=size.y;var d:=size.z
+	var body_color: String=palette[0]
+	var thorax:=_node(prefix+"_thorax",prefix,"sphere",Vector3.ZERO,Vector3(w*.28,h*.60,d*.30),body_color)
+	var head:=_node(prefix+"_head",prefix,"sphere",Vector3(0.,0.,-d*.25),Vector3(w*.25,h*.48,d*.26),body_color)
+	var abdomen:=_node(prefix+"_abdomen",prefix,"sphere",Vector3(0.,0.,d*.25),Vector3(w*.28,h*.60,d*.50),body_color)
+	var nodes: Array=[thorax,head,abdomen]
+	var aliases: Dictionary={"head":head,"thorax":thorax,"abdomen":abdomen}
+	for side in ["left","right"]:
+		var sign_value: float=-1. if side=="left" else 1.
+		for index in (int(count)>>1):
+			var suffix: String=side+"_wing"+str(index+1)
+			var wing:=_node(prefix+"_"+suffix,prefix,"extrusion",Vector3(sign_value*w*.11,h*.19,(float(index)-.25)*d*.19),Vector3(w*.39,d*.40,h*.05),"b0dbe5","glass")
+			wing.outline=[[0.,-.20],[.32*sign_value,-.48],[.78*sign_value,-.38],[1.*sign_value,-.08],[.82*sign_value,.30],[.25*sign_value,.48],[0.,.18]]
+			wing.rotation=[90.,0.,0.]
+			nodes.append(wing);aliases[suffix]=wing
+		for index in 3:
+			var name: String=side+"_leg"+str(index+1)
+			var leg:=_node(prefix+"_"+name,prefix,"tube",Vector3.ZERO,Vector3.ONE,"3b414c")
+			var z: float=(float(index)-1.)*d*.14
+			leg.path=[[sign_value*w*.10,-h*.10,z],[sign_value*w*.24,-h*.22,z],[sign_value*w*.32,-h*.38,z+d*.04]]
+			leg.radius=maxf(.008,minf(w,h)*.022)
+			nodes.append(leg);aliases[name]=leg
+		var antenna:=_node(prefix+"_"+side+"_antenna",prefix,"tube",Vector3.ZERO,Vector3.ONE,"3b414c")
+		antenna.path=[[sign_value*w*.07,h*.12,-d*.33],[sign_value*w*.12,h*.21,-d*.44],[sign_value*w*.19,h*.30,-d*.49]]
+		antenna.radius=maxf(.008,minf(w,h)*.018)
+		nodes.append(antenna);aliases[side+"_antenna"]=antenna
+	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_winged_insect_v1"}
+
 static func build(row: Dictionary,palette: Array) -> Dictionary:
 	var raw: Dictionary=row.raw
 	var size: Vector3=row.size
 	var prefix: String=row.id
 	if raw.shape=="human":return _human(row,palette)
+	if raw.shape=="flower":return _flower(row,palette)
+	if raw.shape=="insect":return _insect(row,palette)
 	var main:=_node(prefix+"_mesh",prefix,"lathe",Vector3.ZERO,size,str(palette[0]),str(palette[1]))
 	match str(raw.shape):
+		"bottle":
+			main.profile=[[.36,-.5],[.47,-.45],[.47,.22],[.40,.32],[.18,.40],[.18,.50]]
+			return {"ok":true,"nodes":[main],"aliases":{"body":main},"recipe":"illustrative_revolved_bottle_v1"}
 		"pulley":
 			main.profile=[[.50,-.50],[.50,-.32],[.43,-.19],[.39,-.08],[.39,.08],[.43,.19],[.50,.32],[.50,.50]]
 			return {"ok":true,"nodes":[main],"aliases":{"wheel":main},"recipe":"grooved_revolved_wheel_v1"}

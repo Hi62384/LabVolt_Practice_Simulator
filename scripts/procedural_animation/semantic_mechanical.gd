@@ -51,6 +51,7 @@ static func driven_belts(belts: Array,records: Dictionary,by_id: Dictionary) -> 
 		for index in range(pending.size()-1,-1,-1):
 			var belt: Dictionary=pending[index]
 			if pending.any(func(other):return other.to==belt.from):continue
+			if records[belt.from].raw.has("drive"):return _fail("Use one transmission graph; an explicit dependent drive cannot also drive an open belt.")
 			var driver: Dictionary=by_id[records[belt.from].id]
 			var follower: Dictionary=by_id[records[belt.to].id]
 			for item in [driver,follower]:

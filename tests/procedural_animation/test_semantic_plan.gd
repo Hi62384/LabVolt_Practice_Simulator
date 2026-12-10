@@ -217,9 +217,46 @@ static func vessel_scene() -> Dictionary:
 static func economics_scene() -> Dictionary:
 	return {"title":"Demand and price","objects":[{"id":"demand","shape":"graph","model":"demand","argument":"price","range":[0,20],"x_label":"Price","y_label":"Quantity demanded"}],"model":{"parameters":{"price":[0,0,20]},"derived":{"demand":{"expression":"100-4*price","unit":"units"}}},"beats":[{"say":"In this illustrative linear demand model, a higher price corresponds to a lower quantity demanded.","focus":["demand"],"intent":"process","actions":[{"op":"sweep","quantity":"price","to":20}]}]}
 
+static func overlay_scene() -> Dictionary:
+	return {"title":"Comparing two linear models","objects":[{"id":"first","shape":"graph","model":"a","argument":"x","range":[0,10],"x_label":"Time (s)","y_label":"Distance (m)","legend":"First"},{"id":"second","shape":"graph","model":"b","argument":"x","range":[0,10],"x_label":"Time (s)","y_label":"Distance (m)","overlay":"first","legend":"Second"}],"model":{"parameters":{"x":[0,0,10]},"derived":{"a":{"expression":"2*x","unit":"m"},"b":{"expression":"x+5","unit":"m"}}},"beats":[{"say":"Compare the two illustrative distances at a shared time.","focus":["first","second"],"intent":"comparison"},{"say":"As time advances, both cursors use the same time value.","focus":["first","second"],"intent":"process","actions":[{"op":"sweep","quantity":"x","to":10}]}]}
+
+static func biology_scene() -> Dictionary:
+	return {"title":"Illustrative flower and insect","objects":[{"id":"nature","shape":"spatial","geometry":{"view":"auto","parts":[{"id":"flower","shape":"flower","material":"tissue","petals":5},{"id":"visitor","shape":"insect","material":"copper","wings":2,"beside":"flower","side":"right","clearance":.6}]}}],"beats":[{"say":"The radial flower and a winged insect are shown side by side.","focus":["nature/flower","nature/visitor"],"intent":"introduce"},{"say":"The insect moves its wings in this slowed illustrative motion.","focus":["nature/visitor"],"intent":"process","actions":[{"op":"flap","target":"nature/visitor","by":30}]}]}
+
+func test_shared_plot_and_assets() -> void:
+	var source:=overlay_scene()
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Same-unit graph overlay compiles: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var objects: Array=built.slide.elements[0].scene.objects.filter(func(o):return o.type=="graph")
+		check(objects.size()==2,"Both model curves survive compilation")
+		if objects.size()==2:
+			check(objects[0].legend!=objects[1].legend and objects[0].color!=objects[1].color,"Distinct automatic legend colors")
+			for field in ["x","y","width","height","y_min","y_max","x_min","x_max"]:check(objects[0][field]==objects[1][field],"Both traces share "+field)
+			check(float(objects[0].y_max)>=20. and float(objects[0].y_min)<=0.,"Shared range covers both curves")
+		check(built.receipt.framing.views[0].graphs.size()==1,"Overlay uses one plot plane")
+	var invalid:=source.duplicate(true);invalid.model.derived.b.unit="A"
+	check(not Semantic.compile(invalid).get("ok",false),"Incompatible units cannot share axes")
+	invalid=source.duplicate(true);invalid.objects[0].overlay="second"
+	check(not Semantic.compile(invalid).get("ok",false),"Overlay cycles rejected")
+	built=Semantic.compile(biology_scene())
+	check(built.get("ok",false),"Procedural biological assets compile: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var ids: Dictionary=built.receipt.identities
+		check(ids.has("nature/flower.petal5") and ids.has("nature/visitor.left_wing1") and ids.has("nature/visitor.right_leg3"),"Biological parts expose stable semantic identities")
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Biological animation plays")
+		if not player.scene.is_empty():
+			var native: Dictionary=player.compiled.spatial_scenes[ids.nature.body]
+			var wing: String=ids["nature/visitor.left_wing1"].spatial_part
+			var spatial: Script=preload("res://scripts/procedural_animation/spatial_document.gd")
+			var rest: Dictionary=spatial.world_states(native,player.inputs,4.)
+			var moving: Dictionary=spatial.world_states(native,player.inputs,4.+4.*.92/6.)
+			check(not rest[wing].transform.is_equal_approx(moving[wing].transform),"Wing rotates about its procedural root joint")
+
 func test_benchmarks() -> void:
 	var records: Array=[]
-	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene()]:
 		var fresh: Dictionary=source.duplicate(true)
 		fresh.title=str(fresh.title)+" (benchmark)"
 		var started:=Time.get_ticks_usec()
@@ -314,7 +351,7 @@ func native_frames() -> void:
 	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 	if path.is_empty():return
-	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene()]:
 		var compiled:=Semantic.compile(source)
 		if not compiled.ok:continue
 		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -339,7 +376,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

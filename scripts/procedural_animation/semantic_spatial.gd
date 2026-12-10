@@ -6,7 +6,7 @@ const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Geometry=preload("res://scripts/procedural_animation/construction_geometry.gd")
 const Assets=preload("res://scripts/procedural_animation/semantic_assets.gd")
 const MAX_PARTS:=18
-const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles","human","pulley","vessel","leaf"]
+const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles","human","pulley","vessel","leaf","flower","insect","bottle"]
 const AXES:={"x":Vector3.RIGHT,"y":Vector3.UP,"z":Vector3.BACK}
 const SIDES:={"left":Vector3.LEFT,"right":Vector3.RIGHT,"above":Vector3.UP,"below":Vector3.DOWN,"front":Vector3.FORWARD,"behind":Vector3.BACK,"center":Vector3.ZERO}
 const MATERIALS:={"abstract":["46dfc1","solid"],"schematic":["82c8dc","solid"],"metal":["9cadbc","metal"],"copper":["d79762","metal"],"wood":["b58a60","solid"],"glass":["b5e8f5","glass"],"plastic":["63a9bd","solid"],"rubber":["495966","solid"],"liquid":["53a8d9","water"],"tissue":["e18ca3","tissue"],"paper":["eeeddb","solid"],"fabric":["9180ba","solid"],"ceramic":["d3e6e8","solid"]}
@@ -27,6 +27,9 @@ static func _default_size(raw: Dictionary) -> Vector3:
 		"pulley":return Vector3(2.,.6,2.)
 		"vessel":return Vector3(1.6,2.,1.6)
 		"leaf":return Vector3(1.5,2.5,.12)
+		"flower":return Vector3(1.7,2.2,1.7)
+		"insect":return Vector3(2.,.9,1.8)
+		"bottle":return Vector3(1.,2.4,1.)
 		"cylinder","cone","shell","spring":return Vector3(1.,2.,1.)
 		"vector":return Vector3(.5,1.5,.5)
 		_:return Vector3.ONE
@@ -36,7 +39,7 @@ static func _resolve(parts: Array) -> Dictionary:
 	for index in parts.size():
 		var raw: Variant=parts[index]
 		var field:="parts[%d]"%index
-		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","skin"]):return fail(field,"Unknown part field.")
+		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","skin","petals","wings"]):return fail(field,"Unknown part field.")
 		if not _name(raw.get("id")) or records.has(raw.id) or raw.get("shape") not in TYPES:return fail(field,"Use a unique part name and supported shape.")
 		var relation:=""
 		for key in ["inside","attach","beside"]:
@@ -49,6 +52,7 @@ static func _resolve(parts: Array) -> Dictionary:
 		if not Spec.number(raw.get("count",1),1.,16.) or float(raw.get("count",1))!=float(int(raw.get("count",1))) or not AXES.has(raw.get("axis","y")) or not Spec.number(raw.get("radius",.65),.02,10.):return fail(field,"Invalid repeat count, axis or radial dimension.")
 		if (raw.shape=="group" or raw.shape in Assets.TYPES) and int(raw.get("count",1))!=1:return fail(field,"A group or reusable assembly is not a repeated leaf.")
 		if raw.has("skin") and raw.shape!="human":return fail(field,"Skin style belongs to a human asset.")
+		if (raw.has("petals") and raw.shape!="flower") or (raw.has("wings") and raw.shape!="insect"):return fail(field,"Petal and wing counts belong to matching assets.")
 		if raw.has("bindings") and not raw.bindings is Dictionary:return fail(field,"Bindings must be safe numeric channels.")
 		records[raw.id]={"id":"p%d"%(index+1),"raw":raw,"field":field,"relation":relation,"target":str(raw.get(relation,"")),"resolved":false}
 	var remaining:=records.size()
@@ -371,6 +375,21 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 						if absf(normal[n])<.001 and absf(next[n])+extent[n]*.5>support_size[n]*.5+.001:return fail(owner,"The slide would leave the support face.")
 						var channel: String=["x","y","z"][n]
 						if not is_equal_approx(previous[n],next[n]) and not _track(node,channel,at,end,next[n]):return fail(owner,"Conflicting surface motion.")
+				"flap":
+					if recipes.get(name)!="illustrative_winged_insect_v1":return fail(owner,"Flap targets a winged insect assembly.")
+					var angle: Variant=action.get("by",30.)
+					if not Spec.number(angle,5.,65.):return fail(owner,"Illustrative wing excursion is 5–65 degrees.")
+					for joint_name in targets:
+						if not str(joint_name).begins_with(name+".") or not "_wing" in str(joint_name):continue
+						var wing: Dictionary=targets[joint_name]
+						var sign_value: float=-1. if ".left_" in str(joint_name) else 1.
+						var initial:=_base(wing,"rz")
+						var last:=at
+						for index in 6:
+							var finish:=lerpf(at,end,float(index+1)/6.)
+							var next:=initial+sign_value*float(angle) if index%2==0 else initial
+							if not _track(wing,"rz",last,finish,next):return fail(owner,"Conflicting wing motion.")
+							last=finish
 				"wave":
 					if not (name.ends_with(".left_arm") or name.ends_with(".right_arm")):return fail(owner,"Wave targets a reusable human's left_arm or right_arm.")
 					var actor:=name.get_slice(".",0)

@@ -100,7 +100,7 @@ static func _refine_times(player: RefCounted,records: Dictionary,times: Array[fl
 	times.sort()
 	return {"times":times,"added":added,"unresolved_intervals":queue.size(),"sample_limit":MAX_SAMPLES}
 
-static func _assign(object: Dictionary,channels: Dictionary,rows: Array,beat_seconds: float) -> void:
+static func _assign(object: Dictionary,channels: Dictionary,rows: Array,beat_seconds: float,smooth: Dictionary={}) -> void:
 	# Keep physical transforms out of these tracks. A cut is preferable to
 	# crossing labels or plots during an unsupported interpolated reflow.
 	var tracks: Dictionary=object.get_or_add("tracks",{})
@@ -111,7 +111,7 @@ static func _assign(object: Dictionary,channels: Dictionary,rows: Array,beat_sec
 		for i in range(1,values.size()):
 			if is_equal_approx(float(values[i]),float(values[i-1])):continue
 			var at:=float(rows[i].first)*beat_seconds
-			keys.append([maxf(.00001,at-.001),float(values[i-1])])
+			keys.append([maxf(.00001,at-float(smooth.get(i,.001))),float(values[i-1])])
 			keys.append([at,float(values[i])])
 		if keys.size()>1:tracks[channel]=keys
 	if tracks.is_empty():object.erase("tracks")
@@ -138,7 +138,7 @@ static func _sample_window(player: RefCounted,focus: Array,start: float,finish: 
 				selected=box if not focused else selected.merge(box);focused=true
 	return {"ok":true,"bounds":bounds,"found":found,"selected":selected,"focused":focused,"visible":visible_ids.keys(),"graphs":active_graphs.keys()}
 
-static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Array,records: Dictionary,has_annotations: bool,beat_seconds: float,spatial_ids: Array=[],automatic_native_views: Array=[]) -> Dictionary:
+static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Array,records: Dictionary,has_annotations: bool,beat_seconds: float,spatial_ids: Array=[],automatic_native_views: Array=[],graph_planes: Dictionary={}) -> Dictionary:
 	var player:=Player.new()
 	if not player.load_scene(scene):return _fail(str(Document.compile(scene).get("error","Cannot evaluate the scene.")))
 	var times:=_times(player,beats,beat_seconds)
@@ -164,7 +164,10 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 		var finish:=float(i+1)*beat_seconds-(.002 if i<beats.size()-1 else 0.)
 		var sample:=_sample_window(player,focus,at,finish,times)
 		if not sample.ok:return sample
-		var graph_list: Array=sample.graphs
+		var graph_list: Array=[]
+		for graph_id in sample.graphs:
+			var plane: String=graph_planes.get(graph_id,graph_id)
+			if plane not in graph_list:graph_list.append(plane)
 		graph_list.sort()
 		var close: bool=beats[i].get("view","auto")=="closeup" and sample.focused and graph_list.is_empty()
 		var used: Rect2=sample.selected if close else sample.bounds
@@ -215,13 +218,27 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 		for i in 3:art_channels[["x","y","scale"][i]].append(prior[i])
 		for id in graph_ids:
 			var graph_region:=Rect2(30.,98.,900.,bottom-98.)
-			var index: int=row.graphs.find(id)
+			var index: int=row.graphs.find(graph_planes.get(id,id))
 			if row.found:graph_region=Rect2(490.,98.,440.,bottom-98.)
 			elif row.graphs.size()>1:graph_region=Rect2(30.+float(maxi(0,index))*460.,98.,440.,bottom-98.)
 			for pair in [["x",graph_region.position.x],["y",graph_region.position.y],["width",graph_region.size.x],["height",graph_region.size.y]]:graph_channels[id][pair[0]].append(pair[1])
 		receipts.append({"beats":[int(row.first)+1,int(row.last)+1],"region":_rect(region),"world_bounds":_rect(bounds),"scale":prior[2],"graphs":row.graphs,"closeup":row.closeup,"focus_ids":row.key[3],"cut":receipts.size()>0})
 	if by_id.has("art"):
-		_assign(art,art_channels,rows,beat_seconds)
+		var smooth: Dictionary={}
+		# Both endpoints must contain the complete combined geometry envelope
+		# within the same allocation. Interpolating uniform scale and translation
+		# then preserves that rectangular containment for the whole transition.
+		for i in range(1,rows.size()):
+			var previous: Dictionary=rows[i-1]
+			var current: Dictionary=rows[i]
+			if previous.closeup or current.closeup or previous.region!=current.region or previous.graphs!=current.graphs or not previous.found or not current.found:continue
+			var united: Rect2=(previous.bounds as Rect2).merge(current.bounds)
+			var allowed: Rect2=current.region
+			var a:=Transform2D(0.,Vector2.ONE*float(art_channels.scale[i-1]),0.,Vector2(art_channels.x[i-1],art_channels.y[i-1]))
+			var b:=Transform2D(0.,Vector2.ONE*float(art_channels.scale[i]),0.,Vector2(art_channels.x[i],art_channels.y[i]))
+			if allowed.encloses(a*united) and allowed.encloses(b*united):
+				smooth[i]=.22;receipts[i].cut=false;receipts[i].transition_seconds=.22
+		_assign(art,art_channels,rows,beat_seconds,smooth)
 		if mask_needed:
 			# An explicit closeup may crop context, but cannot cover the
 			# annotation rail. The screen mask is independent of physical scale.
