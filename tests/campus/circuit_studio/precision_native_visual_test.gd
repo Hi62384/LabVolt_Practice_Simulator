@@ -150,11 +150,20 @@ func _run() -> void:
 		divider.split_offset=original_offset-40
 		for i in 3:await process_frame
 		if left.size.x>=original_left-2.0:
-			printerr("Left panel still cannot shrink: ",index);quit(1);return
+			printerr("Left panel still cannot shrink: ",index," original=",original_left," actual=",left.size.x," minimum=",left.get_combined_minimum_size().x," split=",divider.size.x)
+			await _capture("precision-split-left-failure")
+			quit(1);return
 		divider.split_offset=original_offset+40
 		for i in 3:await process_frame
 		if right.size.x>=original_right-2.0:
-			printerr("Right panel still cannot shrink: ",index);quit(1);return
+			printerr("Right panel still cannot shrink: ",index," original=",original_right," actual=",right.size.x," minimum=",right.get_combined_minimum_size().x," split=",divider.size.x)
+			await _capture("precision-split-right-failure")
+			quit(1);return
+		var inspector_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
+		if inspector_scroll.horizontal_scroll_mode!=ScrollContainer.SCROLL_MODE_DISABLED or editor.inspector.get_rect().end.x>inspector_scroll.size.x+1.0:
+			printerr("Inspector overflow after resizing: panel=",inspector_scroll.size," content=",editor.inspector.get_rect())
+			await _capture("precision-inspector-overflow")
+			quit(1);return
 		divider.split_offset=original_offset
 		for i in 3:await process_frame
 	if editor.view.viewport.get_instance_id()!=initial_id:
@@ -164,6 +173,11 @@ func _run() -> void:
 	if editor.view.size.y<120 or editor.placement_bar.size.y>64.0 or editor.view.viewport.get_instance_id()!=initial_id:
 		printerr("Small window lost its construction viewport: root=",root.size," viewport=",editor.view.size," row=",editor.placement_bar.size)
 		await _capture("precision-compact-failure")
+		quit(1);return
+	var compact_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
+	if editor.inspector.get_rect().end.x>compact_scroll.size.x+1.0:
+		printerr("Compact inspector overflow: panel=",compact_scroll.size," content=",editor.inspector.get_rect())
+		await _capture("precision-compact-overflow")
 		quit(1);return
 	if not await _capture("precision-placement-960"):printerr("Compact placement screenshot failed");quit(1);return
 	root.size=Vector2i(1280,800)

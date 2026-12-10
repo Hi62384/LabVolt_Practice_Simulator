@@ -55,6 +55,7 @@ var library_rebuilding:=false
 var layout_splits: Array[SplitContainer]=[]
 var layout_timer: Timer
 const LAYOUT_PATH="user://precision_editor_layout.cfg"
+const LAYOUT_VERSION:=2
 var active_buttons: Dictionary={}
 var tree_sync:=false
 var field_sync:=false
@@ -162,7 +163,7 @@ func _ready() -> void:
 	var central:=VBoxContainer.new()
 	central.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	central.custom_minimum_size.x=240
-	central.size_flags_stretch_ratio=.65
+	central.size_flags_stretch_ratio=.56
 	central.clip_contents=true
 	right_split.add_child(central)
 	var toolbar:=HFlowContainer.new()
@@ -297,13 +298,13 @@ func _ready() -> void:
 	hint_label.theme_type_variation="MutedLabel"
 	var detail_split:=HSplitContainer.new()
 	detail_split.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	detail_split.size_flags_stretch_ratio=.35
+	detail_split.size_flags_stretch_ratio=.44
 	right_split.add_child(detail_split)
 	var side:=VBoxContainer.new()
 	assembly_panel=side
 	side.custom_minimum_size.x=90
 	side.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	side.size_flags_stretch_ratio=.42
+	side.size_flags_stretch_ratio=.36
 	side.clip_contents=true
 	detail_split.add_child(side)
 	_panel_heading(side,"ASSEMBLY")
@@ -337,7 +338,7 @@ func _ready() -> void:
 	inspector_panel=VBoxContainer.new()
 	inspector_panel.custom_minimum_size.x=185
 	inspector_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	inspector_panel.size_flags_stretch_ratio=.58
+	inspector_panel.size_flags_stretch_ratio=.64
 	inspector_panel.clip_contents=true
 	detail_split.add_child(inspector_panel)
 	_panel_heading(inspector_panel,"INSPECTOR")
@@ -356,10 +357,11 @@ func _ready() -> void:
 		elif id==2:inspector_panel.visible=not inspector_panel.visible
 	)
 	var props:=ScrollContainer.new()
-	# Inspector rows adapt to their available width, rather than hiding
-	# cropped controls behind horizontal scrolling.
+	# Disabled (not SHOW_NEVER): the real minimum of the reflowing content
+	# is still honored. No invisible horizontal scroll or clipped fields.
 	props.name="InspectorScroll"
 	props.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	props.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
 	props.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	props.size_flags_stretch_ratio=1.5
 	inspector_panel.add_child(props)
@@ -382,10 +384,14 @@ func _ready() -> void:
 func _restore_layout() -> void:
 	var config:=ConfigFile.new()
 	if config.load(LAYOUT_PATH)!=OK:return
+	# Old pixel offsets were calibrated to the narrower inspector allocation.
+	# Start once from the new proportions instead of restoring a pinned panel.
+	if int(config.get_value("panels","version",0))!=LAYOUT_VERSION:return
 	for i in layout_splits.size():layout_splits[i].split_offset=int(config.get_value("panels","split_"+str(i),0))
 
 func _save_layout() -> void:
 	var config:=ConfigFile.new()
+	config.set_value("panels","version",LAYOUT_VERSION)
 	for i in layout_splits.size():config.set_value("panels","split_"+str(i),layout_splits[i].split_offset)
 	config.save(LAYOUT_PATH)
 
@@ -469,6 +475,10 @@ func _tool_button(parent: Node,title: String,id: String,action: Callable) -> But
 func _button(parent: Node,title: String,action: Callable) -> Button:
 	var button:=Button.new()
 	button.text=title
+	if is_instance_valid(inspector) and (parent==inspector or inspector.is_ancestor_of(parent)):
+		# Long action captions must not establish the whole inspector's width.
+		button.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		button.tooltip_text=title
 	parent.add_child(button)
 	button.pressed.connect(action)
 	return button
@@ -476,6 +486,8 @@ func _button(parent: Node,title: String,action: Callable) -> Button:
 func _label(parent: Node,title: String) -> Label:
 	var label:=Label.new()
 	label.text=title
+	if is_instance_valid(inspector) and (parent==inspector or inspector.is_ancestor_of(parent)):
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	parent.add_child(label)
 	return label
 
@@ -830,9 +842,11 @@ func _refresh_inspector() -> void:
 		return
 	if selection.size()!=1:
 		_label(inspector,"%d components selected"%selection.size())
-		_label(inspector,"Drag or rotate together.")
+		_label(inspector,"Move, rotate or scale together.")
 		if selection.size()==2:
 			var joints:=OptionButton.new()
+			joints.fit_to_longest_item=false
+			joints.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 			for kind in ["shaft","rotor","hinge","fixed","magnetic","commutator"]:joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
 			joints.tooltip_text="First selected component drives the second. Shaft requires alignment; rotor/hinge moves its attached structure; fixed bonds housings; magnetic links a coil to a magnet/core; commutator follows rotor angle."
 			inspector.add_child(joints)
@@ -1647,7 +1661,7 @@ func _functional_inspector(part: Dictionary) -> void:
 			var check:=CheckBox.new();check.button_pressed=bool(current);row.add_child(check)
 			check.toggled.connect(func(value):_functional_change(str(field.key),value))
 		elif field.has("options"):
-			var options:=OptionButton.new();options.fit_to_longest_item=false;options.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(options)
+			var options:=OptionButton.new();options.fit_to_longest_item=false;options.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;options.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(options)
 			for option in field.options:
 				var option_label:=str(option)
 				if field.key=="color":option_label=option_label.trim_prefix("led_").capitalize() if option_label!="led" else "Red"
@@ -1730,7 +1744,7 @@ func _gear_assistant(part: Dictionary) -> void:
 		diameter.text_submitted.connect(func(_value):resize.call())
 		_button(panel,"Resize · keep tooth size",resize)
 	var shafts:=OptionButton.new()
-	shafts.fit_to_longest_item=false
+	shafts.fit_to_longest_item=false;shafts.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	for target in blueprint.parts:
 		if target.id!=part.id and target.type in ["shaft","hinge","dc_motor","servo","generator"] and part.parameters.has("bore"):
 			shafts.add_item(str(target.name)+" · "+str(target.id).right(5))
@@ -1740,7 +1754,7 @@ func _gear_assistant(part: Dictionary) -> void:
 		_button(panel,"Fit bore & mount to shaft",func():_mount_gear(str(part.id),str(shafts.get_item_metadata(shafts.selected))))
 	else:shafts.free()
 	var options:=OptionButton.new()
-	options.fit_to_longest_item=false
+	options.fit_to_longest_item=false;options.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	options.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	panel.add_child(options)
 	for target in blueprint.parts:
@@ -1860,7 +1874,7 @@ func _wire_inspector() -> void:
 		return
 	var label:=_label(inspector,str(selected.a.pin)+" → "+str(selected.b.pin))
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var colors:=HBoxContainer.new();inspector.add_child(colors)
+	var colors:=HFlowContainer.new();inspector.add_child(colors)
 	for color in ["e86161","252b35","49cdb8","f1c765","66a4eb","dddddd"]:
 		var button:=_button(colors,"●",_wire_property.bind("color",color))
 		button.modulate=Color(color);button.tooltip_text="Cable color"
@@ -1875,12 +1889,12 @@ func _wire_inspector() -> void:
 		var row:=HBoxContainer.new();inspector.add_child(row)
 		for axis in 3:
 			var number:=LineEdit.new();number.text=String.num(float(selected.points[i][axis]),4)
-			number.custom_minimum_size.x=40;number.add_theme_constant_override("minimum_character_width",3)
+			number.custom_minimum_size.x=34;number.add_theme_constant_override("minimum_character_width",1)
 			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(number)
 			var key: String="wire.point.%d.%d"%[i,axis]
 			_bind_numeric_commit(number,key,func(raw):_wire_point(i,axis,float(raw)))
 			_register_numeric(number,key,.001,-100.0,100.0)
-		_button(row,"×",_remove_wire_point.bind(i))
+		_button(row,"×",_remove_wire_point.bind(i)).custom_minimum_size.x=24
 	var hint:=_label(inspector,"Double-click a cable to add a bend. Drag a square to reroute. Crossings remain separate; connect to the same terminal to make a junction.")
 	hint.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;hint.theme_type_variation="MutedLabel"
 	_button(inspector,"Delete cable",_delete)
@@ -2031,7 +2045,7 @@ func _update_probe() -> void:
 
 func _wire_defaults() -> void:
 	_label(inspector,"Cable routing")
-	var colors:=HBoxContainer.new();inspector.add_child(colors)
+	var colors:=HFlowContainer.new();inspector.add_child(colors)
 	for color in ["e86161","252b35","49cdb8","f1c765","66a4eb","dddddd"]:
 		var button:=_button(colors,"●",func():view.wire_color=color)
 		button.modulate=Color(color);button.tooltip_text="New cable color"
