@@ -161,7 +161,12 @@ func run() -> void:
 	restricted.project.course_id="MTH147"
 	restricted.math_policy={"calculator_allowed":false}
 	reader._refresh_calculators(restricted)
-	assert(not reader.calculator_selector.visible and not is_instance_valid(reader.calculator_widget))
+	assert(not reader.calculator_selector.visible and reader.calculator_selector.item_count==0 and not is_instance_valid(reader.calculator_widget),"Restricted assessment must remove the calculator and its selector options")
+	reader._refresh_calculators(restricted)
+	assert(reader.calculator_choices.is_empty() and reader.mounted_calculator_id.is_empty(),"Repeated restricted refresh must remain safe")
+	restricted.math_policy.calculator_allowed=true
+	reader._refresh_calculators(restricted)
+	assert(reader.mounted_calculator_id==first and reader.calculator_widget.display.text=="12","Allowed math assessment must restore the same calculator state")
 	reader._refresh_calculators(paper)
 	assert(reader.mounted_calculator_id==first and reader.calculator_widget.display.text=="12")
 	dorm.carry_items.erase(first)

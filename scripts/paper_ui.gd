@@ -407,7 +407,10 @@ func _refresh_calculators(paper: Dictionary) -> void:
 	var available_ids: Array=available.map(func(choice):return str(choice.id))
 	if selected_calculator_id not in available_ids:
 		selected_calculator_id=str(available[0].id) if not available.is_empty() else ""
-	var choices: Array[Dictionary]=available if _calculator_policy_allows(paper) else []
+	# Keep both branches typed: an untyped [] in a conditional expression
+	# cannot be assigned to Array[Dictionary] at runtime.
+	var choices: Array[Dictionary]=[]
+	if _calculator_policy_allows(paper):choices=available
 	if choices!=calculator_choices:
 		calculator_choices=choices
 		calculator_selector.clear()
@@ -418,7 +421,7 @@ func _refresh_calculators(paper: Dictionary) -> void:
 	calculator_selector.visible=choices.size()>1
 	for index in choices.size():
 		if str(choices[index].id)==selected_calculator_id:
-			calculator_selector.select(index)
+			if calculator_selector.selected!=index:calculator_selector.select(index)
 			break
 	var target := selected_calculator_id if not choices.is_empty() else ""
 	if target!=mounted_calculator_id:_mount_paper_calculator(target)
