@@ -156,10 +156,20 @@ func has_item(kind: String) -> bool:
 		if item.get("kind")==kind:return true
 	return false
 
+func calculator_slots() -> Array[Dictionary]:
+	var choices: Array[Dictionary]=[]
+	for index in slots.size():
+		var item: Dictionary=slots[index]
+		if item.get("kind")!="calculator":continue
+		var key := str(item.get("dorm_item",item.get("type","calculator")))
+		if Dorm.is_calculator(key):choices.append({"slot":index,"id":key})
+	return choices
+
 func calculator_type() -> String:
-	for item in slots:
-		if item.get("kind")=="calculator":return str(item.get("dorm_item",item.get("type","calculator")))
-	return ""
+	var choices := calculator_slots()
+	for choice in choices:
+		if int(choice.slot)==active:return str(choice.id)
+	return str(choices[0].id) if not choices.is_empty() else ""
 
 func _sync_dorm_items() -> void:
 	var dorm: Dictionary = game.electronics.profile.data.get("dorm",{})

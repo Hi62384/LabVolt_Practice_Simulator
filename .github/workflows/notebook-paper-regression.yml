@@ -1,7 +1,7 @@
 name: Notebook paper regressions
 on:
   push:
-    branches: [dev/notebook-paper-types-20261209]
+    branches: [dev/notebook-paper-types-20261209, dev/multiple-hotbar-calculators-20261209]
     paths:
       - 'scripts/campus/items/equipment_configuration.gd'
       - 'scripts/campus/items/notebook_model.gd'
@@ -10,6 +10,11 @@ on:
       - 'scripts/school_session.gd'
       - 'scripts/electronics_ui.gd'
       - 'scripts/paper_ui.gd'
+      - 'scripts/carry_hotbar.gd'
+      - 'scripts/game.gd'
+      - 'scripts/campus/dorms/authority/**'
+      - 'tests/electronics/test_multi_calculator.gd'
+      - 'tests/electronics/test_configured_calculator.gd'
       - 'scripts/worksheet_page.gd'
       - 'scripts/paper_ink.gd'
       - 'scripts/ui/paper_workspace/**'
@@ -60,6 +65,8 @@ jobs:
           import os, pathlib, subprocess, tempfile, sys
           logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "notebook-logs"
           cases = [
+              ("electronics/test_multi_calculator", "MULTI_CALCULATOR_PASS"),
+              ("electronics/test_configured_calculator", "CONFIGURED_CALCULATOR PASS"),
               ("electronics/test_notebook", "HYBRID_NOTEBOOK_PASS"),
               ("paper_workspace/test_reader_integration", "PAPER_READER_INTEGRATION_RESULT failures=0"),
               ("paper_workspace/test_workspace", "PAPER_WORKSPACE_RESULT failures=0"),
