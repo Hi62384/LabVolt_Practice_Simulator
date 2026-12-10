@@ -1,0 +1,86 @@
+name: Study table regressions
+on:
+  push:
+    branches: [dev/study-tables-20261209]
+    paths:
+      - 'scripts/campus/presentation/decor/social_rooms/quiet_study.gd'
+      - 'scripts/campus_integration.gd'
+      - 'scripts/game.gd'
+      - 'tests/campus/academics/test_study_room.gd'
+      - '.github/workflows/study-table-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: study-table-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  study-tables:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and import Godot Mono project
+        id: build
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-study"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v4.5.1-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          $godot = "$engineDir/$engine/$($engine)_console.exe"
+          "GODOT=$godot" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/study-logs" | Out-Null
+          & $godot --headless --path . --import --log-file "$env:RUNNER_TEMP/study-logs/import.log"
+          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          if (Select-String -Path "$env:RUNNER_TEMP/study-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Verify study room geometry and interaction
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, tempfile
+          log = pathlib.Path(os.environ["RUNNER_TEMP"]) / "study-logs" / "study-tables.log"
+          with tempfile.TemporaryDirectory(prefix="study-tables-") as data:
+              env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, XDG_DATA_HOME=data)
+              env.pop("OPENAI_API_KEY", None)
+              try:
+                  p = subprocess.run([env["GODOT"], "--headless", "--path", ".", "--script", "res://tests/campus/academics/test_study_room.gd"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", timeout=120)
+                  output, code = p.stdout, p.returncode
+              except subprocess.TimeoutExpired as e:
+                  output = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else e.stdout or ""
+                  output += "\nTEST TIMEOUT"
+                  code = 124
+              log.write_text(output, encoding="utf-8")
+              print(output[-12000:])
+              assert code == 0 and "STUDY_TABLES PASS" in output and not any(s in output for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed", "TEST TIMEOUT"))
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Study table regression failed' }
+      - name: Verify Singleplayer and Host Game startup with real relay
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0 @napi-rs/keyring@1.3.0
+          if ($LASTEXITCODE) { throw 'Wrangler install failed' }
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$env:RUNNER_TEMP/study-logs/menu-routes" --timeout 180
+          if ($LASTEXITCODE) { throw 'Singleplayer or Host Game startup failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: study-table-logs
+          path: ${{ runner.temp }}/study-logs
+          if-no-files-found: warn

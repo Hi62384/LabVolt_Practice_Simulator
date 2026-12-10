@@ -541,6 +541,13 @@ func open_carried_calculator(item := "", equipment_options: Dictionary = {}) -> 
 	window.popup(Rect2i(window.position,window.size))
 
 func _input(event: InputEvent) -> void:
+	# The study panel owns input until dismissed; Escape must not pause
+	# the game or open a second interface while it is visible.
+	if is_instance_valid(campus_services) and is_instance_valid(campus_services.quiet_study) and campus_services.quiet_study.panel_open():
+		if event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
+			campus_services.quiet_study.close_panel()
+			get_viewport().set_input_as_handled()
+		return
 	# The inspector is a separate Window. Also handle main-viewport forwarding
 	# before Escape, text chat, movement, or equipment shortcuts can see it.
 	if is_instance_valid(lecture_classes) and lecture_classes.debug_open():
@@ -809,7 +816,9 @@ func activate(from_interact_key := true) -> void:
 	if is_instance_valid(gym_barbells) and gym_barbells.interact(current_target, from_interact_key):return
 	if is_instance_valid(gym_weights) and gym_weights.interact(current_target):return
 	if is_instance_valid(ac_laptops) and ac_laptops.interact(current_target,from_interact_key and is_instance_valid(current_target) and current_target.get_meta("role","")=="ac_laptop"):return
-	if from_interact_key and is_instance_valid(current_target) and current_target.get_meta("role","")=="table":return
+	if from_interact_key and is_instance_valid(current_target) and current_target.get_meta("role","")=="table":
+		if is_instance_valid(campus_services) and is_instance_valid(campus_services.quiet_study):campus_services.quiet_study.interact(current_target)
+		return
 	if is_instance_valid(dorm_rest) and player.resting:return
 	if not from_interact_key and is_instance_valid(current_target) and current_target.get_meta("role","") in ["dorm_room_prop","dorm_personal_station","dorm_decorate","dorm_door","shop_station"]:
 		return
@@ -1066,6 +1075,8 @@ func _physics_process(delta: float) -> void:
 			hint="%s - %s" % [key_name,str(current_target.get_meta("label","Dumbbells"))]
 		elif role=="discarded_item":
 			hint=discarded_items.pickup_hint(int(current_target.get_meta("discard_id",0)),key_name)
+		elif role=="table" and current_target.get_meta("study_table",false):
+			hint="%s - Study Table" % key_name
 		elif role=="table" and kit_world.held():
 			hint="%s: place kit" % OS.get_keycode_string(player.keys.place_item)
 		elif role=="shop_station":
