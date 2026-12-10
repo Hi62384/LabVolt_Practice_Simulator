@@ -52,6 +52,8 @@ func build(key: String,item: Dictionary) -> void:
 		var box:=BoxShape3D.new();box.size=P.dimensions(part)
 		var shape:=CollisionShape3D.new();shape.shape=box;shape.transform=art.transform;solid.add_child(shape);shapes[part.id]=shape
 		var target:=CollisionShape3D.new();target.shape=box;target.transform=art.transform;add_child(target);targets[part.id]=target
+		if part.type=="physical_input":
+			art.hide();shape.disabled=true;target.disabled=true
 		parts[part.id]=part.duplicate(true)
 	for wire in blueprint.get("wires",[]):
 		var route:=Node3D.new();route.name="Wire";add_child(route);routes[wire.id]=route

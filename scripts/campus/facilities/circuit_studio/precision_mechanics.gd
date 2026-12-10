@@ -13,6 +13,7 @@ const ROTARY=["hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","f
 const GEARS=["spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]
 const DRIVE_TYPES=["dc_motor","servo","generator","coil","solenoid"]
 const CATALOG={
+	"physical_input":["Physical input box","Mechanical","Manual controls",1],
 	"hinge":["Rotating hinge","Mechanical","Hinges & shafts",10],
 	"shaft":["Drive shaft","Mechanical","Hinges & shafts",8],
 	"bearing":["Shaft bearing","Mechanical","Hinges & shafts",12],
@@ -46,6 +47,7 @@ static func catalogue() -> Array:
 static func defaults(kind: String) -> Dictionary:
 	var p: Dictionary={"friction":0.00001,"damping":0.00001,"inertia":0.0,"load_torque":0.0,"initial_angle":0.0}
 	match kind:
+		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
 		"hinge":p.merge({"length":0.08,"radius":0.008,"bore":0.0,"limited":false,"min_angle":-180.0,"max_angle":180.0},true)
 		"shaft":p.merge({"length":0.1,"radius":0.005,"bore":0.0},true)
 		"bearing":p={"length":0.02,"radius":0.016,"bore":0.006,"friction":0.00001,"damping":0.00002}
@@ -108,6 +110,7 @@ static func pitch_radius(part: Dictionary) -> float:
 	return float(p.get("module",0.002))*float(p.get("teeth",24))*0.5
 
 static func derived_dimensions(kind: String,p: Dictionary) -> Vector3:
+	if kind=="physical_input":return Vector3(float(p.width),float(p.height),float(p.depth))
 	if kind=="rack":return Vector3(float(p.teeth)*PI*float(p.module),float(p.height)+2.0*float(p.module),float(p.face_width))
 	if kind=="face_gear":return Vector3(float(p.module)*(float(p.teeth)+2.0),float(p.face_width)+2.0*float(p.module),float(p.module)*(float(p.teeth)+2.0))
 	if kind in GEARS and kind!="worm":
@@ -122,6 +125,9 @@ static func resized(part: Dictionary,new_dimensions: Vector3) -> Dictionary:
 	var result:=normalize(part)
 	var p: Dictionary=result.parameters
 	var kind:=str(result.type)
+	if kind=="physical_input":
+		p.width=new_dimensions.x;p.height=new_dimensions.y;p.depth=new_dimensions.z
+		return normalize(result)
 	var old:=_v(part.dimensions)
 	var changed_x:=absf(new_dimensions.x-old.x)>absf(new_dimensions.z-old.z)
 	var diameter:=new_dimensions.x if changed_x else new_dimensions.z
@@ -152,7 +158,7 @@ static func resized(part: Dictionary,new_dimensions: Vector3) -> Dictionary:
 ## ratings, configured inertia, tooth counts or transmission constants.
 static func scaled(part: Dictionary,factor: float) -> Dictionary:
 	var result:=normalize(part)
-	for key in ["module","face_width","bore","radius","length","height","pitch_diameter","shaft_radius","shaft_length","travel","stroke","gap"]:
+	for key in ["width","depth","module","face_width","bore","radius","length","height","pitch_diameter","shaft_radius","shaft_length","travel","stroke","gap"]:
 		if result.parameters.has(key):result.parameters[key]=float(result.parameters[key])*factor
 	return normalize(result)
 
@@ -163,6 +169,8 @@ static func schema(part: Dictionary) -> Array:
 	var p:=defaults(str(part.get("type","")))
 	var out: Array=[]
 	var definitions:={
+		"width":["Width",0.0001,10.0,0.001,"m"],"depth":["Depth",0.0001,10.0,0.001,"m"],
+		"max_force":["Maximum grab force",0.01,10000.0,0.1,"N"],"grab_stiffness":["Grab stiffness",0.1,100000.0,1.0,"N/m"],"grab_damping":["Grab damping",0.0,10000.0,0.1,"N·s/m"],
 		"teeth":["Teeth",3,256,1,"",true],"module":["Tooth spacing (module)",0.00005,0.05,0.0001,"m"],
 		"face_width":["Face width",0.0001,2.0,0.001,"m"],"bore":["Bore radius",0.0,2.0,0.001,"m"],
 		"radius":["Radius",0.0001,2.0,0.001,"m"],"length":["Length",0.0001,10.0,0.001,"m"],
@@ -188,7 +196,7 @@ static func schema(part: Dictionary) -> Array:
 	for key in p:
 		if key=="ke":continue
 		if p[key] is bool:
-			out.append({"key":key,"label":"Allow back drive" if key=="backdrivable" else "Limit rotation","type":"bool"})
+			out.append({"key":key,"label":("Allow "+key.right(1).to_upper()+" movement") if key.begins_with("allow_") else ("Allow back drive" if key=="backdrivable" else "Limit rotation"),"type":"bool"})
 		elif definitions.has(key):
 			var row: Array=definitions[key]
 			if key=="mass" and part.get("type")=="solenoid" and Subparts.enabled(part):
@@ -397,6 +405,7 @@ static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	return _edge(a,b,"bearing" if bk=="bearing" else "shaft",1.0 if alignment>=0.0 else -1.0)
 
 static func allowed_overlap(a: Dictionary,b: Dictionary) -> bool:
+	if a.type=="physical_input" or b.type=="physical_input":return true
 	if not engagement(a,b).is_empty():return true
 	if not shaft_connection(a,b).is_empty():return true
 	# Coils may surround a core, but may not swallow an arbitrary component.
@@ -709,6 +718,7 @@ static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	return result
 
 static func mass(part: Dictionary) -> float:
+	if part.type=="physical_input":return 0.000001
 	if Subparts.enabled(part):return Subparts.mass(part)
 	var p: Dictionary=part.get("parameters",{})
 	if p.has("mass"):return float(p.mass)

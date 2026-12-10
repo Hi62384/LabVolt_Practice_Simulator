@@ -149,6 +149,7 @@ func _bounds(body: Dictionary,poses: Dictionary) -> AABB:
 	var transform:=body_transform(body)
 	for id in body.members:
 		var piece: Dictionary=parts[id]
+		if piece.type=="physical_input" and body.members.size()>1:continue
 		var box:=shape_bounds(piece,transform*poses[id])
 		result=box if first else result.merge(box)
 		first=false
@@ -374,6 +375,7 @@ func _swept_geometry(owner: String,poses: Dictionary,include_stationary: bool=fa
 	var moving_ids: Dictionary={}
 	for id in _swept_members(owner):
 		var piece: Dictionary=parts[id]
+		if piece.type=="physical_input":continue
 		var pose:=world_pose(id,poses[id])
 		var changes:=true
 		# A cylindrical rotor spinning on its own axis has an invariant support
@@ -386,7 +388,7 @@ func _swept_geometry(owner: String,poses: Dictionary,include_stationary: bool=fa
 	if moving.is_empty():return {}
 	if include_stationary:
 		for id in body.members:
-			if moving_ids.has(id):continue
+			if moving_ids.has(id) or parts[id].type=="physical_input":continue
 			var bounds:=shape_bounds(parts[id],world_pose(id,poses[id]))
 			stationary=stationary.merge(bounds) if has_stationary else bounds
 			has_stationary=true
@@ -452,6 +454,7 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 	var lowest:=INF
 	var contacts: Array=[]
 	for id in body.members:
+		if parts[id].type=="physical_input":continue
 		var pose:=world_pose(id,poses[id])
 		var point:=support_point(parts[id],pose,Vector3.DOWN)
 		if point.y<lowest:lowest=point.y

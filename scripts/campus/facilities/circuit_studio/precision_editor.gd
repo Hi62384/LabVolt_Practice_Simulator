@@ -1662,6 +1662,7 @@ func _reset_simulation() -> void:
 func _simulation_input(id: String,values: Dictionary) -> void:
 	if simulation==null:return
 	if simulation.set_input(id,values):
+		if values.has("grab_target") or values.has("grab_release"):return
 		last_snapshot=simulation.snapshot()
 		_update_readout()
 

@@ -183,29 +183,26 @@ static func _rack_mesh(part: Dictionary) -> ArrayMesh:
 	var tip:=root+2.0*float(p.module)
 	var surface:=SurfaceTool.new()
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var profile: Array[Vector2]=[Vector2(-length*0.5,bottom),Vector2(-length*0.5,root)]
+	# Extrude one rectangular backing and each convex tooth independently.
+	# Linear in the tooth count; no non-convex polygon triangulation.
+	_rack_prism(surface,[Vector2(-length*.5,bottom),Vector2(-length*.5,root),Vector2(length*.5,root),Vector2(length*.5,bottom)],half_z)
 	for i in int(p.teeth):
-		var x:=-length*0.5+float(i)*pitch
-		profile.append(Vector2(x+pitch*0.15,root))
-		profile.append(Vector2(x+pitch*0.38,tip))
-		profile.append(Vector2(x+pitch*0.62,tip))
-		profile.append(Vector2(x+pitch*0.85,root))
-	profile.append(Vector2(length*0.5,root))
-	profile.append(Vector2(length*0.5,bottom))
-	for i in profile.size():
-		var a: Vector2=profile[i]
-		var b: Vector2=profile[(i+1)%profile.size()]
-		_quad(surface,Vector3(a.x,a.y,-half_z),Vector3(b.x,b.y,-half_z),Vector3(b.x,b.y,half_z),Vector3(a.x,a.y,half_z))
-	# Triangulate the non-convex side profile, preserving individual teeth.
-	var triangles:=Geometry2D.triangulate_polygon(PackedVector2Array(profile))
-	for i in range(0,triangles.size(),3):
-		var a: Vector2=profile[triangles[i]]
-		var b: Vector2=profile[triangles[i+1]]
-		var c: Vector2=profile[triangles[i+2]]
-		_triangle(surface,Vector3(a.x,a.y,-half_z),Vector3(c.x,c.y,-half_z),Vector3(b.x,b.y,-half_z))
-		_triangle(surface,Vector3(a.x,a.y,half_z),Vector3(b.x,b.y,half_z),Vector3(c.x,c.y,half_z))
+		var x:=-length*.5+float(i)*pitch
+		_rack_prism(surface,[Vector2(x+pitch*.15,root),Vector2(x+pitch*.38,tip),Vector2(x+pitch*.62,tip),Vector2(x+pitch*.85,root)],half_z)
 	surface.generate_normals()
 	return surface.commit()
+
+static func _rack_prism(surface: SurfaceTool,profile: Array,half_z: float) -> void:
+	for i in 4:
+		var a: Vector2=profile[i]
+		var b: Vector2=profile[(i+1)%4]
+		_quad(surface,Vector3(a.x,a.y,-half_z),Vector3(b.x,b.y,-half_z),Vector3(b.x,b.y,half_z),Vector3(a.x,a.y,half_z))
+	for i in [1,2]:
+		var a: Vector2=profile[0]
+		var b: Vector2=profile[i]
+		var c: Vector2=profile[i+1]
+		_triangle(surface,Vector3(a.x,a.y,-half_z),Vector3(c.x,c.y,-half_z),Vector3(b.x,b.y,-half_z))
+		_triangle(surface,Vector3(a.x,a.y,half_z),Vector3(b.x,b.y,half_z),Vector3(c.x,c.y,half_z))
 
 ## Face teeth project axially from a circular backing ring. The pitch
 ## track lies half-way through the tooth height, in the disc plane.
@@ -245,11 +242,16 @@ static func _face_gear_mesh(part: Dictionary) -> ArrayMesh:
 	return surface.commit()
 
 static func mesh(part: Dictionary) -> Mesh:
-	var key:=str(part.type)+JSON.stringify(part.parameters)
+	var geometry: Dictionary={}
+	for field in ["width","height","depth","module","teeth","face_width","pressure_angle","helix_angle","handedness","cone_angle","bore","radius","length","starts","pitch_diameter"]:
+		if part.parameters.has(field):geometry[field]=part.parameters[field]
+	var key:=str(part.type)+JSON.stringify(geometry)
 	if _cache.has(key):return _cache[key]
 	var p: Dictionary=part.parameters
 	var generated: Mesh
 	match str(part.type):
+		"physical_input":
+			var box:=BoxMesh.new();box.size=Vector3(float(p.width),float(p.height),float(p.depth));generated=box
 		"spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear":generated=_gear_mesh(part)
 		"rack":generated=_rack_mesh(part)
 		"face_gear":generated=_face_gear_mesh(part)
@@ -277,6 +279,11 @@ static func build(part: Dictionary) -> Node3D:
 	rotor.name="Rotor"
 	root.add_child(rotor)
 	match kind:
+		"physical_input":
+			var marker:=_mat(Color(.15,.85,.85,.30),0.0)
+			marker.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			marker.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			_add(root,mesh(part),marker,Vector3.ZERO,"Manual grab volume")
 		"dc_motor","generator":
 			var center:=-float(p.shaft_length)*0.5
 			_add(root,_cylinder(float(p.radius),float(p.length)),metal,Vector3(0,center,0))

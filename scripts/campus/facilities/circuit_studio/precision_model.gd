@@ -387,30 +387,64 @@ static func price(design: Dictionary) -> int:
 
 ## Hit exact oriented boxes in local coordinates, not their broad-phase AABBs.
 ## Return the visible face normal and component identity. Ignore moved parts.
+static func _ray_cylinder(origin: Vector3,direction: Vector3,half: Vector3) -> Dictionary:
+	var best:=INF
+	var normal:=Vector3.ZERO
+	var aa:=direction.x*direction.x+direction.z*direction.z
+	if aa>1e-18:
+		var bb:=2.0*(origin.x*direction.x+origin.z*direction.z)
+		var cc:=origin.x*origin.x+origin.z*origin.z-half.x*half.x
+		var discriminant:=bb*bb-4.0*aa*cc
+		if discriminant>=0.0:
+			for t in [(-bb-sqrt(discriminant))/(2.0*aa),(-bb+sqrt(discriminant))/(2.0*aa)]:
+				var point:=origin+direction*float(t)
+				if t>=0.0 and t<best and absf(point.y)<=half.y+EPS:
+					best=t;normal=Vector3(point.x,0,point.z).normalized()
+	if absf(direction.y)>1e-12:
+		for sign_y in [-1.0,1.0]:
+			var t: float=(half.y*float(sign_y)-origin.y)/direction.y
+			var point:=origin+direction*t
+			if t>=0.0 and t<best and point.x*point.x+point.z*point.z<=half.x*half.x+EPS*EPS:
+				best=t;normal=Vector3.UP*float(sign_y)
+	return {} if not is_finite(best) else {"point":origin+direction*best,"normal":normal}
+
 static func ray_hit(origin: Vector3,direction: Vector3,parts: Array,excluded: Array=[]) -> Dictionary:
 	if not origin.is_finite() or not direction.is_finite() or direction.length_squared()<1e-16:return {}
 	var nearest:=INF
 	var result: Dictionary={}
 	for part in parts:
 		if part.id in excluded:continue
-		var t:=pose(part)
-		var inv:=t.affine_inverse()
-		var local_origin:=inv*origin
-		var local_direction:=inv.basis*direction
-		var half:=dimensions(part)*.5
-		var hit: Variant=AABB(-half,half*2.0).intersects_ray(local_origin,local_direction)
-		if hit==null:continue
-		var world: Vector3=t*hit
-		var distance:=origin.distance_squared_to(world)
-		if distance>=nearest:continue
-		var face:=0
-		var gap:=INF
-		for i in 3:
-			var candidate:=absf(absf(hit[i])-half[i])
-			if candidate<gap:face=i;gap=candidate
-		var normal:=t.basis[face]*(1.0 if hit[face]>=0.0 else -1.0)
-		nearest=distance
-		result={"id":part.id,"point":world,"normal":normal,"basis":t.basis,"axis":face}
+		for shape in collision_shapes(part):
+			var t:=Transform3D(shape.basis,shape.center)
+			var inv:=t.affine_inverse()
+			var local_origin:=inv*origin
+			var local_direction:=inv.basis*direction
+			var half: Vector3=shape.half
+			var hit: Variant
+			var local_normal:=Vector3.ZERO
+			var face:=0
+			if shape.round:
+				var cylinder:=_ray_cylinder(local_origin,local_direction,half)
+				if cylinder.is_empty():continue
+				hit=cylinder.point
+				local_normal=cylinder.normal
+				face=1 if absf(local_normal.y)>.5 else 0
+			else:
+				hit=AABB(-half,half*2.0).intersects_ray(local_origin,local_direction)
+				if hit==null:continue
+				var gap:=INF
+				for i in 3:
+					var candidate:=absf(absf(hit[i])-half[i])
+					if candidate<gap:face=i;gap=candidate
+				local_normal[face]=1.0 if hit[face]>=0.0 else -1.0
+			var world: Vector3=t*hit
+			var distance:=origin.distance_squared_to(world)
+			if distance>=nearest:continue
+			var normal:=t.basis*local_normal
+			var surface_basis:=t.basis
+			if shape.round and face==0:surface_basis=Basis(normal,t.basis.y,normal.cross(t.basis.y)).orthonormalized()
+			nearest=distance
+			result={"id":part.id,"point":world,"normal":normal,"basis":surface_basis,"axis":face}
 	return result
 
 static func snap_point(point: Vector3,increment: float) -> Vector3:

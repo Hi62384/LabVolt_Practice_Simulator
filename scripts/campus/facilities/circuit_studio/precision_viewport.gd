@@ -35,6 +35,7 @@ var simulation_wire_points: Dictionary={}
 var simulation_wire_health: Dictionary={}
 var simulation_input_id:=""
 var simulation_release: Dictionary={}
+var physical_grab: Dictionary={}
 var hovered_terminal: Dictionary={}
 var hovered_handle: Dictionary={}
 var live_input: Node3D
@@ -252,6 +253,7 @@ func _sync_nodes(parts: Array) -> void:
 		if part.has("submaterials"):MechanicalArt.isolate_subpart(node,subpart_focus if id in selection and workspace!="simulate" else "")
 		var pose:=P.pose(part)
 		if node.transform!=pose:node.transform=pose
+		if part.type=="physical_input":node.visible=workspace!="simulate"
 		if workspace!="simulate" and part.get("type")=="electrical":ElectricalArt.update_state(node,{},part.get("parameters",{}))
 		# Whole shafts, gears and coils already arrive with their moving pose.
 		# Only mechanisms with a stationary housing rotate a child spindle.
@@ -493,7 +495,7 @@ func _draw_overlay() -> void:
 	if workspace=="simulate":
 		for id in selection:
 			var simulated:=_display_part(id)
-			if not simulated.is_empty():_draw_box(simulated,Color("61e0d1"))
+			if not simulated.is_empty() and simulated.type!="physical_input":_draw_box(simulated,Color("61e0d1"))
 		return
 	if not dragging:
 		for id in disconnected:
@@ -1072,6 +1074,7 @@ func _gui_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_MIDDLE:panning=event.pressed
 			MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN:
 				if event.pressed:
+					if workspace=="simulate" and _adjust_source_at(event.position,event.button_index==MOUSE_BUTTON_WHEEL_UP):accept_event();return
 					distance=clampf(distance*(.88 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.14),.003,180.0)
 					_camera_update()
 			MOUSE_BUTTON_LEFT:
@@ -1097,6 +1100,13 @@ func _gui_input(event: InputEvent) -> void:
 							var candidate:=blueprint.duplicate(true)
 							var part:=ghost.duplicate(true)
 							part.id=P.new_id()
+							if part.type=="physical_input":
+								var ray:=_ray(event.position)
+								var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+								if not hit.is_empty():
+									var parent: Dictionary=_part(hit.id)
+									var joint_kind: String="rotor" if parent.type in ["shaft","rotor","hinge","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear"] else "fixed"
+									candidate.joints.append({"a":hit.id,"b":part.id,"kind":joint_kind})
 							candidate.parts.append(part)
 							_clear_ghost()
 							committed.emit(P.with_contacts(candidate))
@@ -1120,7 +1130,7 @@ func _gui_input(event: InputEvent) -> void:
 							elif hit.id not in selection:selection.append(hit.id)
 						elif event.double_click or not picked_ids.all(func(id):return id in selection):selection=picked_ids
 						selection=P.expand_rigid(blueprint,selection)
-						selection_changed.emit(selection.duplicate())
+						selection_changed.emit([picked] if not picked.is_empty() and not event.shift_pressed and not event.ctrl_pressed else selection.duplicate())
 						if not hit.is_empty() and not selection.is_empty() and hit.id in selection:
 							drag_offset=hit.point-P.center(_part(selection[0]))
 							if tool=="scale":handle={"kind":"uniform_scale","axis":0}
@@ -1157,6 +1167,11 @@ func _gui_input(event: InputEvent) -> void:
 			focus-=camera.basis.x*event.relative.x*distance*.002
 			focus+=camera.basis.y*event.relative.y*distance*.002
 			_camera_update()
+		elif workspace=="simulate" and not physical_grab.is_empty():
+			var ray:=_ray(event.position)
+			var plane: Plane=physical_grab.plane
+			var point: Variant=plane.intersects_ray(ray[0],ray[1])
+			if point!=null:input_requested.emit(physical_grab.id,{"grab_target":P.encode(Vector3(point)+Vector3(physical_grab.offset))})
 		elif workspace=="simulate" and is_instance_valid(live_input):
 			var ray:=_ray(event.position)
 			var plane:=Plane(live_input.global_basis.y,live_input.global_basis.y.dot(live_input.global_position))
@@ -1430,6 +1445,16 @@ func _move_wire_bend(at: Vector2) -> void:
 	_sync_wires(_display_parts())
 	blueprint=original
 
+func _adjust_source_at(at: Vector2,increase: bool) -> bool:
+	var ray:=_ray(at)
+	var hit:=P.ray_hit(ray[0],ray[1],_display_parts())
+	if hit.is_empty():return false
+	var part:=_display_part(hit.id)
+	if part.is_empty() or part.type!="electrical":return false
+	if not Electrical.input_schema(part,_definitions()).has("voltage"):return false
+	input_requested.emit(hit.id,{"source_adjust":"voltage","reverse":not increase})
+	return true
+
 func _simulation_click(event: InputEventMouseButton) -> void:
 	if not event.pressed:
 		_release_simulation_input()
@@ -1440,6 +1465,13 @@ func _simulation_click(event: InputEventMouseButton) -> void:
 		return
 	var ray:=_ray(event.position)
 	var hit:=P.ray_hit(ray[0],ray[1],_display_parts())
+	if not hit.is_empty():
+		var part:=_display_part(hit.id)
+		if part.type=="physical_input":
+			var normal:=camera.global_basis.z
+			physical_grab={"id":hit.id,"plane":Plane(normal,normal.dot(hit.point)),"offset":P.center(part)-Vector3(hit.point)}
+			input_requested.emit(hit.id,{"grab_target":P.encode(P.center(part))})
+			return
 	if hit.is_empty():
 		var cable:=_wire_at(event.position)
 		if not cable.is_empty():wire_selected.emit(str(cable.id));return
@@ -1470,6 +1502,7 @@ func _simulation_click(event: InputEventMouseButton) -> void:
 
 
 func _release_simulation_input() -> void:
+	if not physical_grab.is_empty():input_requested.emit(physical_grab.id,{"grab_release":true});physical_grab.clear()
 	if is_instance_valid(live_input):
 		live_input.pointer_event(live_input_point,false)
 		live_input.release_capture()

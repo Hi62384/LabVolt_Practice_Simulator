@@ -63,7 +63,10 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 	_last_snapshot.clear()
 	return ""
 
+var _grabs: Dictionary={}
+
 func close() -> void:
+	_grabs.clear()
 	if is_instance_valid(electrical):electrical.close()
 	if is_instance_valid(_environment):_environment.release_native()
 	if is_instance_valid(mechanical):mechanical.release_native()
@@ -117,6 +120,7 @@ func advance(delta: float) -> void:
 			for id in _integrated_signals:
 				if not average.has(id):average[id]={}
 				for field in ["current","voltage"]:average[id][field]=_integrated_signals[id][field]/_mechanical_clock
+			_apply_grabs(_mechanical_clock)
 			mechanical.advance(_mechanical_clock,average)
 			_mechanical_clock=0.0;_integrated_signals.clear()
 		time+=elapsed
@@ -129,11 +133,48 @@ func _gravity(delta: float) -> void:
 
 func set_input(id: String,values: Dictionary) -> bool:
 	if _closed or values.size()>8 or var_to_bytes(values).size()>2048:return false
+	if mechanical.parts.has(id) and mechanical.parts[id].type=="physical_input":
+		if values.size()==1 and values.get("grab_release",false)==true:
+			_grabs.erase(id);return true
+		if values.size()!=1 or not P.valid_vector(values.get("grab_target"),-P.MAX_POSITION,P.MAX_POSITION):return false
+		if not _body_for.has(id) or _bodies[_body_for[id]].members.size()<2:return false
+		_grabs[id]=P.vector(values.grab_target)
+		return true
 	var accepted:=false
 	if _has_circuit:accepted=electrical.set_input(id,values)
 	if not accepted and mechanical.has_method("apply_input"):accepted=mechanical.apply_input(id,values)
 	if accepted:_last_snapshot.clear()
 	return accepted
+
+# A spring-damper applies bounded forces, never overwrites a physical pose.
+func _apply_grabs(dt: float) -> void:
+	if _grabs.is_empty():return
+	var poses: Dictionary=mechanical.poses()
+	for id in _grabs:
+		if not _body_for.has(id) or not poses.has(id):continue
+		var body: Dictionary=_bodies[_body_for[id]]
+		var part: Dictionary=mechanical.parts[id]
+		var params: Dictionary=part.parameters
+		var pose: Transform3D=_environment.world_pose(id,poses[id])
+		var velocity: Vector3=body.velocity+Vector3.UP.cross(pose.origin-(body.center+body.offset))*float(body.yaw_velocity)
+		var owner: String=mechanical.rotor_owner(id)
+		var pivot:=Vector3.ZERO
+		var axis:=Vector3.ZERO
+		if not owner.is_empty():
+			var rotor: Transform3D=_environment.world_pose(owner,poses[owner])
+			pivot=rotor.origin;axis=rotor.basis.y
+			velocity+=axis.cross(pose.origin-pivot)*mechanical.angular_velocity(owner)
+		var target: Vector3=_grabs[id]
+		var force:=pose.basis.inverse()*((target-pose.origin)*float(params.grab_stiffness)-velocity*float(params.grab_damping))
+		if not params.allow_x:force.x=0.0
+		if not params.allow_y:force.y=0.0
+		if not params.allow_z:force.z=0.0
+		force=(pose.basis*force).limit_length(float(params.max_force))
+		if not owner.is_empty():mechanical.apply_impulse(owner,axis.dot((pose.origin-pivot).cross(force))*dt)
+		if not body.fixed:
+			body.velocity=(body.velocity+force*dt/float(body.mass)).limit_length(50.0)
+			body.yaw_velocity=clampf(float(body.yaw_velocity)+((pose.origin-(body.center+body.offset)).cross(force)).y*dt/float(body.yaw_inertia),-50.0,50.0)
+			_environment._sync_simple_body(body)
 
 func snapshot() -> Dictionary:
 	if _closed:return {"parts":[],"measurements":{},"inputs":{},"warnings":[error] if not error.is_empty() else [],"time":time,"ok":false}
