@@ -1598,6 +1598,8 @@ func _functional_inspector(part: Dictionary) -> void:
 	if str(part.get("type","")) in ["spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]:
 		var derived:=_label(inspector,"Pitch Ø %.3f mm · outer Ø %.3f mm"%[Mechanics.pitch_radius(part)*2000.0,float(part.dimensions[0])*1000.0])
 		derived.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;derived.theme_type_variation="MutedLabel"
+		if not placement_inspector:
+			_gear_assistant(part)
 		if int(part.parameters.get("teeth",24))<17:
 			_label(inspector,"⚠ Low tooth count: conventional involute teeth may undercut. Educational mesh only.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var groups: Dictionary={}
@@ -1699,6 +1701,48 @@ func _functional_change(key: String,value: Variant) -> void:
 			part.parameters[key]=value
 			candidate.parts[i]=Mechanics.normalize(part)
 	_apply(candidate,"functional."+key,false)
+
+func _gear_assistant(part: Dictionary) -> void:
+	var panel:=_inspector_section(inspector,"Gear fit assistant","functional.gear_fit","spur gears",true)
+	var options:=OptionButton.new()
+	options.fit_to_longest_item=false
+	options.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	panel.add_child(options)
+	for target in blueprint.parts:
+		if target.id==part.id or target.type not in Mechanics.GEARS:continue
+		options.add_item(str(target.name)+" · "+str(target.id).right(5))
+		options.set_item_metadata(options.item_count-1,target.id)
+	if options.item_count==0:
+		_label(panel,"Place another gear to match its teeth.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		return
+	var detail:=_label(panel,"")
+	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var refresh:=func(_index: int):
+		var target_id: String=str(options.get_item_metadata(options.selected))
+		for target in blueprint.parts:
+			if target.id==target_id:
+				detail.text="Module: %.3f mm · %s teeth\nMatching preserves your gear's tooth count."%[float(target.parameters.module)*1000.0,str(target.parameters.get("teeth","—"))]
+				break
+	options.item_selected.connect(refresh)
+	options.select(0);refresh.call(0)
+	_button(panel,"Match tooth spacing",func():_fit_gear(str(part.id),str(options.get_item_metadata(options.selected)),false))
+	_button(panel,"Match & align gear",func():_fit_gear(str(part.id),str(options.get_item_metadata(options.selected)),true))
+
+func _fit_gear(id: String,target_id: String,align: bool) -> void:
+	var candidate:=blueprint.duplicate(true)
+	var index:=-1
+	var target: Dictionary={}
+	for i in candidate.parts.size():
+		if candidate.parts[i].id==id:index=i
+		if candidate.parts[i].id==target_id:target=candidate.parts[i]
+	if index<0 or target.is_empty():return
+	var fitted:=Mechanics.match_gear(candidate.parts[index],target)
+	if fitted.is_empty():status.text="Cannot match this tooth system or bore diameter.";return
+	if align:
+		fitted=Mechanics.snap_to(fitted,target)
+		if Mechanics.engagement(fitted,target).is_empty():status.text="These gear types cannot mesh in the proposed alignment.";return
+	candidate.parts[index]=fitted
+	_apply(candidate,"",true)
 
 func _connections_inspector(part: Dictionary) -> void:
 	var wires: Array=blueprint.get("wires",[]).filter(func(wire):return wire.a.part==part.id or wire.b.part==part.id)

@@ -742,9 +742,9 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 				travel=snappedf(travel*width,snap_step)/width
 		var make:=func(fraction):return _scaled(pivot,kind,axis,travel,shift,fraction,planar)
 		var single: Dictionary=_part(selection[0],start)
-		# Structural and electrical boxes can independently resize every face.
-		# Parametric cylindrical/geared parts keep their coupled radial axes.
-		if selection.size()==1 and single.type in ["structural_block","electrical"] and kind in ["scale","plane_scale"]:
+		# Independent face sweeps also cover parametrically resized mechanisms.
+		# Their coupled radial axes remain circular.
+		if selection.size()==1 and kind in ["scale","plane_scale"]:
 			var requests: Array=[]
 			if kind=="scale":
 				requests.append({"axis":axis,"positive":bool(handle.positive),"travel":travel})
@@ -756,15 +756,17 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 					var z:=(axis+2)%3
 					var factor:=planar[u]/dims[u] if absf(planar[u]/dims[u])>=absf(planar[z]/dims[z]) else planar[z]/dims[z]
 					planar[u]=dims[u]*factor;planar[z]=dims[z]*factor
+				var radial_pair: bool=single.type not in ["structural_block","electrical","rack"] and axis==1
+				var radial_axis:=0 if absf(planar.x)>=absf(planar.z) else 2
 				for i in 3:
-					if i==axis:continue
+					if i==axis or (radial_pair and i!=radial_axis):continue
 					requests.append({"axis":i,"positive":true,"travel":planar[i]})
 					if shift:requests.append({"axis":i,"positive":false,"travel":planar[i]})
 			var resized:=TransformTools.resize_faces(start,str(single.id),requests,_definitions(),obstruct_enabled)
 			candidate=resized.design;transform_warning=resized.warning
 		else:
 			candidate=make.call(1.0)
-		if obstruct_enabled and not (selection.size()==1 and single.type in ["structural_block","electrical"] and kind in ["scale","plane_scale"]):
+		if obstruct_enabled and not (selection.size()==1 and kind in ["scale","plane_scale"]):
 			var motion:=planar.length()*2.0 if kind=="plane_scale" else absf(travel)*(2.0 if shift else 1.0)*(1.0 if kind=="scale" else _ring_radius()*3.0)
 			var swept:=TransformTools.sweep(start,selection,make,motion,_definitions())
 			candidate=swept.design;transform_warning=swept.warning
@@ -818,6 +820,8 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 			candidate.parts=slide.parts
 			if not str(slide.warning).is_empty():transform_warning="Obstructed by "+str(slide.warning)
 		else:candidate=_moved(delta)
+		if snap_enabled and selection.size()==1 and kind!="axis_move":
+			candidate=_mechanical_move_snap(candidate)
 	proposal_error=P.transition_error(start.parts,candidate.parts,selection,_definitions()) if obstruct_enabled else P.geometry_error(candidate.parts,selection,_definitions(),true)
 	proposed=candidate
 	proposal_dirty=proposed!=start
@@ -831,6 +835,26 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 		warning=proposal_overlap
 	feedback.emit(("Release to confirm · "+("Right click to cancel" if warning.is_empty() else warning)) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
+
+func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
+	var moved: Dictionary=_part(selection[0],candidate)
+	if moved.is_empty() or not Mechanics.CATALOG.has(str(moved.type)):return candidate
+	var attraction:=maxf(.001,minf(.02,P.dimensions(moved).length()*.12))
+	var best:=attraction
+	var result:=candidate
+	for target in candidate.parts:
+		if target.id==moved.id or not Mechanics.CATALOG.has(str(target.type)):continue
+		if not P.world_bounds(target).grow(attraction).intersects(P.world_bounds(moved)):continue
+		var aligned:=Mechanics.snap_to(moved,target)
+		if not Mechanics.allowed_overlap(aligned,target):continue
+		var gap:=P.center(aligned).distance_to(P.center(moved))
+		if gap>best:continue
+		var trial:=candidate.duplicate(true)
+		for i in trial.parts.size():
+			if trial.parts[i].id==moved.id:trial.parts[i]=aligned;break
+		if not P.transition_error(candidate.parts,trial.parts,selection,_definitions()).is_empty():continue
+		best=gap;result=trial
+	return result
 
 func cancel_action() -> bool:
 	var had_wire:=not wire_start.is_empty() or not wire_drag.is_empty()

@@ -33,24 +33,39 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 		else:
 			var stripe:=cylinder(root,size.x*.045,radial*1.01,METAL,Vector3(size.x*.22,0,0));stripe.rotation.z=PI*.5
 	elif family in ["C","polar_cap"]:
-		if str(model.get("passive_family",""))=="film":box(root,size*Vector3(.72,.8,.7),Color("b96c48"))
+		if str(model.get("passive_family",""))=="film":
+			box(root,size*Vector3(.72,1.0,.7),Color("b96c48"))
+			mark(root,E.Values.format_value(float(model.get("value",.000001)),"F"),Vector3(0,size.y*.501,0),size.x*.08)
 		else:
-			cylinder(root,size.y*.75,minf(size.x,size.z)*.35,Color("28556c"))
-			cylinder(root,size.y*.025,minf(size.x,size.z)*.35,METAL,Vector3(0,size.y*.39,0))
-			if family=="polar_cap":box(root,Vector3(size.x*.12,size.y*.67,size.z*.02),Color("c8d8df"),Vector3(size.x*.12,0,size.z*.34))
+			var radius:=minf(size.x,size.z)*.42
+			var end_height:=minf(size.y*.06,radius*.12)
+			cylinder(root,size.y-2.0*end_height,radius,Color("28556c"))
+			cylinder(root,end_height,radius*.97,DARK,Vector3(0,-size.y*.5+end_height*.5,0))
+			cylinder(root,end_height,radius*.96,METAL,Vector3(0,size.y*.5-end_height*.5,0))
+			if family=="polar_cap":
+				box(root,Vector3(radius*.24,size.y*.82,radius*.035),Color("c8d8df"),Vector3(0,0,radius*.995))
+				for turn in [0.0,PI*.5]:
+					var vent:=box(root,Vector3(radius*1.15,end_height*.08,radius*.035),Color("697680"),Vector3(0,size.y*.501,0))
+					vent.rotation.y=turn
 	elif family in ["LED","photodiode","io_rgb"]:
 		var color:=Color(str(model.get("color","ed655d"))) if family!="photodiode" else Color("84b1cf")
-		cylinder(root,size.y*.08,minf(size.x,size.z)*.4,DARK,Vector3(0,-size.y*.32,0))
-		var globe:=sphere(root,minf(size.x,size.z)*.32,color.darkened(.5),Vector3(0,size.y*.08,0));globe.name="Lamp"
-		globe.scale.y=size.y*.64/(minf(size.x,size.z)*.64)
-		globe.set_meta("lamp_color",color)
+		var radius:=minf(minf(size.x,size.z)*.36,size.y*.34)
+		var base_height:=minf(size.y*.18,radius*.4)
+		var barrel_height:=maxf(size.y-base_height-radius,.00001)
+		cylinder(root,base_height,minf(radius*1.12,minf(size.x,size.z)*.48),DARK,Vector3(0,-size.y*.5+base_height*.5,0))
+		var lamp:=cylinder(root,barrel_height,radius,color.darkened(.75),Vector3(0,-size.y*.5+base_height+barrel_height*.5,0));lamp.name="Lamp"
+		lamp.set_meta("lamp_color",color)
+		var cap:=sphere(root,radius,color.darkened(.75),Vector3(0,size.y*.5-radius,0))
+		cap.material_override=lamp.material_override
+		# The round lens never stretches into an ellipsoid.
+		(lamp.material_override as StandardMaterial3D).roughness=.28
 	elif family in ["L","variable_inductor","signal_transformer"]:
 		box(root,size*Vector3(.72,.6,.64),Color("46525a"))
 		for i in 8:
 			var ring:=TorusMesh.new();ring.inner_radius=minf(size.y,size.z)*.24;ring.outer_radius=minf(size.y,size.z)*.37;ring.rings=16;ring.ring_segments=6
 			var winding:=mesh(root,ring,COPPER,Vector3((i-3.5)*size.x*.075,0,0));winding.rotation.z=PI*.5
 	elif family in ["button","toggle","pot","variable_resistor","variable_cap","io_encoder","io_selector","io_joystick","io_slider"]:
-		box(root,size*Vector3(.76,.55,.7),DARK,Vector3(0,-size.y*.15,0))
+		box(root,size*Vector3(.76,.65,.7),DARK,Vector3(0,-size.y*.175,0))
 		var control: Node3D
 		if family=="io_slider":control=box(root,size*Vector3(.14,.45,.6),METAL,Vector3(0,size.y*.2,0))
 		elif family in ["toggle","io_joystick"]:
@@ -61,39 +76,39 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 			box(control,Vector3(size.x*.04,size.y*.015,size.z*.28),DARK,Vector3(0,size.y*.18,-size.z*.07))
 		control.name="Input";control.set_meta("rest",control.position)
 	elif family in ["V","portable_source"]:
-		box(root,size*Vector3(.74,.83,.78),Color("31556a"))
+		box(root,size*Vector3(.74,.90,.78),Color("31556a"),Vector3(0,-size.y*.05,0))
 		box(root,size*Vector3(.74,.07,.8),COPPER,Vector3(0,size.y*.3,0))
 		mark(root,E.Values.format_value(float(model.get("value",5.0)),"V"),Vector3(0,size.y*.43,0),size.x*.085)
 	elif family in ["speaker","buzzer"]:
-		cylinder(root,size.y*.65,minf(size.x,size.z)*.43,DARK)
+		cylinder(root,size.y*.73,minf(size.x,size.z)*.43,DARK,Vector3(0,-size.y*.135,0))
 		var cone:=CylinderMesh.new();cone.bottom_radius=minf(size.x,size.z)*.36;cone.top_radius=minf(size.x,size.z)*.1;cone.height=size.y*.18
 		mesh(root,cone,Color("586877"),Vector3(0,size.y*.34,0))
 		sphere(root,minf(size.x,size.z)*.1,DARK,Vector3(0,size.y*.34,0))
 	elif family in ["bjt","mosfet","jfet","regulator"]:
-		box(root,size*Vector3(.62,.8,.45),DARK)
+		box(root,size*Vector3(.62,.9,.45),DARK,Vector3(0,-size.y*.05,0))
 		box(root,size*Vector3(.56,.2,.12),METAL,Vector3(0,size.y*.31,-size.z*.28))
 		cylinder(root,size.y*.02,minf(size.x,size.z)*.06,DARK,Vector3(0,size.y*.42,-size.z*.28))
 	elif family in ["io_motor","io_vibration","io_servo"]:
-		if family=="io_servo":box(root,size*Vector3(.7,.7,.7),Color("356a99"))
-		else:cylinder(root,size.y*.72,minf(size.x,size.z)*.38,METAL)
+		if family=="io_servo":box(root,size*Vector3(.7,.8,.7),Color("356a99"),Vector3(0,-size.y*.1,0))
+		else:cylinder(root,size.y*.80,minf(size.x,size.z)*.38,METAL,Vector3(0,-size.y*.1,0))
 		var rotor:=Node3D.new();rotor.name="Rotor";root.add_child(rotor)
 		cylinder(rotor,size.y*.24,minf(size.x,size.z)*.09,METAL,Vector3(0,size.y*.4,0))
 		box(rotor,size*Vector3(.62,.04,.10),Color("e6bf71"),Vector3(0,size.y*.49,0))
 	elif family in ["spi_display","seven_segment","io_graphic","hd44780","ssd1306","ili9341","xpt2046","ws2812","io_pixels","io_bar","io_matrix","io_keypad"]:
-		box(root,size*Vector3(.9,.62,.82),Color("316455"))
+		box(root,size*Vector3(.9,.80,.82),Color("316455"),Vector3(0,-size.y*.1,0))
 		# Existing physical I/O renderer: persistent render target, refresh only
 		# when solved state changes. Never create catalogue thumbnail viewports.
 		var surface:=Surface.new();surface.name="LiveSurface";surface.position.y=size.y*.34;root.add_child(surface)
 		surface.command_requested.connect(func(command):root.emit_signal("input_requested",command))
 	elif family=="solar_panel":
-		box(root,size*Vector3(.9,.5,.9),METAL)
+		box(root,size*Vector3(.9,.75,.9),METAL,Vector3(0,-size.y*.125,0))
 		for row in 2:
 			for col in 3:box(root,size*Vector3(.25,.04,.37),Color("244477"),Vector3((col-1)*size.x*.28,size.y*.28,(row-.5)*size.z*.42))
 	elif family in ["native_controller","controller","module","io_bridge","io_relay","relay"]:
 		var pcb: bool=model.get("category","")=="PCB" or family in ["native_controller","controller","io_bridge","io_relay","relay"]
 		if family=="module" and pcb:
 			_pcb_substrate(root,definitions.get(str(part.parameters.catalog_id),{}),size)
-		else:box(root,size*Vector3(.82,.3 if pcb else .7,.72),Color("2e7059") if pcb else DARK)
+		else:box(root,size*Vector3(.82,.3 if pcb else .85,.72),Color("2e7059") if pcb else DARK,Vector3(0,-size.y*(.35 if pcb else .075),0))
 		if pcb and family!="module":
 			box(root,size*Vector3(.3,.3,.35),DARK,Vector3(0,size.y*.27,0))
 			box(root,size*Vector3(.18,.35,.27),METAL,Vector3(-size.x*.28,size.y*.22,0))
@@ -104,7 +119,7 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 			lamp.set_meta("lamp_color",Color("f5bb4d"));root.set_meta("indicator_pin","D13" if model.get("board","") in ["uno","nano"] else "GP25")
 		mark(root,str(model.get("name","")).split(" ")[0],Vector3(0,size.y*(-.38 if family=="module" and pcb else .46),size.z*.3),size.x*.045)
 	else:
-		box(root,size*Vector3(.76,.7,.66),DARK)
+		box(root,size*Vector3(.76,.85,.66),DARK,Vector3(0,-size.y*.075,0))
 		cylinder(root,size.y*.025,minf(size.x,size.z)*.05,Color("dfc47a"),Vector3(-size.x*.28,size.y*.37,-size.z*.2))
 		mark(root,str(model.get("name","")).split(" ")[0],Vector3(0,size.y*.38,0),size.x*.05)
 	for terminal in E.terminals(part,definitions):
@@ -250,7 +265,7 @@ static func update_state(root: Node3D,measurement: Dictionary,input_state: Dicti
 		if kind=="native_controller":brightness=1.0 if state.get("powered",false) and float(state.get("outputs",{}).get(str(root.get_meta("indicator_pin","D13")),0))>.5 else 0.0
 		if kind=="io_rgb" and state.get("levels",[]).size()==3:
 			color=Color(float(state.levels[0]),float(state.levels[1]),float(state.levels[2]));brightness=maxf(color.r,maxf(color.g,color.b))
-		material.albedo_color=color.darkened(.65*(1-brightness));material.emission_enabled=brightness>.001;material.emission=color;material.emission_energy_multiplier=brightness*1.5
+		material.albedo_color=color.darkened(.82*(1.0-brightness));material.emission_enabled=brightness>.001;material.emission=color;material.emission_energy_multiplier=brightness*2.5
 	var input:=root.get_node_or_null("Input") as Node3D
 	if input!=null:
 		var values: Dictionary=input_state.get("state",input_state)

@@ -166,7 +166,11 @@ static func contacts(parts: Array) -> Array:
 		# never an implicit rigid bond across the rotating interfaces.
 		if Mechanics.allowed_overlap(a,b):continue
 		var edge:=face_contact(a,b)
-		if not edge.is_empty():result.append(edge)
+		if not edge.is_empty():
+			# Radial box faces of two gears are not physical bonded faces.
+			# Mesh engagement and shaft support are tracked independently.
+			if a.type in Mechanics.GEARS and b.type in Mechanics.GEARS and a.type!="rack" and b.type!="rack" and (int(edge.a_face) not in [2,3] or int(edge.b_face) not in [2,3]):continue
+			result.append(edge)
 	result.sort_custom(func(a,b):return (str(a.a)+str(a.b))<(str(b.a)+str(b.b)))
 	return result
 
