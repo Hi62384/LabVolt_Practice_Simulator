@@ -12,6 +12,8 @@ var close_button: Button
 var desk_view: TextureRect
 var desk_frame: Control
 var table_caption: Label
+var workspace: Control
+const DeskWorkspace = preload("res://scripts/campus/study/study_desk_workspace.gd")
 const DESK_ART := preload("res://assets/campus/decor/social_rooms/study_desk_overhead.svg")
 func build(campus: Node3D) -> bool:
  var room: Dictionary=campus.registry.get_room("study")
@@ -67,7 +69,7 @@ func build(campus: Node3D) -> bool:
  return true
 
 # Keep role=table so paper, laptop, kit and food placement still works.
-# The panel is local presentation only; no shared or saved study state yet.
+# The desk is personal to the local player, independent of table placement.
 func interact(target: StaticBody3D) -> bool:
  if not is_instance_valid(target) or not tables.has(target):return false
  if not is_instance_valid(game) or not game.front.in_game or not game.player.enabled:return true
@@ -78,6 +80,7 @@ func interact(target: StaticBody3D) -> bool:
  table_caption.text="Table %02d" % (tables.find(target)+1)
  game.release_mouse()
  panel_layer.show()
+ workspace.open(str(game.school.local_identity))
  return true
 
 func _build_panel() -> void:
@@ -154,20 +157,27 @@ func _build_panel() -> void:
  desk_frame.add_child(desk_view)
  desk_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
- # Blank, proportionally anchored area over the clear part of the desk.
- # Future study widgets can be added here, separate from the illustration.
+ # Interactive objects are layered above the artwork and stay inside the desk.
  panel_body=Control.new()
  panel_body.name="StudyContent"
  panel_body.mouse_filter=Control.MOUSE_FILTER_IGNORE
  desk_frame.add_child(panel_body)
- panel_body.anchor_left=.30
- panel_body.anchor_top=.20
- panel_body.anchor_right=.72
- panel_body.anchor_bottom=.80
+ panel_body.anchor_left=.035
+ panel_body.anchor_top=.075
+ panel_body.anchor_right=.965
+ panel_body.anchor_bottom=.925
  panel_body.offset_left=0
  panel_body.offset_top=0
  panel_body.offset_right=0
  panel_body.offset_bottom=0
+ workspace=DeskWorkspace.new()
+ panel_body.add_child(workspace)
+ workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ # Put spawn and storage controls above the illustration.
+ var toolbar:=VBoxContainer.new()
+ column.add_child(toolbar)
+ column.move_child(toolbar,1)
+ workspace.build_toolbar(toolbar)
  panel_layer.hide()
 
 func panel_open() -> bool:
@@ -175,6 +185,7 @@ func panel_open() -> bool:
 
 func close_panel(resume: bool=true) -> void:
  if not panel_open():return
+ workspace.close()
  panel_layer.hide()
  active_table=null
  if resume and is_instance_valid(game) and game.front.in_game and not game.front.leaving_game:game.capture()
