@@ -347,10 +347,22 @@ func test_rigid_grasp() -> void:
 	invalid=source.duplicate(true);invalid.beats[2].actions.append({"op":"move","target":"panel/cargo","direction":"right","distance":1.})
 	check(not Semantic.compile(invalid).get("ok",false),"Competing held-object transforms are rejected")
 
+func test_native_mesh_cache() -> void:
+	var geometry: Script=preload("res://scripts/procedural_animation/spatial_geometry.gd")
+	for kind in ["sphere","cylinder","cone","box","torus","vector"]:
+		var spec: Dictionary={"id":"cache_check","type":kind}
+		var first: Mesh=geometry.primitive(spec,{})
+		check(first!=null and first.get_surface_count()>0,"Native "+kind+" mesh exists")
+		if first==null:continue
+		var second: Mesh=geometry.primitive(spec,{})
+		check(first==second,"Native "+kind+" shares immutable cached geometry")
+	check(geometry.mesh_bytes>0 and geometry.mesh_bytes<=geometry.MESH_CACHE_BYTES,"Native mesh cache tracks its bounded vertex/index memory")
+
 func native_frames() -> void:
 	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 	if path.is_empty():return
+	test_native_mesh_cache()
 	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene()]:
 		var compiled:=Semantic.compile(source)
 		if not compiled.ok:continue
@@ -370,7 +382,10 @@ func native_frames() -> void:
 				check(not image.is_empty(),"Native semantic plan produces actual pixels")
 				if not image.is_empty():check(image.save_png(path.path_join("semantic_plan_"+str(source.title).replace(" ","_")+"_"+str(beat.id)+"_"+str(fraction)+".png"))==OK,"Semantic frame saved")
 				for id in canvas.spatial_views:
-					var evidence: Dictionary=canvas.spatial_views[id].framing_evidence()
+					var spatial_view: SubViewport=canvas.spatial_views[id]
+					for entry in spatial_view.entries.values():
+						if entry.drawable is MeshInstance3D:check(entry.drawable.mesh!=null and entry.drawable.mesh.get_surface_count()>0,"Native scene has every declared drawable mesh")
+					var evidence: Dictionary=spatial_view.framing_evidence()
 					check(evidence.tested>0 and evidence.outside.is_empty() and evidence.clipped.is_empty(),"Native overview keeps moving meshes in frame: "+str(evidence))
 		viewport.queue_free();await process_frame
 

@@ -25,9 +25,15 @@ static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 	if built==null:return null
 	var bytes:=0
 	for index in built.get_surface_count():
-		bytes+=built.surface_get_array_len(index)*64+built.surface_get_array_index_len(index)*4
-		if node.has("morph_vertices"):bytes+=built.surface_get_array_len(index)*32
-	if bytes<=MESH_CACHE_BYTES:
+		# Mesh.surface_get_arrays is implemented by both PrimitiveMesh and
+		# ArrayMesh. The length-only methods belong to ArrayMesh alone.
+		var arrays: Array=built.surface_get_arrays(index)
+		if arrays.size()!=Mesh.ARRAY_MAX or arrays[Mesh.ARRAY_VERTEX]==null:continue
+		var vertex_count: int=arrays[Mesh.ARRAY_VERTEX].size()
+		var index_count: int=arrays[Mesh.ARRAY_INDEX].size() if arrays[Mesh.ARRAY_INDEX]!=null else 0
+		bytes+=vertex_count*64+index_count*4
+		if node.has("morph_vertices"):bytes+=vertex_count*32
+	if bytes>0 and bytes<=MESH_CACHE_BYTES:
 		while not mesh_order.is_empty() and (mesh_order.size()>=48 or mesh_bytes+bytes>MESH_CACHE_BYTES):
 			var old: String=mesh_order.pop_front()
 			mesh_bytes-=int(mesh_cache[old].bytes);mesh_cache.erase(old)
