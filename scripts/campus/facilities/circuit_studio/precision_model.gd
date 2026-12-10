@@ -93,47 +93,110 @@ static func tolerance(a: Dictionary,b: Dictionary) -> float:
 	var magnitude:=center(a).abs().max(center(b).abs())
 	return maxf(EPS,maxf(magnitude.x,maxf(magnitude.y,magnitude.z))*0.0000002)
 
+## Shape descriptors are convex envelopes; split actuators into their
+## casing and exposed shaft. Keep OBBs for rectangular and unknown packages.
+static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D.IDENTITY,use_transform: bool=false) -> Array:
+	var t:=transform if use_transform else pose(part)
+	var d:=dimensions(part)
+	var p: Dictionary=part.get("parameters",{})
+	var kind:=str(part.type)
+	var result: Array=[]
+	if kind in ["dc_motor","generator","servo"]:
+		var length:=float(p.length)
+		var shaft_length:=float(p.shaft_length)
+		var radius:=float(p.radius)
+		result.append({"center":t*Vector3(0,-shaft_length*.5,0),"basis":t.basis,"half":Vector3(radius,length*.5,radius*.75 if kind=="servo" else radius),"round":kind!="servo"})
+		var shaft:=float(p.shaft_radius)
+		result.append({"center":t*Vector3(0,length*.5,0),"basis":t.basis,"half":Vector3(shaft,shaft_length*.5,shaft),"round":true})
+	else:
+		var round_shape: bool=kind in Mechanics.ROTARY or kind in ["bearing","solenoid","magnet","magnetic_core","commutator"]
+		result.append({"center":t.origin,"basis":t.basis,"half":d*.5,"round":round_shape})
+	return result
+
+static func shape_support(shape: Dictionary,n: Vector3) -> float:
+	var basis: Basis=shape.basis
+	var h: Vector3=shape.half
+	if not shape.round:return support(basis,h,n)
+	var axial:=clampf(absf(basis.y.dot(n)),0.0,1.0)
+	return h.y*axial+h.x*sqrt(maxf(0.0,1.0-axial*axial))
+
+static func shape_axes(a: Dictionary,b: Dictionary) -> Array[Vector3]:
+	var ar: Basis=a.basis
+	var br: Basis=b.basis
+	var result: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
+	for i in 3:
+		for j in 3:
+			var cross:=ar[i].cross(br[j])
+			if cross.length_squared()>1e-12:result.append(cross.normalized())
+	var offset: Vector3=b.center-a.center
+	# Additional tangent planes remove square-corner false positives for
+	# cylindrical parts. All projections use analytic circular supports.
+	for pair in [[a,b],[b,a]]:
+		var cylinder: Dictionary=pair[0]
+		var other: Dictionary=pair[1]
+		if not cylinder.round:continue
+		var axis: Vector3=cylinder.basis.y
+		var radial: Vector3=other.center-cylinder.center
+		radial-=axis*radial.dot(axis)
+		if radial.length_squared()>1e-14:result.append(radial.normalized())
+		if not other.round:
+			var h: Vector3=other.half
+			for corner in 8:
+				var local:=Vector3(h.x if corner&1 else -h.x,h.y if corner&2 else -h.y,h.z if corner&4 else -h.z)
+				var point: Vector3=other.center+other.basis*local-cylinder.center
+				point-=axis*point.dot(axis)
+				if point.length_squared()>1e-14:result.append(point.normalized())
+	if offset.length_squared()>1e-14:result.append(offset.normalized())
+	return result
+
+static func shape_depth(a: Dictionary,b: Dictionary) -> float:
+	var depth:=INF
+	var offset: Vector3=b.center-a.center
+	for axis in shape_axes(a,b):
+		depth=minf(depth,shape_support(a,axis)+shape_support(b,axis)-absf(offset.dot(axis)))
+		if depth<0.0:return depth
+	return depth
+
+static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
+	var hole:=float(ring.get("parameters",{}).get("bore",0.0))
+	if ring.type=="internal_gear":hole=Mechanics.pitch_radius(ring)-float(ring.parameters.module)
+	if hole<=0.0:return false
+	if ring.type in ["shaft","hinge","dc_motor","servo","generator"]:return false
+	var axis:=orientation(ring).y
+	for shape in collision_shapes(other):
+		var delta: Vector3=shape.center-center(ring)
+		delta-=axis*delta.dot(axis)
+		var radial:=0.0
+		if shape.round and absf(Vector3(shape.basis.y).dot(axis))>.999999:
+			radial=delta.length()+float(shape.half.x)
+		else:
+			var h: Vector3=shape.half
+			for corner in 8:
+				var point: Vector3=delta+shape.basis*Vector3(h.x if corner&1 else -h.x,h.y if corner&2 else -h.y,h.z if corner&4 else -h.z)
+				point-=axis*point.dot(axis)
+				radial=maxf(radial,point.length())
+		if radial>=hole-EPS:return false
+	return true
+
 static func relation(a: Dictionary,b: Dictionary) -> int:
 	var eps:=tolerance(a,b)
-	var ab:=world_bounds(a).grow(eps)
-	if not ab.intersects(world_bounds(b).grow(eps)):return -1
-	var ar:=orientation(a)
-	var br:=orientation(b)
-	var ah:=dimensions(a)*.5
-	var bh:=dimensions(b)*.5
-	var offset:=center(b)-center(a)
-	var axes: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
-	for i in 3:
-		for j in 3:
-			var cross:=ar[i].cross(br[j])
-			if cross.length_squared()>1e-12:axes.append(cross.normalized())
+	if not world_bounds(a).grow(eps).intersects(world_bounds(b).grow(eps)):return -1
+	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return -1
 	var touching:=false
-	for n in axes:
-		var overlap:=support(ar,ah,n)+support(br,bh,n)-absf(offset.dot(n))
-		if overlap < -eps:return -1
-		if overlap<=eps:touching=true
-	return 0 if touching else 1
+	for sa in collision_shapes(a):
+		for sb in collision_shapes(b):
+			var depth:=shape_depth(sa,sb)
+			if depth>eps:return 1
+			if depth>=-eps:touching=true
+	return 0 if touching else -1
 
-## Face contacts must have positive area; an isolated edge or corner does not
-## anchor two blocks. The two parallel outward faces are stored in local axes.
-## Face numbers are 2*axis + (1 for positive, 0 for negative).
-## Minimum penetration of the two oriented bounds, zero for separation or contact.
 static func overlap_depth(a: Dictionary,b: Dictionary) -> float:
-	var ar:=orientation(a)
-	var br:=orientation(b)
-	var ah:=dimensions(a)*.5
-	var bh:=dimensions(b)*.5
-	var offset:=center(b)-center(a)
-	var axes: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
-	for i in 3:
-		for j in 3:
-			var cross:=ar[i].cross(br[j])
-			if cross.length_squared()>1e-12:axes.append(cross.normalized())
-	var depth:=INF
-	for n in axes:
-		depth=minf(depth,support(ar,ah,n)+support(br,bh,n)-absf(offset.dot(n)))
-		if depth<=tolerance(a,b):return 0.0
-	return depth
+	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return 0.0
+	var depth:=0.0
+	for sa in collision_shapes(a):
+		for sb in collision_shapes(b):
+			depth=maxf(depth,shape_depth(sa,sb))
+	return depth if depth>tolerance(a,b) else 0.0
 
 static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 	if relation(a,b)!=0:return {}

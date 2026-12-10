@@ -207,6 +207,43 @@ static func _rack_mesh(part: Dictionary) -> ArrayMesh:
 	surface.generate_normals()
 	return surface.commit()
 
+## Face teeth project axially from a circular backing ring. The pitch
+## track lies half-way through the tooth height, in the disc plane.
+static func _face_gear_mesh(part: Dictionary) -> ArrayMesh:
+	var p: Dictionary=part.parameters
+	var radius:=Mechanics.pitch_radius(part)
+	var module:=float(p.module)
+	var half:=float(p.face_width)*.5+module
+	var inner:=maxf(float(p.bore)+module*.1,radius-module*1.5)
+	var outer:=radius+module
+	var root_y:=half-2.0*module
+	var tip_y:=half
+	var surface:=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_smooth_group(-1)
+	var slices:=maxi(48,int(p.teeth)*4)
+	for i in slices:
+		var angle:=TAU*float(i)/float(slices)
+		var next:=TAU*float(i+1)/float(slices)
+		var a:=_point(outer,angle,-half);var b:=_point(outer,next,-half)
+		var c:=_point(outer,next,root_y);var d:=_point(outer,angle,root_y)
+		var ai:=_point(float(p.bore),angle,-half);var bi:=_point(float(p.bore),next,-half)
+		var ci:=_point(float(p.bore),next,root_y);var di:=_point(float(p.bore),angle,root_y)
+		_quad(surface,a,b,c,d);_quad(surface,di,ci,bi,ai)
+		_quad(surface,ai,bi,b,a);_quad(surface,d,c,ci,di)
+	for tooth in int(p.teeth):
+		var angle:=TAU*float(tooth)/float(p.teeth)
+		var width:=PI/float(p.teeth)
+		var a:=_point(inner,angle-width*.66,root_y);var b:=_point(outer,angle-width*.66,root_y)
+		var c:=_point(outer,angle+width*.66,root_y);var d:=_point(inner,angle+width*.66,root_y)
+		var at:=_point(inner,angle-width*.32,tip_y);var bt:=_point(outer,angle-width*.32,tip_y)
+		var ct:=_point(outer,angle+width*.32,tip_y);var dt:=_point(inner,angle+width*.32,tip_y)
+		_quad(surface,a,b,bt,at);_quad(surface,b,c,ct,bt)
+		_quad(surface,c,d,dt,ct);_quad(surface,d,a,at,dt)
+		_quad(surface,at,bt,ct,dt)
+	surface.generate_normals()
+	return surface.commit()
+
 static func mesh(part: Dictionary) -> Mesh:
 	var key:=str(part.type)+JSON.stringify(part.parameters)
 	if _cache.has(key):return _cache[key]
@@ -215,6 +252,7 @@ static func mesh(part: Dictionary) -> Mesh:
 	match str(part.type):
 		"spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear":generated=_gear_mesh(part)
 		"rack":generated=_rack_mesh(part)
+		"face_gear":generated=_face_gear_mesh(part)
 		"worm":generated=_worm_mesh(part)
 		_:generated=_ring_mesh(float(p.get("radius",0.01)),float(p.get("bore",0.0)),float(p.get("length",0.03)))
 	_cache[key]=generated

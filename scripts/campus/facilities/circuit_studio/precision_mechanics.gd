@@ -9,8 +9,8 @@ const MU0:=1.2566370614359173e-6
 const MAX_PARTS:=512
 const MAX_JOINTS:=1024
 const MAX_STEP:=1.0/240.0
-const ROTARY=["hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil"]
-const GEARS=["spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","rack"]
+const ROTARY=["hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil"]
+const GEARS=["spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]
 const DRIVE_TYPES=["dc_motor","servo","generator","coil","solenoid"]
 const CATALOG={
 	"hinge":["Rotating hinge","Mechanical","Hinges & shafts",10],
@@ -20,6 +20,7 @@ const CATALOG={
 	"spur_gear":["Spur gear","Mechanical","Spur gears",14],
 	"helical_gear":["Helical gear","Mechanical","Helical gears",18],
 	"bevel_gear":["Bevel gear","Mechanical","Bevel gears",20],
+	"face_gear":["Face gear","Mechanical","Face gears",20],
 	"worm":["Worm screw","Mechanical","Worm drives",18],
 	"worm_wheel":["Worm wheel","Mechanical","Worm drives",22],
 	"internal_gear":["Internal ring gear","Mechanical","Internal gears",25],
@@ -49,7 +50,7 @@ static func defaults(kind: String) -> Dictionary:
 		"shaft":p.merge({"length":0.1,"radius":0.005,"bore":0.0},true)
 		"bearing":p={"length":0.02,"radius":0.016,"bore":0.006,"friction":0.00001,"damping":0.00002}
 		"rotor":p.merge({"length":0.012,"radius":0.04,"bore":0.006},true)
-		"spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear":
+		"spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear":
 			p.merge({"teeth":24,"module":0.002,"face_width":0.012,"bore":0.006,"pressure_angle":20.0,"efficiency":0.97},true)
 			if kind=="helical_gear":p.merge({"helix_angle":20.0,"handedness":1},true)
 			if kind=="bevel_gear":p.merge({"cone_angle":45.0},true)
@@ -108,6 +109,7 @@ static func pitch_radius(part: Dictionary) -> float:
 
 static func derived_dimensions(kind: String,p: Dictionary) -> Vector3:
 	if kind=="rack":return Vector3(float(p.teeth)*PI*float(p.module),float(p.height)+2.0*float(p.module),float(p.face_width))
+	if kind=="face_gear":return Vector3(float(p.module)*(float(p.teeth)+2.0),float(p.face_width)+2.0*float(p.module),float(p.module)*(float(p.teeth)+2.0))
 	if kind in GEARS and kind!="worm":
 		var diameter:=float(p.module)*(float(p.teeth)+(5.0 if kind=="internal_gear" else 2.0))
 		return Vector3(diameter,float(p.face_width),diameter)
@@ -140,7 +142,7 @@ static func resized(part: Dictionary,new_dimensions: Vector3) -> Dictionary:
 			p.length=new_dimensions.y
 		else:
 			p.module=diameter/(float(p.teeth)+(5.0 if kind=="internal_gear" else 2.0))
-			p.face_width=new_dimensions.y
+			p.face_width=maxf(.0001,new_dimensions.y-2.0*float(p.module)) if kind=="face_gear" else new_dimensions.y
 	else:
 		p.radius=diameter*0.5
 		p.length=maxf(0.0001,new_dimensions.y-float(p.get("shaft_length",0.0)))
@@ -256,6 +258,18 @@ static func engagement(a: Dictionary,b: Dictionary) -> Dictionary:
 	var alignment:=aa.dot(ba)
 	var direction:=1.0 if alignment>=0.0 else -1.0
 	var efficiency:=minf(float(ap.get("efficiency",0.97)),float(bp.get("efficiency",0.97)))
+	if ak=="face_gear" or bk=="face_gear":
+		if ak=="spur_gear" and bk=="face_gear":
+			var reversed:=engagement(b,a)
+			return {} if reversed.is_empty() else _edge(a,b,"face",1.0/float(reversed.ratio),efficiency)
+		if ak!="face_gear" or bk!="spur_gear" or absf(alignment)>.005:return {}
+		var radial_axis: Vector3=offset-aa*axial
+		if radial_axis.length()<1e-9:return {}
+		radial_axis=radial_axis.normalized()
+		if absf(radial_axis.dot(ba))<.999:return {}
+		if absf(radial-pitch_radius(a))>tolerance:return {}
+		if absf(axial-float(ap.face_width)*.5-pitch_radius(b))>tolerance:return {}
+		return _edge(a,b,"face",signf(radial_axis.dot(ba))*float(ap.teeth)/float(bp.teeth),efficiency)
 	if ak=="rack":
 		if bk=="rack":return {}
 		var inverted:=engagement(b,a)
@@ -326,14 +340,14 @@ static func _shaft_interval(part: Dictionary) -> Vector2:
 
 ## Face-bonded coaxial discs form one rotor, unlike meshing teeth.
 static func coaxial_connection(a: Dictionary,b: Dictionary) -> Dictionary:
-	var discs:=["rotor","spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]
+	var discs:=["rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"]
 	if a.get("type","") not in discs or b.get("type","") not in discs:return {}
 	var aa:=axis(a)
 	var alignment:=aa.dot(axis(b))
 	if absf(alignment)<0.999999:return {}
 	var offset:=_v(b.position)-_v(a.position)
 	var axial:=offset.dot(aa)
-	var tolerance:=0.000002
+	var tolerance:=maxf(0.000002,minf(float(a.parameters.get("module",.001)),float(b.parameters.get("module",.001)))*.01)
 	if (offset-aa*axial).length()>tolerance or absf(absf(axial)-(_width(a)+_width(b))*.5)>tolerance:return {}
 	var inner: float=0.0
 	var outer: float=INF
@@ -462,6 +476,26 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
 		var reach:=(_width(part)+_width(target))*0.5-minf(_width(part),_width(target))*0.1
 		result.position=_enc(_v(target.position)+axis(target)*clampf(axial,-reach,reach))
+		return result
+	if kind=="spur_gear" and target_kind=="face_gear":
+		var n:=axis(target)
+		var radial:=_v(part.position)-_v(target.position)
+		radial-=n*radial.dot(n)
+		if radial.length_squared()<1e-10:return result
+		radial=radial.normalized()
+		var basis:=Basis(n,radial,n.cross(radial)).orthonormalized()
+		result.rotation=_enc(basis.get_euler()*180.0/PI)
+		result.position=_enc(_v(target.position)+radial*pitch_radius(target)+n*(float(target.parameters.face_width)*.5+pitch_radius(part)))
+		return result
+	if kind=="face_gear" and target_kind=="spur_gear":
+		var radial:=axis(target)
+		var n:=axis(part)-radial*axis(part).dot(radial)
+		if n.length_squared()<1e-10:n=orientation(target).x
+		n=n.normalized()
+		if (_v(target.position)-_v(part.position)).dot(radial)<0.0:radial=-radial
+		var basis:=Basis(radial,n,radial.cross(n)).orthonormalized()
+		result.rotation=_enc(basis.get_euler()*180.0/PI)
+		result.position=_enc(_v(target.position)-radial*pitch_radius(part)-n*(float(part.parameters.face_width)*.5+pitch_radius(target)))
 		return result
 	if kind in ["spur_gear","helical_gear","internal_gear"] and target_kind in ["spur_gear","helical_gear","internal_gear"]:
 		if absf(axis(part).dot(axis(target)))<.98:return result
@@ -644,7 +678,7 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 		if absf(local.y)+span<=_width(source)*0.23:return "hinge"
 	# An exposed upper disc face can carry a rigid payload, while its lower
 	# mounting face remains available for a stationary support.
-	if kind in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ["bearing","hinge","dc_motor","servo","generator","coil"]:
+	if kind in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ["bearing","hinge","dc_motor","servo","generator","coil"]:
 		var radius:=_v(source.dimensions).x*0.5
 		if _cap_intersects(source,payload,radius):return "rotor"
 	return ""
@@ -1296,7 +1330,7 @@ func posed_parts() -> Array:
 func rotor_owner(id: String) -> String:
 	for joint in _followers:
 		if joint.kind!="slider" and id in _payload_members.get(joint.b,[joint.b]):return str(joint.a)
-	if parts.has(id) and str(parts[id].type) in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","coil"]:return id
+	if parts.has(id) and str(parts[id].type) in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:return id
 	return ""
 
 func angular_velocity(id: String) -> float:

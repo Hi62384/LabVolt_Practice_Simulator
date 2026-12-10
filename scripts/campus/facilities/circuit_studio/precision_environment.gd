@@ -6,7 +6,7 @@ extends RefCounted
 ## educational model. Construction transforms remain immutable.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
-const ROUND=["hinge","shaft","bearing","rotor","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","dc_motor","generator","coil","solenoid","magnet","magnetic_core","commutator"]
+const ROUND=["hinge","shaft","bearing","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","generator","coil","solenoid","magnet","magnetic_core","commutator"]
 const CONTACT_EPS:=0.00002
 const MAX_CONTACT_STEP:=1.0/120.0
 var blueprint: Dictionary={}
@@ -318,21 +318,20 @@ func _component_interval_clear(sweep: Dictionary,entry: Dictionary,obstacle: Dic
 	var a:=Transform3D(rotation*pose.basis,pivot+rotation*(pose.origin-pivot))
 	var b: Transform3D=obstacle.pose
 	var ah:=P.dimensions(entry.part)*.5
-	var bh:=P.dimensions(obstacle.part)*.5
-	var axes: Array[Vector3]=[a.basis.x,a.basis.y,a.basis.z,b.basis.x,b.basis.y,b.basis.z]
-	for u in [a.basis.x,a.basis.y,a.basis.z]:
-		for v in [b.basis.x,b.basis.y,b.basis.z]:
-			var cross: Vector3=u.cross(v)
-			if cross.length_squared()>1e-12:axes.append(cross.normalized())
 	# Maximum point motion away from the midpoint, projected onto each
 	# separating axis. Along the rotation axis the margin is exactly zero.
 	var motion:=2.0*(pose.origin.distance_to(pivot)+ah.length())*sin((right-left)*.25)
-	for n in axes:
-		var separation:=absf((b.origin-a.origin).dot(n))
-		var width:=P.support(a.basis,ah,n)+P.support(b.basis,bh,n)
-		var margin:=motion*sqrt(maxf(0.0,1.0-pow(axis.dot(n),2.0)))
-		if separation>=width+margin-CONTACT_EPS*.1:return true
-	return false
+	for sa in P.collision_shapes(entry.part,a,true):
+		for sb in P.collision_shapes(obstacle.part,b,true):
+			var separated:=false
+			for n in P.shape_axes(sa,sb):
+				var offset: Vector3=sb.center-sa.center
+				var separation:=absf(offset.dot(n))
+				var width:=P.shape_support(sa,n)+P.shape_support(sb,n)
+				var margin:=motion*sqrt(maxf(0.0,1.0-pow(axis.dot(n),2.0)))
+				if separation>=width+margin-CONTACT_EPS*.1:separated=true;break
+			if not separated:return false
+	return true
 
 func _component_sweep_hit(sweep: Dictionary,entry: Dictionary,obstacle: Dictionary,distance: float) -> float:
 	var stack: Array=[Vector2(0.0,distance)]

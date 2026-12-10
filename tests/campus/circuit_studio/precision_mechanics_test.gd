@@ -118,6 +118,11 @@ func _run() -> void:
 	_check(not M.engagement(helical_a,helical_b).is_empty(),"Opposite handed helical gears engage")
 	helical_b.parameters.helix_angle=30.0
 	_check(M.engagement(helical_a,helical_b).is_empty(),"Reject mismatched helix angles")
+	var face:=_part("face_gear",Vector3(0,.2,0),{"teeth":48})
+	var face_pinion:=_part("spur_gear",Vector3(.05,.23,0),{"teeth":12})
+	face_pinion=M.snap_to(face_pinion,face)
+	_check(not M.engagement(face,face_pinion).is_empty(),"Perpendicular face gear and spur pinion engage")
+	_check(Art.mesh(face).get_surface_count()>0,"Face gear has generated axial teeth")
 	var ring:=_part("internal_gear",Vector3(0,0.2,0),{"teeth":48})
 	var inner:=_part("spur_gear",Vector3(0.036,0.2,0),{"teeth":12})
 	edge=M.engagement(ring,inner)

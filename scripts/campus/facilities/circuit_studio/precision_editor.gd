@@ -614,7 +614,7 @@ func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	elif kind in ["shaft","hinge","bearing","rotor","worm","magnetic_core"]:
 		body='<path d="M3 20L20 3" stroke="#9eafba" stroke-width="6"/><path d="M8 17L17 8" stroke="#e4bd70" stroke-width="9"/>'
 		if kind=="worm":body+='<path d="M5 16L11 21M8 12L15 18M12 9L19 14M16 5L22 10" stroke="#8f6d4d" stroke-width="2"/>'
-	elif kind in ["spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]:
+	elif kind in ["spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"]:
 		body='<path d="M10 2H16V6L20 4L23 9L20 12L24 14L21 20L17 19L16 24H10L9 20L5 22L2 17L6 14L2 11L5 6L9 7Z" fill="#d5b373"/><circle cx="13" cy="13" r="4" fill="#213947"/>'
 	elif kind=="rack":body='<path d="M2 10H5V6H8V10H11V6H14V10H17V6H20V10H24V20H2Z" fill="#d5b373"/>'
 	elif kind in ["dc_motor","servo","generator","io_motor","io_servo","solenoid","coil","commutator"]:
@@ -1475,19 +1475,10 @@ func _delete() -> void:
 
 func _duplicate() -> void:
 	if locked or selection.is_empty():return
-	var candidate:=blueprint.duplicate(true)
-	var originals: Array=candidate.parts.filter(func(part):return part.id in selection)
-	var bounds:=P.world_bounds(originals[0])
-	for part in originals:bounds=bounds.merge(P.world_bounds(part))
-	var copies:=P.copied(blueprint,selection,Vector3(bounds.size.x,0,0))
-	candidate.parts.append_array(copies.parts)
-	if not candidate.has("groups"):candidate.groups=[]
-	candidate.groups.append_array(copies.groups)
-	for field in ["wires","joints"]:
-		if copies.has(field):
-			if not candidate.has(field):candidate[field]=[]
-			candidate[field].append_array(copies[field])
-	_commit(candidate)
+	var copies:=P.copied(blueprint,selection,Vector3.ZERO)
+	if copies.parts.is_empty():return
+	view.begin_duplicate(copies)
+	status.text="Move duplicate preview · click to confirm · Esc cancels"
 
 func _attachment_text(part: Dictionary,unanchored: Array) -> String:
 	var overlaps: Array=view.overlap_warnings.get(part.id,[])

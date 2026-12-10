@@ -101,6 +101,10 @@ var start: Dictionary={}
 var proposed: Dictionary={}
 var proposal_error:=""
 var ghost: Dictionary={}
+var duplicate_template: Dictionary={}
+var duplicate_candidate: Dictionary={}
+var duplicate_pivot:=Vector3.ZERO
+var duplicate_preview_ids: Array=[]
 var disconnected: Array=[]
 var proposal_dirty:=false
 
@@ -177,6 +181,7 @@ func set_selection(ids: Array) -> void:
 
 ## Refresh on tool-state changes, not just the next viewport mouse motion.
 func set_tool(value: String) -> void:
+	if not duplicate_template.is_empty():cancel_action()
 	tool=value
 	hovered_handle.clear()
 	if is_instance_valid(overlay):overlay.queue_redraw()
@@ -503,6 +508,10 @@ func _draw_overlay() -> void:
 	for id in selection:
 		var part: Variant=_part(id,source)
 		if part!=null:_draw_box(part,Color("fa6b65") if (dragging and (not proposal_error.is_empty() or not proposal_overlap.is_empty())) or (not dragging and overlap_warnings.has(id)) else Color("61e0d1"))
+	if not duplicate_template.is_empty():
+		for piece in duplicate_candidate.get("parts",[]):
+			if piece.id in duplicate_preview_ids:_draw_box(piece,Color("63e4d2") if proposal_error.is_empty() else Color("ef6b63"))
+		return
 	if not ghost.is_empty():_draw_box(ghost,Color("ef6b63") if not proposal_error.is_empty() or not placement_warning.is_empty() else Color("63e4d2"))
 	if tool not in ["select","move","scale","rotate"] or selection.is_empty() or dragging:return
 	var colors: Array[Color]=[Color("f16d72"),Color("78d884"),Color("77aaff")]
@@ -660,6 +669,7 @@ func _placement_preview(at: Vector2) -> void:
 						var module:=float(target.parameters.module)
 						if absf(radial.length()-pitch)<=maxf(Mechanics.pitch_radius(ghost),module*3.0) and radial.length()>=maxf(module,pitch*.55):
 							requested=ghost.duplicate(true)
+							requested.rotation=target.rotation.duplicate()
 							requested.position=P.encode(point)
 							limit=maxf(attraction,Mechanics.pitch_radius(ghost)+module*2.0)
 				var candidate:=Mechanics.snap_to(requested,target)
@@ -955,7 +965,56 @@ func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 		best=gap;result=trial
 	return result
 
+func begin_duplicate(snapshot: Dictionary) -> void:
+	cancel_action()
+	duplicate_template=snapshot.duplicate(true)
+	duplicate_preview_ids=snapshot.parts.map(func(part):return part.id)
+	var bounds:=P.world_bounds(snapshot.parts[0])
+	for part in snapshot.parts:bounds=bounds.merge(P.world_bounds(part))
+	duplicate_pivot=bounds.get_center()
+	_duplicate_preview(get_local_mouse_position())
+
+func _duplicate_preview(at: Vector2) -> void:
+	if duplicate_template.is_empty():return
+	var ray:=_ray(at)
+	var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+	var point: Variant=hit.get("point") if not hit.is_empty() else Plane(Vector3.UP,0.0).intersects_ray(ray[0],ray[1])
+	if point==null:return
+	var normal: Vector3=hit.get("normal",Vector3.UP)
+	var extent:=0.0
+	for part in duplicate_template.parts:
+		extent=maxf(extent,(duplicate_pivot-P.center(part)).dot(normal)+P.support(P.orientation(part),P.dimensions(part)*.5,normal))
+	var offset: Vector3=point+normal*extent-duplicate_pivot
+	if snap_enabled:offset=P.snap_point(offset,snap_step)-normal*(P.snap_point(offset,snap_step)-offset).dot(normal)
+	var copies: Dictionary=duplicate_template.duplicate(true)
+	var low:=INF
+	for part in copies.parts:
+		part.position=P.encode(P.center(part)+offset)
+		low=minf(low,P.world_bounds(part).position.y)
+	if low<0.0:
+		offset.y-=low
+		for part in copies.parts:part.position=P.encode(P.center(part)-Vector3.UP*low)
+	for wire in copies.wires:wire.points=wire.get("points",[]).map(func(p):return P.encode(P.vector(p)+offset))
+	var candidate:=blueprint.duplicate(true)
+	candidate.parts.append_array(copies.parts)
+	for key in ["groups","wires","joints"]:
+		if not candidate.has(key):candidate[key]=[]
+		candidate[key].append_array(copies.get(key,[]))
+	duplicate_candidate=candidate
+	proposal_error=P.geometry_error(candidate.parts,duplicate_preview_ids,_definitions(),not obstruct_enabled)
+	var saved:=blueprint
+	blueprint=candidate
+	_sync_nodes(candidate.parts)
+	blueprint=saved
+	feedback.emit("Click to place duplicate · Esc cancels" if proposal_error.is_empty() else proposal_error)
+	overlay.queue_redraw()
+
 func cancel_action() -> bool:
+	if not duplicate_template.is_empty():
+		duplicate_template.clear();duplicate_candidate.clear();duplicate_preview_ids.clear()
+		proposal_error=""
+		_sync_nodes(blueprint.parts);overlay.queue_redraw()
+		return true
 	if marquee_active:
 		marquee_active=false;overlay.queue_redraw();return true
 	var had_wire:=not wire_start.is_empty() or not wire_drag.is_empty()
@@ -1007,7 +1066,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
-				if event.pressed and (marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty()) and cancel_action():accept_event();return
+				if event.pressed and (not duplicate_template.is_empty() or marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty()) and cancel_action():accept_event();return
 				if event.pressed:_clear_ghost();overlay.queue_redraw()
 				orbiting=event.pressed
 			MOUSE_BUTTON_MIDDLE:panning=event.pressed
@@ -1025,6 +1084,13 @@ func _gui_input(event: InputEvent) -> void:
 					accept_event();return
 				if event.pressed:
 					grab_focus()
+					if not duplicate_template.is_empty():
+						_duplicate_preview(event.position)
+						if proposal_error.is_empty() and not duplicate_candidate.is_empty():
+							var candidate:=P.with_contacts(duplicate_candidate)
+							var ids:=duplicate_preview_ids.duplicate()
+							cancel_action();committed.emit(candidate);selection_changed.emit(ids)
+						accept_event();return
 					if tool=="place":
 						_placement_preview(event.position)
 						if not ghost.is_empty() and proposal_error.is_empty():
@@ -1103,6 +1169,7 @@ func _gui_input(event: InputEvent) -> void:
 			hovered_terminal=_terminal_at(event.position)
 			if not wire_drag.is_empty():_move_wire_bend(event.position)
 			overlay.queue_redraw()
+		elif not duplicate_template.is_empty():_duplicate_preview(event.position)
 		elif marquee_active:
 			marquee_end=event.position;overlay.queue_redraw()
 		elif pressed:

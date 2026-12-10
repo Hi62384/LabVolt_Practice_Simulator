@@ -13,25 +13,22 @@ static func _translated(part: Dictionary,delta: Vector3) -> Dictionary:
 ## Continuous separating-axis interval for translating OBBs. Touching/sliding
 ## is allowed; intersections are prevented before the end of a fast drag.
 static func _entry_contact(a: Dictionary,b: Dictionary,delta: Vector3) -> Dictionary:
-	var ar:=P.orientation(a)
-	var br:=P.orientation(b)
-	var ah:=P.dimensions(a)*.5
-	var bh:=P.dimensions(b)*.5
-	var offset:=P.center(a)-P.center(b)
-	var axes: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
-	for i in 3:
-		for j in 3:
-			var cross:=ar[i].cross(br[j])
-			if cross.length_squared()>1e-12:axes.append(cross.normalized())
+	var best: Dictionary={}
+	for sa in P.collision_shapes(a):
+		for sb in P.collision_shapes(b):
+			var hit:=_shape_entry(sa,sb,delta,P.tolerance(a,b))
+			if not hit.is_empty() and (best.is_empty() or float(hit.fraction)<float(best.fraction)):best=hit
+	return best
+
+static func _shape_entry(a: Dictionary,b: Dictionary,delta: Vector3,epsilon: float) -> Dictionary:
+	var offset: Vector3=a.center-b.center
 	var enter: float=-INF
 	var leave:=1.0
 	var normal:=Vector3.ZERO
-	var epsilon:=P.tolerance(a,b)
-	for axis in axes:
-		var extent:=P.support(ar,ah,axis)+P.support(br,bh,axis)
+	for axis in P.shape_axes(a,b):
+		var extent:=P.shape_support(a,axis)+P.shape_support(b,axis)
 		var separation:=offset.dot(axis)
 		var speed:=delta.dot(axis)
-		# Separating or tangent motion at a rounded touching face is legal.
 		if absf(separation)>=extent-epsilon and separation*speed>=0.0:return {}
 		if absf(speed)<1e-12:
 			if absf(separation)>=extent-epsilon:return {}
@@ -45,8 +42,6 @@ static func _entry_contact(a: Dictionary,b: Dictionary,delta: Vector3) -> Dictio
 		leave=minf(leave,maxf(lo,hi))
 		if enter>=leave:return {}
 	if leave<=0.0 or enter>=1.0 or normal.is_zero_approx():return {}
-	# Tiny negative entry times can mean a rounded touching face. Reject only
-	# inward motion, never a tangent or separating motion from that face.
 	if enter<0.0 and delta.dot(normal)>=-1e-10:return {}
 	return {"fraction":maxf(0.0,enter),"normal":normal}
 
