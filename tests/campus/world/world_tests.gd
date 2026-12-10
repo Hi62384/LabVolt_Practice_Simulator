@@ -12,7 +12,11 @@ func _initialize() -> void:
 
 func run() -> void:
 	var registry=preload("res://scripts/campus/world/room_registry.gd").new()
-	check(registry.rooms.size()==22,"22 uniquely registered purpose-built rooms")
+	check(registry.rooms.size()==24,"24 uniquely registered purpose-built rooms")
+	check(registry.get_room("printer_room").number=="M111","dedicated printer room")
+	check(registry.locate(Vector3(0,0,75))=="printer_room","printer room ground floor")
+	check(registry.locate(Vector3(0,5,75))=="lecture_north_west","existing upper classroom preserved")
+	check(registry.route("exterior","printer_room").has(Vector3(13,0,75)),"printer room route reaches new hallway")
 	var numbers: Array=[]
 	for room in registry.rooms.values():
 		check(not numbers.has(room.number),"unique number "+str(room.number))
