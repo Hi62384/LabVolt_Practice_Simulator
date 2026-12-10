@@ -37,7 +37,23 @@ static func build(parent: Control,id: String,schema: Dictionary,record: Dictiona
 		if kind!="io_slider":_button(parent,"Release",submit.bind(id,{"op":"release"}))
 	elif schema.has("source_adjust") or kind in ["dc","ac","function"]:
 		var row:=HFlowContainer.new();parent.add_child(row)
+		var voltage: Dictionary=schema.get("voltage",{})
+		if not voltage.is_empty():
+			var label:=_label(parent,"Output setting · V")
+			var slider:=HSlider.new()
+			slider.min_value=float(voltage.minimum);slider.max_value=float(voltage.maximum)
+			slider.step=maxf(.000001,(slider.max_value-slider.min_value)/float(voltage.steps))
+			slider.value=float(state.get("source_voltage",voltage.initial))
+			parent.add_child(slider)
+			var number:=SpinBox.new()
+			number.min_value=slider.min_value;number.max_value=slider.max_value;number.step=slider.step;number.suffix=" V"
+			number.value=slider.value
+			parent.add_child(number)
+			slider.value_changed.connect(func(value):number.set_value_no_signal(value);submit.call(id,{"source_voltage":value}))
+			number.value_changed.connect(func(value):slider.set_value_no_signal(value);submit.call(id,{"source_voltage":value}))
+			label.tooltip_text="Source setpoint. Measured terminal voltage can differ because of internal resistance and load."
 		for property in schema.get("source_adjust",{}).get("options",["voltage"]):
+			if property=="voltage" and not voltage.is_empty():continue
 			_button(row,property.capitalize(),submit.bind(id,{"source_adjust":property}))
 	elif schema.has("setting") or kind in ["pot","variable_resistor","variable_cap","variable_inductor","photoresistor","photodiode","solar_panel"]:
 		_label(parent,str(schema.get("setting",{}).get("label","Setting")))

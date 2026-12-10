@@ -152,6 +152,36 @@ static func _resistivity(conductivity: String) -> String:
 	if lower!=upper:result+="–"+_reference_number(1.0/lower)
 	return (">" if less else "~" if approx else "")+result
 
+## Representative values for the simplified inspector. Retain the original
+## grade/condition text for the hover help, never pass it off as measured data.
+static func representative(raw: String,conductivity: bool=false) -> float:
+	var compact:=raw.replace(" × ","×").trim_prefix("<").trim_prefix("~")
+	var regex:=RegEx.new()
+	regex.compile("[0-9]+(?:\\.[0-9]+)?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?(?:–[0-9]+(?:\\.[0-9]+)?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?)?(?:×10[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?")
+	var found:=regex.search(compact)
+	if found==null:return NAN
+	var parts:=found.get_string().split("×")
+	var scale:=_conductivity_number(parts[1]) if parts.size()==2 else 1.0
+	var endpoints:=parts[0].split("–")
+	var lo:=_conductivity_number(endpoints[0])*scale
+	var hi:=_conductivity_number(endpoints[-1])*scale
+	if conductivity and lo>0.0 and hi>0.0:return sqrt(lo*hi)*(.5 if raw.begins_with("<") else 1.0)
+	return (lo+hi)*.5
+
+static func representative_properties(id: String) -> Dictionary:
+	var row: Array=REFERENCE.get(id,[])
+	if row.is_empty():return {}
+	var out: Dictionary={}
+	var spec: Array=[["Stiffness","Pa",1e9,"mechanical"],["Tensile strength","Pa",1e6,"mechanical"],["Crushing strength","Pa",1e6,"mechanical"],["Yield strength","Pa",1e6,"mechanical"],["Conductivity","S/m",1.0,"electrical"],["Heat conduction","W/m·K",1.0,"thermal"],["Specific heat","J/kg·K",1.0,"thermal"],["Temperature limit","°C",1.0,"thermal"]]
+	for i in spec.size():
+		var value:=representative(str(row[i]),i==4)
+		if not is_finite(value):continue
+		var entry: Array=spec[i]
+		out[entry[0]]={"value":value*float(entry[2]),"unit":entry[1],"category":entry[3],"source":str(row[i])}
+	if out.has("Conductivity") and float(out.Conductivity.value)>0.0:
+		out.Resistivity={"value":1.0/float(out.Conductivity.value),"unit":"Ω·m","category":"electrical","source":"Reciprocal of representative conductivity; "+str(row[4])}
+	return out
+
 ## Cached, material-specific seamless texture assets; no runtime noise generation.
 static func source_image(id: String) -> Image:
 	var path: String="res://scripts/campus/facilities/circuit_studio/material_textures/"+id+".svg"
@@ -208,6 +238,9 @@ static func surface(id: String) -> StandardMaterial3D:
 		"Glass & ceramics":result.roughness=0.34 if id=="ceramic" else 0.15
 		"Composites":result.roughness=0.61
 		"Magnetic materials":result.metallic=0.26;result.roughness=0.68
+	var finishes: Dictionary={"steel":[.88,.36],"stainless_steel":[.92,.2],"aluminum":[.86,.48],"iron":[.68,.69],"cast_iron":[.42,.88],"copper":[.82,.32],"brass":[.77,.27],"bronze":[.65,.55],"titanium":[.85,.38],"zinc":[.63,.67],"tin":[.83,.25],"nickel":[.93,.18],"lead":[.5,.76],"abs":[0.0,.67],"pvc":[0.0,.48],"acrylic":[0.0,.18],"polycarbonate":[0.0,.3],"nylon":[0.0,.78],"polyethylene":[0.0,.52],"polypropylene":[0.0,.42],"ptfe":[0.0,.65],"silicone":[0.0,.79],"rubber":[0.0,.96]}
+	if finishes.has(id):
+		result.metallic=float(finishes[id][0]);result.roughness=float(finishes[id][1])
 	if id=="glass":
 		result.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		result.albedo_color=Color(1,1,1,0.36)

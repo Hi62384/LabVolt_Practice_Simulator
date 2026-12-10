@@ -198,6 +198,22 @@ func set_input(id: String,command: Dictionary) -> bool:
 			var issue: String=native_transfer.apply(0,0,{"op":"native_control","id":wanted,"board_epoch":int(station.board_epoch),"controls":control},station)
 			if not issue.is_empty():error=issue;return false
 			return true
+		if command.has("source_voltage"):
+			if kind!="portable_source":return false
+			var source=preload("res://scripts/electronics/portable_sources.gd")
+			if not source._adjustable(model):return false
+			var requested: Variant=command.source_voltage
+			if not (requested is float or requested is int) or not is_finite(float(requested)):return false
+			var low: float=source._minimum(model)
+			var high: float=source._maximum(model)
+			var increment: float=(high-low)/maxf(1.0,float(model.get("steps",60)))
+			var accepted:=clampf(float(requested),low,high)
+			if increment>0.0:accepted=clampf(low+snappedf(accepted-low,increment),low,high)
+			var controls: Dictionary=station.board.controls.get(wanted,{}).duplicate(true)
+			controls.source_voltage=accepted
+			station.board.controls[wanted]=controls
+			station.revision+=1
+			return true
 		if command.has("setting"):
 			if kind not in ["pot","variable_resistor","variable_cap","variable_inductor","photoresistor","photodiode","solar_panel"]:return false
 			var raw: Variant=command.setting
@@ -258,6 +274,7 @@ func input_states() -> Dictionary:
 		if kind in ["button","toggle"] and not state.has("pressed"):state.pressed=false
 		if manual in ["pot10k","photodiode","photoresistor","solar_panel"] and not state.has("setting"):state.setting=.5 if manual=="pot10k" else .65
 		if kind in ["variable_resistor","variable_cap","variable_inductor"] and not state.has("setting"):state.setting=preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
+		if kind=="portable_source" and not state.has("source_voltage"):state.source_voltage=preload("res://scripts/electronics/portable_sources.gd")._peak(model,state)
 		out[str(device.id).trim_prefix("board/")]={"name":str(model.get("name",part.type)),"kind":kind,"state":state,"schema":Electrical.input_schema({"type":"electrical","parameters":{"catalog_id":str(part.type)}})}
 	return out
 
@@ -318,7 +335,7 @@ func _update_damage(dt: float) -> void:
 			a=str(primitive.a);b=str(primitive.b)
 		var valid: bool=voltages.has(a) and voltages.has(b) and islands.get(a,"a")==islands.get(b,"b")
 		var voltage:=float(voltages.get(a,0.0))-float(voltages.get(b,0.0)) if valid else 0.0
-		var current:=float(wire_flow.terminal_current.get(a,currents.get(prefix,0.0))) if not _nested_damage.has(id) else float(currents.get(prefix,0.0))
+		var current:=float(currents.get(prefix,wire_flow.terminal_current.get(a,0.0))) if not _nested_damage.has(id) else float(currents.get(prefix,0.0))
 		damage[id]=Damage.advance(damage[id],_damage_models[id],voltage,current,dt)
 		if float(damage[id].health)<.999:station.component_health[id]=damage[id]
 		if damage[id].failed:station.failed_components[id]=true

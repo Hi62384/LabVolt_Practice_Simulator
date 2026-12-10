@@ -48,6 +48,7 @@ var redo: Array[Dictionary]=[]
 var view: View
 var tree: Tree
 var inspector: VBoxContainer
+var inspector_tab:=0
 var status: Label
 var title_field: LineEdit
 var library: Tree
@@ -884,21 +885,30 @@ func _refresh_inspector() -> void:
 	attachment_label=_label(inspector,_attachment_text(part,unanchored))
 	attachment_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var mass:=Mechanics.mass(part)
-	mass_label=_label(inspector,"Mass: %.4f kg"%mass)
+	mass_label=_label(inspector,"Mass: "+_quantity(mass*1000.0,"g"))
+	var root_inspector:=inspector
+	var tabs:=TabContainer.new()
+	tabs.name="ComponentInspectorTabs"
+	tabs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	root_inspector.add_child(tabs)
+	var property_panel:=VBoxContainer.new();property_panel.name="Properties";tabs.add_child(property_panel)
+	var material_panel:=VBoxContainer.new();material_panel.name="Materials";tabs.add_child(material_panel)
+	var connection_panel:=VBoxContainer.new();connection_panel.name="Connections";tabs.add_child(connection_panel)
+	inspector=property_panel
 	var transform:=_inspector_section(inspector,"Transform","inspector.transform","move",true)
+	var table:=GridContainer.new()
+	table.columns=4
+	transform.add_child(table)
+	_label(table,"")
+	for axis in 3:
+		var axis_label:=_label(table,["X","Y","Z"][axis])
+		axis_label.modulate=[Color("f2918e"),Color("82d5ac"),Color("8eb8f3")][axis]
+		axis_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		axis_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for field in ["position","rotation","dimensions"]:
-		var caption:=_label(transform,{"position":"Position · mm","rotation":"Rotation · °","dimensions":"Size · mm"}[field])
+		var caption:=_label(table,{"position":"Pos mm","rotation":"Rot °","dimensions":"Size mm"}[field])
 		caption.theme_type_variation="MutedLabel"
-		var table:=HBoxContainer.new()
-		table.add_theme_constant_override("separation",3)
-		transform.add_child(table)
 		for axis in 3:
-			var axis_column:=VBoxContainer.new()
-			axis_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			table.add_child(axis_column)
-			var axis_label:=_label(axis_column,["X","Y","Z"][axis])
-			axis_label.modulate=[Color("f2918e"),Color("82d5ac"),Color("8eb8f3")][axis]
-			axis_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			var number:=LineEdit.new()
 			number.name=field.capitalize()+str(axis)
 			number.custom_minimum_size.x=34
@@ -907,13 +917,16 @@ func _refresh_inspector() -> void:
 			number.text=_display_number(float(part[field][axis])*(1.0 if field=="rotation" else 1000.0))
 			number.tooltip_text="Degrees" if field=="rotation" else "Millimetres"
 			number.add_theme_constant_override("minimum_character_width",1)
-			axis_column.add_child(number)
+			table.add_child(number)
 			_bind_numeric_commit(number,field+str(axis),func(raw):_numeric_text(field,axis,raw))
 			var minimum: float=-360.0 if field=="rotation" else P.MIN_DIMENSION*1000.0 if field=="dimensions" else -P.MAX_POSITION*1000.0
 			var maximum: float=360.0 if field=="rotation" else P.MAX_DIMENSION*1000.0 if field=="dimensions" else P.MAX_POSITION*1000.0
 			_register_numeric(number,field+str(axis),0.5 if field=="rotation" else 1.0,minimum,maximum)
 	_functional_inspector(part)
+	inspector=connection_panel
 	_connections_inspector(part)
+	if connection_panel.get_child_count()==0:_label(connection_panel,"No connections")
+	inspector=material_panel
 	_subparts_inspector(part)
 	if part.get("type")!="electrical":
 		_material_selector()
@@ -923,6 +936,10 @@ func _refresh_inspector() -> void:
 			inspector.add_child(material_summary)
 			for key in ["Volume","Surface area","Material cost"]:material_values[key]=_stat_row(material_summary,key,"")
 			_update_material_summary(part)
+	else:_label(material_panel,"Material set by electrical component design.")
+	inspector=root_inspector
+	tabs.current_tab=clampi(inspector_tab,0,2)
+	tabs.tab_changed.connect(func(index):inspector_tab=index)
 
 func _stat_row(parent: Control,key: String,value: String) -> Label:
 	var panel:=PanelContainer.new()
@@ -962,65 +979,65 @@ func _inspector_section(parent: Control,title: String,key: String,icon: String,d
 	return details
 
 func _section_rows(parent: Control,title: String,rows: Dictionary,key: String,default_open:=true) -> void:
-	var icon: String="electrical" if key.ends_with("electrical") else "mechanical" if key.ends_with("mechanical") else "other" if key.ends_with("other") else "structural"
-	var details:=_inspector_section(parent,title,key,icon,default_open)
+	var details:=_inspector_section(parent,title,key,"structural",default_open)
 	for property in rows:
-		var name:=str(property)
-		var value:=str(rows[property])
-		if not key.begins_with("material.") or key=="material.physical":
-			_stat_row(details,name,value);continue
-		var line:=HBoxContainer.new()
-		details.add_child(line)
-		var title_label:=_label(line,name)
-		title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		title_label.theme_type_variation="MutedLabel"
-		var numeric:=RegEx.new()
-		numeric.compile("[<>~]?[0-9][0-9.⁰¹²³⁴⁵⁶⁷⁸⁹⁻e+–-]*(?: × [0-9][0-9⁰¹²³⁴⁵⁶⁷⁸⁹⁻]*)?")
-		var match_value:=numeric.search(value)
-		var short_value:=match_value.get_string() if match_value!=null else "N/A"
-		var reading:=_label(line,short_value)
-		reading.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-		reading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		reading.custom_minimum_size.x=65
-		reading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		var meanings: Dictionary={"Young":"Stiffness: higher means harder to stretch or bend.","Tensile":"Resistance to being pulled apart.","Compressive":"Resistance to being crushed.","Yield":"Stress where permanent deformation begins.","conductivity":"Higher means electricity flows more easily.","resistivity":"Higher means stronger electrical insulation.","Thermal":"Higher means heat passes through more easily.","Specific":"Energy needed to warm one kilogram by one degree.","Temperature":"Approximate temperature limit; actual behavior depends on grade."}
-		var help:=""
-		for prefix in meanings:
-			if name.to_lower().begins_with(str(prefix).to_lower()):help=str(meanings[prefix]);break
-		var tooltip:=name+" · "+value+("\n"+help if not help.is_empty() else "")
-		if name.begins_with("resistivity"):tooltip+="\nCalculated from the conductivity range and its conditions."
-		title_label.tooltip_text=tooltip;reading.tooltip_text=tooltip
+		_compact_stat(details,str(property),str(rows[property]),str(property))
+
+func _compact_stat(parent: Control,name: String,value: String,help: String) -> void:
+	var line:=HBoxContainer.new()
+	line.add_theme_constant_override("separation",4)
+	parent.add_child(line)
+	var title_label:=_label(line,name)
+	title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	title_label.clip_text=true
+	title_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+	title_label.theme_type_variation="MutedLabel"
+	var reading:=_label(line,value)
+	reading.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	reading.clip_text=true
+	reading.custom_minimum_size.x=72
+	reading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	title_label.tooltip_text=help;reading.tooltip_text=help
 
 func _show_material_details(id: String) -> void:
 	var info:=M.info(id)
 	if info.is_empty():return
 	_label(inspector,str(info.name)+" · "+str(info.category)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_section_rows(inspector,"Material · simulated",{"Density":str(info.density)+" kg/m³","Price":"$"+str(info.cost_per_m3)+"/m³","Floor friction":String.num(M.friction(id),2)},"material.physical")
-	var reference:=M.engineering_reference(id)
+	var properties:=_inspector_section(inspector,"Simulated material","material.physical","structural",true)
+	_compact_stat(properties,"Density",_quantity(float(info.density),"kg/m³"),"Mass per cubic metre; determines mass and inertia.")
+	_compact_stat(properties,"Cost","$"+str(info.cost_per_m3)+"/m³","Workshop material price per cubic metre.")
+	_compact_stat(properties,"Friction",_display_number(M.friction(id)),"Coefficient of friction; higher means more resistance to sliding.")
+	var reference:=M.representative_properties(id)
 	if reference.is_empty():return
-	var header:=_label(inspector,"ENGINEERING REFERENCE")
-	header.theme_type_variation="MutedLabel"
-	header.tooltip_text="Approximate generic-grade ranges. These strength, heat and electrical properties are not simulated by structural blocks."
-	var mechanical: Dictionary={}
-	var electrical: Dictionary={}
-	var thermal: Dictionary={}
-	var other: Dictionary={}
-	for property in reference:
-		var name:=str(property)
-		if name.begins_with("Electrical"):electrical[name.trim_prefix("Electrical ")]=reference[property]
-		elif name.begins_with("Thermal") or name.begins_with("Specific") or name.begins_with("Temperature"):thermal[name]=reference[property]
-		elif name.begins_with("Young") or name.contains("strength"):mechanical[name]=reference[property]
-		else:other[name]=reference[property]
-	_section_rows(inspector,"Mechanical",mechanical,"material.mechanical",false)
-	_section_rows(inspector,"Electrical",electrical,"material.electrical",false)
-	_section_rows(inspector,"Thermal",thermal,"material.thermal",false)
-	_section_rows(inspector,"Other",other,"material.other",false)
+	var header:=_inspector_section(inspector,"Reference only","material.reference","other",false)
+	header.tooltip_text="Illustrative generic-grade values, not structural solver inputs."
+	var help: Dictionary={"Stiffness":"Resistance to elastic bending or stretching.","Tensile strength":"Resistance to being pulled apart.","Crushing strength":"Resistance to compression.","Yield strength":"Stress at which permanent deformation starts.","Conductivity":"How easily current flows.","Resistivity":"How strongly the material resists current.","Heat conduction":"Heat transferred through the material.","Specific heat":"Energy needed to warm one kilogram by one degree.","Temperature limit":"Approximate limit for generic material grades."}
+	for category in ["mechanical","electrical","thermal"]:
+		var section:=_inspector_section(header,category.capitalize(),"material."+category,"structural",true)
+		for name in reference:
+			var item: Dictionary=reference[name]
+			if item.category!=category:continue
+			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+"\nRepresentative reference value; not simulated for structural blocks.")
+
+func _quantity(value: float,unit: String) -> String:
+	if not is_finite(value):return "Unavailable"
+	if value==0.0:return "0"+(" "+unit if not unit.is_empty() else "")
+	if unit in ["A","V","W","F","H","Ω","g","m","N","N·m","Pa","S/m","Ω·m","J/kg·K","W/m·K","Hz"]:
+		for pair in [["T",1e12],["G",1e9],["M",1e6],["k",1e3],["",1.0],["m",1e-3],["µ",1e-6],["n",1e-9],["p",1e-12],["f",1e-15],["a",1e-18]]:
+			if absf(value)>=float(pair[1]):
+				return _display_number(value/float(pair[1]))+" "+str(pair[0])+unit
+	if absf(value)<.001 or absf(value)>=1e9:
+		var exponent:=floori(log(absf(value))/log(10.0))
+		var superscript:=""
+		for digit in str(exponent):
+			superscript+="⁻" if digit=="-" else "⁰¹²³⁴⁵⁶⁷⁸⁹".substr(int(digit),1)
+		return _display_number(value/pow(10.0,exponent))+" × 10"+superscript+(" "+unit if not unit.is_empty() else "")
+	return _display_number(value)+(" "+unit if not unit.is_empty() else "")
 
 func _display_number(value: float) -> String:
 	if value==0.0:return "0"
-	if absf(value)<.001 or absf(value)>=1e9:return String.num_scientific(value)
-	var result:=String.num(value,3)
+	var decimals:=3 if absf(value)>=.001 else clampi(3-floori(log(absf(value))/log(10.0)),3,30)
+	var result:=String.num(value,decimals)
 	if "." in result:result=result.rstrip("0").trim_suffix(".")
 	return "0" if result=="-0" else result
 
@@ -1131,10 +1148,8 @@ func _subparts_inspector(part: Dictionary) -> void:
 		if not placement_inspector:
 			_tool_button(heading,"Isolate "+str(role),"fit",view.focus_subpart.bind(role))
 		_material_selector(role,role_row,str(M.info(current).name)+"  ▾",current)
-		var info_label:=_label(role_row,Subparts.summary(preview,role))
-		info_label.theme_type_variation="MutedLabel"
-		info_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		role_row.add_child(HSeparator.new())
+		heading.tooltip_text=Subparts.summary(preview,role)
+		if heading.get_child_count()>0:heading.get_child(0).tooltip_text=heading.tooltip_text
 	if not placement_inspector:_button(section,"Show whole component",view.focus_subpart.bind(""))
 	_stat_row(section,"Subpart mass",_rounded(Subparts.mass(preview))+" kg")
 	_stat_row(section,"Raw material cost","$"+str(Subparts.price(preview)))
@@ -1492,7 +1507,7 @@ func _status() -> void:
 	if selection.size()==1:
 		var part:=_selected_part()
 		if not part.is_empty():
-			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%Mechanics.mass(part)
+			if is_instance_valid(mass_label):mass_label.text="Mass: "+_quantity(Mechanics.mass(part)*1000.0,"g")
 			if is_instance_valid(material_summary):_update_material_summary(part)
 			if is_instance_valid(attachment_label):attachment_label.text=_attachment_text(part,P.unanchored(blueprint))
 	var warning:=P.geometry_error(blueprint.parts,[],_definitions())
@@ -1703,15 +1718,15 @@ func _functional_inspector(part: Dictionary) -> void:
 		var section:=_inspector_section(inspector,group,"functional."+group,icon,group!="Advanced simulation")
 		for field in entries:groups[field.key]=section
 	for field in schema:
-		var column:=VBoxContainer.new()
-		column.add_theme_constant_override("separation",2)
-		groups[field.key].add_child(column)
-		var label:=_label(column,str(field.get("label",field.key)))
-		label.theme_type_variation="MutedLabel"
-		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		var row:=HBoxContainer.new()
 		row.add_theme_constant_override("separation",4)
-		column.add_child(row)
+		groups[field.key].add_child(row)
+		var label:=_label(row,str(field.get("label",field.key)))
+		label.theme_type_variation="MutedLabel"
+		label.autowrap_mode=TextServer.AUTOWRAP_OFF
+		label.clip_text=true
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		label.tooltip_text=str(field.get("label",field.key))
 
 		var current: Variant=part.get("parameters",{}).get(field.key,field.get("value",field.get("default",0.0)))
 		if field.get("type")=="bool":
@@ -1727,8 +1742,9 @@ func _functional_inspector(part: Dictionary) -> void:
 			options.item_selected.connect(func(index):_functional_change(str(field.key),options.get_item_metadata(index)))
 		else:
 			var number:=LineEdit.new()
-			number.custom_minimum_size.x=52;number.add_theme_constant_override("minimum_character_width",1)
-			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			number.custom_minimum_size=Vector2(64,26);number.add_theme_constant_override("minimum_character_width",1)
+			number.size_flags_horizontal=Control.SIZE_SHRINK_END
+			number.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 			var unit:=str(field.get("unit",""))
 			var multiplier:=1000.0 if unit=="m" else 1.0
 			number.text=_display_number(float(current)*multiplier)
@@ -1969,8 +1985,8 @@ func _update_readout() -> void:
 	if not selected_wire.is_empty():
 		var cable: Dictionary=last_snapshot.get("wire_measurements",{}).get(selected_wire,{})
 		if cable.is_empty():readout.text="No cable measurements";return
-		var current:=String.num(float(cable.get("current",0.0)),5)+" A" if cable.get("current_valid",false) else "Unavailable"
-		readout.text="Current: "+current+"\nEstimated continuous rating: "+String.num(float(cable.get("rated_current",0.0)),4)+" A\nEstimated temperature: "+String.num(float(cable.get("temperature",20.0)),1)+" °C\nCondition: "+String.num(float(cable.get("health",1.0))*100.0,1)+"%"
+		var current:=_quantity(float(cable.get("current",0.0)),"A") if cable.get("current_valid",false) else "Unavailable"
+		readout.text="Current: "+current+"\nEstimated continuous rating: "+" "+_quantity(float(cable.get("rated_current",0.0)),"A")+"\nEstimated temperature: "+String.num(float(cable.get("temperature",20.0)),1)+" °C\nCondition: "+String.num(float(cable.get("health",1.0))*100.0,1)+"%"
 		if not str(cable.get("warning","")).is_empty():readout.text+="\n⚠ "+str(cable.warning)
 		return
 	if selection.is_empty():return
@@ -1993,7 +2009,7 @@ func _update_readout() -> void:
 		var value: Variant=values[key]
 		if value is float or value is int:
 			var display_value:=float(value)*100.0 if key in ["brightness","health"] else float(value)
-			lines.append(str(labels.get(key,str(key).capitalize()))+": "+_display_number(display_value)+" "+str(units[key]))
+			lines.append(str(labels.get(key,str(key).capitalize()))+": "+_quantity(display_value,str(units[key])))
 	if values.has("brightness_output"):lines.append("Light output: "+_display_number(float(values.brightness_output))+" / "+_display_number(float(values.get("brightness_max",1.0)))+" lm")
 	if values.has("limit_detail"):
 		var detail: Dictionary=values.limit_detail
@@ -2090,6 +2106,18 @@ func _compact_theme() -> void:
 		theme.set_font_size("font_size",type,13)
 	for type in ["HBoxContainer","VBoxContainer"]:theme.set_constant("separation",type,5)
 	theme.set_constant("minimum_character_width","LineEdit",1)
+	theme.set_constant("minimum_character_width","LineEdit",1)
+	var focus_box:=StyleBoxFlat.new()
+	focus_box.bg_color=Color(0,0,0,0);focus_box.border_color=Color("69d9c1")
+	focus_box.set_border_width_all(1);focus_box.set_corner_radius_all(4)
+	focus_box.content_margin_top=0;focus_box.content_margin_bottom=0
+	theme.set_stylebox("focus","LineEdit",focus_box)
+	for state in ["tab_selected","tab_unselected","tab_hovered","tab_disabled"]:
+		var tab_style:=StyleBoxFlat.new()
+		tab_style.bg_color=Color("285951") if state=="tab_selected" else Color("1a3543")
+		tab_style.content_margin_left=4;tab_style.content_margin_right=4;tab_style.content_margin_top=3;tab_style.content_margin_bottom=3
+		theme.set_stylebox(state,"TabContainer",tab_style)
+	theme.set_font_size("font_size","TabContainer",11)
 	theme.set_constant("icon_max_width","Button",19)
 	theme.set_constant("icon_max_width","OptionButton",19)
 	for type in ["GridContainer","HFlowContainer","VFlowContainer"]:
@@ -2108,7 +2136,7 @@ func _compact_theme() -> void:
 	for type in ["LineEdit","Tree"]:
 		var box:=StyleBoxFlat.new();box.bg_color=Color("0c1e29");box.border_color=Color("355665")
 		box.set_border_width_all(1);box.set_corner_radius_all(4)
-		box.content_margin_left=6;box.content_margin_right=6;box.content_margin_top=5;box.content_margin_bottom=5
+		box.content_margin_left=4;box.content_margin_right=4;box.content_margin_top=2;box.content_margin_bottom=2
 		theme.set_stylebox("panel" if type=="Tree" else "normal",type,box)
 		theme.set_stylebox("read_only",type,box)
 	theme.set_font_size("font_size","MutedLabel",12)

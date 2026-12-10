@@ -81,7 +81,7 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 			light.light_color=color
 			light.light_energy=0.0
 			light.omni_range=maxf(.015,radius*4.0)
-			light.omni_attenuation=1.4
+			light.omni_attenuation=2.0
 			light.shadow_enabled=false
 			light.visible=false
 			root.add_child(light)
@@ -154,7 +154,8 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 		if family=="portable_source":
 			box(root,size*Vector3(.26,.06,.32),Color("182b36"),Vector3(0,size.y*.41,-size.z*.18))
 			cylinder(root,size.y*.10,minf(size.x,size.z)*.09,Color("d8a863"),Vector3(0,size.y*.4,size.z*.22))
-		mark(root,E.Values.format_slider_value(float(model.get("value",5.0)),"V"),Vector3(0,size.y*.43,0),size.x*.085)
+		var display:=mark(root,E.Values.format_slider_value(float(model.get("value",5.0)),"V"),Vector3(0,size.y*.453,-size.z*.18 if family=="portable_source" else 0.0),size.x*.075)
+		display.name="SourceDisplay"
 	elif family in ["buzzer","piezo"]:
 		var radius:=minf(size.x,size.z)*.42
 		cylinder(root,size.y*.90,radius,DARK,Vector3(0,-size.y*.05,0))
@@ -409,6 +410,9 @@ static func _pcb_substrate(root: Node3D,bp: Dictionary,size: Vector3) -> void:
 static func update_state(root: Node3D,measurement: Dictionary,input_state: Dictionary={}) -> void:
 	var state: Dictionary=measurement.get("device_state",{})
 	var kind:=str(root.get_meta("kind",""))
+	var source_display:=root.get_node_or_null("SourceDisplay") as Label3D
+	if source_display!=null and input_state.has("source_voltage"):
+		source_display.text=E.Values.format_slider_value(float(input_state.source_voltage),"V")
 	var lamp:=root.get_node_or_null("Lamp") as MeshInstance3D
 	if lamp!=null:
 		var color: Color=lamp.get_meta("lamp_color",Color("ef665b"))
@@ -417,23 +421,25 @@ static func update_state(root: Node3D,measurement: Dictionary,input_state: Dicti
 		if kind=="native_controller":brightness=1.0 if state.get("powered",false) and float(state.get("outputs",{}).get(str(root.get_meta("indicator_pin","D13")),0))>.5 else 0.0
 		if kind=="io_rgb" and state.get("levels",[]).size()==3:
 			color=Color(float(state.levels[0]),float(state.levels[1]),float(state.levels[2]));brightness=maxf(color.r,maxf(color.g,color.b))
-		var output:=clampf(brightness*float(measurement.get("brightness_max",1.0)),0.0,100.0)
-		material.albedo_color=color.darkened(.82*(1.0-brightness))
+		var output:=clampf(brightness*float(measurement.get("brightness_max",1.0)),0.0,10000.0)
+		var optical_level:=log(1.0+output)/log(101.0)
+		material.albedo_color=color.darkened(.8*(1.0-clampf(optical_level,0.0,1.0)))
 		material.emission_enabled=output>.001
 		material.emission=color
-		material.emission_energy_multiplier=minf(30.0,output*2.0)
+		material.emission_energy_multiplier=1.6*optical_level
 		var optical:=root.get_node_or_null("OpticalLight") as OmniLight3D
 		if optical!=null:
 			optical.visible=output>.001
 			optical.light_color=color
-			optical.light_energy=output*.12
-			optical.omni_range=clampf(.04+sqrt(output)*.08,.04,1.0)
+			optical.light_energy=output*.016
+			optical.omni_range=clampf(.25+sqrt(output)*.14,.25,8.0)
+			optical.shadow_enabled=output>=20.0
 		var halo:=root.get_node_or_null("OpticalHalo") as MeshInstance3D
 		if halo!=null:
 			halo.visible=output>.02
 			var glow_material:=halo.material_override as StandardMaterial3D
-			glow_material.albedo_color=Color(color.r,color.g,color.b,clampf(sqrt(output)*.09,0.0,.85))
-			halo.scale=Vector3.ONE*(1.0+sqrt(output)*.5)
+			glow_material.albedo_color=Color(color.r,color.g,color.b,clampf(optical_level*.28,0.0,.75))
+			halo.scale=Vector3.ONE*(1.0+optical_level*2.5)
 	if measurement.has("health"):
 		var wear:=1.0-clampf(float(measurement.health),0.0,1.0)
 		if absf(wear-float(root.get_meta("display_wear",-1.0)))>.015 or (wear>=1.0 and float(root.get_meta("display_wear",-1.0))<1.0):

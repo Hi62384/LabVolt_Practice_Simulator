@@ -104,6 +104,8 @@ func run() -> void:
 	var custom_led:=E.make_part("led")
 	var rated:=E.configure_property(custom_led,"max_current",.2)
 	check(rated.ok and is_equal_approx(float(E.entry(rated.part).max_current),.2),"LED current rating is configurable")
+	var bright:=E.configure_property(custom_led,"brightness",1000.0)
+	check(bright.ok,"high-output LED setting can exceed 100 lm")
 	var terminal_contract:=true
 	for id in all:
 		var p:=E.make_part(str(id))

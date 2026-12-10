@@ -378,7 +378,14 @@ static func input_schema(part: Dictionary,definitions: Dictionary={}) -> Diction
 	if kind=="portable_source":
 		var mode:=str(model.get("source_mode",""))
 		var options: Array=["voltage"] if mode=="battery_adjustable" else ["wave"] if mode=="battery_generator" else ["voltage","frequency","wave"] if mode=="battery_generator_adjustable" else []
-		return {} if options.is_empty() else {"kind":mode,"source_adjust":{"label":"Adjust source","type":"action","options":options}}
+		if options.is_empty():return {}
+		var result: Dictionary={"kind":mode,"source_adjust":{"label":"Adjust source","type":"action","options":options}}
+		if "voltage" in options:
+			var source=preload("res://scripts/electronics/portable_sources.gd")
+			var low: float=source._minimum(model)
+			var high: float=source._maximum(model)
+			result.voltage={"minimum":low,"maximum":high,"steps":maxi(1,int(model.get("steps",60))),"initial":source._peak(model,{})}
+		return result
 	var defaults:=IO.defaults(kind)
 	if not defaults.is_empty():return {"kind":kind,"state":defaults}
 	return {}
