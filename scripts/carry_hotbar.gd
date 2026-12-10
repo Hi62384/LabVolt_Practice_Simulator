@@ -105,6 +105,7 @@ func title(item: Dictionary) -> String:
 			return "Backpack" if size.is_empty() else "%s  %d/%d" % [size.name,bag.items.size(),size.capacity]
 		"paper":
 			var paper: Dictionary=game.school.papers.get(int(item.id),{})
+			if paper.get("printed",false):return preload("res://scripts/campus/items/printed_document_store.gd").title(str(game.characters.selected) if game.characters.selected!="" else "__default__",paper).left(22)
 			return "Sheet" if paper.is_empty() else str(paper.project.title).left(22)
 		"kit":
 			var profile = game.electronics.profile

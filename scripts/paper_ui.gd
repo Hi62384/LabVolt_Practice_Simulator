@@ -460,7 +460,9 @@ func _build_reader() -> void:
 	rendered_grading_pending=bool(paper.get("grading_pending",false))
 	rendered_grading_paused=bool(paper.get("grading_retry_paused",false))
 	var toolbar := HFlowContainer.new();toolbar.add_theme_constant_override("h_separation",8);column.add_child(toolbar)
-	var document := _label(toolbar, str(paper.project.get("title", "Worksheet")), 18)
+	var document_title := str(paper.project.get("title","Worksheet"))
+	if paper.get("printed",false) and paper.owner==multiplayer.get_unique_id():document_title=preload("res://scripts/campus/items/printed_document_store.gd").title(str(game.characters.selected) if game.characters.selected!="" else "__default__",paper)
+	var document := _label(toolbar, document_title, 18)
 	document.autowrap_mode = TextServer.AUTOWRAP_OFF
 	document.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	document.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -539,6 +541,7 @@ func _build_reader() -> void:
 		view_zoom=value
 		if is_instance_valid(zoom_control):zoom_control.text="%d%%" % roundi(value*100.0))
 	page_view=(preload("res://scripts/math_course_paper.gd").new() if paper.project.get("course_id", "") in ["MTH147", "MTH255"] else preload("res://scripts/worksheet_page.gd").new());page_view.paper=paper.duplicate(true);page_view.page=page_index;page_view.writable=_editable(paper)
+	if paper.get("printed",false) and paper.owner==multiplayer.get_unique_id():page_view.print_profile=str(game.characters.selected) if game.characters.selected!="" else "__default__"
 	page_view.answer_changed.connect(func(key,value):_queue_answer(generation,source_id,key,value))
 	page_view.stroke_added.connect(func(stroke):_reader_request(generation,source_id,source_page,{"op":"stroke","points":stroke.points,"color":stroke.color,"width":stroke.width,"hardness":stroke.hardness,"opacity":stroke.opacity}))
 	workspace_view.mount(page_view);ink=page_view.ink;ink.editable=_can_mark(paper);ink.pencil_color=pencil_color;ink.pencil_width=pencil_width;page_view.set_drawing(pencil_mode)

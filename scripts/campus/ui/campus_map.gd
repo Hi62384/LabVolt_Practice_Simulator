@@ -11,9 +11,11 @@ func _ready() -> void:
 func _draw() -> void:
 	hit_boxes.clear()
 	draw_rect(Rect2(Vector2.ZERO,size),Color("101e2a"))
-	var scale_factor := minf(size.x/52.0,size.y/100.0)
-	var origin := Vector2(size.x*.5,65)
-	draw_rect(Rect2(origin+Vector2(0,-10)*scale_factor,Vector2(6,78)*scale_factor),Color("365566"))
+	var scale_factor := minf((size.x-24.0)/46.0,(size.y-48.0)/107.0)
+	var origin := Vector2(size.x*.5-3.0*scale_factor,38.0+11.0*scale_factor)
+	var start := -11.0 if floor_index==0 else -4.0
+	var end := 82.0 if floor_index==0 else 96.0
+	draw_rect(Rect2(origin+Vector2(0,start)*scale_factor,Vector2(6,end-start)*scale_factor),Color("365566"))
 	for room in rooms:
 		if int(room.get("floor",0))!=floor_index: continue
 		var center: Array=room.get("center",[0,0,0]); var dimensions: Array=room.get("size",[8,4,8])

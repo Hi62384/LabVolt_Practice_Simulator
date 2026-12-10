@@ -1,4 +1,5 @@
 extends Node
+const PrintedDocuments = preload("res://scripts/campus/items/printed_document_store.gd")
 const Whiteboard = preload("res://scripts/ui/paper_workspace/whiteboard_workspace.gd")
 signal updated
 signal academic_records_changed
@@ -373,6 +374,7 @@ func _near(peer: int,point: Vector3) -> bool:
 	return pos.distance_to(point)<3.6
 
 func shareable_document(paper: Dictionary) -> bool:
+	if paper.get("printed",false):return false
 	if paper.is_empty() or paper.get("held",false) or paper.get("stowed",false):return false
 	if not multiplayer.is_server():return bool(paper.get("shared_capable",false))
 	if not paper.mark.is_empty() or _official(paper) or _class_assessment(paper) or not str(paper.get("room_class","")).is_empty():return false
@@ -645,8 +647,41 @@ func _table_position(pos: Vector3, peer := 0) -> bool:
 	for x in [-6.0,0.0,6.0]:
 		if absf(pos.x-x)<2.25 and pos.z> -2.65 and pos.z< -2.38 and absf(pos.y-.785)<.05:return true
 	return false
+func _print_document(peer: int,action: Dictionary) -> void:
+	if not PrintedDocuments.valid_metadata(action) or not game.session.roster.has(peer):return
+	var pose: Vector3=game.player.global_position if peer==multiplayer.get_unique_id() else game.session.poses.get(peer,{}).get("position",Vector3.INF)
+	if not PrintedDocuments.near_station(room_bridge.registry,pose):return
+	if held(peer)!=0 or _holding_cable(peer) or _holding_kit(peer):
+		_notice(peer,"Put down your held item before collecting a printout.");return
+	var uid: String=action.uid
+	var count: int=action.pages
+	for paper in papers.values():
+		if paper.owner==peer and paper.get("document_uid","")==uid:
+			_notice(peer,"That printout is already in this session.");return
+	var content: Variant=action.get("content",{})
+	if not content is Dictionary:return
+	if not content.is_empty():
+		if not PrintedDocuments.Notes.valid(content) or content.get("document_uid")!=uid or content.get("pages")!=count:return
+		for key in ["strokes","annotations"]:
+			for index in content.get(key,{}):
+				if int(index) not in range(count):return
+	var project_data := {"title":"Printed document","topic":0,"difficulty":0,"source":"Personal printout","questions":[],"theory":"","procedure":"","data":"","seed":0,"guide_pages":[]}
+	for index in range(count):project_data.guide_pages.append({"title":"Page %d"%(index+1),"text":""})
+	var id := _give(peer,project_data,true,false)
+	if id==0:return
+	var paper: Dictionary=papers[id]
+	paper.guide=true
+	paper.printed=true
+	paper.document_uid=uid
+	paper.position=pose
+	paper.strokes=content.get("strokes",{}).duplicate(true)
+	paper.annotations=content.get("annotations",{}).duplicate(true)
+	paper.page=clampi(int(content.get("page",0)),0,count-1)
+	_notice(peer,"Collected a %d-page printout."%count)
+	broadcast()
+
 func apply(peer: int,a: Dictionary) -> void:
-	var byte_limit := 2004096 if DormSupplies.is_notebook(str(a.get("op",""))) else 64000
+	var byte_limit := 2004096 if DormSupplies.is_notebook(str(a.get("op",""))) or a.get("op")=="print_document" else 64000
 	if not identities.has(peer) or a.size()>(9 if str(a.get("op","")) in SHARED_EDITS else 8) or var_to_bytes(a).size()>byte_limit:return
 	var now := Time.get_ticks_msec()
 	var recent: Dictionary=last_requests.get(peer,{"time":now,"count":0})
@@ -672,6 +707,9 @@ func apply(peer: int,a: Dictionary) -> void:
 		return
 	if op in ["board_mark","board_path","board_edit"]:
 		_mark_whiteboard(peer,a)
+		return
+	if op=="print_document":
+		_print_document(peer,a)
 		return
 	if DormSupplies.PowerBanks.valid_key(op):return
 	if DormSupplies.is_supply(op) or op.begins_with("bag:"):

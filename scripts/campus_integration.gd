@@ -14,6 +14,7 @@ var social: Node
 var equipment_optimizer: RefCounted
 var social_decor: Node3D
 var quiet_study: Node3D
+var printer_room: Node3D
 var study_resources := {}
 var study_finishes := {}
 var clothing_room: Node3D
@@ -197,6 +198,9 @@ func build(owner_game: Node) -> void:
 			for visual in subway_root.get_children():
 				if visual is GeometryInstance3D:visual.visible=false
 		else:subway_finish.queue_free()
+	printer_room=preload("res://scripts/campus/presentation/decor/printer_room.gd").new()
+	printer_room.name="PrinterRoom";game.campus.add_child(printer_room)
+	if not printer_room.build(game.campus,game):push_error("Printer room could not be mounted")
 	quiet_study=preload("res://scripts/campus/presentation/decor/social_rooms/quiet_study.gd").new()
 	quiet_study.name="QuietStudy";game.campus.add_child(quiet_study)
 	if quiet_study.build(game.campus):facilities.controller.host.anchors.merge(quiet_study.seat_anchors,true)

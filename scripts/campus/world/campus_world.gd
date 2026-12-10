@@ -183,6 +183,7 @@ func _room(room: Dictionary) -> void:
 		_room_wall(root,door+Vector3(0,3.5,0),Vector3(.16,1,float(room.door_width)),"3c5270")
 		if room.id != "cafeteria": _add_door(root,door,float(room.door_width),west,str(room.id))
 		Signage.add_room_number_faces(root,room,door,west)
+		if room.id=="printer_room":sign_text(root,"PRINTER ROOM",door+Vector3(.10,3.15,0),PI/2,24)
 	var marker := Marker3D.new()
 	marker.name="ContentAnchor"
 	marker.position=registry.vector(room.anchor)
