@@ -74,7 +74,7 @@ var assembly_panel: VBoxContainer
 var material_summary: VBoxContainer
 var material_values: Dictionary={}
 var placement_inspector:=false
-var placement_bar: HBoxContainer
+var placement_bar: VBoxContainer
 var placement_metrics: VBoxContainer
 var placement_values: Dictionary={}
 var tree_menu: PopupMenu
@@ -110,7 +110,7 @@ func _ready() -> void:
 	add_child(split)
 	var palette:=VBoxContainer.new()
 	palette_panel=palette
-	palette.custom_minimum_size.x=100
+	palette.custom_minimum_size.x=205
 	palette.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	palette.size_flags_stretch_ratio=.21
 	palette.clip_contents=true
@@ -162,7 +162,7 @@ func _ready() -> void:
 	var central:=VBoxContainer.new()
 	central.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	central.custom_minimum_size.x=240
-	central.size_flags_stretch_ratio=.60
+	central.size_flags_stretch_ratio=.65
 	central.clip_contents=true
 	right_split.add_child(central)
 	var toolbar:=HFlowContainer.new()
@@ -226,34 +226,40 @@ func _ready() -> void:
 	build_only_controls.append(axes)
 	axes.toggle_mode=true
 	axes.button_pressed=true
-	axes.toggled.connect(func(on):view.local_axes=on;axes.text="Local axes" if on else "World axes";view.queue_redraw();view.overlay.queue_redraw())
+	axes.toggled.connect(func(on):view.local_axes=on;axes.tooltip_text="Local axes" if on else "World axes";view.queue_redraw();view.overlay.queue_redraw())
 	var projection:=_tool_button(toolbar,"Perspective","view",func():pass)
 	projection.toggle_mode=true
-	projection.toggled.connect(func(on):view.orthographic=on;projection.text="Orthographic" if on else "Perspective";view._camera_update())
-	placement_bar=HBoxContainer.new()
+	projection.toggled.connect(func(on):view.orthographic=on;projection.tooltip_text="Orthographic" if on else "Perspective";view._camera_update())
+	placement_bar=VBoxContainer.new()
 	placement_bar.name="PlacementScaleRow"
 	placement_bar.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	placement_bar.custom_minimum_size.y=26
-	central.add_child(placement_bar)
-	_label(placement_bar,"Scale")
+	palette.add_child(placement_bar)
+	_label(placement_bar,"PLACEMENT SCALE").theme_type_variation="MutedLabel"
+	var scale_controls:=HBoxContainer.new()
+	scale_controls.add_theme_constant_override("separation",3)
+	placement_bar.add_child(scale_controls)
 	var placement_slider:=HSlider.new()
 	placement_slider.min_value=.05;placement_slider.max_value=5.0;placement_slider.step=.01;placement_slider.value=1.0
 	placement_slider.custom_minimum_size.x=52
 	placement_slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	placement_slider.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	placement_bar.add_child(placement_slider)
+	scale_controls.add_child(placement_slider)
+	placement_slider.tooltip_text="Size multiplier for the next component"
 	var multiplier:=SpinBox.new()
 	multiplier.min_value=.001;multiplier.max_value=50.0;multiplier.step=.001;multiplier.value=1.0;multiplier.suffix=" ×"
-	multiplier.get_line_edit().add_theme_constant_override("minimum_character_width",3)
+	multiplier.custom_minimum_size.x=94
+	multiplier.get_line_edit().add_theme_constant_override("minimum_character_width",5)
+	multiplier.get_line_edit().alignment=HORIZONTAL_ALIGNMENT_CENTER
 	multiplier.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	placement_bar.add_child(multiplier)
+	scale_controls.add_child(multiplier)
 	placement_slider.value_changed.connect(func(value):multiplier.value=value)
 	multiplier.value_changed.connect(func(value):
 		placement_slider.set_value_no_signal(clampf(value,placement_slider.min_value,placement_slider.max_value))
 		view.placement_multiplier=value
 		view.refresh_placement_preview()
 		_update_placement_metrics())
-	_button(placement_bar,"1×",func():multiplier.value=1.0)
+	_button(scale_controls,"1×",func():multiplier.value=1.0).tooltip_text="Reset placement size"
 	placement_bar.hide()
 	simulation_bar=HFlowContainer.new()
 	simulation_bar.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
@@ -291,7 +297,7 @@ func _ready() -> void:
 	hint_label.theme_type_variation="MutedLabel"
 	var detail_split:=HSplitContainer.new()
 	detail_split.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	detail_split.size_flags_stretch_ratio=.40
+	detail_split.size_flags_stretch_ratio=.35
 	right_split.add_child(detail_split)
 	var side:=VBoxContainer.new()
 	assembly_panel=side
@@ -329,7 +335,7 @@ func _ready() -> void:
 	tree_menu=PopupMenu.new();tree.add_child(tree_menu)
 	tree_menu.id_pressed.connect(_tree_action)
 	inspector_panel=VBoxContainer.new()
-	inspector_panel.custom_minimum_size.x=120
+	inspector_panel.custom_minimum_size.x=185
 	inspector_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	inspector_panel.size_flags_stretch_ratio=.58
 	inspector_panel.clip_contents=true
@@ -350,9 +356,10 @@ func _ready() -> void:
 		elif id==2:inspector_panel.visible=not inspector_panel.visible
 	)
 	var props:=ScrollContainer.new()
-	# Allow narrow panels without propagating every inspector child's minimum
-	# width into the outer split. Wider content remains reachable by scrolling.
-	props.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	# Inspector rows adapt to their available width, rather than hiding
+	# cropped controls behind horizontal scrolling.
+	props.name="InspectorScroll"
+	props.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	props.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	props.size_flags_stretch_ratio=1.5
 	inspector_panel.add_child(props)
@@ -407,18 +414,55 @@ func _glyph(id: String) -> Texture2D:
 		"structural":"M12 2L22 8V17L12 23L2 17V8ZM2 8L12 14L22 8M12 14V23",
 		"mechanical":"M9 2H15L16 6L20 5L23 10L20 13L21 18L16 22L12 20L8 22L3 18L4 13L1 10L4 5L8 6ZM12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8",
 		"electrical":"M13 2L4 14H11L10 22L20 10H13Z"}
+	var colors: Dictionary={"select":"87c6f7","move":"72d8b9","scale":"bca6f7","rotate":"efa86f","place":"e6c376","undo":"82c6df","redo":"82c6df","fit":"94c5f2","snap":"f18b84","obstruct":"7bd6a6","axes":"80baff","view":"aebfe8","structural":"d9ad77","mechanical":"d6b36e","electrical":"f2cb5b"}
+	var body: String=_category_art(id)
+	if body.is_empty():
+		var color: String=str(colors.get(id,"a1c2d6"))
+		body='<path d="'+str(paths.get(id,paths.folder))+'" fill="'+("#"+color if id in ["select","place","obstruct","structural","mechanical","electrical"] else "none")+'" fill-opacity=".22" stroke="#'+color+'" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+		if id=="axes":body='<path d="M12 13V3" stroke="#76d29d" stroke-width="3"/><path d="M12 13L3 19" stroke="#ef827f" stroke-width="3"/><path d="M12 13L22 18" stroke="#7daaff" stroke-width="3"/><circle cx="12" cy="13" r="2.5" fill="#e3e8ee"/>'
+		if id=="snap":body='<path d="M5 3H10V13A2 2 0 0 0 14 13V3H19V13A7 7 0 0 1 5 13Z" fill="#b75862" stroke="#ef9599" stroke-width="1.1"/><path d="M5 3H10V8H5ZM14 3H19V8H14Z" fill="#a8c8e9"/>'
 	var image:=Image.new()
-	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><path d="'+str(paths.get(id,paths.folder))+'" fill="none" stroke="#c6dfe6" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24">'+body+'</svg>')
 	var texture:=ImageTexture.create_from_image(image)
 	icon_cache[key]=texture
 	return texture
 
+func _category_art(id: String) -> String:
+	match id:
+		"wood":return '<path d="M2 7L12 2L22 7V18L12 23L2 18Z" fill="#a77348"/><path d="M2 7L12 12L22 7" fill="#d9af75"/><path d="M12 12V23M5 10V18M8 12V20M15 14V20M19 11V17" stroke="#684731" stroke-width="1.2"/><path d="M6 6L11 9L18 6" stroke="#f5d4a3" fill="none"/>'
+		"metals":return '<path d="M2 14L7 8H20L23 14V20H2Z" fill="#8499ad"/><path d="M2 14L7 8H20L23 14Z" fill="#d5e2e8"/><path d="M5 8L9 3H18L21 8Z" fill="#a9bdca"/><path d="M4 17H20" stroke="#536c80" stroke-width="2"/>'
+		"plastics":return '<rect x="2" y="10" width="12" height="12" rx="2" fill="#57b6cd"/><rect x="10" y="2" width="12" height="12" rx="2" fill="#e4a85f"/><path d="M12 5H20M4 13H11" stroke="#ffffff" opacity=".5" stroke-width="2"/>'
+		"rubber & polymers":return '<ellipse cx="12" cy="13" rx="10" ry="8" fill="#687783"/><ellipse cx="12" cy="11" rx="10" ry="8" fill="#374953" stroke="#9aacb7"/><ellipse cx="12" cy="11" rx="5" ry="4" fill="#10232e"/>'
+		"glass & ceramics":return '<path d="M3 5L15 2V19L3 22Z" fill="#70c2df" fill-opacity=".65" stroke="#b2e8f8"/><path d="M9 6L5 12M12 9L5 18" stroke="#e1f7fb"/><path d="M15 8H22L21 20H15Z" fill="#ede2c7" stroke="#aeb5a8"/>'
+		"composites":return '<rect x="2" y="2" width="20" height="20" rx="2" fill="#344a59"/><path d="M3 5H9V11H3ZM9 11H15V17H9ZM15 5H21V11H15ZM3 17H9V21H3ZM15 17H21V21H15Z" fill="#8da4ae"/><path d="M9 5H15V11H9ZM3 11H9V17H3ZM15 11H21V17H15Z" fill="#526b7d"/>'
+		"magnetic materials":return '<path d="M3 3H9V13A3 3 0 0 0 15 13V3H21V13A9 9 0 0 1 3 13Z" fill="#c65d67" stroke="#ee9794"/><path d="M3 3H9V8H3ZM15 3H21V8H15Z" fill="#8cb3e1"/>'
+		"hinges & shafts":return '<path d="M2 15L14 3L21 10L9 22Z" fill="#94a9b8" stroke="#dbe7eb"/><path d="M5 12L12 19M10 7L17 14" stroke="#526779" stroke-width="3"/><circle cx="6" cy="18" r="2" fill="#e4bb6b"/><circle cx="17" cy="7" r="2" fill="#e4bb6b"/>'
+		"spur gears","helical gears","bevel gears","internal gears","worm drives","rack & pinion":
+			var gear:='<path d="M9 2H15L16 6L20 5L23 10L20 13L21 18L16 22L12 20L8 22L3 18L4 13L1 10L4 5L8 6Z" fill="#c9ab6d" stroke="#f4d6a2"/><circle cx="12" cy="12" r="4.5" fill="#233949"/>'
+			match id:
+				"helical gears":return gear+'<path d="M3 11L8 6M14 21L20 15M17 6L21 10" stroke="#8c7045" stroke-width="2"/>'
+				"bevel gears":return '<path d="M2 15L7 4H17L22 15V20L12 23L2 20Z" fill="#ae8c58"/><ellipse cx="12" cy="15" rx="10" ry="5" fill="#d9b87c"/><path d="M7 4L5 13M10 4L9 12M14 4L15 12M17 4L19 13" stroke="#705e48"/><ellipse cx="12" cy="6" rx="4" ry="2.5" fill="#374756"/>'
+				"internal gears":return '<circle cx="12" cy="12" r="10" fill="#c9ab6d" stroke="#f0d5a3" stroke-width="2"/><path d="M8 5H11V8H14V5H17V9H20V12H17V15H20V18H16V20H12V17H9V20H6V16H4V12H7V9H4V6H8Z" fill="#1f3342"/>'
+				"worm drives":return '<path d="M3 19L19 3" stroke="#a6bbc6" stroke-width="7"/><path d="M4 13L11 20M8 9L15 16M12 5L19 12" stroke="#d9b77a" stroke-width="3"/>'
+				"rack & pinion":return '<path d="M1 16H4V13H7V16H10V13H13V16H16V13H19V16H23V22H1Z" fill="#c4a369"/><circle cx="12" cy="7" r="6" fill="#98acbc" stroke="#dde8eb"/><circle cx="12" cy="7" r="2" fill="#344756"/>'
+			return gear
+		"power sources":return '<rect x="5" y="5" width="14" height="17" rx="2" fill="#478b9e"/><path d="M9 2H15V6H9Z" fill="#d9bd86"/><path d="M8 11H16M12 7V15M9 18H15" stroke="#ecedc9" stroke-width="2"/>'
+		"passive components":return '<path d="M1 12H23" stroke="#becbd5" stroke-width="2"/><rect x="5" y="7" width="14" height="10" rx="3" fill="#d3ad77"/><path d="M9 7V17M12 7V17M16 7V17" stroke="#81513c" stroke-width="2"/>'
+		"semiconductors and sensors":return '<path d="M2 12H22" stroke="#a5b5c5" stroke-width="2"/><rect x="5" y="8" width="14" height="8" rx="3" fill="#d96a68"/><path d="M15 8V16" stroke="#f0e7c8" stroke-width="2"/><path d="M14 5L18 1M18 5L22 1" stroke="#f6d883" stroke-width="1.5"/>'
+		"switches and inputs","switches & inputs":return '<rect x="2" y="12" width="20" height="10" rx="2" fill="#58768d"/><circle cx="12" cy="12" r="5" fill="#c97063"/><path d="M12 11L18 3" stroke="#d8e3e9" stroke-width="4" stroke-linecap="round"/>'
+		"actuators","electromagnetic components":return '<rect x="4" y="6" width="16" height="16" rx="4" fill="#8098a9"/><path d="M10 1H14V7H10Z" fill="#cbd9e2"/><path d="M6 11H18M6 15H18M6 19H18" stroke="#c88a58" stroke-width="2"/>'
+		"displays and outputs":return '<rect x="2" y="3" width="20" height="17" rx="2" fill="#477467"/><rect x="4" y="5" width="16" height="11" rx="1" fill="#183a47"/><path d="M6 11L9 8L12 13L16 7L19 10" stroke="#76e2b9" fill="none"/><path d="M7 22H17" stroke="#bfaa75" stroke-width="2"/>'
+		"programmable components","logic","analog ics","integrated circuits","custom ics","custom pcbs","custom","custom components","saved assemblies":return '<rect x="2" y="2" width="20" height="20" rx="3" fill="#387865"/><path d="M3 7H8V17H21M3 17H6V5H21M15 3V8H21" stroke="#d8b972" stroke-width="1.3" fill="none"/><rect x="8" y="7" width="9" height="10" rx="1" fill="#243749" stroke="#a1b3bd"/><circle cx="11" cy="10" r="1" fill="#8cd9ac"/>'
+		"other","components","folder":return '<path d="M2 6L12 2L22 6L12 11Z" fill="#9dbdce"/><path d="M2 6V12L12 17V11Z" fill="#688c9f"/><path d="M22 6V12L12 17V11Z" fill="#4c6d81"/><path d="M2 15L12 20L22 15" fill="none" stroke="#e7b77d" stroke-width="3"/>'
+	return ""
+
 func _tool_button(parent: Node,title: String,id: String,action: Callable) -> Button:
-	var button:=_button(parent,title,action)
+	var button:=_button(parent,"",action)
 	button.icon=_glyph(id)
-	button.add_theme_constant_override("icon_max_width",17)
+	button.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	button.add_theme_constant_override("icon_max_width",21)
 	button.tooltip_text=title
-	button.custom_minimum_size.y=29
+	button.custom_minimum_size=Vector2(34,29)
 	return button
 
 func _button(parent: Node,title: String,action: Callable) -> Button:
@@ -451,8 +495,9 @@ func _library_choose(item: TreeItem) -> void:
 func _tree_folder(target: Tree,parent: TreeItem,title: String,key: String,expanded: bool,icon: String="folder") -> TreeItem:
 	var item:=target.create_item(parent)
 	item.set_text(0,title)
-	item.set_icon(0,_glyph(icon))
-	item.set_icon_max_width(0,17)
+	var category_icon:=str(key.get_slice("/",key.get_slice_count("/")-1)).to_lower()
+	item.set_icon(0,_glyph(category_icon if icon=="folder" else icon))
+	item.set_icon_max_width(0,20)
 	item.set_selectable(0,false)
 	item.set_metadata(0,{"category":key})
 	item.collapsed=not expanded
@@ -801,71 +846,86 @@ func _refresh_inspector() -> void:
 	attachment_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var mass:=Mechanics.mass(part)
 	mass_label=_label(inspector,"Mass: %.4f kg"%mass)
-	var table:=GridContainer.new()
-	table.columns=4
-	inspector.add_child(table)
-	_label(table,"")
-	for axis in ["X","Y","Z"]:_label(table,axis)
+	var transform:=_inspector_section(inspector,"Transform","inspector.transform","move",true)
 	for field in ["position","rotation","dimensions"]:
-		_label(table,{"position":"Pos mm","rotation":"Rot °","dimensions":"Size mm"}[field])
+		var caption:=_label(transform,{"position":"Position · mm","rotation":"Rotation · °","dimensions":"Size · mm"}[field])
+		caption.theme_type_variation="MutedLabel"
+		var table:=HBoxContainer.new()
+		table.add_theme_constant_override("separation",3)
+		transform.add_child(table)
 		for axis in 3:
+			var axis_column:=VBoxContainer.new()
+			axis_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			table.add_child(axis_column)
+			var axis_label:=_label(axis_column,["X","Y","Z"][axis])
+			axis_label.modulate=[Color("f2918e"),Color("82d5ac"),Color("8eb8f3")][axis]
+			axis_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			var number:=LineEdit.new()
 			number.name=field.capitalize()+str(axis)
-			number.custom_minimum_size.x=43
+			number.custom_minimum_size.x=34
 			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			number.expand_to_text_length=false
 			number.text=String.num(float(part[field][axis])*(1.0 if field=="rotation" else 1000.0),4)
 			number.tooltip_text="Degrees" if field=="rotation" else "Millimetres"
-			number.add_theme_constant_override("minimum_character_width",3)
-			table.add_child(number)
-			number.text_changed.connect(func(raw):_numeric_text(field,axis,raw))
+			number.add_theme_constant_override("minimum_character_width",1)
+			axis_column.add_child(number)
+			_bind_numeric_commit(number,field+str(axis),func(raw):_numeric_text(field,axis,raw))
 			var minimum: float=-360.0 if field=="rotation" else P.MIN_DIMENSION*1000.0 if field=="dimensions" else -P.MAX_POSITION*1000.0
 			var maximum: float=360.0 if field=="rotation" else P.MAX_DIMENSION*1000.0 if field=="dimensions" else P.MAX_POSITION*1000.0
 			_register_numeric(number,field+str(axis),0.5 if field=="rotation" else 1.0,minimum,maximum)
+	_functional_inspector(part)
+	_connections_inspector(part)
+	_subparts_inspector(part)
 	if part.get("type")!="electrical":
+		_material_selector()
 		_show_material_details(str(part.material))
 		if part.type=="structural_block":
 			material_summary=VBoxContainer.new()
 			inspector.add_child(material_summary)
 			for key in ["Volume","Surface area","Material cost"]:material_values[key]=_stat_row(material_summary,key,"")
 			_update_material_summary(part)
-		_material_selector()
-	_functional_inspector(part)
-	_subparts_inspector(part)
-	_connections_inspector(part)
 
 func _stat_row(parent: Control,key: String,value: String) -> Label:
-	var row:=HBoxContainer.new()
-	row.add_theme_constant_override("separation",8)
-	parent.add_child(row)
+	var panel:=PanelContainer.new()
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("142c39")
+	style.set_corner_radius_all(4)
+	style.content_margin_left=7;style.content_margin_right=7;style.content_margin_top=4;style.content_margin_bottom=4
+	panel.add_theme_stylebox_override("panel",style)
+	parent.add_child(panel)
+	var row:=VBoxContainer.new()
+	row.add_theme_constant_override("separation",1)
+	panel.add_child(row)
 	var label:=_label(row,key)
-	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	label.size_flags_stretch_ratio=1.0
-	label.custom_minimum_size.x=66
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	label.theme_type_variation="MutedLabel"
 	label.tooltip_text=key
-	var result:=_label(row,value)
-	result.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	result.size_flags_stretch_ratio=1.0
-	result.custom_minimum_size.x=64
-	result.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	var result:=_label(row,"N/A" if value=="—" else value)
 	result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	result.tooltip_text=value
+	result.add_theme_color_override("font_color",Color("cce9ef") if value!="—" else Color("788e9e"))
 	return result
 
-func _section_rows(parent: Control,title: String,rows: Dictionary,key: String,default_open:=true) -> void:
+func _inspector_section(parent: Control,title: String,key: String,icon: String,default_open: bool=true) -> VBoxContainer:
 	var toggle:=_button(parent,title,func():pass)
+	toggle.icon=_glyph(icon)
 	toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	toggle.toggle_mode=true
+	toggle.tooltip_text=title
+	toggle.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	var details:=VBoxContainer.new()
-	details.add_theme_constant_override("separation",4)
+	details.add_theme_constant_override("separation",5)
 	parent.add_child(details)
-	for property in rows:_stat_row(details,str(property),str(rows[property]))
 	toggle.button_pressed=bool(open_categories.get(key,default_open))
 	details.visible=toggle.button_pressed
 	toggle.text=("▾ " if toggle.button_pressed else "▸ ")+title
 	toggle.toggled.connect(func(on):details.visible=on;open_categories[key]=on;toggle.text=("▾ " if on else "▸ ")+title)
+	return details
+
+func _section_rows(parent: Control,title: String,rows: Dictionary,key: String,default_open:=true) -> void:
+	var icon: String="electrical" if key.ends_with("electrical") else "mechanical" if key.ends_with("mechanical") else "other" if key.ends_with("other") else "structural"
+	var details:=_inspector_section(parent,title,key,icon,default_open)
+	for property in rows:_stat_row(details,str(property),str(rows[property]))
 
 func _show_material_details(id: String) -> void:
 	var info:=M.info(id)
@@ -915,9 +975,14 @@ func _update_placement_metrics() -> void:
 	placement_values.Mass.text=_rounded(Mechanics.mass(part))+" kg"
 	placement_values["Estimated cost"].text="$"+str(P.price(design))
 
-func _material_selector(role: String="",parent: Control=null) -> void:
+func _material_selector(role: String="",parent: Control=null,display_title: String="Change material…",current_id: String="") -> void:
 	if parent==null:parent=inspector
-	var toggle:=_button(parent,"Change material…",func():pass)
+	var toggle:=_button(parent,display_title,func():pass)
+	toggle.tooltip_text="Choose material"
+	toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	toggle.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	if not current_id.is_empty():
+		toggle.icon=_catalogue_icon({"id":"material:"+current_id,"color":M.info(current_id).get("color","8ea2ae")})
 	toggle.toggle_mode=true
 	var picker:=VBoxContainer.new()
 	parent.add_child(picker)
@@ -974,29 +1039,33 @@ func _apply_material_pick(id: String,role: String,expected: Array,placing: bool,
 
 func _subparts_inspector(part: Dictionary) -> void:
 	if not Subparts.supported(part):return
-	_label(inspector,"Physical subparts")
+	var section:=_inspector_section(inspector,"Physical subparts","inspector.subparts","mechanical",true)
 	if not Subparts.enabled(part):
-		_label(inspector,"Legacy lumped model. Enable independent materials to use the dimension-derived internal model.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		_button(inspector,"Enable independent subparts",_enable_subparts)
+		_button(section,"Enable independent subparts",_enable_subparts).tooltip_text="Enable material-specific geometry and mass."
 		return
-	_label(inspector,"Material-specific mass and cost. Inertia and solenoid moving mass use geometry when the override is zero. Winding resistance is a copper reference; magnetic constants remain explicit.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	section.tooltip_text="Mass and cost are derived from each subpart. Zero inertia/moving-mass overrides use geometry."
+	var preview: Dictionary=P.scaled_part(part,view.placement_multiplier) if placement_inspector else part
 	for role in Subparts.roles(part):
 		var info: Dictionary=Subparts.roles(part)[role]
 		var current:=Subparts.material(part,role,str(info.default))
-		var toggle:=_button(inspector,role.capitalize().replace("_"," ")+" · "+str(M.info(current).name),func():pass)
-		toggle.toggle_mode=true
-		var content:=VBoxContainer.new()
-		inspector.add_child(content)
-		toggle.button_pressed=bool(open_categories.get("subpart."+role,false))
-		content.visible=toggle.button_pressed
-		_label(content,Subparts.summary(part,role)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		if role in ["windings","segments","contact_leaf"]:
-			_label(content,"Effective resistance: %.6f Ω"%Subparts.resistance(part,float(part.parameters.get("resistance",0.0))))
-		_material_selector(role,content)
-		if not placement_inspector:_button(content,"Isolate in viewport",view.focus_subpart.bind(role))
-		toggle.toggled.connect(func(on):content.visible=on;open_categories["subpart."+role]=on)
-	if not placement_inspector:_button(inspector,"Show whole component",view.focus_subpart.bind(""))
-	_label(inspector,"Total mass: %.6f kg · material cost: $%d"%[Subparts.mass(part),Subparts.price(part)]).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		var role_row:=VBoxContainer.new()
+		role_row.add_theme_constant_override("separation",2)
+		section.add_child(role_row)
+		var heading:=HBoxContainer.new()
+		role_row.add_child(heading)
+		var title:=_label(heading,role.capitalize().replace("_"," "))
+		title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		if not placement_inspector:
+			_tool_button(heading,"Isolate "+str(role),"fit",view.focus_subpart.bind(role))
+		_material_selector(role,role_row,str(M.info(current).name)+"  ▾",current)
+		var info_label:=_label(role_row,Subparts.summary(preview,role))
+		info_label.theme_type_variation="MutedLabel"
+		info_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		role_row.add_child(HSeparator.new())
+	if not placement_inspector:_button(section,"Show whole component",view.focus_subpart.bind(""))
+	_stat_row(section,"Subpart mass",_rounded(Subparts.mass(preview))+" kg")
+	_stat_row(section,"Raw material cost","$"+str(Subparts.price(preview)))
 
 func _enable_subparts() -> void:
 	if locked or workspace=="simulate":return
@@ -1034,9 +1103,46 @@ func _selected_part() -> Dictionary:
 
 ## The same controls support click-to-type and relative horizontal dragging.
 ## Keep an explicit undo transaction for a drag, regardless of its duration.
+## Text editing is transactional: the displayed draft can be incomplete
+## while the committed geometry stays stable. Mouse scrubbing remains live.
+func _bind_numeric_commit(number: LineEdit,key: String,action: Callable) -> void:
+	var expected:=selection.duplicate()
+	var placing:=placement_inspector
+	var finish:=func():
+		if field_sync or not is_instance_valid(number) or number.is_queued_for_deletion() or expected!=selection or placing!=placement_inspector:return
+		if not number.get_meta("numeric_pending",false):return
+		number.set_meta("numeric_pending",false)
+		invalid_fields.erase(key)
+		if not number.text.is_valid_float() or not is_finite(float(number.text)):
+			_restore_numeric(key,"Invalid number; restored the previous value.")
+			return
+		field_edit_key=""
+		action.call(number.text)
+		_sync_numeric_fields("",true)
+	number.text_changed.connect(func(raw):
+		if field_sync:return
+		if numeric_drag.get("active",false) and numeric_drag.get("key","")==key:
+			action.call(raw)
+			return
+		number.set_meta("numeric_pending",true)
+		if not raw.is_valid_float() or not is_finite(float(raw)):invalid_fields[key]=true
+		else:invalid_fields.erase(key))
+	number.text_submitted.connect(func(_raw):finish.call())
+	number.focus_exited.connect(finish)
+
+func _cancel_numeric_text() -> bool:
+	var focused:=get_viewport().gui_get_focus_owner()
+	for key in numeric_fields:
+		var number: LineEdit=numeric_fields[key].control
+		if number!=focused or not number.get_meta("numeric_pending",false):continue
+		number.set_meta("numeric_pending",false)
+		_restore_numeric(key,"Numeric edit cancelled")
+		return true
+	return false
+
 func _register_numeric(number: LineEdit,key: String,step: float,minimum: float,maximum: float,scale: float=1.0) -> void:
 	numeric_fields[key]={"control":number,"scale":scale}
-	number.tooltip_text+=" · Drag horizontally; Shift for precision; Esc cancels"
+	number.tooltip_text+=" · Drag horizontally; Shift for precision; Enter commits text; right click or Esc cancels drag"
 	number.gui_input.connect(func(event):_numeric_input(number,key,step,minimum,maximum,event))
 	number.focus_exited.connect(func():
 		if numeric_drag.get("key","")==key:numeric_drag.clear()
@@ -1062,6 +1168,7 @@ func _sync_numeric_fields(except_key: String="",force: bool=false) -> void:
 		if key==except_key and not force:continue
 		var control: LineEdit=numeric_fields[key].control
 		if not is_instance_valid(control):continue
+		if not force and control.get_meta("numeric_pending",false):continue
 		var value: Variant=_field_value(key)
 		if not (value is float or value is int):continue
 		var displayed:=float(value)*float(numeric_fields[key].scale)
@@ -1076,9 +1183,13 @@ func _restore_numeric(key: String,message: String) -> void:
 
 func _numeric_input(number: LineEdit,key: String,step: float,minimum: float,maximum: float,event: InputEvent) -> void:
 	if locked or workspace=="simulate":return
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_RIGHT and event.pressed and numeric_drag.get("active",false):
+		number.accept_event()
+		_cancel_numeric_drag()
+		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			if not number.text.is_valid_float():return
+			if number.get_meta("numeric_pending",false) or event.double_click or not number.text.is_valid_float():return
 			numeric_drag={"key":key,"start_x":event.position.x,"value":float(number.text),"active":false}
 		elif numeric_drag.get("key","")==key:
 			if numeric_drag.get("active",false):
@@ -1097,13 +1208,13 @@ func _numeric_input(number: LineEdit,key: String,step: float,minimum: float,maxi
 		numeric_drag.value=clampf(float(numeric_drag.value)+event.relative.x*step*(0.1 if event.shift_pressed else 1.0),minimum,maximum)
 		number.text=String.num(float(numeric_drag.value),10)
 		number.text_changed.emit(number.text)
+		_sync_numeric_fields("",true)
 		# A blocked or rounded value is authoritative; avoid accumulating an
 		# inaccessible distance behind the obstruction when reversing the drag.
 		if number.text.is_valid_float():numeric_drag.value=float(number.text)
 		number.accept_event()
-	elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE and numeric_drag.get("active",false):
-		_cancel_numeric_drag()
-		number.accept_event()
+	elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+		if _cancel_numeric_drag() or _cancel_numeric_text():number.accept_event()
 
 func _cancel_numeric_drag() -> bool:
 	if not numeric_drag.get("active",false):return false
@@ -1312,7 +1423,7 @@ func set_locked(on: bool) -> void:
 func handle_key(event: InputEventKey) -> bool:
 	if locked:return true
 	if event.keycode==KEY_ESCAPE:
-		if _cancel_numeric_drag():return true
+		if _cancel_numeric_drag() or _cancel_numeric_text():return true
 		if view.cancel_action():return true
 		if view.tool!="select":_tool("select");return true
 		return false
@@ -1483,36 +1594,44 @@ func _functional_inspector(part: Dictionary) -> void:
 			field.key=key
 			schema.append(field)
 	else:schema=Mechanics.schema(part)
-	if not schema.is_empty():_label(inspector,"Electrical properties" if part.get("type")=="electrical" else "Functional properties")
+	if schema.is_empty():return
 	if str(part.get("type","")) in ["spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]:
 		var derived:=_label(inspector,"Pitch Ø %.3f mm · outer Ø %.3f mm"%[Mechanics.pitch_radius(part)*2000.0,float(part.dimensions[0])*1000.0])
 		derived.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;derived.theme_type_variation="MutedLabel"
 		if int(part.parameters.get("teeth",24))<17:
 			_label(inspector,"⚠ Low tooth count: conventional involute teeth may undercut. Educational mesh only.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var basic:=VBoxContainer.new();inspector.add_child(basic)
-	var advanced:=VBoxContainer.new()
-	var advanced_button: Button
+	var groups: Dictionary={}
 	var advanced_keys: Array=["friction","damping","inertia","load_torque","load_force","efficiency","gain","max_current","off_resistance","saturation","permeability","spring","mass"]
-	if schema.any(func(field):return field.key in advanced_keys):
-		advanced_button=_button(inspector,"▸ Advanced mechanics",func():pass)
-		advanced_button.toggle_mode=true
-		advanced_button.button_pressed=bool(open_categories.get("inspector.advanced",false))
-		advanced.visible=advanced_button.button_pressed
-		advanced_button.toggled.connect(func(on):advanced.visible=on;open_categories["inspector.advanced"]=on)
-	inspector.add_child(advanced)
+	var gear_keys: Array=["teeth","module","pressure_angle","helix_angle","handedness","cone_angle","starts","pitch_diameter","face_width","bore"]
+	var geometry_keys: Array=["length","radius","shaft_radius","shaft_length","height","stroke","travel","gap","area"]
+	var electrical_keys: Array=["resistance","inductance","kt","ke","voltage","turns","pole_pairs","field_tesla","segments","phase","duty"]
+	for group in ["Geometry","Gear geometry","Electrical properties","Mechanical properties","Advanced simulation"]:
+		var entries: Array=[]
+		for field in schema:
+			var key:=str(field.key)
+			var category: String="Electrical properties" if part.type=="electrical" else "Advanced simulation" if key in advanced_keys else "Gear geometry" if key in gear_keys and part.type in Mechanics.GEARS else "Geometry" if key in geometry_keys or key=="bore" else "Electrical properties" if key in electrical_keys else "Mechanical properties"
+			if category==group:entries.append(field)
+		if entries.is_empty():continue
+		var icon: String="electrical" if group=="Electrical properties" else "mechanical" if group=="Mechanical properties" else "spur gears" if group=="Gear geometry" else "scale" if group=="Geometry" else "other"
+		var section:=_inspector_section(inspector,group,"functional."+group,icon,group!="Advanced simulation")
+		for field in entries:groups[field.key]=section
 	for field in schema:
-		var row:=HBoxContainer.new()
-		(advanced if field.key in advanced_keys and part.get("type")!="electrical" else basic).add_child(row)
-		var label:=_label(row,str(field.get("label",field.key)))
-		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var column:=VBoxContainer.new()
+		column.add_theme_constant_override("separation",2)
+		groups[field.key].add_child(column)
+		var label:=_label(column,str(field.get("label",field.key)))
+		label.theme_type_variation="MutedLabel"
 		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size.x=58
+		var row:=HBoxContainer.new()
+		row.add_theme_constant_override("separation",4)
+		column.add_child(row)
+
 		var current: Variant=part.get("parameters",{}).get(field.key,field.get("value",field.get("default",0.0)))
 		if field.get("type")=="bool":
 			var check:=CheckBox.new();check.button_pressed=bool(current);row.add_child(check)
 			check.toggled.connect(func(value):_functional_change(str(field.key),value))
 		elif field.has("options"):
-			var options:=OptionButton.new();row.add_child(options)
+			var options:=OptionButton.new();options.fit_to_longest_item=false;options.size_flags_horizontal=Control.SIZE_EXPAND_FILL;row.add_child(options)
 			for option in field.options:
 				var option_label:=str(option)
 				if field.key=="color":option_label=option_label.trim_prefix("led_").capitalize() if option_label!="led" else "Red"
@@ -1521,7 +1640,8 @@ func _functional_inspector(part: Dictionary) -> void:
 			options.item_selected.connect(func(index):_functional_change(str(field.key),options.get_item_metadata(index)))
 		else:
 			var number:=LineEdit.new()
-			number.custom_minimum_size.x=78;number.add_theme_constant_override("minimum_character_width",5)
+			number.custom_minimum_size.x=52;number.add_theme_constant_override("minimum_character_width",1)
+			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			var unit:=str(field.get("unit",""))
 			var multiplier:=1000.0 if unit=="m" else 1.0
 			number.text=String.num(float(current)*multiplier,10)
@@ -1530,7 +1650,7 @@ func _functional_inspector(part: Dictionary) -> void:
 			number.tooltip_text=("mm" if unit=="m" else unit)+" · "+str(minimum)+" … "+str(maximum)
 			row.add_child(number)
 			if not unit.is_empty():_label(row,"mm" if unit=="m" else unit)
-			number.text_changed.connect(func(raw):
+			_bind_numeric_commit(number,"functional."+str(field.key),func(raw):
 				if field_sync:return
 				if not raw.is_valid_float() or not is_finite(float(raw)):
 					invalid_fields["functional."+str(field.key)]=true;status.text="Enter a finite functional value";return
@@ -1543,8 +1663,7 @@ func _functional_inspector(part: Dictionary) -> void:
 		var entry:=Electrical.entry(part,_definitions())
 		if not placement_inspector and str(entry.get("kind","")) in ["controller","native_controller"]:
 			_button(inspector,"⌨ Firmware studio",_open_program.bind(part.id))
-		var identity:=_label(inspector,catalog_id)
-		identity.autowrap_mode=TextServer.AUTOWRAP_ARBITRARY;identity.theme_type_variation="MutedLabel"
+		inspector.tooltip_text="Catalogue identity: "+catalog_id
 
 func _functional_change(key: String,value: Variant) -> void:
 	if locked or workspace=="simulate":return
@@ -1705,7 +1824,7 @@ func _update_readout() -> void:
 	if not is_instance_valid(readout) or selection.is_empty():return
 	var values: Dictionary=last_snapshot.get("measurements",{}).get(selection[0],{})
 	var lines: PackedStringArray=[]
-	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","mass":"kg","brightness":""}
+	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","mass":"kg","brightness":"%"}
 	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","ratio":"Transmission ratio","brightness":"Brightness"}
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
@@ -1721,7 +1840,8 @@ func _update_readout() -> void:
 			lines.append("Voltage: isolated terminals");continue
 		var value: Variant=values[key]
 		if value is float or value is int:
-			lines.append(str(labels.get(key,str(key).capitalize()))+": "+String.num(float(value),5)+" "+str(units[key]))
+			var display_value:=float(value)*100.0 if key=="brightness" else float(value)
+			lines.append(str(labels.get(key,str(key).capitalize()))+": "+String.num(display_value,2 if key=="brightness" else 5)+" "+str(units[key]))
 	if bool(values.get("locked",false)):lines.append("⚠ Mechanism is locked")
 	readout.text="\n".join(lines) if not lines.is_empty() else "No active measurement for this component."
 

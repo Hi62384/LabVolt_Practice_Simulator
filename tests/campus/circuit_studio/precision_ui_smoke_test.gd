@@ -80,6 +80,17 @@ func _run() -> void:
 	check(editor.invalid_fields.is_empty(),"returning to original value clears invalid input")
 	editor._numeric_text("dimensions",0,"180")
 	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,.18),"live numeric inspector edit")
+	var dimension_field: LineEdit=editor.numeric_fields["dimensions0"].control
+	dimension_field.text="19"
+	dimension_field.text_changed.emit("19")
+	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,.18),"typing intermediate digits does not resize")
+	dimension_field.text="180"
+	dimension_field.text_changed.emit("180")
+	dimension_field.text_submitted.emit("180")
+	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,.18),"Enter commits final numeric text")
+	check(editor.placement_bar.get_parent()==editor.palette_panel,"placement scale controls live in component library")
+	var inspector_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
+	check(inspector_scroll!=null and inspector_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"inspector never requires horizontal scrolling")
 	editor._numeric_text("dimensions",1,"200")
 	check(P.dimensions(editor.blueprint.parts[1]).y<.1001,"obstructed inspector resize stays at contact")
 	check(absf(float(editor.numeric_fields["dimensions1"].control.text)-P.dimensions(editor.blueprint.parts[1]).y*1000.0)<.01,"numeric display matches applied geometry")
