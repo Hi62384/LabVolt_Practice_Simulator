@@ -1985,6 +1985,8 @@ func _update_readout() -> void:
 	if selection.is_empty():return
 	var values: Dictionary=last_snapshot.get("measurements",{}).get(selection[0],{})
 	var lines: PackedStringArray=[]
+	var source: Dictionary=last_snapshot.get("inputs",{}).get(selection[0],{}).get("state",{})
+	if source.has("source_voltage"):lines.append("Output setting: "+_quantity(float(source.source_voltage),"V"))
 	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
 	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
 	var part:=_selected_part()
@@ -2006,7 +2008,7 @@ func _update_readout() -> void:
 	if values.has("brightness_output"):lines.append("Light output: "+_display_number(float(values.brightness_output))+" / "+_display_number(float(values.get("brightness_max",1.0)))+" lm")
 	if values.has("limit_detail"):
 		var detail: Dictionary=values.limit_detail
-		lines.append("Limit exceeded: "+_display_number(float(detail.actual))+" / "+_display_number(float(detail.limit))+" "+str(detail.unit))
+		lines.append("Limit exceeded: "+_quantity(float(detail.actual),str(detail.unit))+" / "+_quantity(float(detail.limit),str(detail.unit)))
 	if bool(values.get("locked",false)):lines.append("⚠ Mechanism is locked")
 	if not str(values.get("warning","")).is_empty():lines.append("⚠ "+str(values.warning))
 	readout.text="\n".join(lines) if not lines.is_empty() else "No active measurement for this component."

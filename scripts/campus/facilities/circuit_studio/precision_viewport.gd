@@ -654,7 +654,7 @@ func _placement_preview(at: Vector2) -> void:
 		var pointer_ray:=_ray(at)
 		var pointed:=P.ray_hit(pointer_ray[0],pointer_ray[1],blueprint.parts)
 		for target in blueprint.parts:
-			if not Mechanics.CATALOG.has(str(target.get("type"))):continue
+			if not Mechanics.CATALOG.has(str(target.get("type"))) or target.type=="physical_input" or ghost.type=="physical_input":continue
 			var pointed_gear: bool=target.type in Mechanics.GEARS and ghost.type in Mechanics.GEARS
 			if P.world_bounds(target).grow(attraction).intersects(P.world_bounds(ghost)) or pointed_gear:
 				var requested:=ghost
@@ -875,6 +875,7 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 	else:
 		var basis:=_axes(start)
 		var delta:=Vector3.ZERO
+		var unquantized:=Vector3.ZERO
 		var motion_plane:=Vector3.ZERO
 		if kind=="axis_move":
 			var travel:=_axis_travel(at,pivot,basis[axis])
@@ -884,6 +885,7 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			var normal:=basis[axis] if kind=="plane_move" else drag_camera_basis.z
 			motion_plane=normal
 			delta=_plane_delta(at,pivot,normal)
+			unquantized=delta
 			if snap_enabled:
 				var local:=basis.inverse()*delta
 				local=P.snap_point(local,snap_step)
@@ -912,8 +914,9 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			elif snap_enabled:
 				# Evaluate attraction from the mouse's requested pose, not from
 				# the previous snapped or obstruction-constrained pose.
-				var aligned:=_mechanical_move_snap(raw)
-				if aligned!=raw:candidate=aligned
+				var unsnapped_pose:=_moved(unquantized)
+				var aligned:=_mechanical_move_snap(unsnapped_pose)
+				if aligned!=unsnapped_pose:candidate=aligned;transform_warning="Mechanical engagement"
 	proposal_error=P.transition_error(start.parts,candidate.parts,selection,_definitions()) if obstruct_enabled else P.geometry_error(candidate.parts,selection,_definitions(),true)
 	proposed=candidate
 	proposal_dirty=proposed!=start
@@ -957,7 +960,7 @@ func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 		var aligned:=Mechanics.snap_to(moved,target)
 		if moved.type in Mechanics.GEARS and target.type in Mechanics.GEARS:
 			if Mechanics.engagement(aligned,target).is_empty():continue
-		elif not Mechanics.allowed_overlap(aligned,target):continue
+		elif moved.type=="physical_input" or target.type=="physical_input" or not Mechanics.allowed_overlap(aligned,target):continue
 		var gap:=P.center(aligned).distance_to(P.center(moved))
 		if gap>best:continue
 		var trial:=candidate.duplicate(true)

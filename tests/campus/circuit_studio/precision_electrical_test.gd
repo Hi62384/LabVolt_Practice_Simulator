@@ -125,6 +125,18 @@ func run() -> void:
 	check(not E.wire_error(damaged).is_empty(),"duplicate wire identity rejected")
 	var baseline:=JSON.stringify(design)
 	var runtime:=Runtime.new()
+	if configured.ok:
+		var supply: Dictionary=configured.part
+		var load:=E.make_part("r1000")
+		var controlled: Dictionary={"parts":[supply,load],"wires":[wire(supply,0,load,0),wire(load,1,supply,1)]}
+		check(runtime.configure(controlled),"configure adjustable battery with load")
+		check(runtime.set_input(supply.id,{"source_voltage":8.0}),"direct numeric voltage control is accepted")
+		runtime.step(.001)
+		var supply_state: Dictionary=runtime.snapshot().inputs[supply.id].state
+		check(absf(float(supply_state.source_voltage)-8.0)<.2,"voltage setpoint survives the simulation step")
+		check(float(runtime.snapshot().measurements[load.id].current)>.006,"adjusted battery supplies increased load current")
+		check(runtime.set_input(supply.id,{"source_voltage":1000.0}),"out of range voltage clamps")
+		check(float(runtime.input_states()[supply.id].state.source_voltage)<=12.0,"direct voltage respects configured upper limit")
 	check(runtime.configure(design),"configure actual circuit station")
 	check(runtime.step(.001).ok,"open circuit solves")
 	near(float(runtime.snapshot().measurements[resistor.id].current),0,1e-8,"open switch blocks resistor current")

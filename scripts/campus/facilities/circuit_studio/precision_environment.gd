@@ -6,6 +6,7 @@ extends RefCounted
 ## educational model. Construction transforms remain immutable.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const ROUND=["hinge","shaft","bearing","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","generator","coil","solenoid","magnet","magnetic_core","commutator"]
 const CONTACT_EPS:=0.00002
 const MAX_CONTACT_STEP:=1.0/120.0
