@@ -92,6 +92,7 @@ var pressed:=false
 var dragging:=false
 var press_at:=Vector2.ZERO
 var drag_requested_delta:=Vector3.ZERO
+var drag_unsnapped: Dictionary={}
 var scale_reference: Dictionary={}
 var scale_pointer:=Vector2.ZERO
 var scale_shift:=false
@@ -633,7 +634,7 @@ func _placement_preview(at: Vector2) -> void:
 	draft=P.scaled_part(draft,placement_multiplier)
 	draft.id="part:000000000000000000000000"
 	ghost=_placement(at,draft)
-	if not ghost.is_empty() and snap_enabled and Mechanics.CATALOG.has(str(ghost.get("type"))):
+	if not ghost.is_empty() and snap_enabled and not surface_center_snap and Mechanics.CATALOG.has(str(ghost.get("type"))):
 		var best:=INF
 		var snapped: Dictionary={}
 		var attraction:=maxf(.003,minf(.08,P.dimensions(ghost).length()*.4))
@@ -857,16 +858,25 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 				delta=basis*local
 				delta-=normal*delta.dot(normal)
 		if obstruct_enabled:
-			var working: Dictionary=proposed if not proposed.is_empty() else start
+			var working: Dictionary=drag_unsnapped if not drag_unsnapped.is_empty() else start
 			var incremental:=delta-drag_requested_delta
 			var slide:=TransformTools.translation_slide(working.parts,selection,incremental,motion_plane,_definitions(),kind!="axis_move")
 			drag_requested_delta=delta
 			candidate=working.duplicate(true)
 			candidate.parts=slide.parts
+			drag_unsnapped=candidate.duplicate(true)
 			if not str(slide.warning).is_empty():transform_warning="Obstructed by "+str(slide.warning)
 		else:candidate=_moved(delta)
-		if snap_enabled and selection.size()==1 and kind!="axis_move":
-			candidate=_mechanical_move_snap(candidate)
+		if selection.size()==1 and kind!="axis_move":
+			var raw:=_moved(delta)
+			if surface_center_snap and kind=="move":
+				var centered:=_center_move_snap(at,raw)
+				if centered!=raw:candidate=centered
+			elif snap_enabled:
+				# Evaluate attraction from the mouse's requested pose, not from
+				# the previous snapped or obstruction-constrained pose.
+				var aligned:=_mechanical_move_snap(raw)
+				if aligned!=raw:candidate=aligned
 	proposal_error=P.transition_error(start.parts,candidate.parts,selection,_definitions()) if obstruct_enabled else P.geometry_error(candidate.parts,selection,_definitions(),true)
 	proposed=candidate
 	proposal_dirty=proposed!=start
@@ -881,10 +891,28 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 	feedback.emit(("Release to confirm · "+("Right click to cancel" if warning.is_empty() else warning)) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
 
+func _center_move_snap(at: Vector2,candidate: Dictionary) -> Dictionary:
+	var moved: Dictionary=_part(selection[0],candidate)
+	var ray:=_ray(at)
+	var hit:=P.ray_hit(ray[0],ray[1],candidate.parts,selection)
+	if hit.is_empty() or moved.is_empty():return candidate
+	var target: Dictionary=_part(hit.id,candidate)
+	if target.is_empty():return candidate
+	var n: Vector3=hit.normal
+	var point:=P.center(target)+n*(Vector3(hit.point)-P.center(target)).dot(n)
+	var aligned:=moved.duplicate(true)
+	aligned.position=P.encode(point+n*P.support(P.orientation(moved),P.dimensions(moved)*.5,n))
+	var attraction:=maxf(.002,minf(.04,P.dimensions(moved).length()*.35))
+	if P.center(aligned).distance_to(P.center(moved))>attraction:return candidate
+	var trial:=candidate.duplicate(true)
+	_replace(trial,aligned)
+	if not P.geometry_error(trial.parts,selection,_definitions(),not obstruct_enabled).is_empty():return candidate
+	return trial
+
 func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 	var moved: Dictionary=_part(selection[0],candidate)
 	if moved.is_empty() or not Mechanics.CATALOG.has(str(moved.type)):return candidate
-	var attraction:=maxf(.001,minf(.02,P.dimensions(moved).length()*.12))
+	var attraction:=maxf(.002,minf(.035,P.dimensions(moved).length()*.22))
 	var best:=attraction
 	var result:=candidate
 	for target in candidate.parts:
@@ -897,7 +925,7 @@ func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 		var trial:=candidate.duplicate(true)
 		for i in trial.parts.size():
 			if trial.parts[i].id==moved.id:trial.parts[i]=aligned;break
-		if not P.transition_error(candidate.parts,trial.parts,selection,_definitions()).is_empty():continue
+		if not P.geometry_error(trial.parts,selection,_definitions(),not obstruct_enabled).is_empty():continue
 		best=gap;result=trial
 	return result
 
@@ -916,6 +944,7 @@ func cancel_action() -> bool:
 	start.clear()
 	scale_reference.clear()
 	proposed.clear()
+	drag_unsnapped.clear()
 	handle.clear()
 	_clear_ghost()
 	proposal_error=""
@@ -1009,6 +1038,7 @@ func _gui_input(event: InputEvent) -> void:
 					press_at=event.position
 					start=blueprint.duplicate(true)
 					drag_requested_delta=Vector3.ZERO
+					drag_unsnapped.clear()
 					scale_reference.clear();scale_pointer=press_at;scale_shift=event.shift_pressed
 					drag_camera_basis=camera.global_basis
 					drag_trackball_center=camera.unproject_position(_pivot(start))

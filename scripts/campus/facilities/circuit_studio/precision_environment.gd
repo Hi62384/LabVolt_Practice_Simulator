@@ -162,6 +162,8 @@ func advance(delta: float) -> void:
 	poses=mechanism.poses()
 	_stop_obstacle_joint_penetration(poses)
 	poses=mechanism.poses()
+	_stop_component_joint_penetration(poses)
+	poses=mechanism.poses()
 	var changed:=false
 	var remaining:=minf(delta,0.1)
 	while remaining>1e-9:
@@ -275,6 +277,75 @@ func _stop_obstacle_joint_penetration(poses: Dictionary) -> void:
 		mechanism.stop_at_angle(str(owner),float(sweep.start)+float(sweep.direction)*progress)
 		poses=mechanism.poses()
 		if "A moving mechanism has reached a workshop obstacle." not in warnings:warnings.append("A moving mechanism has reached a workshop obstacle.")
+
+## Rotor payloads can hit other components of the SAME assembled body.
+## Test continuous angular motion rather than waiting for a final-frame overlap.
+func _stop_component_joint_penetration(poses: Dictionary) -> void:
+	for owner in _joint_sources:
+		if not _previous_angles.has(owner):continue
+		var sweep:=_swept_geometry(str(owner),poses)
+		if sweep.is_empty():continue
+		var radius:=float(sweep.radius)
+		var pivot: Vector3=sweep.pivot
+		var envelope:=AABB(pivot-Vector3.ONE*radius,Vector3.ONE*radius*2.0)
+		var obstacles: Array=[]
+		for id in parts:
+			if id==owner or str(_owners.get(id,""))==str(owner):continue
+			var piece: Dictionary=parts[id]
+			var pose:=world_pose(id,poses[id])
+			if not envelope.intersects(shape_bounds(piece,pose)):continue
+			obstacles.append({"part":piece,"pose":pose})
+		if obstacles.is_empty():continue
+		var first:=float(sweep.distance)
+		var collided:=false
+		var obstacle_name: String=""
+		for entry in sweep.moving:
+			for obstacle in obstacles:
+				if M.allowed_overlap(entry.part,obstacle.part):continue
+				var hit:=_component_sweep_hit(sweep,entry,obstacle,first)
+				if hit>=0.0:
+					first=hit;collided=true;obstacle_name=str(obstacle.part.name)
+		if not collided:continue
+		mechanism.stop_at_angle(str(owner),float(sweep.start)+float(sweep.direction)*first)
+		poses=mechanism.poses()
+		warnings.append("Mechanical contact: "+str(parts[owner].name)+" stalled against "+obstacle_name)
+
+func _component_interval_clear(sweep: Dictionary,entry: Dictionary,obstacle: Dictionary,left: float,right: float) -> bool:
+	var axis: Vector3=sweep.axis
+	var pivot: Vector3=sweep.pivot
+	var rotation:=Basis(axis,fposmod(float(sweep.phase)+float(sweep.direction)*(left+right)*.5,TAU))
+	var pose: Transform3D=entry.pose
+	var a:=Transform3D(rotation*pose.basis,pivot+rotation*(pose.origin-pivot))
+	var b: Transform3D=obstacle.pose
+	var ah:=P.dimensions(entry.part)*.5
+	var bh:=P.dimensions(obstacle.part)*.5
+	var axes: Array[Vector3]=[a.basis.x,a.basis.y,a.basis.z,b.basis.x,b.basis.y,b.basis.z]
+	for u in [a.basis.x,a.basis.y,a.basis.z]:
+		for v in [b.basis.x,b.basis.y,b.basis.z]:
+			var cross: Vector3=u.cross(v)
+			if cross.length_squared()>1e-12:axes.append(cross.normalized())
+	# Maximum point motion away from the midpoint, projected onto each
+	# separating axis. Along the rotation axis the margin is exactly zero.
+	var motion:=2.0*(pose.origin.distance_to(pivot)+ah.length())*sin((right-left)*.25)
+	for n in axes:
+		var separation:=absf((b.origin-a.origin).dot(n))
+		var width:=P.support(a.basis,ah,n)+P.support(b.basis,bh,n)
+		var margin:=motion*sqrt(maxf(0.0,1.0-pow(axis.dot(n),2.0)))
+		if separation>=width+margin-CONTACT_EPS*.1:return true
+	return false
+
+func _component_sweep_hit(sweep: Dictionary,entry: Dictionary,obstacle: Dictionary,distance: float) -> float:
+	var stack: Array=[Vector2(0.0,distance)]
+	var visited:=0
+	while not stack.is_empty():
+		var span: Vector2=stack.pop_back()
+		if _component_interval_clear(sweep,entry,obstacle,span.x,span.y):continue
+		visited+=1
+		if (span.y-span.x)*float(sweep.radius)<=CONTACT_EPS*.1 or visited>=2048:return span.x
+		var midpoint: float=(span.x+span.y)*.5
+		if midpoint<=span.x or midpoint>=span.y:return span.x
+		stack.append(Vector2(midpoint,span.y));stack.append(Vector2(span.x,midpoint))
+	return -1.0
 
 func _swept_members(owner: String) -> Array:
 	var cached: Dictionary=get_meta("swept_owner_members",{})

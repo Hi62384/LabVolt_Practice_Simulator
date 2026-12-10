@@ -1170,7 +1170,7 @@ func _bind_numeric_commit(number: LineEdit,key: String,action: Callable) -> void
 		field_edit_key=""
 		var bounds: Dictionary=numeric_fields.get(key,{})
 		var value:=clampf(float(number.text),float(bounds.get("minimum",-1e15)),float(bounds.get("maximum",1e15)))
-		action.call(String.num_scientific(value))
+		action.call(number.text if value==float(number.text) else String.num_scientific(value))
 		_sync_numeric_fields("",true)
 	number.text_changed.connect(func(raw):
 		if field_sync:return
@@ -1660,8 +1660,9 @@ func _functional_inspector(part: Dictionary) -> void:
 	else:schema=Mechanics.schema(part)
 	if schema.is_empty():return
 	if str(part.get("type","")) in ["spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]:
-		var derived:=_label(inspector,"Pitch Ø %.3f mm · outer Ø %.3f mm"%[Mechanics.pitch_radius(part)*2000.0,float(part.dimensions[0])*1000.0])
+		var derived:=_label(inspector,"Pitch Ø "+_display_number(Mechanics.pitch_radius(part)*2000.0)+" mm · outer Ø "+_display_number(float(part.dimensions[0])*1000.0)+" mm")
 		derived.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;derived.theme_type_variation="MutedLabel"
+		_rotational_support(part)
 		if int(part.parameters.get("teeth",24))<17:
 			_label(inspector,"⚠ Low tooth count: conventional involute teeth may undercut. Educational mesh only.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var groups: Dictionary={}
@@ -1747,63 +1748,57 @@ func _functional_change(key: String,value: Variant) -> void:
 			candidate.parts[i]=Transforms.preserve_mount(blueprint.parts[i],Mechanics.normalize(part),blueprint)
 	_apply(candidate,"functional."+key,false)
 
-func _gear_assistant(part: Dictionary) -> void:
-	var panel:=_inspector_section(inspector,"Gear fit assistant","functional.gear_fit","spur gears",true)
-	if part.type not in ["worm","rack"]:
-		_label(panel,"Pitch diameter · keep tooth spacing")
-		var diameter:=LineEdit.new()
-		diameter.text=String.num(Mechanics.pitch_radius(part)*2000.0,3)
-		diameter.tooltip_text="Pitch diameter in mm; snaps to a whole tooth count without changing module"
-		panel.add_child(diameter)
-		var resize:=func():
-			if diameter.text.is_valid_float() and is_finite(float(diameter.text)):
-				_resize_gear(str(part.id),float(diameter.text)*.001)
-		diameter.text_submitted.connect(func(_value):resize.call())
-		_button(panel,"Resize · keep tooth size",resize)
+func _rotational_support(part: Dictionary) -> void:
+	var panel:=_inspector_section(inspector,"Rotational support","functional.rotational_support","spur gears",true)
+	_button(panel,"Create shaft & bearing below",func():_create_rotational_support(str(part.id)))
 	var shafts:=OptionButton.new()
-	shafts.fit_to_longest_item=false;shafts.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	shafts.fit_to_longest_item=false
+	shafts.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	for target in blueprint.parts:
-		if target.id!=part.id and target.type in ["shaft","hinge","dc_motor","servo","generator"] and part.parameters.has("bore"):
+		if target.id!=part.id and target.type in ["shaft","hinge","dc_motor","servo","generator"]:
 			shafts.add_item(str(target.name)+" · "+str(target.id).right(5))
 			shafts.set_item_metadata(shafts.item_count-1,target.id)
 	if shafts.item_count>0:
 		panel.add_child(shafts)
-		_button(panel,"Fit bore & mount to shaft",func():_mount_gear(str(part.id),str(shafts.get_item_metadata(shafts.selected))))
+		_button(panel,"Center on shaft",func():_mount_gear(str(part.id),str(shafts.get_item_metadata(shafts.selected))))
 	else:shafts.free()
-	var options:=OptionButton.new()
-	options.fit_to_longest_item=false;options.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	options.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	panel.add_child(options)
-	for target in blueprint.parts:
-		if target.id==part.id or target.type not in Mechanics.GEARS:continue
-		options.add_item(str(target.name)+" · "+str(target.id).right(5))
-		options.set_item_metadata(options.item_count-1,target.id)
-	if options.item_count==0:
-		_label(panel,"Place another gear to match its teeth.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		return
-	var detail:=_label(panel,"")
-	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var refresh:=func(_index: int):
-		var target_id: String=str(options.get_item_metadata(options.selected))
-		for target in blueprint.parts:
-			if target.id==target_id:
-				detail.text="Module: %.3f mm · %s teeth\nMatching preserves your gear's tooth count."%[float(target.parameters.module)*1000.0,str(target.parameters.get("teeth","—"))]
-				break
-	options.item_selected.connect(refresh)
-	options.select(0);refresh.call(0)
-	_button(panel,"Match tooth spacing",func():_fit_gear(str(part.id),str(options.get_item_metadata(options.selected)),false))
-	_button(panel,"Match & align gear",func():_fit_gear(str(part.id),str(options.get_item_metadata(options.selected)),true))
 
-func _resize_gear(id: String,diameter: float) -> void:
+func _create_rotational_support(id: String) -> void:
 	var candidate:=blueprint.duplicate(true)
-	for i in candidate.parts.size():
-		if candidate.parts[i].id!=id:continue
-		var old: Dictionary=candidate.parts[i]
-		var next:=Mechanics.resize_gear_preserve_module(old,diameter)
-		if next.is_empty():status.text="Invalid gear size for the existing tooth module and bore.";return
-		candidate.parts[i]=Transforms.preserve_mount(old,next,blueprint)
-		_apply(candidate,"",true)
-		return
+	var gear: Dictionary={}
+	for part in candidate.parts:
+		if part.id==id:gear=part;break
+	if gear.is_empty() or not gear.parameters.has("bore"):return
+	var bore:=float(gear.parameters.bore)
+	if bore<.0001:status.text="Set a positive bore radius before creating support.";return
+	var axis:=Mechanics.axis(gear)
+	var bottom:=P.center(gear)-axis*P.dimensions(gear).y*.5
+	var excluded: Array=[id]
+	for part in candidate.parts:
+		if part.type in Mechanics.GEARS:excluded.append(part.id)
+	var hit:=P.ray_hit(bottom-axis*.00001,-axis,candidate.parts,excluded)
+	if hit.is_empty() or Vector3(hit.normal).dot(axis)<.999:
+		status.text="No aligned mounting surface below the gear. Place a base or use Center on shaft.";return
+	var surface: Vector3=hit.point
+	var gap: float=(bottom-surface).dot(axis)
+	if gap<.0004:status.text="Leave room for a bearing below the gear.";return
+	var height:=minf(gap*.65,maxf(.002,bore*2.0))
+	var shaft_length:=gap+P.dimensions(gear).y
+	var shaft:=Mechanics.component("shaft",surface+axis*shaft_length*.5)
+	shaft.rotation=gear.rotation.duplicate()
+	shaft.parameters.radius=bore*.99
+	shaft.parameters.length=shaft_length
+	shaft=Mechanics.normalize(shaft)
+	var bearing:=Mechanics.component("bearing",surface+axis*height*.5)
+	bearing.rotation=gear.rotation.duplicate()
+	bearing.parameters.bore=bore
+	bearing.parameters.radius=bore*1.5
+	bearing.parameters.length=height
+	bearing=Mechanics.normalize(bearing)
+	candidate.parts.append_array([shaft,bearing])
+	var issue:=P.geometry_error(candidate.parts,[shaft.id,bearing.id],_definitions())
+	if not issue.is_empty():status.text="Cannot add support: "+issue;return
+	_apply(candidate,"",true)
 
 func _mount_gear(id: String,target_id: String) -> void:
 	var candidate:=blueprint.duplicate(true)
@@ -1816,22 +1811,6 @@ func _mount_gear(id: String,target_id: String) -> void:
 	var next:=Mechanics.fit_bore_to_shaft(candidate.parts[index],target)
 	if next.is_empty():status.text="The shaft cannot fit inside this gear.";return
 	candidate.parts[index]=next
-	_apply(candidate,"",true)
-
-func _fit_gear(id: String,target_id: String,align: bool) -> void:
-	var candidate:=blueprint.duplicate(true)
-	var index:=-1
-	var target: Dictionary={}
-	for i in candidate.parts.size():
-		if candidate.parts[i].id==id:index=i
-		if candidate.parts[i].id==target_id:target=candidate.parts[i]
-	if index<0 or target.is_empty():return
-	var fitted:=Mechanics.match_gear(candidate.parts[index],target)
-	if fitted.is_empty():status.text="Cannot match this tooth system or bore diameter.";return
-	if align:
-		fitted=Mechanics.snap_to(fitted,target)
-		if Mechanics.engagement(fitted,target).is_empty():status.text="These gear types cannot mesh in the proposed alignment.";return
-	candidate.parts[index]=fitted
 	_apply(candidate,"",true)
 
 func _connections_inspector(part: Dictionary) -> void:

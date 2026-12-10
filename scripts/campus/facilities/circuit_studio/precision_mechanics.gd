@@ -467,7 +467,7 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 		var distance:=absf(pitch_radius(result)-pitch_radius(target)) if "internal_gear" in [kind,target_kind] else pitch_radius(result)+pitch_radius(target)
 		var direction:=_v(result.position)-_v(target.position)
 		direction-=axis(target)*direction.dot(axis(target))
-		if direction.length()<0.00001:direction=orientation(target).x
+		if direction.length()<0.00001:return result
 		direction=direction.normalized()
 		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
 		var reach:=(_width(part)+_width(target))*0.5-minf(_width(part),_width(target))*0.25
@@ -488,8 +488,13 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 		if ratio>=1.0:return result
 		var cone:=asin(ratio)
 		result.parameters.cone_angle=rad_to_deg(cone)
-		var direction:=axis(target)*cos(target_cone+cone)+orientation(target).x*sin(target_cone+cone)
-		var basis:=Basis(orientation(target).z,direction,orientation(target).z.cross(direction)).orthonormalized()
+		var radial:=_v(part.position)-_v(target.position)
+		radial-=axis(target)*radial.dot(axis(target))
+		if radial.length_squared()<1e-10:radial=orientation(target).x
+		radial=radial.normalized()
+		var direction:=axis(target)*cos(target_cone+cone)+radial*sin(target_cone+cone)
+		var tangent:=axis(target).cross(radial).normalized()
+		var basis:=Basis(tangent,direction,tangent.cross(direction)).orthonormalized()
 		result.rotation=_enc(basis.get_euler()*180.0/PI)
 		var apex:=_v(target.position)+axis(target)*pitch_radius(target)/tan(target_cone)
 		result.position=_enc(apex-direction*pitch_radius(result)/tan(cone))
@@ -619,6 +624,9 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 	var kind:=str(source.type)
 	# Bore engagement is already a transmission edge. Do not double-drive it.
 	if allowed_overlap(source,payload):return ""
+	# An offset gear is not a shaft-mounted follower. Coaxial gears are
+	# already handled by transmission edges, never implicit rigid payloads.
+	if str(payload.type) in GEARS and kind in GEARS:return ""
 	if kind in ["dc_motor","generator","servo"] and face==3 and _cap_intersects(source,payload,_shaft_radius(source)):return "rotor"
 	if kind=="solenoid" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*0.35):return "slider"
 	if kind=="hinge" and face not in [2,3]:
