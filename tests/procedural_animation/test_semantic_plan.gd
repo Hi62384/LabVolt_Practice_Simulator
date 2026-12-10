@@ -602,6 +602,29 @@ func native_recorded_frames() -> void:
 			viewport.queue_free();await process_frame
 	print("RECORDED_NATIVE_FRAMES count=%d"%frame_count)
 
+func test_route_motion_and_assembly() -> void:
+	var source: Dictionary={"title":"Air enters a chamber","objects":[{"id":"chamber","shape":"box","material":"glass"},{"id":"inlet_valve","shape":"component","label":"Inlet valve","beside":"chamber","side":"left"},{"id":"inlet_path","shape":"path","label":"Air inlet"},{"id":"air","shape":"particles","carrier":"particle","motion":"flow","route":"inlet_path"}],"links":[{"from":"chamber","to":"inlet_valve"}],"beats":[{"say":"Air enters the chamber through the inlet.","focus":["chamber","inlet_valve","air"],"intent":"process","actions":[{"op":"follow","target":"air","path":"inlet_path","to":1}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"A missing path resolves from its unique declared inlet endpoints: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Endpoint flow loads")
+		var ids: Dictionary=built.receipt.identities
+		var route: Dictionary=player.objects[ids.inlet_path.body]
+		check(route.connection.from.object==ids.inlet_valve.group and route.connection.to.object==ids.chamber.group,"Inlet direction follows declared components")
+		var air: Dictionary=player.objects[ids.air.body]
+		player.seek(.2)
+		var before: Array=player.particle_samples(air)
+		player.seek(1.)
+		check(player.particle_samples(air)!=before,"Routed air actually flows")
+	var belt:=belt_scene()
+	belt.objects.append({"id":"holder","shape":"group","size":[3,3],"beside":"driver","clearance":.7})
+	belt.objects[1].erase("beside");belt.objects[1].erase("clearance");belt.objects[1].inside="holder"
+	built=Semantic.compile(belt)
+	check(built.get("ok",false),"Belt supports a sprocket held by a fixed assembly: "+str(built.get("error","")))
+	belt.beats[1].actions.append({"op":"move","target":"holder","direction":"right","distance":.5})
+	check(not Semantic.compile(belt).get("ok",false),"A moving belt ancestor still fails physical admission")
+
 func test_recognizable_geometry() -> void:
 	var source: Dictionary={"title":"Objects at a stop","objects":[{"id":"bench","shape":"box","label":"Bench"},{"id":"stop_sign","shape":"rectangle","label":"Bus stop sign","beside":"bench"},{"id":"safe_place","shape":"rectangle","label":"Staffed place","beside":"stop_sign"},{"id":"you","shape":"custom","label":"You","beside":"bench","side":"left"}],"beats":[{"say":"A person waits by a bench and a bus stop sign.","focus":["bench","stop_sign","you"],"intent":"introduce"},{"say":"The person moves toward the staffed building without walking through it.","focus":["you","safe_place"],"intent":"process","actions":[{"op":"move","target":"you","to":"safe_place"}]}]}
 	var built:=Semantic.compile(source)
@@ -623,7 +646,7 @@ func test_recognizable_geometry() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_recognizable_geometry();test_recorded_provider_plans();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_route_motion_and_assembly();test_recognizable_geometry();test_recorded_provider_plans();test_benchmarks()
 	await native_frames()
 	await native_recorded_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))

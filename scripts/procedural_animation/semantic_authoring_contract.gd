@@ -134,12 +134,14 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 			if row.get("label") is String and not matches[0].has("label"):matches[0].label=row.label
 			objects.remove_at(index)
 			_note(changes,"objects[%d]"%index,"named_endpoint_geometry",row,matches[0].id)
+	_route_aliases(source,objects,by_name,changes)
 	_redundant_presentation_cycles(objects,changes)
 	# An explicitly named ellipse orbit is a geometric curve, not a filled
 	# disk. Construct points around its declared center; radius is an
 	# illustrative design dimension, not a physical distance.
 	var beats: Variant=source.get("beats",[])
 	if not beats is Array:return
+	_assembly_details(objects,by_name,beats,links if links is Array else [],changes)
 	for index in beats.size():
 		var beat: Variant=beats[index]
 		if not beat is Dictionary:continue
@@ -156,9 +158,15 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 			if subject is Dictionary and subject.get("shape") in ["particles"] and subject.get("motion","flow") in ["flow","oscillate"] and subject.get("route") is String and action.get("path") is String and subject.route==action.path:
 				action.op="flow";_note(changes,field+".actions","routed_particles_flow","follow","flow");continue
 			var path: Variant=by_name.get(action.get("path"),{})
-			if not path is Dictionary or not path.get("shape") is String or path.shape!="ellipse" or not path.get("around") is String:continue
+			if not path is Dictionary or not path.get("shape") is String or path.shape not in ["ellipse","path"] or not path.get("around") is String:continue
 			var orbit_name: String=_name(path)
 			if "orbit" not in orbit_name and "orbit" not in _label(path):continue
+			if subject is Dictionary and subject.get("shape") in ["lit_disc"] and not action.has("quantity") and source.get("model") is Dictionary and source.model.get("parameters") is Dictionary:
+				var params: Dictionary=source.model.parameters
+				if params.get("orbit_fraction") is Array and params.orbit_fraction.size()==3 and params.orbit_fraction.all(func(v):return v is float or v is int) and float(params.orbit_fraction[1])==0. and float(params.orbit_fraction[2])==1.:
+					action.quantity="orbit_fraction"
+					_note(changes,field+".actions","shared_orbit_progress",null,"orbit_fraction")
+			if path.shape!="ellipse":continue
 			var center: Dictionary=by_name.get(path.around,{})
 			var size: Variant=center.get("size",[1.5,1.5])
 			if not size is Array or size.size()!=2 or not (size[0] is int or size[0] is float) or not (size[1] is int or size[1] is float):continue
@@ -189,6 +197,105 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 				row.points=[[-length*.5,0.],[length*.5,0.]]
 				_note(changes,field+".points","straight_line_route",null,row.points)
 
+
+static func _link_name(link: Dictionary,objects: Dictionary,side: String) -> String:
+	var row: Variant=objects.get(link.get(side),{})
+	return _name(row) if row is Dictionary else ""
+
+static func _route_aliases(source: Dictionary,objects: Array,by_name: Dictionary,changes: Array) -> void:
+	var links: Variant=source.get("links",[])
+	var beats: Variant=source.get("beats",[])
+	if not links is Array or not beats is Array:return
+	# Named endpoint geometry is authoritative. A provider sometimes uses
+	# an unnamed existing link plus a separate empty inlet/outlet path.
+	for row in objects.duplicate():
+		if not row is Dictionary or row.get("shape") not in ["path"] or row.has("points") or not row.get("id") is String:continue
+		if not row.keys().all(func(key):return key in ["id","shape","label","material"]):continue
+		var tokens:=_name(row).split(" ")
+		var role: String="inlet" if "inlet" in tokens else "outlet" if "outlet" in tokens else ""
+		if role.is_empty():continue
+		var matches: Array=[]
+		for link in links:
+			if not link is Dictionary or link.has("id") or link.get("route","straight") not in ["straight","horizontal_first","vertical_first"]:continue
+			if role=="outlet" and _link_name(link,by_name,"from").begins_with("outlet "):matches.append(link)
+			if role=="inlet" and (_link_name(link,by_name,"to").begins_with("inlet ") or _link_name(link,by_name,"from").begins_with("inlet ")):matches.append(link)
+		if matches.size()!=1:continue
+		var link: Dictionary=matches[0]
+		if role=="inlet" and _link_name(link,by_name,"to").begins_with("inlet "):
+			# Incoming flow is from the explicitly named inlet to its container.
+			var first: Variant=link.from
+			link.from=link.to;link.to=first
+			var a: Variant=link.get("from_socket");var b: Variant=link.get("to_socket")
+			link.erase("from_socket");link.erase("to_socket")
+			if a!=null:link.to_socket=a
+			if b!=null:link.from_socket=b
+		link.id=row.id
+		if row.get("label") is String:link.label=row.label
+		objects.erase(row)
+		_note(changes,"links."+str(row.id),"route_from_unique_declared_endpoints",row.id,link.duplicate(true))
+	# A named orbital path on a link from center to satellite is not an
+	# orthogonal wire. It is an explicit path association.
+	for index in range(links.size()-1,-1,-1):
+		var link: Variant=links[index]
+		if not link is Dictionary or not link.get("route") is String or not link.get("from") is String or not link.get("to") is String:continue
+		var path: Variant=by_name.get(link.route,{})
+		var satellite: Variant=by_name.get(link.to,{})
+		if not path is Dictionary or not satellite is Dictionary or path.get("shape") not in ["ellipse","path"] or "orbit" not in _name(path) or not by_name.has(link.from):continue
+		if RELATIONS.any(func(k):return path.has(k) and (k!="around" or str(path[k])!=str(link.from))):continue
+		if RELATIONS.any(func(k):return satellite.has(k) and (k!="around" or str(satellite[k])!=str(link.from))):continue
+		if not beats.any(func(beat):return beat is Dictionary and beat.get("actions") is Array and beat.actions.any(func(action):return action is Dictionary and action.get("op") in ["follow"] and str(action.get("target"))==str(link.to) and str(action.get("path"))==str(link.route))):continue
+		path.around=link.from;satellite.around=link.from
+		links.remove_at(index)
+		_note(changes,"links[%d]"%index,"explicit_orbital_path_association",link,path.id)
+	# A route supplies the carrier transform. Centered containment must not
+	# become a second conflicting motion parent; the declared path is kept.
+	for row in objects:
+		if not row is Dictionary or row.get("shape") not in ["particles"] or row.get("motion","flow") not in ["flow","oscillate"] or not row.get("route") is String:continue
+		if row.has("inside") and links.any(func(link):return link is Dictionary and str(link.get("id",""))==str(row.route) and (str(link.get("to"))==str(row.inside) or str(link.get("from"))==str(row.inside))):
+			var old: Variant=row.inside
+			row.erase("inside");row.erase("relative_size")
+			_note(changes,"objects."+str(row.id)+".inside","route_supplies_position",old,null)
+
+static func _assembly_details(objects: Array,by_name: Dictionary,beats: Array,links: Array,changes: Array) -> void:
+	# A dial's named needle turns about its hub, not around a detached line.
+	var gauges: Array=objects.filter(func(row):return row is Dictionary and row.get("shape") in ["gauge"])
+	for row in objects:
+		if not row is Dictionary or row.get("shape") not in ["line"] or row.has("points"):continue
+		if _name(row) not in ["gauge needle","needle"] and _label(row)!="gauge needle":continue
+		var target: Variant=by_name.get(row.get("attach"),{})
+		if target.is_empty() and gauges.size()==1 and not RELATIONS.any(func(k):return row.has(k)):target=gauges[0]
+		if not target is Dictionary or target.get("shape") not in ["gauge"] or row.has("size") or row.has("relative_size"):continue
+		var size: Variant=target.get("size",[1.375,1.375])
+		if not size is Array or size.size()!=2 or not (size[0] is float or size[0] is int) or not (size[1] is float or size[1] is int):continue
+		var length: float=clampf(minf(float(size[0]),float(size[1]))*.35,.08,2.)
+		row.attach=target.id;row.side="center";row.pivot="center"
+		row.points=[[0,0],[-length,0]]
+		row.size=[length*2.,.06]
+		if not row.has("rotation"):row.rotation=25.
+		_note(changes,"objects."+str(row.id),"centered_gauge_needle",null,target.id)
+	# An attached crank with an explicitly centered pivot shares the
+	# sprocket axle; rotating the crank must turn the sprocket as well.
+	for row in objects:
+		if not row is Dictionary or _name(row)!="crank" or not row.get("attach") is String or row.get("pivot","center")!="center":continue
+		var wheel: Variant=by_name.get(row.attach,{})
+		if not wheel is Dictionary or wheel.get("shape") not in ["gear","pulley"] or not links.any(func(link):return link is Dictionary and str(link.get("from"))==str(wheel.id) and link.get("route")=="belt"):continue
+		if row.has("side") and row.side!="center":continue
+		row.side="center"
+		for beat in beats:
+			if not beat is Dictionary or not beat.get("actions") is Array:continue
+			if beat.actions.any(func(action):return action is Dictionary and action.get("op") in ["rotate","hinge"] and str(action.get("target"))==str(wheel.id)):continue
+			for action in beat.actions:
+				if action is Dictionary and action.get("op") in ["rotate","hinge"] and str(action.get("target"))==str(row.id):
+					action.target=wheel.id
+					_note(changes,"beats.actions","rigid_axle_rotation",row.id,wheel.id)
+	# Named wheel attached to a sprocket is coaxial when it has no competing
+	# displacement. Preserve an explicitly different attachment face.
+	for row in objects:
+		if not row is Dictionary or row.get("shape") not in ["ring"] or not row.get("attach") is String or row.has("side"):continue
+		var gear: Variant=by_name.get(row.attach,{})
+		if gear is Dictionary and gear.get("shape") in ["gear","pulley"]:
+			row.side="center"
+			_note(changes,"objects."+str(row.id)+".side","coaxial_wheel",null,"center")
 
 static func _direction(row: Dictionary,key: String) -> Vector2:
 	if key in ["above","below","left","right"]:return {"above":Vector2.UP,"below":Vector2.DOWN,"left":Vector2.LEFT,"right":Vector2.RIGHT}[key]

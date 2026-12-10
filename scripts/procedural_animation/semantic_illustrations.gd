@@ -55,11 +55,15 @@ static func build(record: Dictionary,id: String,offset: Vector2,body: Dictionary
 				result.append(_line(id+"_t"+str(index),parent,a,b,"e2edf4",2.,layer+2))
 			result.append(_ellipse(id+"_hub",parent,offset,size*.09,"e2edf4","708b9c",layer+2))
 		"ring":
-			result=[_ellipse(id,parent,offset,size,"26343e","afbec8",layer),_ellipse(id+"_inner",parent,offset,size*.74,"102a39","afbec8",layer+1)]
+			var back:=maxi(0,layer-4)
+			var points: Array=[]
+			for index in 49:
+				var angle:=TAU*float(index)/48.
+				points.append([cos(angle)*w*.43,sin(angle)*h*.43])
+			result=[{"id":id,"type":"path","parent":parent,"x":offset.x,"y":offset.y,"points":points,"stroke":clampf(minf(w,h)*.12,3.,40.),"color":"65717c","layer":back}]
 			for index in 4:
 				var angle:=TAU*float(index)/4.
-				result.append(_line(id+"_spoke"+str(index),parent,offset,offset+Vector2(cos(angle)*w*.36,sin(angle)*h*.36),"8da2b1",2.,layer+2))
-			result.append(_ellipse(id+"_hub",parent,offset,size*.14,"788e9d","d2e2e9",layer+3))
+				result.append(_line(id+"_spoke"+str(index),parent,offset,offset+Vector2(cos(angle)*w*.40,sin(angle)*h*.40),"8da2b1",2.,back+1))
 		"planet":
 			result=[_ellipse(id,parent,offset,size,"1b609c","9cd9fa",layer)]
 			# Stylized continent silhouettes, not a map or geographic claim.

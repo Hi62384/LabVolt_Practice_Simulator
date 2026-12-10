@@ -24,6 +24,9 @@ static func _ids_for_beat(beat: Dictionary) -> Array:
 			if not action is Dictionary:continue
 			for key in ["target","path","to"]:_add_id(ids,action.get(key))
 	for id in _strings(beat.get("show",[])):_add_id(ids,id)
+	if beat.get("annotations") is Array:
+		for label in beat.annotations:
+			if label is Dictionary:_add_id(ids,label.get("target"))
 	return ids
 
 static func _catalog(source: Dictionary) -> Dictionary:
@@ -119,6 +122,11 @@ static func _candidate(source: Dictionary,beat: Dictionary,requested: Array,inde
 	if focus.is_empty():focus=actual.slice(0,3)
 	else:focus=focus.slice(0,3)
 	var reduced: Dictionary={"say":str(beat.say),"focus":focus,"intent":"inspect"}
+	if beat.get("annotations") is Array:
+		var labels: Array=[]
+		for label in beat.annotations:
+			if label is Dictionary and label.get("target") is String and label.target in actual and label.get("text") is String:labels.append(label.duplicate(true))
+		if not labels.is_empty():reduced.annotations=labels.slice(0,3)
 	if actions and beat.get("actions") is Array:
 		var retained: Array=[]
 		for action in beat.actions:
@@ -138,6 +146,13 @@ static func _candidate(source: Dictionary,beat: Dictionary,requested: Array,inde
 static func _try(plan: Dictionary,script: String,accept: Callable) -> Dictionary:
 	if plan.is_empty():return {}
 	var built:=Semantic.compile(plan,script)
+	if (not built.get("ok",false) or not built.get("receipt",{}).get("layout_check",{}).get("ok",true)) and plan.get("beats") is Array and plan.beats.size()==1 and not plan.beats[0].get("annotations",[]).is_empty():
+		# A tight or invalid annotation can be omitted in diagnostic playback,
+		# but only after trying the actual authored callouts unchanged.
+		var simplified:=plan.duplicate(true)
+		simplified.beats[0].erase("annotations")
+		built=Semantic.compile(simplified,script)
+		if built.get("ok",false):built.receipt.recovery_omitted_annotations=true
 	if not built.get("ok",false) or not built.get("receipt",{}).get("layout_check",{}).get("ok",true):return {}
 	if accept.is_valid():
 		var value: Variant=accept.call(built)
@@ -164,8 +179,16 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 	var catalog:=_catalog(source)
 	var available:=0
 	var previous: Array=[]
-	for beat: Dictionary in beats:
+	var last_progress: Dictionary={}
+	for authored: Dictionary in beats:
+		var beat:=authored.duplicate(true)
 		var ids:=_ids_for_beat(beat)
+		if beat.get("actions") is Array:
+			for action in beat.actions:
+				if not action is Dictionary or action.get("op") not in ["follow"] or not action.get("target") is String or not action.get("path") is String:continue
+				var key:=JSON.stringify([action.target,action.path])
+				if last_progress.has(key) and not action.has("from"):action.from=last_progress[key]
+				if action.get("to") is float or action.get("to") is int:last_progress[key]=action.to
 		if ids.is_empty():ids=previous.duplicate()
 		if not ids.is_empty():previous=ids.duplicate()
 		var result: Dictionary={}
@@ -201,6 +224,8 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 					if not result.is_empty():
 						notes.append("Only the named valid part "+str(id)+" could be reconstructed; additional parts or motion are missing.")
 						break
-		if not result.is_empty():available+=1
+		if not result.is_empty():
+			available+=1
+			if result.compiled.receipt.get("recovery_omitted_annotations",false):notes.append("Some callouts could not be fitted or resolved.")
 		scenes.append({"narration":str(beat.say),"result":result,"notes":notes if not result.is_empty() else ["No valid referenced artwork could be reconstructed for this narration beat."]})
 	return {"title":title,"narration":script,"scenes":scenes,"available":available,"complete":available==scenes.size(),"kind":"isolated_beat_preview","elapsed_ms":Time.get_ticks_msec()-started}

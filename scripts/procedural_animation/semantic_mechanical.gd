@@ -9,7 +9,7 @@ static func _fail(message: String) -> Dictionary:
 	return {"ok":false,"error":"belt: "+message}
 
 static func belt(first: Dictionary,second: Dictionary,id: String) -> Dictionary:
-	if first.raw.shape not in ["pulley","gear"] or second.raw.shape not in ["pulley","gear"] or not str(first.parent_key).is_empty() or not str(second.parent_key).is_empty():return _fail("Use two independently positioned circular pulleys.")
+	if first.raw.shape not in ["pulley","gear"] or second.raw.shape not in ["pulley","gear"]:return _fail("Use two circular pulleys or gears.")
 	for row in [first,second]:
 		if row.raw.has("bindings") or row.raw.has("quantity") or row.raw.get("pivot","center")!="center" or row.offsets.size()!=1:return _fail("Belt pulleys must be fixed-size centered wheels, not a repeated or independently bound shape.")
 	var a: Vector2=first.absolute_center
@@ -54,6 +54,14 @@ static func driven_belts(belts: Array,records: Dictionary,by_id: Dictionary) -> 
 			if records[belt.from].raw.has("drive"):return _fail("Use one transmission graph; an explicit dependent drive cannot also drive an open belt.")
 			var driver: Dictionary=by_id[records[belt.from].id]
 			var follower: Dictionary=by_id[records[belt.to].id]
+			# A stationary assembly may contain a centered sprocket. Every
+			# ancestor must stay fixed for the precomputed tangent path.
+			for endpoint in [belt.from,belt.to]:
+				var ancestor: String=str(records[endpoint].parent_key)
+				while not ancestor.is_empty():
+					var holder: Dictionary=by_id[records[ancestor].id]
+					if holder.has("follow") or holder.has("pivot") or ["x","y","scale","rotation"].any(func(channel):return holder.get("tracks",{}).has(channel) or holder.get("bindings",{}).has(channel)):return _fail("A belt wheel cannot have a moving ancestor.")
+					ancestor=str(records[ancestor].parent_key)
 			for item in [driver,follower]:
 				if item.has("follow") or item.has("pivot") or ["x","y","scale"].any(func(channel):return item.get("tracks",{}).has(channel) or item.get("bindings",{}).has(channel)):return _fail("A fixed-length open belt cannot remain attached to translating or resizing pulleys.")
 			var keys: Array=driver.get("tracks",{}).get("rotation",[])

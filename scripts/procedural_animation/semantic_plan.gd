@@ -762,7 +762,10 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 				var params: Dictionary=scene.get("parameters",{})
 				if not params.has(quantity) or not params[quantity] is Array or params[quantity].size()!=3 or not params[quantity].all(func(v):return Document._number(v,-5000.,5000.)) or not Document._number(action.get("to"),float(params[quantity][1]),float(params[quantity][2])):return _fail("beats[%d].sweep"%i,"Sweep must target a declared bounded parameter.")
 				var list: Array=sweeps.get_or_add(quantity,[])
-				list.append({"at":at,"to":float(action.to)});continue
+				if not list.is_empty() and is_equal_approx(float(list[-1].at),at):
+					if not is_equal_approx(float(list[-1].to),float(action.to)):return _fail("beats[%d].sweep"%i,"Conflicting changes to a shared parameter.")
+				else:list.append({"at":at,"to":float(action.to)})
+				continue
 			var target: Variant=action.get("target")
 			if not target is String or not records.has(target):return _fail("beats[%d].actions"%i,"Action requires an existing semantic object.")
 			var record: Dictionary=records[target]
@@ -782,6 +785,14 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 						if previous.path!=path.body_id or previous.orient!=action.get("orient",false) or (action.has("from") and not is_equal_approx(float(action.from),float(previous.events[-1].to))):return _fail("beats[%d].follow"%i,"Keep the same route and continuous progress between beats.")
 					else:followers[target]={"path":path.body_id,"orient":action.get("orient",false),"initial":float(action.get("from",0.)),"events":[]}
 					followers[target].events.append({"at":at,"to":float(action.to)})
+					if action.has("quantity"):
+						var quantity: Variant=action.quantity
+						var params: Dictionary=scene.get("parameters",{})
+						if not quantity is String or not params.has(quantity) or not params[quantity] is Array or params[quantity].size()!=3 or not params[quantity].all(func(v):return Document._number(v,-5000.,5000.)) or not is_equal_approx(float(params[quantity][1]),0.) or not is_equal_approx(float(params[quantity][2]),1.):return _fail("beats[%d].follow"%i,"Shared path progress must name a parameter with range 0..1.")
+						var linked: Array=sweeps.get_or_add(quantity,[])
+						if not linked.is_empty() and is_equal_approx(float(linked[-1].at),at):
+							if not is_equal_approx(float(linked[-1].to),float(action.to)):return _fail("beats[%d].follow"%i,"Path and shared model disagree about progress.")
+						else:linked.append({"at":at,"to":float(action.to)})
 				"rotate","hinge":
 					if object.type!="group" or not Document._number(action.get("by"),-1440.,1440.) or not _animate(object,"rotation",at,end,_current(object,"rotation")+float(action.by)):return _fail("beats[%d].rotate"%i,"Rotate a physical assembly by finite degrees, once per beat.")
 				"expand","compress","scale":
