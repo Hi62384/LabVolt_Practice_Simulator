@@ -7,6 +7,7 @@ const Plan=preload("res://scripts/campus/academics/educational_presentation_plan
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const MathSupport=preload("res://scripts/campus/academics/educational_math_support.gd")
+const LengthPolicy=preload("res://scripts/campus/academics/animation_length_policy.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -178,6 +179,12 @@ func run() -> void:
 	check(not Plan._topology_supports(series,"series"),"Two resistors with a parallel bypass were accepted as one series path")
 	series.lesson_diagram="series"
 	check(not Plan._topology_supports(series,"series"),"A series label overrode the actual parallel topology")
+	# Reviewed reference sequences also feed the deterministic classroom HTTP
+	# fixture. Check the actual compiled spoken text, not just the raw source.
+	for title in ["Voltage and energy","Voltage and reference points","RMS meaning"]:
+		for teacher in ["mr_bro","dr_volts"]:
+			var brief:=Slides.compile(Content.authored({"id":"brief","title":title,"text":"Verified electrical concept."},teacher),0)
+			check(brief.get("ok",false) and LengthPolicy.accepts_narration(str(brief.get("narration","")),"brief"),"Reviewed sequence exceeds the brief animation contract: "+title+" / "+teacher)
 	var volt:=Content.authored({"id":"v","title":"Voltage and energy","text":"Energy transferred for each coulomb."})
 	var voltage_player:=Playback.new()
 	check(voltage_player.load_scene(volt.elements[0].scene),"Voltmeter demonstration was rejected")
