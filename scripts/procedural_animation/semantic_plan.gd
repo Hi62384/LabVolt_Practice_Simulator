@@ -12,7 +12,7 @@ const Mechanical=preload("res://scripts/procedural_animation/semantic_mechanical
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
 const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
-const VERSION:=13
+const VERSION:=14
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -280,6 +280,13 @@ static func _body(record: Dictionary,id: String,offset: Vector2,ordinal: int) ->
 		"sphere","ellipse","atom":
 			body.type="ellipse";body.x=offset.x;body.y=offset.y
 			if raw.shape=="atom":body.stroke=2.;body.fill="0e233c18"
+			if raw.get("material") in ["electron","positive_charge"]:
+				# Charge sign remains recognizable in monochrome and at small sizes.
+				var bar: float=minf(size.x,size.y)*.24
+				var stroke: float=clampf(bar*.26,1.,4.)
+				var sign_parts: Array=[body,{"id":id+"_minus","type":"line","parent":record.id,"x":offset.x-bar,"y":offset.y,"width":bar*2.,"height":0.,"color":"eff7ff","stroke":stroke,"layer":body.layer+2}]
+				if raw.material=="positive_charge":sign_parts.append({"id":id+"_plus","type":"line","parent":record.id,"x":offset.x,"y":offset.y-bar,"width":0.,"height":bar*2.,"color":"eff7ff","stroke":stroke,"layer":body.layer+2})
+				return {"ok":true,"objects":sign_parts}
 		"human":
 			# A recognizable, readable silhouette built from body proportions,
 			# not a generic primitive with a name. All pieces share one root.
@@ -957,7 +964,7 @@ static func _automatic_annotations(beats: Array,records: Dictionary,aliases: Dic
 		var beat: Dictionary=beats[index]
 		if not beat.get("annotations",[]).is_empty() or beat.get("intent") not in ["name_parts","inspect","introduce"]:continue
 		var focus: Array=beat.get("focus",[])
-		if focus.is_empty() or focus.size()>3:continue
+		if focus.is_empty():continue
 		var labels: Array=[]
 		for id in focus:
 			if not id is String:continue
@@ -969,9 +976,12 @@ static func _automatic_annotations(beats: Array,records: Dictionary,aliases: Dic
 					text=str(id).replace("_"," ").replace("-"," ")
 			elif aliases.has(id):
 				text=str(id).get_slice("/",1).get_slice(".",str(id).get_slice("/",1).get_slice_count(".")-1).replace("_"," ").replace("-"," ")
-			if text.is_empty() or word_pattern.search(text)==null:continue
-			text=text.capitalize()
-			if text.length()<=40:
+			if text.is_empty() or "\n" in text:continue
+			# Explicit authored labels can include units, digits and charge signs.
+			# Inferred IDs still pass the limited word grammar above.
+			if records.has(id) and not records[id].raw.has("label") and word_pattern.search(text)==null:continue
+			if not records.has(id) or not records[id].raw.has("label"):text=text.capitalize()
+			if text.length()<=40 and labels.size()<3:
 				labels.append({"target":id,"text":text});generated.append({"beat":index+1,"target":id,"text":text})
 		if not labels.is_empty():beat.annotations=labels
 	return generated

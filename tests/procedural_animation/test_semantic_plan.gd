@@ -497,6 +497,10 @@ func native_frames() -> void:
 		viewport.queue_free();await process_frame
 
 func test_live_authoring_contract() -> void:
+	var contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
+	var schema: Dictionary=contract.response_format().schema
+	check(schema.properties.objects.items.properties.shape.enum==contract.SHAPES and schema.properties.beats.items.properties.intent.enum==contract.INTENTS,"Provider schema shares the exact compiler vocabulary")
+	check(schema.properties.objects.items.properties.keys().size()==contract.OBJECT_FIELDS.size()+1,"Provider schema covers all canonical object fields")
 	var source: Dictionary={"title":"Real provider vocabulary","objects":[{"id":"vault","shape":"path","label":"Stone vault","material":"stone","points":[[-1,0],[0,1],[1,0]]},{"id":"battery","shape":"component","label":"Battery","material":"schematic","placement":{"beside":"vault","side":"right"}},{"id":"resistor","shape":"component","label":"Resistor","placement":{"beside":"battery"}}],"beats":[{"say":"The illustration identifies a stone vault beside two circuit symbols.","focus":["vault","battery","resistor"],"intent":"relationship"}]}
 	var built:=Semantic.compile(source)
 	check(built.get("ok",false),"Known vocabulary and nested placement compile: "+str(built.get("error","")))

@@ -138,7 +138,7 @@ static func _candidate(source: Dictionary,beat: Dictionary,requested: Array,inde
 static func _try(plan: Dictionary,script: String,accept: Callable) -> Dictionary:
 	if plan.is_empty():return {}
 	var built:=Semantic.compile(plan,script)
-	if not built.get("ok",false):return {}
+	if not built.get("ok",false) or not built.get("receipt",{}).get("layout_check",{}).get("ok",true):return {}
 	if accept.is_valid():
 		var value: Variant=accept.call(built)
 		if value is Dictionary and not value.is_empty():return {"compiled":built,"preview":value}
@@ -171,9 +171,23 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 		var result: Dictionary={}
 		var notes: Array=["Isolated view: continuous scene state and omitted relationships are not independently approved."]
 		if (not guard.is_valid() or bool(guard.call())) and Time.get_ticks_msec()-started<MAX_RECOVERY_MS:
-			# Try original actions first, then static inspection, then a
-			# smaller independent view of only the referenced valid parts.
-			for pass_index in 3:
+			# Keep individually valid original actions when a different action
+			# is malformed; do not turn an entire mechanism into a still image.
+			var intact:=_candidate(source,beat,ids,false,true)
+			if not intact.is_empty():
+				result=_try(intact,str(beat.say),accept)
+				if result.is_empty() and intact.beats[0].get("actions",[]).size()>1:
+					var original_actions: Array=intact.beats[0].actions.duplicate(true)
+					for omit in mini(4,original_actions.size()):
+						var partial:=intact.duplicate(true)
+						partial.beats[0].actions.remove_at(omit)
+						result=_try(partial,str(beat.say),accept)
+						if not result.is_empty():
+							notes.append("Could not reconstruct action: "+JSON.stringify(original_actions[omit]).left(160))
+							break
+			# Only then try a smaller, explicitly unapproved inspection.
+			for pass_index in range(1,3):
+				if not result.is_empty():break
 				var independent: bool=pass_index==2
 				var names: Array=ids.slice(0,4) if independent else ids
 				result=_try(_candidate(source,beat,names,independent,pass_index==0),str(beat.say),accept)

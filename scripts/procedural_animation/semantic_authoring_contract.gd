@@ -196,3 +196,37 @@ static func preflight(source: Dictionary) -> Array:
 			var link: Variant=links[index]
 			if link is Dictionary and link.get("route","straight") not in ["straight","horizontal_first","vertical_first","belt"]:issues.append({"field":"links[%d].route"%index,"code":"unknown_route","message":"Use straight, horizontal_first, vertical_first or belt; explicit path names belong in motion actions."})
 	return issues.slice(0,32)
+
+## The same machine-readable vocabulary drives the provider format and
+## the compiler. Optional fields remain optional; numeric formulas and
+## geometry still pass the authoritative local compiler.
+static func _array(items: Dictionary) -> Dictionary:
+	return {"type":"array","items":items}
+
+static func _enum(values: Array) -> Dictionary:
+	return {"type":"string","enum":values.duplicate()}
+
+static func _object(properties: Dictionary,required: Array=[]) -> Dictionary:
+	return {"type":"object","properties":properties,"required":required,"additionalProperties":false}
+
+static func response_format() -> Dictionary:
+	var string: Dictionary={"type":"string"}
+	var number: Dictionary={"type":"number"}
+	var generic: Dictionary={"type":"object"}
+	var props: Dictionary={"id":string}
+	for field in OBJECT_FIELDS:props[field]=string
+	for field in ["size","range","y_range"]:props[field]=_array(number)
+	for field in ["relative_size","clearance","rotation","rate"]:props[field]=number
+	for field in ["count","teeth","turns"]:props[field]={"type":"integer"}
+	for field in ["geometry","bindings","quantity","drive"]:props[field]=generic
+	props.shape=_enum(SHAPES);props.material=_enum(MATERIALS);props.symbol=_enum(SYMBOLS)
+	props.points=_array(_array(number));props.overlap=_array(string)
+	props.side=_enum(["top","bottom","left","right","center"])
+	props.pivot=props.side;props.pattern=_enum(["grid","row","radial"])
+	props.carrier=_enum(["electron","packet","particle"])
+	props.motion=_enum(["flow","oscillate","thermal"])
+	var annotation:=_object({"target":string,"text":string,"quantity":string,"unit":string},["target","text"])
+	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(generic),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
+	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
+	var root:=_object({"title":string,"objects":_array(_object(props,["id","shape"])),"beats":_array(beat),"links":_array(link),"model":generic,"circuit":{"type":"boolean"},"raw_scene":generic},["title","beats"])
+	return {"type":"json_schema","name":"animation_semantic_v2","strict":false,"schema":root}
