@@ -28,6 +28,14 @@ var _integrated_signals: Dictionary={}
 const Damage=preload("res://scripts/campus/facilities/circuit_studio/precision_damage.gd")
 var damage: Dictionary={}
 var _damage_models: Dictionary={}
+var _nested_damage: Dictionary={}
+const Flow=preload("res://scripts/campus/facilities/circuit_studio/precision_wire_flow.gd")
+var wire_flow:=Flow.new()
+var wire_damage: Dictionary={}
+var _wire_ratings: Dictionary={}
+var _wire_pairs: Dictionary={}
+var _wire_links: Dictionary={}
+var _wire_topology: Array=[]
 
 func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	close()
@@ -51,6 +59,16 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 		if not rating.is_empty():
 			damage[part.id]=Damage.initial()
 			_damage_models[part.id]=rating
+	_configure_wires()
+	for device in Board.devices(station.board):
+		var relative:=str(device.id).trim_prefix("board/")
+		if not relative.contains("/"):continue
+		var model:=Electrical.Catalog.simulation_entry(str(device.part.type))
+		var proxy:=Electrical.make_part(str(device.part.type))
+		if proxy.is_empty():continue
+		var rating:=Damage.limits(proxy,model)
+		if not rating.is_empty():
+			damage[relative]=Damage.initial();_damage_models[relative]=rating;_nested_damage[relative]=true
 	var expanded:=Board.expand(station.board)
 	_has_native=expanded.parts.any(func(p):return p.kind=="native_controller")
 	_audio_board={"parts":[],"definitions":{}}
@@ -80,7 +98,9 @@ func close() -> void:
 	_has_native=false;_native_revision=-1
 	_audio_board.clear();_audio_owners.clear()
 	_integrated_signals.clear()
-	damage.clear();_damage_models.clear()
+	damage.clear();_damage_models.clear();_nested_damage.clear()
+	wire_damage.clear();_wire_ratings.clear();_wire_pairs.clear();_wire_links.clear();_wire_topology.clear()
+	wire_flow=Flow.new()
 
 func step(dt: float,feedback: Dictionary={}) -> Dictionary:
 	elapsed=0.0
@@ -130,8 +150,9 @@ func has_pending_step() -> bool:
 	return native_host.active and (native_host.scheduler.waiting or backlog>=STEP-1e-10)
 
 func _on_committed(dt: float) -> void:
-	_update_signals(dt)
+	_update_wire_damage(dt)
 	_update_damage(dt)
+	_update_signals(dt)
 	for id in signals:
 		if not _integrated_signals.has(id):_integrated_signals[id]={"current":0.0,"voltage":0.0}
 		for field in ["current","voltage"]:_integrated_signals[id][field]+=float(signals[id].get(field,0.0))*dt
@@ -239,20 +260,66 @@ func input_states() -> Dictionary:
 		out[str(device.id).trim_prefix("board/")]={"name":str(model.get("name",part.type)),"kind":kind,"state":state,"schema":Electrical.input_schema({"type":"electrical","parameters":{"catalog_id":str(part.type)}})}
 	return out
 
+func _configure_wires() -> void:
+	var lookup: Dictionary={}
+	for part in design.get("parts",[]):lookup[part.id]=part
+	for wire in design.get("wires",[]):
+		var a:=Electrical.terminal_position(lookup[wire.a.part],str(wire.a.pin),definitions)
+		var b:=Electrical.terminal_position(lookup[wire.b.part],str(wire.b.pin),definitions)
+		var length:=0.0
+		var previous:=a
+		for point in wire.get("points",[]):
+			var p:=Electrical._vector(point)
+			length+=previous.distance_to(p);previous=p
+		length+=previous.distance_to(b)
+		var rating:=Damage.wire_rating(float(wire.thickness),length)
+		var signature:=Flow.key(Electrical.node(wire.a),Electrical.node(wire.b))
+		_wire_pairs[wire.id]=signature
+		_wire_ratings[wire.id]=rating
+		_wire_links[signature]={"id":wire.id,"resistance":rating.resistance}
+		wire_damage[wire.id]=Damage.initial()
+		wire_damage[wire.id].current=0.0
+		wire_damage[wire.id].rated_current=rating.current
+		wire_damage[wire.id].resistance=rating.resistance
+		wire_damage[wire.id].current_valid=false
+
+func _update_wire_damage(dt: float) -> void:
+	if wire_damage.is_empty() or not station.result.get("ok",false):return
+	var links: Array=station.solved_wires
+	if links!=_wire_topology:
+		_wire_topology=links.duplicate(true)
+		wire_flow.configure(links,_wire_links)
+	var currents: Dictionary=wire_flow.measure(station.solved_parts,station.result)
+	for id in wire_damage:
+		var prior: Dictionary=wire_damage[id]
+		var valid: bool=prior.failed or currents.get(id,{}).get("valid",false)
+		var current: float=0.0 if prior.failed else float(currents.get(id,{}).get("current",0.0))
+		if valid:
+			wire_damage[id]=Damage.advance(prior,_wire_ratings[id],0.0,current,dt)
+		wire_damage[id].current=current;wire_damage[id].current_valid=valid
+		if wire_damage[id].failed:station.failed_wire_pairs[_wire_pairs[id]]=true
+
 func _update_damage(dt: float) -> void:
 	if damage.is_empty() or not station.result.get("ok",false):return
 	var currents: Dictionary=station.result.get("i",{})
 	var voltages: Dictionary=station.result.get("v",{})
 	var islands: Dictionary=station.result.get("islands",{})
+	var primitive_by_id: Dictionary={}
+	if not _nested_damage.is_empty():
+		for primitive in station.solved_parts:primitive_by_id[str(primitive.id)]=primitive
 	for id in damage:
-		if damage[id].failed:continue
 		var prefix: String="board/"+str(id)
 		var a:=prefix+"/p0"
 		var b:=prefix+"/p1"
-		if not voltages.has(a) or not voltages.has(b) or islands.get(a,"a")!=islands.get(b,"b"):continue
-		var voltage:=float(voltages[a])-float(voltages[b])
-		var current:=float(currents.get(prefix,0.0))
+		if _nested_damage.has(id):
+			var primitive: Dictionary=primitive_by_id.get(prefix,{})
+			if not primitive.has("a") or not primitive.has("b"):continue
+			a=str(primitive.a);b=str(primitive.b)
+		var valid: bool=voltages.has(a) and voltages.has(b) and islands.get(a,"a")==islands.get(b,"b")
+		var voltage:=float(voltages.get(a,0.0))-float(voltages.get(b,0.0)) if valid else 0.0
+		var current:=float(wire_flow.terminal_current.get(a,currents.get(prefix,0.0))) if not _nested_damage.has(id) else float(currents.get(prefix,0.0))
 		damage[id]=Damage.advance(damage[id],_damage_models[id],voltage,current,dt)
+		if float(damage[id].health)<.999:station.component_health[id]=damage[id]
 		if damage[id].failed:station.failed_components[id]=true
 
 func _measurement(part: Dictionary,expanded: Array,device_states: Dictionary) -> Dictionary:
@@ -265,6 +332,8 @@ func _measurement(part: Dictionary,expanded: Array,device_states: Dictionary) ->
 	var valid: bool=voltage.has(a) and voltage.has(b) and islands.get(a,"a")==islands.get(b,"b")
 	var drop:=float(voltage.get(a,0))-float(voltage.get(b,0)) if valid else 0.0
 	var current:=0.0
+	var direct_current:=0.0
+	var has_direct:=false
 	var currents: Dictionary=station.result.get("i",{})
 	var net: Dictionary=station.solver.topology.get("net",{})
 	var target:=str(net.get(a,a))
@@ -272,12 +341,20 @@ func _measurement(part: Dictionary,expanded: Array,device_states: Dictionary) ->
 		var pid:=str(primitive.id)
 		if pid!=prefix and not pid.begins_with(prefix+"/"):continue
 		var amps:=float(currents.get(pid,0))
+		if str(primitive.get("a",""))==a:direct_current+=amps;has_direct=true
+		if str(primitive.get("b",""))==a:direct_current-=amps;has_direct=true
 		if str(net.get(primitive.get("a",""),""))==target:current+=amps
 		if str(net.get(primitive.get("b",""),""))==target:current-=amps
+	# Pin identity, not the collapsed node, is authoritative for a short.
+	if has_direct:current=direct_current
+	elif wire_flow.terminal_current.has(a):current=float(wire_flow.terminal_current[a])
 	var model:=Electrical.entry(part,definitions)
 	var result: Dictionary={"voltage":drop,"current":current,"power":drop*current,"voltage_valid":valid,"brightness":0.0,"kind":str(model.get("kind","")),"rating":str(model.get("rating",""))}
 	if damage.has(part.id):result.merge(damage[part.id],true)
-	if model.get("kind","")=="LED":result.brightness=Damage.led_brightness(current,model,damage.get(part.id,{}))
+	if model.get("kind","")=="LED":
+		result.brightness=Damage.led_brightness(current,model,damage.get(part.id,{}))
+		result.brightness_max=float(model.get("brightness",1.0))
+		result.brightness_output=result.brightness*result.brightness_max
 	if model.get("kind","")=="seven_segment":
 		var levels: Array=[]
 		for index in 8:levels.append(clampf(float(currents.get(prefix+"/"+str(index),0))/.02,0,1))
@@ -295,7 +372,7 @@ func _measurement(part: Dictionary,expanded: Array,device_states: Dictionary) ->
 func snapshot() -> Dictionary:
 	if _closed or not is_instance_valid(station):return {"ok":false,"error":error,"time":0.0,"elapsed":0.0,"pending":false,"measurements":{},"signals":{},"inputs":{}}
 	var readings: Dictionary={}
-	var expanded: Array=station.netlist()
+	var expanded: Array=station.solved_parts if not station.solved_parts.is_empty() else station.netlist()
 	var device_states: Dictionary=station.public_device_states()
 	var inputs:=input_states()
 	for part in design.get("parts",[]):
@@ -311,13 +388,17 @@ func snapshot() -> Dictionary:
 		var model: Dictionary=Electrical.Catalog.simulation_entry(str(device.part.type))
 		var current:=float(station.result.get("i",{}).get(device.id,0.0))
 		var visible: Dictionary={"kind":str(model.get("kind","")),"current":current,"brightness":clampf(current/.02,0,1) if model.get("kind","")=="LED" else 0.0,"device_state":device_states.get(device.id,{}),"input_state":inputs.get(relative,{}).get("state",{})}
+		if damage.has(relative):visible.merge(damage[relative],true)
+		if model.get("kind","")=="LED":
+			visible.brightness=Damage.led_brightness(current,model,damage.get(relative,{}))
+			visible.brightness_max=float(model.get("brightness",1.0));visible.brightness_output=visible.brightness*visible.brightness_max
 		if model.get("kind","")=="seven_segment":
 			var levels: Array=[]
 			for segment in 8:levels.append(clampf(float(station.result.get("i",{}).get(str(device.id)+"/"+str(segment),0.0))/.02,0,1))
 			visible.device_state={"levels":levels}
 		if not readings[owner].has("children"):readings[owner].children={}
 		readings[owner].children[child]=visible
-	return {"ok":error.is_empty() and bool(station.result.get("ok",true)),"error":error,"time":float(station.solver.time),"elapsed":elapsed,"pending":has_pending_step(),"signals":signals.duplicate(true),"measurements":readings,"inputs":inputs,"audio":audio_snapshot()}
+	return {"ok":error.is_empty() and bool(station.result.get("ok",true)),"error":error,"time":float(station.solver.time),"elapsed":elapsed,"pending":has_pending_step(),"signals":signals.duplicate(true),"measurements":readings,"wire_measurements":wire_damage.duplicate(true),"inputs":inputs,"audio":audio_snapshot()}
 
 ## Feed the existing eight-voice spatial circuit audio player. Flatten only the
 ## audible catalogue identities, so network snapshots never carry firmware or

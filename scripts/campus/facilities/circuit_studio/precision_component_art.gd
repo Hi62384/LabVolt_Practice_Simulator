@@ -265,7 +265,7 @@ static func update_state(root: Node3D,measurement: Dictionary,input_state: Dicti
 		if kind=="native_controller":brightness=1.0 if state.get("powered",false) and float(state.get("outputs",{}).get(str(root.get_meta("indicator_pin","D13")),0))>.5 else 0.0
 		if kind=="io_rgb" and state.get("levels",[]).size()==3:
 			color=Color(float(state.levels[0]),float(state.levels[1]),float(state.levels[2]));brightness=maxf(color.r,maxf(color.g,color.b))
-		material.albedo_color=color.darkened(.82*(1.0-brightness));material.emission_enabled=brightness>.001;material.emission=color;material.emission_energy_multiplier=brightness*2.5
+		material.albedo_color=color.darkened(.82*(1.0-brightness));material.emission_enabled=brightness>.001;material.emission=color;material.emission_energy_multiplier=brightness*2.5*sqrt(clampf(float(measurement.get("brightness_max",1.0)),1.0,100.0))
 	if measurement.has("health"):
 		var wear:=1.0-clampf(float(measurement.health),0.0,1.0)
 		if absf(wear-float(root.get_meta("display_wear",-1.0)))>.015 or (wear>=1.0 and float(root.get_meta("display_wear",-1.0))<1.0):

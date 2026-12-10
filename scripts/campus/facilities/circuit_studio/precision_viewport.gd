@@ -32,6 +32,7 @@ var simulation_parts: Array=[]
 var simulation_measurements: Dictionary={}
 var simulation_inputs: Dictionary={}
 var simulation_wire_points: Dictionary={}
+var simulation_wire_health: Dictionary={}
 var simulation_input_id:=""
 var simulation_release: Dictionary={}
 var hovered_terminal: Dictionary={}
@@ -1019,6 +1020,7 @@ func set_workspace(value: String) -> void:
 		simulation_parts.clear()
 		simulation_measurements.clear()
 		simulation_wire_points.clear()
+		simulation_wire_health.clear()
 		_sync_nodes(blueprint.parts)
 	overlay.queue_redraw()
 
@@ -1027,6 +1029,7 @@ func set_simulation(snapshot: Dictionary) -> void:
 	simulation_measurements=snapshot.get("measurements",{})
 	simulation_inputs=snapshot.get("inputs",{})
 	simulation_wire_points=snapshot.get("wire_points",{}).duplicate(true)
+	simulation_wire_health=snapshot.get("wire_measurements",{})
 	for wire in snapshot.get("wires",[]):simulation_wire_points[wire.id]=wire.points
 	_sync_nodes(simulation_parts)
 	overlay.queue_redraw()
@@ -1082,7 +1085,15 @@ func _sync_wires(parts: Array) -> void:
 			var radius:=maxf(float(wire.get("thickness",.002))*.5,.000025)
 			segment.transform=Transform3D(Basis(side*radius,axis*delta.length(),side.cross(axis)*radius),(route[i+1]+route[i])*.5)
 			var material:=segment.material_override as StandardMaterial3D
-			material.albedo_color=Color.WHITE if wire.id==selected_wire else Color(str(wire.get("color","49cdb8")))
+			var reading: Dictionary=simulation_wire_health.get(wire.id,{}) if workspace=="simulate" else {}
+			var wear:=1.0-clampf(float(reading.get("health",1.0)),0.0,1.0)
+			var color:=Color(str(wire.get("color","49cdb8"))).lerp(Color("281d1b"),wear)
+			if bool(reading.get("failed",false)):
+				color=Color("442923")
+				# Visible break at the middle of the failed route.
+				if i==int((route.size()-2)/2):
+					segment.scale.y*=.82
+			material.albedo_color=Color.WHITE if wire.id==selected_wire else color
 	for id in wire_nodes.keys():
 		if not retained.has(id):
 			var holder: Node3D=wire_nodes[id]
@@ -1249,7 +1260,10 @@ func _simulation_click(event: InputEventMouseButton) -> void:
 		return
 	var ray:=_ray(event.position)
 	var hit:=P.ray_hit(ray[0],ray[1],_display_parts())
-	if hit.is_empty():selection=[];selection_changed.emit([]);return
+	if hit.is_empty():
+		var cable:=_wire_at(event.position)
+		if not cable.is_empty():wire_selected.emit(str(cable.id));return
+		selection=[];selection_changed.emit([]);return
 	selection=[hit.id]
 	selection_changed.emit(selection.duplicate())
 	var node: Node3D=nodes.get(hit.id)

@@ -307,7 +307,13 @@ static func expand_board(board: Dictionary,prefix: String,voltages: Dictionary={
 			var flat:=Custom.flatten(str(part.type),board.definitions,id+"/",nodes,voltages,runtime)
 			parts.append_array(flat.parts);wires.append_array(flat.wires)
 		else:
-			parts.append_array(Devices.expand(Catalog.simulation_entry(str(part.type)),id,nodes,part,voltages,runtime))
+			var model:=Catalog.simulation_entry(str(part.type))
+			var expanded:=Devices.expand(model,id,nodes,part,voltages,runtime)
+			# Maximum brightness is an optical rating, not a series resistor.
+			if model.get("kind","")=="LED":
+				for primitive in expanded:
+					if primitive.kind=="LED":primitive.ron=float(model.get("ron",10.0))
+			parts.append_array(expanded)
 	for part in board.get("precision_components",[]):
 		if str(part.type)=="electrical":continue
 		var id:=prefix+str(part.id)

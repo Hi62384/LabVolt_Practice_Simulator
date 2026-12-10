@@ -1779,12 +1779,11 @@ func _disconnect_joint(joint: Dictionary) -> void:
 	_apply(candidate,"",true)
 
 func _select_wire(id: String) -> void:
-	if workspace=="simulate":return
-	if workspace!="wire":_workspace("wire")
+	if workspace!="simulate" and workspace!="wire":_workspace("wire")
 	selected_wire=id
 	raw_selection=[];selection=[]
 	view.set_selection([]);view.selected_wire=id
-	view._sync_wires(blueprint.parts)
+	view._sync_wires(view._display_parts())
 	view.overlay.queue_redraw()
 	_refresh_tree();_refresh_inspector();_status()
 
@@ -1794,6 +1793,11 @@ func _wire_inspector() -> void:
 		if wire.id==selected_wire:selected=wire
 	if selected.is_empty():selected_wire="";return
 	_label(inspector,"Electrical cable")
+	if workspace=="simulate":
+		readout=_label(inspector,"")
+		readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		_update_readout()
+		return
 	var label:=_label(inspector,str(selected.a.pin)+" → "+str(selected.b.pin))
 	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var colors:=HBoxContainer.new();inspector.add_child(colors)
@@ -1866,7 +1870,15 @@ func _input_controls(parent: Control,id: String,schema: Dictionary,record: Dicti
 
 
 func _update_readout() -> void:
-	if not is_instance_valid(readout) or selection.is_empty():return
+	if not is_instance_valid(readout):return
+	if not selected_wire.is_empty():
+		var cable: Dictionary=last_snapshot.get("wire_measurements",{}).get(selected_wire,{})
+		if cable.is_empty():readout.text="No cable measurements";return
+		var current:=String.num(float(cable.get("current",0.0)),5)+" A" if cable.get("current_valid",false) else "Unavailable"
+		readout.text="Current: "+current+"\nEstimated continuous rating: "+String.num(float(cable.get("rated_current",0.0)),4)+" A\nEstimated temperature: "+String.num(float(cable.get("temperature",20.0)),1)+" °C\nCondition: "+String.num(float(cable.get("health",1.0))*100.0,1)+"%"
+		if not str(cable.get("warning","")).is_empty():readout.text+="\n⚠ "+str(cable.warning)
+		return
+	if selection.is_empty():return
 	var values: Dictionary=last_snapshot.get("measurements",{}).get(selection[0],{})
 	var lines: PackedStringArray=[]
 	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
@@ -1887,6 +1899,7 @@ func _update_readout() -> void:
 		if value is float or value is int:
 			var display_value:=float(value)*100.0 if key in ["brightness","health"] else float(value)
 			lines.append(str(labels.get(key,str(key).capitalize()))+": "+String.num(display_value,2 if key in ["brightness","health","temperature"] else 5)+" "+str(units[key]))
+	if values.has("brightness_output"):lines.append("Light output: "+String.num(float(values.brightness_output),2)+" / "+String.num(float(values.get("brightness_max",1.0)),2))
 	if bool(values.get("locked",false)):lines.append("⚠ Mechanism is locked")
 	if not str(values.get("warning","")).is_empty():lines.append("⚠ "+str(values.warning))
 	readout.text="\n".join(lines) if not lines.is_empty() else "No active measurement for this component."
