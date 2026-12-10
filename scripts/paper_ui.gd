@@ -2,6 +2,7 @@ extends CanvasLayer
 const UI = preload("res://scripts/ui/design_system/widgets.gd")
 const Course = preload("res://scripts/course_generator.gd")
 const NotebookEquipment = preload("res://scripts/campus/items/equipment_configuration.gd")
+const CalculatorSupplies = preload("res://scripts/campus/dorms/authority/persistent_dorm.gd")
 var game: Node
 var school: Node
 var screen: PanelContainer
@@ -32,9 +33,13 @@ var pencil_mode := false
 var pencil_color := Color("263743")
 var pencil_width := 2.0
 var eraser_radius := 12.0
-var calculator_state := ""
-var calc_saved := {}
+var calculator_selector: OptionButton
+var selected_calculator_id := ""
+var mounted_calculator_id := ""
+var calculator_choices: Array[Dictionary]=[]
+var calculator_states := {}
 var drawer_saved := {}
+var calculator_owner := ""
 var annotation_layer: Control
 var paper_tool := "answer"
 var view_states := {}
@@ -87,7 +92,9 @@ func _clear() -> void:
 	remember_view()
 	reader_generation+=1
 	panning=false
-	if is_instance_valid(calculator_drawer):calculator_drawer.queue_free();calculator_drawer=null
+	_unmount_paper_calculator()
+	calculator_selector=null
+	calculator_choices.clear()
 	if is_instance_valid(tool_case):tool_case.get_parent().queue_free();tool_case=null
 	Input.set_custom_mouse_cursor(null,Input.CURSOR_ARROW)
 	active_cursor_tool="answer"
@@ -322,24 +329,121 @@ func _sync_notebook_ruling(paper: Dictionary) -> void:
 		page_type_control.select(NotebookEquipment.NOTEBOOK_PAGE_TYPES.find(ruling))
 		page_type_control.disabled=not _editable(paper)
 
-func _build_reader() -> void:
-	if is_instance_valid(calculator_widget):
-		calculator_state=calculator_widget.display.text
-		calc_saved={"answer_source":calculator_widget.answer_source,"answer":calculator_widget.answer,"memory":calculator_widget.memory,"result":calculator_widget.result.text}
+func _calculator_policy_allows(paper: Dictionary) -> bool:
+	return not str(paper.project.get("course_id","")).begins_with("MTH") or bool(paper.get("math_policy",{}).get("calculator_allowed",false))
+
+func _unmount_paper_calculator() -> void:
+	if is_instance_valid(calculator_widget) and not mounted_calculator_id.is_empty():
 		var entry=calculator_widget.display
+		var saved := {"text":entry.text,"answer_source":calculator_widget.answer_source,"answer":calculator_widget.answer,"memory":calculator_widget.memory,"result":calculator_widget.result.text,"pending_number":calculator_widget.pending_number,"pending_operator":calculator_widget.pending_operator,"replace_number":calculator_widget.replace_number,"graph_mode":calculator_widget.graph_mode}
 		if calculator_widget.equation_enabled:
-			calc_saved.equation_caret=entry.caret_state()
-			calc_saved.result_visible=calculator_widget.result.visible or calculator_widget.result_equation.visible
+			saved.equation_caret=entry.caret_state()
+			saved.result_visible=calculator_widget.result.visible or calculator_widget.result_equation.visible
 		else:
-			calc_saved.merge({"caret":entry.caret_column,"selection_begin":entry.get_selection_from_column() if entry.has_selection() else -1,"selection_end":entry.get_selection_to_column() if entry.has_selection() else -1})
-		calc_saved.merge({"pending_number":calculator_widget.pending_number,"pending_operator":calculator_widget.pending_operator,"replace_number":calculator_widget.replace_number})
-	if is_instance_valid(calculator_drawer) and calculator_drawer.has_method("snapshot_state"):drawer_saved=calculator_drawer.snapshot_state()
+			saved.merge({"caret":entry.caret_column,"selection_begin":entry.get_selection_from_column() if entry.has_selection() else -1,"selection_end":entry.get_selection_to_column() if entry.has_selection() else -1})
+		if is_instance_valid(calculator_widget.finance_help):saved.finance_help=calculator_widget.finance_help.text
+		calculator_states[mounted_calculator_id]=saved
+	if is_instance_valid(calculator_drawer):
+		drawer_saved=calculator_drawer.snapshot_state()
+		calculator_drawer.hide()
+		# Remove immediately so old controls cannot receive input or cover the new drawer.
+		surface.remove_child(calculator_drawer)
+		calculator_drawer.queue_free()
+	calculator_drawer=null
+	calculator_widget=null
+	calculator=null
+	mounted_calculator_id=""
+
+func _mount_paper_calculator(id: String, reveal: bool = false) -> void:
+	if id==mounted_calculator_id and is_instance_valid(calculator_widget):return
+	_unmount_paper_calculator()
+	if id.is_empty():return
+	calculator_widget=preload("res://scripts/scientific_calculator.gd").new()
+	calculator_widget.model=CalculatorSupplies.Keypad.model_for(id)
+	calculator_widget.graph_storage_key=id
+	calculator_widget.equipment_options=CalculatorSupplies.supply_configuration(game.electronics.profile.data.get("dorm",{}),id)
+	calculator_drawer=preload("res://scripts/ui/paper_workspace/calculator/drawer.gd").new()
+	surface.add_child(calculator_drawer)
+	calculator_drawer.configure(calculator_widget)
+	mounted_calculator_id=id
+	var entry=calculator_widget.display
+	calculator=entry
+	var saved: Dictionary=calculator_states.get(id,{})
+	if not saved.is_empty():
+		var expression := str(saved.get("text",""))
+		entry.text=expression
+		calculator_widget.answer=saved.answer
+		calculator_widget.memory=saved.memory
+		calculator_widget.memory_label.visible=calculator_widget.memory!=0
+		calculator_widget.pending_number=saved.get("pending_number",0.0)
+		calculator_widget.pending_operator=saved.get("pending_operator","")
+		calculator_widget.replace_number=saved.get("replace_number",expression.is_empty())
+		if calculator_widget.equation_enabled:
+			entry.restore_caret(saved.get("equation_caret",{}))
+			if saved.get("result_visible",false):calculator_widget._display_calculation({"text":saved.result})
+			calculator_widget.answer_source=saved.get("answer_source","0")
+			calculator_widget._refresh_isolation()
+		else:
+			calculator_widget.result.text=saved.result
+			entry.caret_column=clampi(int(saved.get("caret",expression.length())),0,expression.length())
+			if int(saved.get("selection_begin",-1))>=0:entry.select(int(saved.selection_begin),int(saved.selection_end))
+		if is_instance_valid(calculator_widget.finance_help) and saved.has("finance_help"):
+			calculator_widget.finance_help.text=saved.finance_help
+			calculator_widget.finance_help.tooltip_text=saved.finance_help
+		var graph_mode := int(saved.get("graph_mode",-1))
+		if graph_mode in calculator_widget.graph_modes:
+			for step in calculator_widget.graph_modes.size():
+				calculator_widget._cycle_graph_mode()
+				if calculator_widget.graph_mode==graph_mode:break
+	var state := drawer_saved.duplicate(true)
+	if reveal:
+		state.revealed=true
+		state.keyboard_open=true
+	if not state.is_empty():calculator_drawer.restore_state(state)
+
+func _refresh_calculators(paper: Dictionary) -> void:
+	if not is_instance_valid(calculator_selector):return
+	var available: Array[Dictionary]=game.hotbar.calculator_slots()
+	var available_ids: Array=available.map(func(choice):return str(choice.id))
+	if selected_calculator_id not in available_ids:
+		selected_calculator_id=str(available[0].id) if not available.is_empty() else ""
+	var choices: Array[Dictionary]=available if _calculator_policy_allows(paper) else []
+	if choices!=calculator_choices:
+		calculator_choices=choices
+		calculator_selector.clear()
+		for choice in choices:
+			var key := str(choice.id)
+			calculator_selector.add_item("%d · %s"%[int(choice.slot)+1,CalculatorSupplies.supply_title(key)])
+			calculator_selector.set_item_metadata(calculator_selector.item_count-1,key)
+	calculator_selector.visible=choices.size()>1
+	for index in choices.size():
+		if str(choices[index].id)==selected_calculator_id:
+			calculator_selector.select(index)
+			break
+	var target := selected_calculator_id if not choices.is_empty() else ""
+	if target!=mounted_calculator_id:_mount_paper_calculator(target)
+
+func _calculator_selected(index: int) -> void:
+	if not reading or not screen.visible or not school.papers.has(document_id) or not is_instance_valid(calculator_selector):return
+	if index not in range(calculator_selector.item_count):return
+	var id := str(calculator_selector.get_item_metadata(index))
+	var paper: Dictionary=school.papers[document_id]
+	if not _calculator_policy_allows(paper):return
+	if not game.hotbar.calculator_slots().any(func(choice):return str(choice.id)==id):return
+	selected_calculator_id=id
+	_mount_paper_calculator(id,true)
+
+func _build_reader() -> void:
 	_clear()
 	if not school.papers.has(document_id):close();return
 	var paper: Dictionary=_reader_copy(school.papers[document_id])
 	var pencil_case_carried: bool = game.hotbar.has_item("pencil_case")
-	var carried_calculator: String = game.hotbar.calculator_type()
-	var calculator_carried := not carried_calculator.is_empty()
+	var owner_key := str(game.characters.selected)
+	if calculator_owner!=owner_key:
+		calculator_owner=owner_key
+		calculator_states.clear()
+		drawer_saved.clear()
+		selected_calculator_id=""
 	if not pencil_case_carried or not _can_mark(paper):
 		pencil_mode=false
 		paper_tool="answer"
@@ -389,6 +493,14 @@ func _build_reader() -> void:
 			# Display the authoritative type until a remote request is acknowledged.
 			if _reader_current(generation,source_id):_sync_notebook_ruling(school.papers[source_id]))
 		toolbar.add_child(page_type_control)
+	calculator_selector=OptionButton.new()
+	calculator_selector.name="PaperCalculatorSelector"
+	calculator_selector.custom_minimum_size=Vector2(180,40)
+	calculator_selector.tooltip_text="Choose a calculator from your hotbar"
+	calculator_selector.accessibility_name="Calculator from hotbar"
+	calculator_selector.hide()
+	calculator_selector.item_selected.connect(_calculator_selected)
+	toolbar.add_child(calculator_selector)
 	view_zoom=float(view_states.get(_reader_key(paper),{}).get("zoom",1.0))
 	zoom_control = MenuButton.new()
 	zoom_control.text = "%d%%" % roundi(view_zoom * 100.0)
@@ -466,40 +578,7 @@ func _build_reader() -> void:
 			school.request({"op":"lesson_check" if checking else "lesson_retry","id":document_id})
 			page_index=school.page_count(paper)-1 if checking else int(paper.project.get("lesson_stages",[]).size()) if str(paper.project.get("course_id","")).begins_with("MTH") else school.page_count(paper)-2
 			_build_reader())
-	var calculator_allowed := calculator_carried and (not str(paper.project.get("course_id","")).begins_with("MTH") or bool(paper.get("math_policy",{}).get("calculator_allowed",false)))
-	calculator_widget=preload("res://scripts/scientific_calculator.gd").new()
-	const Supplies = preload("res://scripts/campus/dorms/authority/persistent_dorm.gd")
-	calculator_widget.model=Supplies.Keypad.model_for(carried_calculator) if calculator_carried else "calculator"
-	if calculator_carried:
-		calculator_widget.graph_storage_key=carried_calculator
-		calculator_widget.equipment_options=Supplies.supply_configuration(game.electronics.profile.data.get("dorm",{}),carried_calculator)
-	if calculator_allowed:
-		calculator_drawer=load("res://scripts/ui/paper_workspace/calculator/drawer.gd").new();surface.add_child(calculator_drawer);calculator_drawer.configure(calculator_widget)
-		if not drawer_saved.is_empty():calculator_drawer.restore_state(drawer_saved)
-	else:
-		calculator_widget.free()
-		calculator_widget=null
-		calculator=null
-	if calculator_allowed:
-		var entry=calculator_widget.display
-		calculator=entry
-		entry.text=calculator_state
-		if not calc_saved.is_empty():
-			calculator_widget.answer=calc_saved.answer
-			calculator_widget.memory=calc_saved.memory
-			calculator_widget.memory_label.visible=calculator_widget.memory!=0
-			calculator_widget.pending_number=calc_saved.get("pending_number",0.0)
-			calculator_widget.pending_operator=calc_saved.get("pending_operator","")
-			calculator_widget.replace_number=calc_saved.get("replace_number",calculator_state.is_empty())
-			if calculator_widget.equation_enabled:
-				entry.restore_caret(calc_saved.get("equation_caret",{}))
-				if calc_saved.get("result_visible",false):calculator_widget._display_calculation({"text":calc_saved.result})
-				calculator_widget.answer_source=calc_saved.get("answer_source","0")
-				calculator_widget._refresh_isolation()
-			else:
-				calculator_widget.result.text=calc_saved.result
-				entry.caret_column=clampi(int(calc_saved.get("caret",calculator_state.length())),0,calculator_state.length())
-				if int(calc_saved.get("selection_begin",-1))>=0:entry.select(int(calc_saved.selection_begin),int(calc_saved.selection_end))
+	_refresh_calculators(paper)
 	if not paper.lesson and paper.owner==multiplayer.get_unique_id() and _editable(paper):
 		_button(toolbar,"Submit test",func():flush();school.request({"op":"submit","id":document_id});close())
 		if paper.project.get("kind","")=="lab":
@@ -740,6 +819,7 @@ func _process(delta: float) -> void:
 	if reading and screen.visible and is_instance_valid(workspace_view):view_zoom=workspace_view.zoom
 	if reading and screen.visible and is_instance_valid(save_status) and school.papers.has(document_id):
 		var current_paper: Dictionary=school.papers[document_id]
+		_refresh_calculators(current_paper)
 		save_status.text = "Grading needs retry" if current_paper.get("grading_retry_paused",false) else "Awaiting grading" if current_paper.get("grading_pending",false) else ("Autosaved" if pending.is_empty() else "Saving…") if _editable(current_paper) else "Notes only" if _can_mark(current_paper) else "Read only"
 	var cursor_tool := "answer"
 	if reading and screen.visible and is_instance_valid(tool_case) and is_instance_valid(page_view) and paper_tool in ["pencil","eraser","text","equation"]:
