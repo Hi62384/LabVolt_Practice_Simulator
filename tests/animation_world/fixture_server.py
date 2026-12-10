@@ -423,6 +423,17 @@ class Handler(BaseHTTPRequestHandler):
                 if context["mode"] == "topic":
                     narration = "A bright marker moves along a straight path. Its position changes as time passes."
                 sentences = [part.strip() for part in re.split(r"(?<=[.!?])\s+", narration) if part.strip()]
+                if narration.startswith("In a copper conductor, mobile electrons"):
+                    # Reproduce the live schema failure with a natural plural
+                    # carrier spelling. The compiler, not a second request,
+                    # must normalize it and preserve the exact script.
+                    return self.text({"title": "Mobile electrons in copper",
+                                      "objects": [{"id": "wire", "shape": "path", "size": [5, .3],
+                                                   "points": [[-2.5, 0], [2.5, 0]], "material": "copper"},
+                                                  {"id": "mobile", "shape": "particles", "route": "wire",
+                                                   "carrier": "electrons", "motion": "flowing", "count": 24}],
+                                      "beats": [{"say": sentence, "focus": ["wire", "mobile"], "intent": "continuous"}
+                                                for sentence in sentences]})
                 beats = []
                 for index, sentence in enumerate(sentences):
                     beats.append({"say": sentence, "focus": ["track", "marker"], "intent": "process",

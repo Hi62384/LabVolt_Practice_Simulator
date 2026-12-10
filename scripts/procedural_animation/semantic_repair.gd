@@ -2,6 +2,7 @@ extends RefCounted
 ## Deterministic presentation aliases and exact-field semantic repair.
 ## No repair can award approval. The complete replacement scene is validated
 ## again, and a reviewer must independently approve it.
+const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
 const MAX_PATCH_FIELDS:=8
 const OBJECT_FIELDS:=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","asset","pivot","drive","overlay","legend"]
 const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","pivot","skin","petals","wings"]
@@ -38,6 +39,14 @@ static func normalize(source: Dictionary) -> Dictionary:
 				object.shape="sphere";_record(changes,field+".shape","centered_circle_alias")
 			if object.get("shape")=="particle":
 				object.shape="sphere";_record(changes,field+".shape","single_particle_glyph")
+			if object.get("shape")=="particles":
+				for property in ["carrier","motion"]:
+					if not object.has(property):continue
+					var before: Variant=object[property]
+					var canonical: Variant=Authoring.particle_alias(property,before)
+					if canonical!=before:
+						object[property]=canonical
+						changes.append({"field":field+"."+property,"kind":"particle_vocabulary_alias","before":before,"after":canonical})
 			if object.get("align")=="center" and (object.has("inside") or object.has("around")):
 				object.erase("align");_record(changes,field+".align","implicit_center_alignment")
 			if object.get("distribute") is String and str(object.distribute).begins_with("around ") and not object.has("around") and not ["inside","attach","beside","above","below","left","right"].any(func(name):return object.has(name)):

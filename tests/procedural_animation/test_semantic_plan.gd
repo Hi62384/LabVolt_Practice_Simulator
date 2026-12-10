@@ -256,7 +256,7 @@ func test_shared_plot_and_assets() -> void:
 
 func test_benchmarks() -> void:
 	var records: Array=[]
-	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene(),particle_scene()]:
 		var fresh: Dictionary=source.duplicate(true)
 		fresh.title=str(fresh.title)+" (benchmark)"
 		var started:=Time.get_ticks_usec()
@@ -347,6 +347,54 @@ func test_rigid_grasp() -> void:
 	invalid=source.duplicate(true);invalid.beats[2].actions.append({"op":"move","target":"panel/cargo","direction":"right","distance":1.})
 	check(not Semantic.compile(invalid).get("ok",false),"Competing held-object transforms are rejected")
 
+static func particle_scene(carrier: Variant="electrons") -> Dictionary:
+	return {"title":"Mobile electrons in a conductor","objects":[{"id":"copper","shape":"rectangle","size":[5,1.2],"material":"copper"},{"id":"mobile_electrons","shape":"particles","inside":"copper","size":[4.6,.85],"carrier":carrier,"motion":"flowing","count":24,"rate":.18}],"beats":[{"say":"In a copper conductor, mobile electrons can move through the metal.","focus":["copper","mobile_electrons"],"intent":"continuous","annotations":[{"target":"mobile_electrons","text":"Mobile electrons"}]}]}
+
+func test_particle_contract() -> void:
+	var source:=particle_scene()
+	var built:=compile_fixture(source)
+	if not built.is_empty():
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Generated electron field loads through production playback")
+		var body_id: String=built.receipt.identities.mobile_electrons.body
+		var item: Dictionary=player.objects[body_id]
+		check(item.carrier=="electron" and item.motion=="flow" and int(item.count)==24,"Plural carrier and motion aliases preserve particle identity and count")
+		check(built.semantic_source.objects[1].carrier=="electron" and built.receipt.source_normalizations.size()>=2,"Alias repair is recorded without another AI request")
+		player.seek(.2)
+		var before: Array=player.particle_samples(item)
+		player.seek(1.)
+		check(before!=player.particle_samples(item),"Electron field actually moves")
+		player.seek(.2)
+		check(before==player.particle_samples(item),"Electron motion is deterministic under seeking")
+	for pair in [[" Electron ","electron"],["free_electrons","electron"],["conduction electrons","electron"],["charge packets","packet"],["dots","particle"]]:
+		var result:=Semantic.compile(particle_scene(pair[0]))
+		check(result.get("ok",false) and result.get("semantic_source",{}).get("objects",[{},{}])[1].get("carrier")==pair[1],"Supported unambiguous alias: "+str(pair[0]))
+	for invalid in ["ion","protons","charge",42,{"kind":"electron"}]:
+		var bad:=particle_scene(invalid)
+		var rejected:=Semantic.compile(bad)
+		check(not rejected.get("ok",false) and rejected.get("field")=="objects[1].carrier","Unsupported carrier reports exact authored field: "+str(invalid))
+		var scope:=SemanticRepair.compiler_scope(bad,str(rejected.get("field","")),str(rejected.get("error","")))
+		check(scope.size()==1 and scope[0].target=={"section":"object","id":"mobile_electrons","field":"carrier"},"Compiler repair is scoped to the offending carrier")
+	var routed: Dictionary={"title":"Routed electron motion","objects":[{"id":"wire","shape":"path","size":[5,.3],"points":[[-2.5,0],[2.5,0]]},{"id":"mobile","shape":"particles","route":"wire","carrier":"free electrons","count":12}],"beats":[{"say":"Mobile electrons are represented along a conducting path.","focus":["wire","mobile"],"intent":"continuous"}]}
+	var route_result:=Semantic.compile(routed)
+	check(route_result.get("ok",false),"Named route defaults to directed flow instead of invalid thermal motion: "+str(route_result.get("error","")))
+	if route_result.get("ok",false):
+		var items: Array=route_result.slide.elements[0].scene.objects.filter(func(o):return o.type=="particles")
+		check(items.size()==1 and items[0].motion=="flow" and items[0].carrier=="electron","Routed particles inherit their declared path")
+	routed.objects[1].motion="thermal"
+	check(Semantic.compile(routed).get("field","")=="objects[1].motion","Explicit thermal and route conflict is not silently reinterpreted")
+	var raw: Dictionary={"version":2,"title":"Electron measurement","duration":4.,"objects":[{"id":"e","type":"particles","motion":"flow","carrier":"electrons","points":[[20,60],[480,60]],"count":4,"rate":.2}],"measurements":[{"id":"charge","type":"crossings","source":"e","at":.5,"start":0.,"end":4.,"direction":"total","weight":1.602176634e-19,"unit":"C"}]}
+	var canonical:=Document.compile(raw)
+	check(canonical.get("ok",false),"Direct renderer source accepts the same electron alias: "+str(canonical.get("error","")))
+	if canonical.get("ok",false):check(canonical.scene.objects[0].carrier=="electron","Direct compiler canonicalizes electron semantics before validation")
+	raw.measurements[0].weight=1.
+	check(not Document.compile(raw).get("ok",false),"Plural electron spelling cannot bypass physical charge magnitude validation")
+	raw.objects[0].carrier="particle"
+	check(not Document.compile(raw).get("ok",false),"Generic particle markers cannot be counted as coulombs")
+	raw.objects[0].carrier="ion"
+	var invalid_runtime:=Document.compile(raw)
+	check(not invalid_runtime.get("ok",false) and invalid_runtime.get("issues",[{}])[0].get("code")=="invalid_charge_carrier","Direct runtime error identifies invalid carrier field")
+
 func test_native_mesh_cache() -> void:
 	var geometry: Script=preload("res://scripts/procedural_animation/spatial_geometry.gd")
 	for kind in ["sphere","cylinder","cone","box","torus","vector"]:
@@ -363,7 +411,7 @@ func native_frames() -> void:
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
 	if path.is_empty():return
 	test_native_mesh_cache()
-	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene()]:
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene(),particle_scene()]:
 		var compiled:=Semantic.compile(source)
 		if not compiled.ok:continue
 		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
@@ -391,7 +439,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

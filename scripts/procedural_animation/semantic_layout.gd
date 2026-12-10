@@ -140,7 +140,11 @@ static func _sample_window(player: RefCounted,focus: Array,start: float,finish: 
 
 static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Array,records: Dictionary,has_annotations: bool,beat_seconds: float,spatial_ids: Array=[],automatic_native_views: Array=[],graph_planes: Dictionary={}) -> Dictionary:
 	var player:=Player.new()
-	if not player.load_scene(scene):return _fail(str(Document.compile(scene).get("error","Cannot evaluate the scene.")))
+	if not player.load_scene(scene):
+		var invalid:=Document.compile(scene)
+		# Preserve structured validation evidence instead of misreporting
+		# invalid input as a geometry/layout problem.
+		return {"ok":false,"error":str(invalid.get("error","Cannot evaluate the scene.")),"phase":"structure","issues":invalid.get("issues",[])}
 	var times:=_times(player,beats,beat_seconds)
 	var by_id: Dictionary={}
 	for item: Dictionary in scene.objects:by_id[item.id]=item

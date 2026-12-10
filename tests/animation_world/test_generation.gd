@@ -316,6 +316,17 @@ func run() -> void:
 	var request_count: int=(await requests()).size()
 	var escaped: Dictionary=await Generation.generate(client,"\\".repeat(4000))
 	check(not escaped.ok and (await requests()).size()==request_count and not escaped.minisegments.size(),"Pathological escaped input reports prompt-budget failure before HTTP; no silent truncation")
+	# Actual HTTP regression for the reported live "Invalid charge carrier".
+	var electron_script: String="In a copper conductor, mobile electrons are free to move through the metal. The coulomb is the unit of electric charge."
+	var electrons: Dictionary=await Generation.generate(client,electron_script,"segment",Callable(),Callable(),{"semantic_authoring":true})
+	check(electrons.get("ok",false),"Generated plural electron carrier compiles and passes fixture review: "+str(electrons.get("error","")))
+	var electron_report: Dictionary=electrons.get("diagnostics",{})
+	check(electron_report.get("semantic_compile_attempts",[]).size()==1 and electron_report.get("requests",[]).map(func(row):return row.purpose)==["teaching_content","segment_review"],"Electron vocabulary normalization avoids a second composition request")
+	if electrons.get("ok",false):
+		check(electrons.narration==electron_script,"Electron animation preserves exact submitted narration")
+		var objects: Array=electrons.minisegments[0].slide_document.elements[0].scene.objects
+		var particles: Array=objects.filter(func(row):return row.type=="particles")
+		check(particles.size()==1 and particles[0].carrier=="electron" and particles[0].motion=="flow" and int(particles[0].count)==24,"Production scene contains the real canonical electron field")
 	client.queue_free();await process_frame;await process_frame
 	print("ANIMATION_WORLD_GENERATION ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
 	quit(0 if failures.is_empty() else 1)
