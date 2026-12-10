@@ -51,6 +51,11 @@ var auto_fit:=true
 var tool:="select"
 var material_id:="softwood"
 var snap_enabled:=true
+var surface_center_snap:=false
+var marquee_active:=false
+var marquee_origin:=Vector2.ZERO
+var marquee_end:=Vector2.ZERO
+var marquee_base: Array=[]
 var obstruct_enabled:=true
 var placement_multiplier:=1.0
 var ghost_art: Node3D
@@ -473,6 +478,10 @@ func _draw_box(part: Dictionary,color: Color) -> void:
 func _draw_overlay() -> void:
 	if thumbnail_mode or inspection_only or not is_instance_valid(camera):return
 	_draw_wire_overlay()
+	if marquee_active:
+		var box:=Rect2(marquee_origin,marquee_end-marquee_origin).abs()
+		overlay.draw_rect(box,Color(.30,.85,.78,.16))
+		overlay.draw_rect(box,Color("61e0d1"),false,1.5)
 	if workspace=="simulate":
 		for id in selection:
 			var simulated:=_display_part(id)
@@ -565,7 +574,7 @@ func _ray(at: Vector2) -> Array:
 
 func _placement(at: Vector2,prototype: Dictionary,excluded: Array=[],align:=true) -> Dictionary:
 	var ray:=_ray(at)
-	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align,obstruct_enabled)
+	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align,obstruct_enabled,surface_center_snap)
 
 func _preview_materials(node: Node) -> void:
 	if node is MeshInstance3D:
@@ -893,6 +902,8 @@ func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 	return result
 
 func cancel_action() -> bool:
+	if marquee_active:
+		marquee_active=false;overlay.queue_redraw();return true
 	var had_wire:=not wire_start.is_empty() or not wire_drag.is_empty()
 	var had_edit:=dragging or not ghost.is_empty() or had_wire
 	wire_start.clear()
@@ -915,12 +926,33 @@ func cancel_action() -> bool:
 	if had_edit:feedback.emit("Canceled")
 	return true
 
+func _finish_marquee(at: Vector2,add: bool,toggle: bool) -> void:
+	var rect:=Rect2(marquee_origin,at-marquee_origin).abs()
+	var hits: Array=[]
+	if marquee_origin.distance_to(at)>4.0:
+		for part in blueprint.parts:
+			var center:=P.center(part)
+			if camera.is_position_behind(center):continue
+			var bounds:=P.world_bounds(part)
+			var projected:=Rect2(camera.unproject_position(center),Vector2.ZERO)
+			for i in 8:
+				var corner:=bounds.get_endpoint(i)
+				if not camera.is_position_behind(corner):projected=projected.expand(camera.unproject_position(corner))
+			if rect.intersects(projected,true):hits.append(part.id)
+	selection=marquee_base.duplicate() if add or toggle else []
+	for id in P.expand_rigid(blueprint,hits):
+		if toggle and id in marquee_base:selection.erase(id)
+		elif id not in selection:selection.append(id)
+	selection=P.expand_rigid(blueprint,selection)
+	selection_changed.emit(selection.duplicate())
+	overlay.queue_redraw()
+
 func _gui_input(event: InputEvent) -> void:
 	if thumbnail_mode or locked:return
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
-				if event.pressed and (pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty()) and cancel_action():accept_event();return
+				if event.pressed and (marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty()) and cancel_action():accept_event();return
 				if event.pressed:_clear_ghost();overlay.queue_redraw()
 				orbiting=event.pressed
 			MOUSE_BUTTON_MIDDLE:panning=event.pressed
@@ -952,8 +984,12 @@ func _gui_input(event: InputEvent) -> void:
 					if handle.is_empty():
 						var ray:=_ray(event.position)
 						var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+						if hit.is_empty() and tool=="select":
+							marquee_active=true;marquee_origin=event.position;marquee_end=event.position
+							marquee_base=selection.duplicate()
+							overlay.queue_redraw();accept_event();return
 						if hit.is_empty():selection.clear()
-						elif event.shift_pressed:
+						elif event.shift_pressed or event.ctrl_pressed:
 							if hit.id in selection:
 								var remove:=P.expand_rigid(blueprint,[hit.id])
 								selection=selection.filter(func(id):return id not in remove)
@@ -977,6 +1013,9 @@ func _gui_input(event: InputEvent) -> void:
 					drag_camera_basis=camera.global_basis
 					drag_trackball_center=camera.unproject_position(_pivot(start))
 					drag_trackball_radius=clampf(_ring_radius()/_world_for_pixels(_pivot(start),1.0),55.0,240.0)
+				elif marquee_active:
+					marquee_active=false
+					_finish_marquee(event.position,event.shift_pressed,event.ctrl_pressed)
 				elif pressed:
 					var commit: Dictionary={}
 					if dragging and proposal_dirty and proposal_error.is_empty():commit=P.with_contacts(proposed)
@@ -1005,6 +1044,8 @@ func _gui_input(event: InputEvent) -> void:
 			hovered_terminal=_terminal_at(event.position)
 			if not wire_drag.is_empty():_move_wire_bend(event.position)
 			overlay.queue_redraw()
+		elif marquee_active:
+			marquee_end=event.position;overlay.queue_redraw()
 		elif pressed:
 			if dragging or press_at.distance_to(event.position)>5.0:
 				dragging=true

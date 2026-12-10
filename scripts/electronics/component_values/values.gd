@@ -237,7 +237,7 @@ static func fields(entry: Dictionary) -> Dictionary:
 		if kind=="pot":
 			out.minimum={"label":"Minimum resistance","unit":unit,"minimum":0.0,"maximum":1e9,"default":entry.get("minimum",0.0)}
 			out.steps={"label":"Number of steps","unit":"","minimum":1.0,"maximum":100.0,"default":entry.get("steps",20)}
-		out.value={"label":"Maximum resistance" if kind=="pot" else "Nominal value","unit":unit,"minimum":minimum,"maximum":1e9,"default":entry.get("value",0.0)}
+		out.value={"label":"Maximum resistance" if kind=="pot" else "Battery voltage" if kind=="V" else "Nominal value","unit":unit,"minimum":minimum,"maximum":1e9,"default":entry.get("value",0.0)}
 	for key in PARAMETERS:
 		# Only parameters consumed by the existing worker/base model are editable.
 		if not entry.has(key):continue
@@ -332,7 +332,9 @@ static func configure(base_id: String, settings: Variant, catalog: Dictionary) -
 	if entry.get("kind","")=="io_slider" and float(entry.minimum)>float(entry.value):return fail("Minimum exceeds maximum")
 	if entry.get("kind","")=="photoresistor" and float(entry.light_resistance)>float(entry.dark_resistance):return fail("Bright-light resistance must not exceed dark resistance")
 	if entry.get("kind","")=="io_relay" and float(entry.release_voltage)>float(entry.pickup_voltage):return fail("Relay release voltage must not exceed pickup voltage")
-	if entry.get("kind","")=="portable_source" and entry.get("source_mode","") in ["battery_adjustable","battery_generator_adjustable"] and float(entry.minimum)>float(entry.value):return fail("Minimum exceeds maximum")
+	if entry.get("kind","")=="portable_source" and entry.get("source_mode","") in ["battery_adjustable","battery_generator_adjustable"]:
+		if float(entry.minimum)>float(entry.value):return fail("Minimum exceeds maximum")
+		entry.maximum=entry.value
 	if entry.get("kind","") in ["D","LED"]:entry.value=entry.get("vf",entry.get("value",0.0))
 	if entry.has("vmin") and entry.has("vmax") and float(entry.vmin)>float(entry.vmax):return fail("Minimum supply exceeds maximum supply")
 	if entry.has("release") and entry.has("pickup") and float(entry.release)>float(entry.pickup):return fail("Relay release exceeds pickup current")

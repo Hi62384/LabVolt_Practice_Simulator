@@ -93,8 +93,9 @@ func _run() -> void:
 	root.size=Vector2i(1280,800)
 	for frame in 4:await process_frame
 	editor._choose_catalogue("battery")
+	var prototype_before: Dictionary=editor.view.prototype.duplicate(true)
 	editor._functional_change("value",8.0)
-	check(is_equal_approx(float(E.entry(editor.view.prototype).value),8.0),"electrical prototype rating configured before placement")
+	check(editor.view.prototype==prototype_before and editor.numeric_fields.is_empty(),"library prototype ratings are read-only before placement")
 	check(editor.active_buttons.keys().size()==5 and editor.active_buttons.has("scale"),"five construction tools; wire is separate")
 	editor._tool("scale")
 	check(editor.view.tool=="scale","scale mode is reachable")

@@ -161,7 +161,7 @@ static func schema(part: Dictionary) -> Array:
 	var p:=defaults(str(part.get("type","")))
 	var out: Array=[]
 	var definitions:={
-		"teeth":["Teeth",3,256,1,"",true],"module":["Tooth module",0.00005,0.05,0.0001,"m"],
+		"teeth":["Teeth",3,256,1,"",true],"module":["Tooth spacing (module)",0.00005,0.05,0.0001,"m"],
 		"face_width":["Face width",0.0001,2.0,0.001,"m"],"bore":["Bore radius",0.0,2.0,0.001,"m"],
 		"radius":["Radius",0.0001,2.0,0.001,"m"],"length":["Length",0.0001,10.0,0.001,"m"],
 		"height":["Rack backing height",0.0001,2.0,0.001,"m"],"travel":["Rack half travel",0.001,10.0,0.001,"m"],

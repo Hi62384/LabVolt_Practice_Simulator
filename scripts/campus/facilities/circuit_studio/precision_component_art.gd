@@ -109,14 +109,15 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 				for i in 4:box(root,size*Vector3(.055,.04,.52),COPPER,Vector3((i-1.5)*size.x*.12,size.y*.175,0))
 		control.name="Input";control.set_meta("rest",control.position)
 	elif family in ["V","portable_source"]:
-		box(root,size*Vector3(.74,.90,.78),Color("31556a"),Vector3(0,-size.y*.05,0))
-		box(root,size*Vector3(.74,.07,.8),COPPER,Vector3(0,size.y*.3,0))
+		box(root,size*Vector3(.74,.765,.78),Color("31556a"),Vector3(0,-size.y*.1175,0))
+		box(root,size*Vector3(.744,.07,.784),COPPER,Vector3(0,size.y*.3,0))
+		box(root,size*Vector3(.74,.065,.78),Color("31556a"),Vector3(0,size.y*.3675,0))
 		for side in [-1.0,1.0]:
 			cylinder(root,size.y*.08,minf(size.x,size.z)*.10,METAL,Vector3(side*size.x*.24,size.y*.40,0))
 		if family=="portable_source":
 			box(root,size*Vector3(.26,.06,.32),Color("182b36"),Vector3(0,size.y*.41,-size.z*.18))
 			cylinder(root,size.y*.10,minf(size.x,size.z)*.09,Color("d8a863"),Vector3(0,size.y*.4,size.z*.22))
-		mark(root,E.Values.format_value(float(model.get("value",5.0)),"V"),Vector3(0,size.y*.43,0),size.x*.085)
+		mark(root,E.Values.format_slider_value(float(model.get("value",5.0)),"V"),Vector3(0,size.y*.43,0),size.x*.085)
 	elif family in ["buzzer","piezo"]:
 		var radius:=minf(size.x,size.z)*.42
 		cylinder(root,size.y*.90,radius,DARK,Vector3(0,-size.y*.05,0))
