@@ -211,7 +211,9 @@ func _sync_nodes(parts: Array) -> void:
 				solid.material_override=StandardMaterial3D.new()
 				node=solid
 			elif part.get("type")=="electrical":node=ElectricalArt.create(part,_definitions())
-			else:node=MechanicalArt.build(part)
+			else:
+				node=MechanicalArt.build(part)
+				_add_actuator_terminals(node,part)
 			node.set_meta("art_signature",signature.duplicate(true))
 			scene.add_child(node)
 			nodes[id]=node
@@ -594,12 +596,23 @@ func _update_ghost_art() -> void:
 			var mesh:=BoxMesh.new();mesh.size=P.dimensions(ghost);solid.mesh=mesh
 			solid.material_override=M.surface(str(ghost.material));ghost_art=solid
 		elif ghost.type=="electrical":ghost_art=ElectricalArt.create(ghost,_definitions())
-		else:ghost_art=MechanicalArt.build(ghost)
+		else:
+			ghost_art=MechanicalArt.build(ghost)
+			_add_actuator_terminals(ghost_art,ghost)
 		ghost_signature=signature.duplicate(true)
 		_preview_materials(ghost_art)
 		scene.add_child(ghost_art)
 	ghost_art.transform=P.pose(ghost)
 	ghost_art.show()
+
+func _add_actuator_terminals(node: Node3D,part: Dictionary) -> void:
+	var dimensions:=P.dimensions(part)
+	var radius:=minf(dimensions.x,minf(dimensions.y,dimensions.z))*.025
+	for terminal in Electrical.terminals(part,_definitions()):
+		var at: Vector3=terminal.position
+		var pad:=ElectricalArt.sphere(node,radius*1.45,Color("d5bb85"),at)
+		pad.name="Terminal_"+str(terminal.id)
+		pad.set_meta("pin",terminal.id)
 
 func refresh_placement_preview() -> void:
 	if tool=="place" and preview_position_known:_placement_preview(preview_pointer)

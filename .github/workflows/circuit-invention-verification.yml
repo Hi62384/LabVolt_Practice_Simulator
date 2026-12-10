@@ -124,7 +124,7 @@ jobs:
           mkdir -p "$project/launcher" "$project/tools/kokoro"
           cp launcher/KokoroInstaller.cs launcher/kokoro-runtime.json "$project/launcher/"
           cp tools/kokoro/worker.py "$project/tools/kokoro/"
-          cp tests/campus/circuit_studio/precision_ui_smoke_test.gd "$project/tests/campus/circuit_studio/"
+          for name in precision_ui_smoke_test precision_electrical_test precision_catalogue_art_test; do cp "tests/campus/circuit_studio/$name.gd" "$project/tests/campus/circuit_studio/"; done
           printf '\n[dotnet]\nproject/assembly_name="CollegeSimulator"\n' >> "$project/project.godot"
           dotnet build "$project/CollegeSimulator.csproj" --configuration Debug
           curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot-mono.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_linux_x86_64.zip"
@@ -144,6 +144,13 @@ jobs:
           timeout 60s "$PRECISION_GODOT_MONO" --headless --path "$project" --script res://tests/campus/circuit_studio/precision_ui_smoke_test.gd 2>&1 | tee "$RUNNER_TEMP/precision-ui.log"
           grep -F 'PRECISION_UI_SMOKE PASS' "$RUNNER_TEMP/precision-ui.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/precision-ui.log"; then exit 1; fi
+          for pair in "precision_electrical_test:PRECISION_ELECTRICAL_PASS" "precision_catalogue_art_test:PRECISION_CATALOGUE_ART PASS"; do
+            name="${pair%%:*}"
+            marker="${pair#*:}"
+            timeout 90s "$PRECISION_GODOT_MONO" --headless --path "$project" --script "res://tests/campus/circuit_studio/$name.gd" 2>&1 | tee "$RUNNER_TEMP/$name.log"
+            grep -F "$marker" "$RUNNER_TEMP/$name.log"
+            if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/$name.log"; then exit 1; fi
+          done
   test:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -209,6 +216,7 @@ jobs:
             'tests/campus/circuit_studio/precision_model_test.gd' = 'PRECISION_MODEL PASS'
             'tests/campus/circuit_studio/precision_mechanics_test.gd' = 'PRECISION_MECHANICS_PASS'
             'tests/campus/circuit_studio/precision_electrical_test.gd' = 'PRECISION_ELECTRICAL_PASS'
+            'tests/campus/circuit_studio/precision_catalogue_art_test.gd' = 'PRECISION_CATALOGUE_ART PASS'
             'tests/campus/circuit_studio/precision_electrical_devices_test.gd' = 'PRECISION_ELECTRICAL_DEVICES_PASS'
             'tests/campus/circuit_studio/precision_coupling_test.gd' = 'PRECISION_COUPLING_PASS'
             'tests/campus/circuit_studio/precision_environment_test.gd' = 'PRECISION_ENVIRONMENT_PASS'
@@ -338,6 +346,16 @@ jobs:
           if (!$proc.WaitForExit(120000)) { $proc.Kill($true); throw 'Electromechanical native interaction test timed out' }
           if (Test-Path $log) { Get-Content $log -Tail 100 }
           if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_WORKSPACES_VISUAL PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'ERROR:' -Quiet)) { throw 'Electromechanical native interaction verification failed; inspect log and screenshots' }
+      - name: Render full component and material catalogue
+        if: github.ref_name == 'dev/invention-editor-overhaul-20261209'
+        shell: pwsh
+        run: |
+          $env:LABVOLT_PRECISION_VISUAL_DIR = "$env:RUNNER_TEMP/precision-visual"
+          $log = "$env:RUNNER_TEMP/precision-catalogue-native.log"
+          $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','res://tests/campus/circuit_studio/precision_catalogue_art_test.gd','--log-file',$log) -PassThru -NoNewWindow
+          if (!$proc.WaitForExit(180000)) { $proc.Kill($true); throw 'Catalogue rendering timed out' }
+          if (Test-Path $log) { Get-Content $log -Tail 60 }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_CATALOGUE_ART PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'ERROR:' -Quiet)) { throw 'Catalogue visual audit failed' }
       - name: Publish precision renderer evidence
         if: always() && (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability' || github.ref_name == 'dev/invention-editor-overhaul-20261209')
         uses: actions/upload-artifact@v4
@@ -347,6 +365,7 @@ jobs:
             ${{ runner.temp }}/precision-visual/*.png
             ${{ runner.temp }}/precision-native.log
             ${{ runner.temp }}/precision-workspaces-native.log
+            ${{ runner.temp }}/precision-catalogue-native.log
           if-no-files-found: ignore
 
       - name: Verify actual hosted and singleplayer startup with local relay

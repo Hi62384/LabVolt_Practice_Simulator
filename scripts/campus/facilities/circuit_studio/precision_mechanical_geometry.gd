@@ -242,11 +242,15 @@ static func build(part: Dictionary) -> Node3D:
 		"dc_motor","generator":
 			var center:=-float(p.shaft_length)*0.5
 			_add(root,_cylinder(float(p.radius),float(p.length)),metal,Vector3(0,center,0))
-			_add(root,_cylinder(float(p.radius)*1.03,float(p.length)*0.1),dark,Vector3(0,center-float(p.length)*0.45,0),"EndCap")
+			_add(root,_cylinder(float(p.radius),float(p.length)*0.1),dark,Vector3(0,center-float(p.length)*0.45,0),"EndCap")
+			_add(root,_cylinder(float(p.radius)*.96,float(p.length)*.07),steel,Vector3(0,center+float(p.length)*.455,0),"FrontCap")
+			_add(root,_cylinder(minf(float(p.radius)*.4,float(p.shaft_radius)*2.0),float(p.length)*.04),dark,Vector3(0,center+float(p.length)*.48,0),"BearingHousing")
 			_add(rotor,_cylinder(float(p.shaft_radius),float(p.shaft_length)),steel,Vector3(0,float(p.length)*0.5,0),"OutputShaft")
 			_add(rotor,_box(Vector3(float(p.shaft_radius)*0.8,float(p.shaft_length)*0.65,float(p.shaft_radius)*0.4)),dark,Vector3(float(p.shaft_radius)*0.58,float(p.length)*0.5,0),"ShaftKey")
 		"servo":
 			_add(root,_box(Vector3(float(p.radius)*2.0,float(p.length),float(p.radius)*1.5)),_mat(Color("366d90"),0.05),Vector3(0,-float(p.shaft_length)*0.5,0))
+			for side in [-1.0,1.0]:
+				_add(root,_box(Vector3(float(p.radius)*.18,float(p.length)*.84,float(p.radius)*1.35)),dark,Vector3(side*float(p.radius)*.84,-float(p.shaft_length)*.5,0),"HousingSeam")
 			_add(rotor,_cylinder(float(p.shaft_radius),float(p.shaft_length)),steel,Vector3(0,float(p.length)*0.5,0),"OutputShaft")
 			_add(rotor,_box(Vector3(float(p.radius)*1.8,float(p.shaft_length)*0.25,float(p.radius)*0.3)),_mat(Color("e4ecee"),0.05),Vector3(0,float(p.length)*0.5,0),"ServoHorn")
 		"hinge":
@@ -256,10 +260,10 @@ static func build(part: Dictionary) -> Node3D:
 			_add(rotor,_ring_mesh(float(p.radius),float(p.radius)*0.55,float(p.length)*0.46),metal,Vector3.ZERO,"MovingSleeve")
 		"bearing":
 			_add(root,mesh(part),dark)
-			_add(rotor,_ring_mesh(float(p.bore)*1.22,float(p.bore),float(p.length)*1.03),steel,Vector3.ZERO,"InnerRace")
+			_add(rotor,_ring_mesh(minf(float(p.radius),float(p.bore)*1.22),float(p.bore),float(p.length)),steel,Vector3.ZERO,"InnerRace")
 			for i in 10:
 				var sphere:=SphereMesh.new()
-				sphere.radius=(float(p.radius)-float(p.bore))*0.22
+				sphere.radius=minf((float(p.radius)-float(p.bore))*0.22,float(p.length)*.45)
 				sphere.height=sphere.radius*2.0
 				_add(root,sphere,steel,_point(lerpf(float(p.bore),float(p.radius),0.6),float(i)*TAU/10.0,0))
 		"coil","solenoid":
