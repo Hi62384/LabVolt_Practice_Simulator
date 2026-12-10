@@ -65,6 +65,37 @@ func check_source_map_privacy() -> void:
 	check(cleaned.semantic_compilation.object_source_map[0].semantic_name=="[redacted]","Credential-like strings remain redacted inside renderer source-map values")
 	check(Diagnostics.sanitize(sensitive,[]).semantic_compilation.object_source_map[0].semantic_name=="[redacted]","Export independently redacts sensitive source-map strings")
 
+class RecordedProvider extends Node:
+	var source: Dictionary={}
+	var requests:=0
+	func ready_for_class() -> bool:return true
+	func respond_lecture_content(prompt: String,_timeout: float,_output_limit: int,purpose: String,_guard: Callable) -> Dictionary:
+		requests+=1
+		if purpose=="segment_review":return {"ok":true,"text":JSON.stringify({"decisions":[{"id":"semantic_scene","valid":false,"reason":"Recorded playback is not independent scientific approval.","problem_type":"visual"}]})}
+		if prompt.begins_with("Repair only"):return {"ok":true,"text":JSON.stringify({"semantic_patch":[]})}
+		if requests==1:return {"ok":true,"text":JSON.stringify(source)}
+		return {"ok":false,"error":"Original recorded generation could not be repaired.","retryable":false}
+
+func test_recorded_workbench() -> void:
+	var cases: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_live_semantic_plans.json"))
+	check(cases is Array and cases.size()==8,"Recorded workbench fixture set")
+	if not cases is Array:return
+	for fixture: Dictionary in cases:
+		var provider:=RecordedProvider.new()
+		provider.source=fixture.plan
+		root.add_child(provider)
+		var script: String=" ".join(fixture.plan.beats.map(func(beat):return str(beat.say)))
+		var result:=await Generation.generate(provider,script,"segment",func():return true,Callable(),{"semantic_authoring":true})
+		check(result.get("playable_preview",false),fixture.plan.title+": actual workbench has a playable recovery")
+		check(not result.get("ok",false) and result.get("diagnostics",{}).get("coverage",{}).get("approved",0)==0,"Offline replay cannot award independent scientific approval")
+		check(result.get("narration","")==Generation.normalized_narration(script),fixture.plan.title+": workbench preserves complete script")
+		var previews: Array=result.get("preview_items",[])
+		check(not result.get("partial_preview",true) and Generation.normalized_narration(" ".join(previews.map(func(item):return str(item.narration))))==Generation.normalized_narration(script),fixture.plan.title+": all original narration plays with artwork")
+		check(provider.requests<=5,"Recorded recovery stays within provider request ceiling")
+		print("RECORDED_WORKBENCH "+JSON.stringify({"title":fixture.plan.title,"available":previews.size(),"complete":not result.get("partial_preview",true),"requests":provider.requests,"elapsed_ms":result.get("diagnostics",{}).get("elapsed_ms",0)}))
+		provider.queue_free()
+		await process_frame
+
 func run() -> void:
 	check_source_map_privacy()
 	create_timer(120.).timeout.connect(func():quit(1))
@@ -114,5 +145,6 @@ func run() -> void:
 	result=await Generation.generate(fixture,"Explain an atom.","topic",guard,Callable(),{"semantic_authoring":true})
 	check(not result.get("ok",false) and fixture.purposes.size()==1,"Provider unavailability is bounded without purchasing a legacy composition")
 	fixture.queue_free()
+	await test_recorded_workbench()
 	print("SEMANTIC_GENERATION "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

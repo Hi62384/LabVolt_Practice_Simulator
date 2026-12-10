@@ -1,5 +1,6 @@
 extends SceneTree
 const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const Recovery=preload("res://scripts/procedural_animation/semantic_recovery.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
@@ -529,9 +530,37 @@ func test_live_authoring_contract() -> void:
 		var rows: Array=built.slide.elements[0].scene.objects.filter(func(row):return row.id==marker)
 		check(rows.size()==1 and absf(float(rows[0].width))<.001 and float(rows[0].height)>0.,"Explicit vertical line endpoints survive compilation")
 
+func test_recorded_provider_plans() -> void:
+	var cases: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_live_semantic_plans.json"))
+	check(cases is Array and cases.size()==8,"All eight original provider plans are present")
+	if not cases is Array:return
+	var complete:=0
+	var direct:=0
+	for fixture: Dictionary in cases:
+		var plan: Dictionary=fixture.plan
+		var original:=JSON.stringify(plan)
+		var script: String=" ".join(plan.beats.map(func(beat):return str(beat.say)))
+		var recovered:=Recovery.recover(plan,script)
+		check(JSON.stringify(plan)==original,"Recorded plan stays immutable")
+		check(recovered.get("available",0)>0,plan.title+": recorded source yields real renderable artwork")
+		check(recovered.get("narration","")==script,plan.title+": exact original narration retained")
+		if recovered.get("complete",false):complete+=1
+		if recovered.get("kind")=="full_source_preview":direct+=1
+		for section: Dictionary in recovered.get("scenes",[]):
+			if section.result.is_empty():continue
+			var built: Dictionary=section.result.compiled
+			var scene: Dictionary=built.slide.elements[0].scene
+			check(built.narration==section.narration,plan.title+": recovered scene matches its original narration beat")
+			var player:=Player.new()
+			check(player.load_scene(scene),plan.title+": recovered scene is accepted by runtime")
+			check(scene.objects.any(func(row):return row.type not in ["text","group","camera","value"]),plan.title+": recovered preview includes non-text artwork")
+		print("RECORDED_PLAN "+JSON.stringify({"title":plan.title,"kind":recovered.get("kind"),"available":recovered.get("available",0),"planned":recovered.get("scenes",[]).size(),"complete":recovered.get("complete",false)}))
+	check(complete==8,"Every recorded narration has playable artwork throughout")
+	print("RECORDED_CORPUS direct=%d complete=%d total=%d"%[direct,complete,cases.size()])
+
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_recorded_provider_plans();test_benchmarks()
 	await native_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

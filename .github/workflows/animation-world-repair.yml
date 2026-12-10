@@ -42,7 +42,7 @@ jobs:
           cp -a scripts/procedural_animation "$PROJECT/scripts/"
           cp scripts/math_ui/expression_view.gd "$PROJECT/scripts/math_ui/"
           cp scripts/mth147/parser.gd "$PROJECT/scripts/mth147/"
-          cp tests/procedural_animation/test_semantic_plan.gd "$PROJECT/tests/procedural_animation/"
+          cp tests/procedural_animation/test_semantic_plan.gd tests/procedural_animation/recorded_live_semantic_plans.json "$PROJECT/tests/procedural_animation/"
           printf '%s\n' 'config_version=5' '[application]' 'config/name="LabVolt semantic compiler verification"' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$PROJECT/project.godot"
           curl -fL --retry 2 -o "$RUNNER_TEMP/semantic-godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip
           unzip -q "$RUNNER_TEMP/semantic-godot.zip" -d "$RUNNER_TEMP/semantic-godot"
@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          for file in semantic_authoring_contract semantic_assets semantic_spatial semantic_mechanical semantic_spatial_layout semantic_layout semantic_plan; do
+          for file in semantic_authoring_contract semantic_recovery semantic_assets semantic_spatial semantic_mechanical semantic_spatial_layout semantic_layout semantic_plan; do
             "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --check-only --script "res://scripts/procedural_animation/$file.gd" 2>&1 | tee "$RUNNER_TEMP/semantic-logs/check-$file.log"
             if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/check-$file.log"; then exit 1; fi
           done
