@@ -23,6 +23,8 @@ on:
       - 'scripts/campus/academics/character_dossier*.gd'
       - 'tests/campus/academics/test_student_background_budget.gd'
       - 'tests/campus/academics/test_character_interaction_pipeline.gd'
+      - 'tests/campus/academics/test_character_memory*.gd'
+      - 'tests/campus/academics/run_voice_pipeline_tests.py'
       - 'tests/campus/academics/test_student_population_portable.gd'
   workflow_dispatch:
 permissions:
@@ -66,7 +68,7 @@ jobs:
       - name: Verify social signatures, scheduling, persistence and dialogue
         shell: pwsh
         run: |
-          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/personality-logs" --cases test_character_interaction_pipeline test_student_background_budget test_student_population_portable test_character_worldviews test_character_dossier_pipeline test_character_evolution_pipeline test_character_request_accounting test_student_population_and_discipline test_student_voice_turns test_withdrawal_recovery test_teacher_personality_isolated test_manual_conversation_lifecycle test_npc_voice_context
+          python tests/campus/academics/run_voice_pipeline_tests.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/personality-logs" --cases test_character_interaction_pipeline test_character_memory_v5 test_character_memory_summaries test_character_memory_resilience test_character_memory_migration test_student_background_budget test_student_population_portable test_character_worldviews test_character_dossier_pipeline test_character_evolution_pipeline test_character_request_accounting test_student_population_and_discipline test_student_voice_turns test_withdrawal_recovery test_teacher_personality_isolated test_manual_conversation_lifecycle test_npc_voice_context
           if ($LASTEXITCODE) { throw 'NPC personality regression failed' }
       - uses: actions/upload-artifact@v4
         if: always()

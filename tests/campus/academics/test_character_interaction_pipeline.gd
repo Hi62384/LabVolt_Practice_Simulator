@@ -314,8 +314,13 @@ func _run() -> void:
 func _test_encounter_memory() -> void:
 	var brain:=Brain.new()
 	var mind:=Mind.new()
+	brain.bind_mind(mind)
+	var memory_path:="user://npc_encounter_memory_fixture.json"
+	for suffix in ["",".bak",".tmp"]:DirAccess.remove_absolute(memory_path+suffix)
+	brain.memory_path=memory_path
 	var pipeline:=Pipeline.new();pipeline.bind(mind,brain)
 	var client:=FixtureClient.new();root.add_child(client)
+	client.replies=["You built it yourself?","Sure, if it works.","Hey.","Morning.","Okay."]
 	client.interpretation={"event":"chat","tone":"neutral","severity":0.,"meaning":"The player speaks casually.","domain":"conversation","difficulty":0.,"assessment_request":"social","requested_action":"","memories":[]}
 	var person:=Profiles.teacher("chad")
 	var identity:="encounter-player"
@@ -328,6 +333,8 @@ func _test_encounter_memory() -> void:
 	check(first.context.prior_turns.is_empty() and first.context.earlier_turns.size()==2,"Stored dialogue is a recollection at the start of a new encounter")
 	check(first.context.conversation_timing.state=="new_encounter" and int(first.context.conversation_timing.seconds_since_last_interaction)>=3600,"Provider context has the elapsed time since the previous interaction")
 	check(first.context.earlier_turns[0].has("at_utc") and int(first.context.earlier_turns[0].age_seconds)>=604800,"Historical exchange keeps its actual timestamp and age")
+	check(client.generated_contexts[0].conversation_timing.state=="new_encounter" and client.generated_contexts[0].prior_turns.is_empty() and client.generated_contexts[0].earlier_turns.size()==2,"The actual provider receives dated historical memory and no stale active turns")
+	check("Never automatically resume an unfinished topic" in client.generated_instructions[0],"Model instructions explicitly distinguish recollections from active conversation")
 	var first_reply: Dictionary=await pipeline.generate(client,first)
 	check(pipeline.record(first_reply),"First current exchange is recorded through the production pipeline")
 	var follow: Dictionary=await pipeline.prepare(client,person,identity,activity,"What do you think about it?",extra)
@@ -339,6 +346,10 @@ func _test_encounter_memory() -> void:
 	check(next.context.prior_turns.is_empty() and next.context.conversation_timing.state=="new_encounter" and "I built a radio." in str(next.context.earlier_turns),"Starting a new class remembers the earlier visit without resuming it")
 	var next_reply: Dictionary=await pipeline.generate(client,next)
 	check(pipeline.record(next_reply),"New class exchange is persisted")
+	var generation_extra:=next_extra.duplicate(true)
+	generation_extra._conversation_stamp.generation=2
+	var new_generation:=pipeline.context(person,identity,next_activity,"Hi",generation_extra)
+	check(new_generation.prior_turns.is_empty() and new_generation.conversation_timing.state=="new_encounter","A reused class ID with a different lecture generation is not an ongoing conversation")
 	pipeline.prune_encounters(func(_peer: int,_stamp: Dictionary):return false)
 	var rejoined:=pipeline.context(person,identity,next_activity,"Hey",next_extra)
 	check(rejoined.prior_turns.is_empty() and "Hello" in str(rejoined.earlier_turns),"Departed peer cannot reopen active dialogue even with the same peer and class IDs")
@@ -346,18 +357,24 @@ func _test_encounter_memory() -> void:
 	var resumed_reply: Dictionary=await pipeline.generate(client,resumed)
 	check(pipeline.record(resumed_reply),"Rejoined player's new exchange is persisted")
 	var encounter_key: String=pipeline._encounter_key(person,identity)
-	pipeline._encounters[encounter_key].last_ms=Time.get_ticks_msec()-pipeline.ENCOUNTER_IDLE_MS
+	pipeline._encounters[encounter_key].last_ms=Time.get_ticks_msec()-Pipeline.ENCOUNTER_IDLE_MS
 	var idle:=pipeline.context(person,identity,next_activity,"What's up?",next_extra)
 	check(idle.prior_turns.is_empty() and idle.conversation_timing.state=="new_encounter","Inactivity expires dialogue without erasing remembered exchanges")
-	var fresh:=Pipeline.new();fresh.bind(Mind.new(),brain)
+	check(brain.save_memory()==OK,"Timestamped encounters can use the existing validated save format")
+	var loaded:=Brain.new();loaded.memory_path=memory_path
+	var loaded_mind:=Mind.new();loaded.bind_mind(loaded_mind)
+	check(loaded.load_memory(),"Existing memory format reloads all remembered interactions")
+	check(loaded.recall(person.id,identity)==brain.recall(person.id,identity),"Original timestamps and dialogue survive a disk save and reload")
+	var fresh:=Pipeline.new();fresh.bind(loaded_mind,loaded)
 	var restart:=fresh.context(person,identity,next_activity,"Hi",next_extra)
 	check(restart.prior_turns.is_empty() and "Good morning" in str(restart.earlier_turns),"A fresh runtime never resumes a previous conversation")
+	check(not restart.conversation_willingness.has("reason"),"A fresh conversation does not inherit the old ordinary response reason")
 	var other:=fresh.context(person,"another-player",next_activity,"Hi")
 	check(other.prior_turns.is_empty() and other.earlier_turns.is_empty(),"Conversation memory is private to each NPC-player pair")
+	loaded.remember_conversation(person.id,identity,"What was the answer?","774411 volts",now)
 	var assignment:=fresh.context(person,identity,{"id":"exam","phase":"assignment"},"Hello")
-	brain.remember_conversation(person.id,identity,"What was the answer?","774411 volts",now)
-	assignment=fresh.context(person,identity,{"id":"exam","phase":"assignment"},"Hello")
 	check(not "774411" in JSON.stringify(assignment),"Assessment privacy also filters historical turns")
-	check(brain.recall(person.id,identity).size()>=6,"Ending encounters does not discard stored exchanges")
+	check(loaded.recall(person.id,identity).size()>=6,"Ending encounters does not discard stored exchanges")
+	for suffix in ["",".bak",".tmp"]:DirAccess.remove_absolute(memory_path+suffix)
 	client.queue_free()
 	await process_frame
