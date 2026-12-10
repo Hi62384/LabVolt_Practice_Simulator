@@ -7,7 +7,7 @@ const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","
 const LINK_FIELDS: Array=["id","from","to","from_socket","to_socket","route","label"]
 const RELATIONS: Array=["inside","around","attach","beside","above","below","left","right"]
 const INTENTS: Array=["introduce","name_parts","static_relationship","process","comparison","inspect","continuous","transform","result"]
-const SHAPES: Array=["group","box","rectangle","sphere","ellipse","cylinder","gear","pulley","spring","polygon","path","arrow","line","component","particles","graph","spatial","custom","human","phone","valve","atom"]
+const SHAPES: Array=["group","box","rectangle","sphere","ellipse","cylinder","gear","pulley","spring","polygon","path","arrow","line","component","particles","graph","spatial","custom","human","phone","valve","atom","bench","sign","building","gauge","ring","arch","planet","lit_disc"]
 const MATERIALS: Array=["abstract","schematic","metal","copper","wood","glass","plastic","rubber","liquid","tissue","paper","fabric","ceramic","stone","electron","positive_charge","nucleus","atom_outline"]
 const MATERIAL_ALIASES: Dictionary={"masonry":"stone","granite":"stone","limestone":"stone","sandstone":"stone","concrete":"stone","brick":"stone","steel":"metal","iron":"metal","aluminum":"metal","aluminium":"metal","brass":"metal","bronze":"metal","water":"liquid","skin":"tissue","cloth":"fabric"}
 const INTENT_ALIASES: Dictionary={"relationship":"static_relationship","definition":"static_relationship","define":"static_relationship","explain":"static_relationship","compare":"comparison","contrast":"comparison","demonstrate":"process","illustrate":"inspect","observation":"inspect","observe":"inspect","summary":"result","summarize":"result","conclusion":"result","introduction":"introduce","label":"name_parts","identify":"name_parts","motion":"continuous"}
@@ -16,7 +16,7 @@ const SYMBOLS: Array=["resistor","capacitor","inductor","battery","ac_source","s
 const COMPONENT_ALIASES: Dictionary={"cell":"battery","dc source":"battery","dc voltage source":"battery","battery":"battery","resistor":"resistor","capacitor":"capacitor","inductor":"inductor","ac source":"ac_source","alternating source":"ac_source","switch":"switch","diode":"diode","led":"led","transistor":"transistor","transformer":"transformer","motor":"motor","ammeter":"meter","voltmeter":"meter","meter":"meter","ground":"ground"}
 
 static func prompt() -> String:
-	return "Shapes: "+", ".join(SHAPES)+". Materials: "+", ".join(MATERIALS)+". Intents: "+", ".join(INTENTS)+". Component symbols: "+", ".join(SYMBOLS)+". Named paths need 2–64 local points or an explicitly named link. Use human, phone, valve and atom for recognizable forms. Do not color atomic particles as metal. "
+	return "Shapes: "+", ".join(SHAPES)+". Materials: "+", ".join(MATERIALS)+". Intents: "+", ".join(INTENTS)+". Component symbols: "+", ".join(SYMBOLS)+". Named paths need 2–64 local points or an explicitly named link. Use human, phone, valve, atom, bench, sign, building, gauge, ring, arch, planet, lit_disc for recognizable forms. A gauge needle is a centered attached line with pivot:left. Use explicit local points for an arch profile. A lit_disc depicts a fixed left-lit sphere. Do not color atomic particles as metal. "
 
 static func _note(changes: Array,field: String,kind: String,before: Variant,after: Variant) -> void:
 	changes.append({"field":field,"kind":kind,"before":before,"after":after})
@@ -90,10 +90,21 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 			elif name in ["inlet valve","outlet valve","check valve","one way valve"] or label in ["inlet valve","outlet valve","inlet check valve","outlet check valve","check valve","one way valve"]:_kind(row,"valve",field,changes)
 		if row.get("shape")=="custom" and not row.has("geometry") and (name in ["you","stranger","person","human","pedestrian","student","teacher","worker","customer","passenger"] or label in ["you","stranger","person","human","pedestrian","student","teacher","worker","customer","passenger"]):
 			_kind(row,"human",field,changes)
-		if row.get("shape")=="group" and name in ["nearby people","other people","people","crowd"] and not objects.any(func(other):return other is Dictionary and RELATIONS.any(func(key):return other.get(key) is String and other[key]==str(row.get("id","")))):
+		if row.get("shape")=="group" and name in ["nearby people","other people","people","crowd"] and not objects.any(func(other):return other is Dictionary and ["inside","attach","around"].any(func(key):return other.get(key) is String and other[key]==str(row.get("id","")))):
 			_kind(row,"human",field,changes)
 			row.count=3;row.pattern="row"
 			_note(changes,field+".count","illustrative_people_group",null,3)
+		# Recognizable silhouettes, inferred only from an explicit named object.
+		if row.shape in ["box","rectangle"] and not row.has("bindings") and not row.has("quantity"):
+			if name=="bench" or label=="bench":_kind(row,"bench",field,changes)
+			elif name in ["stop sign","bus stop sign"] or label=="bus stop sign":_kind(row,"sign",field,changes)
+			elif name in ["safe place","staffed place","building"] or label in ["staffed place","building"]:_kind(row,"building",field,changes)
+		if row.shape in ["ellipse","sphere"] and not row.has("bindings") and not row.has("quantity"):
+			if name in ["gauge","gauge face","pressure gauge"] or label=="pressure gauge":_kind(row,"gauge",field,changes)
+			elif name=="earth" or label=="earth":_kind(row,"planet",field,changes)
+			elif (name=="moon" or label=="moon") and objects.any(func(other):return other is Dictionary and _name(other) in ["sunlight","sun"]):_kind(row,"lit_disc",field,changes)
+			elif name in ["wheel","rear wheel","tire"] and row.get("material") is String and row.material=="rubber":_kind(row,"ring",field,changes)
+		if row.shape=="path" and row.get("material") is String and row.material=="stone" and row.get("points") is Array and (name in ["vault","flying arch","mini arch","buttress"] or label in ["stone vault","flying buttress"]):_kind(row,"arch",field,changes)
 		# Semantic palettes are used only on unambiguously microscopic glyphs.
 		# A copper *conductor* remains copper colored.
 		if row.get("shape") in ["sphere","ellipse","atom"]:
@@ -123,6 +134,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 			if row.get("label") is String and not matches[0].has("label"):matches[0].label=row.label
 			objects.remove_at(index)
 			_note(changes,"objects[%d]"%index,"named_endpoint_geometry",row,matches[0].id)
+	_redundant_presentation_cycles(objects,changes)
 	# An explicitly named ellipse orbit is a geometric curve, not a filled
 	# disk. Construct points around its declared center; radius is an
 	# illustrative design dimension, not a physical distance.
@@ -135,7 +147,14 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 		_alias(beat,"intent",INTENT_ALIASES,field,changes)
 		if not beat.get("actions") is Array:continue
 		for action in beat.actions:
-			if not action is Dictionary or not action.get("op") is String or action.op!="follow":continue
+			if not action is Dictionary or not action.get("op") is String:continue
+			var subject: Variant=by_name.get(action.get("target"),{})
+			if subject is Dictionary and subject.get("shape") in ["human"] and action.op=="move" and action.get("to") is String and by_name.has(action.to) and by_name[action.to].get("shape") in ["building"]:
+				action.op="approach";_note(changes,field+".actions","approach_solid_destination","move","approach")
+			if action.op!="follow":continue
+			# A field already moving on this exact route needs visibility, not a second whole-field follower.
+			if subject is Dictionary and subject.get("shape") in ["particles"] and subject.get("motion","flow") in ["flow","oscillate"] and subject.get("route") is String and action.get("path") is String and subject.route==action.path:
+				action.op="flow";_note(changes,field+".actions","routed_particles_flow","follow","flow");continue
 			var path: Variant=by_name.get(action.get("path"),{})
 			if not path is Dictionary or not path.get("shape") is String or path.shape!="ellipse" or not path.get("around") is String:continue
 			var orbit_name: String=_name(path)
@@ -147,7 +166,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 			if path.get("size") is Array and path.size.size()==2 and (path.size[0] is int or path.size[0] is float) and (path.size[1] is int or path.size[1] is float):radius=clampf(maxf(float(path.size[0]),float(path.size[1]))*.5,.2,3.)
 			var points: Array=[]
 			for k in 49:
-				var angle: float=TAU*float(k)/48.
+				var angle: float=PI+TAU*float(k)/48.
 				points.append([radius*cos(angle),radius*sin(angle)])
 			var path_field: String="objects[%d]"%objects.find(path)
 			_kind(path,"path",path_field,changes)
@@ -169,6 +188,42 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 				if size is Array and size.size()==2 and (size[0] is int or size[0] is float):length=clampf(float(size[0]),.06,6.)
 				row.points=[[-length*.5,0.],[length*.5,0.]]
 				_note(changes,field+".points","straight_line_route",null,row.points)
+
+
+static func _direction(row: Dictionary,key: String) -> Vector2:
+	if key in ["above","below","left","right"]:return {"above":Vector2.UP,"below":Vector2.DOWN,"left":Vector2.LEFT,"right":Vector2.RIGHT}[key]
+	if key=="beside":return {"top":Vector2.UP,"bottom":Vector2.DOWN,"left":Vector2.LEFT,"right":Vector2.RIGHT}.get(row.get("side","right"),Vector2.ZERO)
+	return Vector2.ZERO
+
+static func _redundant_presentation_cycles(objects: Array,changes: Array) -> void:
+	var rows: Dictionary={}
+	for row in objects:
+		if row is Dictionary and row.get("id") is String:rows[row.id]=row
+	for candidate in objects:
+		if not candidate is Dictionary or not candidate.get("id") is String or candidate.has("relative_size") or candidate.has("clearance"):continue
+		var relations: Array=RELATIONS.filter(func(key):return candidate.has(key))
+		if relations.size()!=1:continue
+		var edge: String=relations[0]
+		var direction:=_direction(candidate,edge)
+		if direction==Vector2.ZERO or not candidate.get(edge) is String:continue
+		var target: String=candidate[edge]
+		var seen: Array=[candidate.id]
+		var valid:=true
+		var implied:=false
+		while target!=candidate.id:
+			if not rows.has(target) or target in seen:valid=false;break
+			seen.append(target)
+			var row: Dictionary=rows[target]
+			var next: Array=RELATIONS.filter(func(key):return row.has(key))
+			if next.size()!=1 or not row.get(next[0]) is String:valid=false;break
+			var step:=_direction(row,next[0])
+			if step==Vector2.ZERO or step.dot(direction)>0.:valid=false;break
+			if step.dot(direction)<0.:implied=true
+			target=row[next[0]]
+		if valid and implied and seen.size()>2:
+			var old: String=candidate[edge]
+			candidate.erase(edge);candidate.erase("side")
+			_note(changes,"objects[%d].%s"%[objects.find(candidate),edge],"redundant_directional_cycle",old,null)
 
 static func preflight(source: Dictionary) -> Array:
 	var issues: Array=[]

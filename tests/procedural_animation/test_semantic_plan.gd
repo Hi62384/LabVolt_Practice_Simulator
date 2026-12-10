@@ -602,9 +602,28 @@ func native_recorded_frames() -> void:
 			viewport.queue_free();await process_frame
 	print("RECORDED_NATIVE_FRAMES count=%d"%frame_count)
 
+func test_recognizable_geometry() -> void:
+	var source: Dictionary={"title":"Objects at a stop","objects":[{"id":"bench","shape":"box","label":"Bench"},{"id":"stop_sign","shape":"rectangle","label":"Bus stop sign","beside":"bench"},{"id":"safe_place","shape":"rectangle","label":"Staffed place","beside":"stop_sign"},{"id":"you","shape":"custom","label":"You","beside":"bench","side":"left"}],"beats":[{"say":"A person waits by a bench and a bus stop sign.","focus":["bench","stop_sign","you"],"intent":"introduce"},{"say":"The person moves toward the staffed building without walking through it.","focus":["you","safe_place"],"intent":"process","actions":[{"op":"move","target":"you","to":"safe_place"}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Recognizable setting compiles: "+str(built.get("error","")))
+	if built.get("ok",false):
+		check(built.semantic_source.objects[0].shape=="bench" and built.semantic_source.objects[1].shape=="sign" and built.semantic_source.objects[2].shape=="building","Ordinary named objects use meaningful silhouettes")
+		check(built.semantic_source.beats[1].actions[0].op=="approach","Approaching a solid does not require moving into it")
+	var cycle: Dictionary={"title":"Relative architectural layout","objects":[{"id":"wall","shape":"rectangle","above":"pier"},{"id":"arch","shape":"path","beside":"wall","side":"right","points":[[-.5,0],[.5,0]]},{"id":"pier","shape":"rectangle","below":"arch"}],"beats":[{"say":"The arch spans from the wall toward the outside pier.","focus":["wall","arch","pier"],"intent":"inspect"}]}
+	built=Semantic.compile(cycle)
+	check(built.get("ok",false),"A redundant directional placement cycle is resolved locally: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var player:=Player.new();player.load_scene(built.slide.elements[0].scene)
+		var ids: Dictionary=built.receipt.identities
+		var wall: Vector2=player.object_pose(player.objects[ids.wall.group],false).transform.origin
+		var pier: Vector2=player.object_pose(player.objects[ids.pier.group],false).transform.origin
+		check(wall.y<pier.y and wall.x<pier.x,"Resolved wall remains above and left of pier")
+	var bad:=cycle.duplicate(true);bad.objects[1].erase("beside");bad.objects[1].above="wall";bad.objects[1].erase("side");bad.objects[2].erase("below");bad.objects[2].above="arch"
+	check(not Semantic.compile(bad).get("ok",false),"Contradictory directional cycles are not silently erased")
+
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_recorded_provider_plans();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_recognizable_geometry();test_recorded_provider_plans();test_benchmarks()
 	await native_frames()
 	await native_recorded_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))

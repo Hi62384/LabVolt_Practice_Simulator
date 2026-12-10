@@ -12,7 +12,8 @@ const Mechanical=preload("res://scripts/procedural_animation/semantic_mechanical
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
 const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
-const VERSION:=14
+const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
+const VERSION:=15
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -100,6 +101,7 @@ static func _size(raw: Dictionary,target: Dictionary) -> Vector2:
 		"component":default=Vector2(130.,56.)
 		"spatial":default=Vector2(280.,230.)
 	if raw.has("size"):return _vec(raw.size)*UNIT
+	if shape in Illustrations.TYPES:default=Illustrations.default_size(shape)
 	if not target.is_empty():
 		var parent_size: Vector2=target.size
 		var ratio:=float(raw.get("relative_size",.18 if raw.has("around") else .34 if raw.has("inside") else .55))
@@ -209,6 +211,9 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 	return {"ok":true,"records":records}
 
 static func _extent(raw: Dictionary,size: Vector2,angle: float) -> Vector2:
+	if raw.shape in ["path","polygon","line","arrow","arch"] and raw.get("points") is Array:
+		for point in raw.points:
+			if _pair(point,-6.,6.):size=size.max(_vec(point).abs()*UNIT*2.)
 	if raw.shape in ["sphere","gear","pulley","atom"]:return size
 	if raw.shape=="ellipse":return Vector2(Vector2(cos(angle)*size.x,sin(angle)*size.y).length(),Vector2(sin(angle)*size.x,cos(angle)*size.y).length())
 	return Vector2(absf(cos(angle))*size.x+absf(sin(angle))*size.y,absf(sin(angle))*size.x+absf(cos(angle))*size.y)
@@ -273,6 +278,7 @@ static func _body(record: Dictionary,id: String,offset: Vector2,ordinal: int) ->
 	var size: Vector2=record.size
 	var palette: Array=MATERIALS[raw.get("material","abstract")]
 	var body: Dictionary={"id":id,"type":"round_rect","parent":record.id,"x":offset.x-size.x*.5,"y":offset.y-size.y*.5,"width":size.x,"height":size.y,"radius":minf(18.,size.y*.15),"color":palette[1],"fill":palette[0],"stroke":2.5,"layer":mini(22,3+ordinal)}
+	if raw.shape in Illustrations.TYPES:return Illustrations.build(record,id,offset,body,palette)
 	match str(raw.shape):
 		"group":return {"ok":true,"objects":[]}
 		"rectangle":body.type="rectangle"
@@ -763,6 +769,9 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			var object: Dictionary=by_id[record.id]
 			var end:=at+BEAT_SECONDS*.92
 			match op:
+				"flow":
+					if record.raw.shape!="particles" or object.get("type")!="particles" or not object.has("route") or not action.get("path") is String or not records.has(action.path) or object.route!=records[action.path].body_id:return _fail("beats[%d].actions"%i,"Flow activates particles on their existing declared route; use separate fields for separate routes.")
+					_visibility(object,at,true)
 				"follow":
 					if object.type!="group" or object.has("pivot") or not record.has("initial_position") or not action.get("path") is String or not records.has(action.path) or not Document._number(action.get("to"),0.,1.) or not Document._number(action.get("from",0.),0.,1.) or not action.get("orient",false) is bool:return _fail("beats[%d].follow"%i,"Follow needs an independent assembly, an existing path and progress in 0..1.")
 					var path: Dictionary=records[action.path]
@@ -777,7 +786,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 					if object.type!="group" or not Document._number(action.get("by"),-1440.,1440.) or not _animate(object,"rotation",at,end,_current(object,"rotation")+float(action.by)):return _fail("beats[%d].rotate"%i,"Rotate a physical assembly by finite degrees, once per beat.")
 				"expand","compress","scale":
 					if object.type!="group" or not Document._number(action.get("factor"),.1,4.) or not _animate(object,"scale",at,end,_current(object,"scale")*float(action.factor)):return _fail("beats[%d].scale"%i,"Scale a physical assembly by a bounded factor; no competing channels.")
-				"move":
+				"move","approach":
 					if object.type!="group" or not record.has("initial_position") or followers.has(target):return _fail("beats[%d].move"%i,"Move a physical assembly without conflicting route motion.")
 					var delta:=Vector2.ZERO
 					if action.has("to"):
@@ -785,7 +794,14 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 						var destination: Dictionary=records[action.to]
 						var dest_object: Dictionary=by_id[destination.id]
 						if not str(destination.parent_key).is_empty() or not dest_object.get("tracks",{}).is_empty():return _fail("beats[%d].move"%i,"A moving/attached destination requires an explicit dependent motion model.")
-						delta=destination.absolute_center-Vector2(_current(object,"x"),_current(object,"y"))
+						var origin:=Vector2(_current(object,"x"),_current(object,"y"))
+						var endpoint: Vector2=destination.absolute_center
+						if op=="approach":
+							var separation:=origin-endpoint
+							if separation.length_squared()<.01:separation=Vector2.LEFT
+							var margin: float=(record.size as Vector2).length()*.5+(destination.size as Vector2).length()*.5+UNIT*.12
+							endpoint+=separation.normalized()*margin
+						delta=endpoint-origin
 					else:
 						if action.get("direction") not in ["left","right","up","down"] or not Document._number(action.get("distance",1.),.01,6.):return _fail("beats[%d].move"%i,"Give left/right/up/down and distance in design units.")
 						var direction: Vector2={"left":Vector2.LEFT,"right":Vector2.RIGHT,"up":Vector2.UP,"down":Vector2.DOWN}[action.direction]
@@ -804,7 +820,10 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 				"draw":
 					var body: Dictionary=by_id[record.body_id]
 					if body.type not in ["path","line","arrow","graph","polygon"]:return _fail("beats[%d].draw"%i,"Trace a line, path, graph or polygon.")
-					if not body.get("tracks",{}).has("progress"):body.progress=0.
+					if not body.get("tracks",{}).has("progress"):
+						body.progress=0.
+						if at>0. and beats.slice(0,i).any(func(prior):return target in prior.get("focus",[])):
+							body.progress=1.;_key(body,"progress",0.,1.);_key(body,"progress",at-.002,1.);_key(body,"progress",at,0.)
 					if not _animate(body,"progress",at,end,1.):return _fail("beats[%d].draw"%i,"Conflicting trace action.")
 				_:
 					return _fail("beats[%d].actions"%i,"Unsupported action "+op+". Use move, follow, rotate, scale, expand, compress, draw or sweep; describe unusual motion with bounded bindings.")

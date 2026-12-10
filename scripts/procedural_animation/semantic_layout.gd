@@ -407,6 +407,7 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 		var target: Dictionary=records.get(annotation.target,{})
 		var id: String=str(target.get("id",""))
 		var is_native: bool=target.has("spatial_part")
+		var is_route: bool=player.objects.has(id) and player.objects[id].type=="path" and player.objects[id].has("connection")
 		if not is_native and not player.objects.has(id):
 			result.unrouted.append(annotation.target);continue
 		# A radial or row repetition's group origin is not the actual glyph.
@@ -421,7 +422,7 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 			for raw: Dictionary in scene.objects:
 				if raw.id==leaf.id:raw.sockets=sockets.duplicate(true);break
 			id=leaf.id
-		if not is_native and not player.objects[id].get("sockets",{}).has("bottom"):
+		if not is_native and not is_route and not player.objects[id].get("sockets",{}).has("bottom"):
 			result.unrouted.append(annotation.target);continue
 		var samples: Array=[]
 		var blocked_native:=false
@@ -443,6 +444,15 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 					if SpatialLayout.target_mesh(str(part),[target.spatial_part],projection.native):continue
 					var other: Dictionary=projection.nodes[part]
 					if other.opaque:obstacles.append((other.rect as Rect2).intersection(projection.viewport))
+			elif is_route:
+				var route: Dictionary=player.objects[id]
+				var pose: Dictionary=player.object_pose(route)
+				if not player.visible_at_time(route) or float(pose.alpha)<.15:blocked_native=true;break
+				var path_geometry: Dictionary=player.path_geometry(id)
+				var points_on_route: PackedVector2Array=path_geometry.points
+				if points_on_route.size()<2:blocked_native=true;break
+				var middle: Dictionary=preload("res://scripts/procedural_animation/motion_math.gd").path_sample(path_geometry,.5)
+				for side in ["bottom","left","right","top"]:points[side]=(pose.transform as Transform2D)*middle.position
 			else:
 				var leaf: Dictionary=player.objects[id]
 				var pose: Dictionary=player.object_pose(leaf)
@@ -517,11 +527,12 @@ static func route_callouts(scene: Dictionary,annotations: Array,records: Diction
 			var points: Array=path.map(func(p):return [p.x,p.y])
 			frames.append([lerpf(float(annotation.start),float(annotation.end),float(index)/float(samples.size()-1)),points])
 		var leader: Dictionary={"id":"leader"+str(additions.size()),"type":"path","stroke":1.5,"color":annotation.color,"layer":26,"start":annotation.start,"end":annotation.end}
-		if is_native:
-			# Fixed screen-space label with a sampled native part projection.
+		if is_native or is_route:
+			# Fixed screen-space label with a sampled native part projection or live route midpoint.
 			# Morphing this short path is independent of physical motion.
 			leader.points=frames[0][1];leader.tracks={"points":frames};leader.easing="linear"
-			result.native_routed=int(result.get("native_routed",0))+1
+			if is_native:result.native_routed=int(result.get("native_routed",0))+1
+			else:result.route_routed=int(result.get("route_routed",0))+1
 		else:
 			var slot: String="s"+str(roundi(end.x))
 			if not rail.sockets.has(slot) and rail.sockets.size()>=12:
