@@ -7,9 +7,22 @@ var page := 0
 var writable := false
 var ink: Control
 var body: VBoxContainer
+var ruling_background: Panel
+var page_ruling := "blank"
+var ruling_spacing := 24
 const PAPER_SIZE := Vector2(780,1100)
 const INK := Color("263743")
 const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
+
+func sync_notebook_ruling(source: Dictionary) -> void:
+	if not source.get("notebook",false) or not is_instance_valid(ruling_background):return
+	var next_ruling := Equipment.notebook_page_ruling(source,page)
+	if next_ruling==page_ruling:return
+	page_ruling=next_ruling
+	ruling_background.queue_redraw()
+
+func _draw_notebook_ruling() -> void:
+	if page_ruling!="blank":_draw_ruling(ruling_background,page_ruling,ruling_spacing)
 
 func _draw_ruling(canvas: Control, ruling: String, spacing: int) -> void:
 	var tint := Color("a2b6bf")
@@ -60,9 +73,10 @@ func _ready() -> void:
 	var background := Panel.new();background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);background.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var style := StyleBoxFlat.new();style.bg_color=Color(Equipment.value(Equipment.NOTEBOOK,configuration,"hardware","paper","fcfaf2"));style.shadow_color=Color(0,0,0,.35);style.shadow_size=10;style.shadow_offset=Vector2(3,5);background.add_theme_stylebox_override("panel",style);add_child(background)
 	if paper.get("notebook",false):
-		var ruling: String=Equipment.value(Equipment.NOTEBOOK,configuration,"hardware","ruling","blank")
-		var spacing: int=Equipment.value(Equipment.NOTEBOOK,configuration,"hardware","spacing",24)
-		if ruling!="blank":background.draw.connect(_draw_ruling.bind(background,ruling,spacing))
+		ruling_background=background
+		ruling_spacing=Equipment.value(Equipment.NOTEBOOK,configuration,"hardware","spacing",24)
+		background.draw.connect(_draw_notebook_ruling)
+		sync_notebook_ruling(paper)
 	var margin := MarginContainer.new();margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for edge in ["left","right"]:margin.add_theme_constant_override("margin_"+edge,46)
 	for edge in ["top","bottom"]:margin.add_theme_constant_override("margin_"+edge,35)

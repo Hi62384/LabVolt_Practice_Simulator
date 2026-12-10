@@ -78,6 +78,7 @@ func run() -> void:
 	check(annotation.items[0].baked and annotation.items[0].text=="(a/b)^2","bake preserves source")
 	annotation.set_tool("answer");check(annotation.tool=="answer","tool deselection")
 	var ink: Variant=Ink.new();ink.size=Vector2(780,1100);root.add_child(ink)
+	check(not is_instance_valid(ink.rasterizer),"blank paper does not allocate a native stroke renderer")
 	ink.pencil_hardness=0.25;ink.pencil_opacity=0.4;ink.pencil_width=6.0;ink.current=[Vector2(0.1,0.2),Vector2(0.3,0.4)];ink.finish()
 	check(ink.strokes.size()==1 and is_equal_approx(float(ink.strokes[0].hardness),0.25) and is_equal_approx(float(ink.strokes[0].opacity),0.4),"ink stroke stores actual brush properties")
 	ink.eraser_radius=20.0;ink.erase_at(Vector2(156,330));check(ink.strokes.size()==2,"eraser preserves both ends of a cut stroke")
@@ -87,10 +88,17 @@ func run() -> void:
 	var single := PackedVector2Array([Vector2(.2,.5),Vector2(.8,.5)])
 	for hardness in [0.0,.25,.5,.75,1.0]:
 		for width in [3.0,12.0,24.0,32.0]:
-			var repeated_mask: Dictionary=ink.rasterizer.Rasterize(samples,Vector2(780,1100),width,hardness)
-			var single_mask: Dictionary=ink.rasterizer.Rasterize(single,Vector2(780,1100),width,hardness)
+			var repeated_mask: Dictionary=ink.rasterize_stroke(samples,Vector2(780,1100),width,hardness)
+			var single_mask: Dictionary=ink.rasterize_stroke(single,Vector2(780,1100),width,hardness)
+			var ready: bool=is_instance_valid(ink.rasterizer) and is_instance_valid(repeated_mask.get("texture")) and is_instance_valid(single_mask.get("texture"))
+			check(ready,"first rasterization initializes the native renderer and produces textures")
+			if not ready:continue
 			var painted: Image=repeated_mask.texture.get_image()
-			check(painted.get_data()==single_mask.texture.get_image().get_data(),"retracing within one stroke leaves coverage unchanged")
+			var reference: Image=single_mask.texture.get_image()
+			var readable := is_instance_valid(painted) and is_instance_valid(reference) and not painted.is_empty() and not reference.is_empty()
+			check(readable,"stroke textures contain readable image data")
+			if not readable:continue
+			check(painted.get_data()==reference.get_data(),"retracing within one stroke leaves coverage unchanged")
 			var center := painted.get_pixel(painted.get_width()/2,painted.get_height()/2)
 			check(center.r==1.0 and center.g==1.0 and center.b==1.0 and center.a>.4,"mask preserves color and brush center")
 	var wide_line := {"points":[Vector2(.1,.5),Vector2(.9,.5)],"color":"b94745","width":28.0}

@@ -31,7 +31,7 @@ var local_identity := ""
 var sent_identity := false
 var gradebook := {}
 var archive := {}
-const SHARED_EDITS := ["answer","notebook_page","erase","stroke","annotation","remove_annotation","undo_annotation","redo_annotation","erase_area","undo_stroke","redo_stroke"]
+const SHARED_EDITS := ["answer","notebook_page","notebook_ruling","erase","stroke","annotation","remove_annotation","undo_annotation","redo_annotation","erase_area","undo_stroke","redo_stroke"]
 var document_readers := {}
 var document_sequences := {}
 var document_sequence := 0
@@ -713,6 +713,10 @@ func apply(peer: int,a: Dictionary) -> void:
 			papers[id].guide=true;papers[id].notebook=true
 			papers[id].notebook_configuration=configuration.duplicate(true)
 			papers[id].notebook_page_limit=capacity
+			papers[id].page_rulings={}
+			if Equipment.notebook_is_hybrid(papers[id]):
+				for key in content.get("page_rulings",{}):
+					if int(key)<pages:papers[id].page_rulings[key]=content.page_rulings[key]
 			var copy_uid := DormSupplies.notebook_uid(op)
 			papers[id].document_uid = str(content.get("document_uid",papers[id].document_uid)) if copy_uid.is_empty() else copy_uid
 			papers[id].supply_id=op
@@ -876,6 +880,17 @@ func apply(peer: int,a: Dictionary) -> void:
 				var count := page_count(paper)
 				paper.project.guide_pages.append({"title":"Notes · %d"%(count+1),"text":""})
 				paper.page=count
+			"notebook_ruling":
+				const NotebookEquipment = preload("res://scripts/campus/items/equipment_configuration.gd")
+				if not NotebookEquipment.notebook_is_hybrid(paper) or not paper.mark.is_empty() or paper.get("grading_pending",false):return
+				var target: Variant=a.get("page")
+				var ruling: Variant=a.get("ruling")
+				if not target is int or target<0 or target>=page_count(paper):return
+				if not ruling is String or ruling not in NotebookEquipment.NOTEBOOK_PAGE_TYPES:return
+				if NotebookEquipment.notebook_page_ruling(paper,target)==ruling:return
+				var rulings: Dictionary=paper.get_or_add("page_rulings",{})
+				if ruling==NotebookEquipment.HYBRID_DEFAULT_RULING:rulings.erase(str(target))
+				else:rulings[str(target)]=ruling
 			"answer":
 				if not paper.mark.is_empty() or paper.get("grading_pending",false):return
 				var key := str(a.get("key",""))
@@ -1775,7 +1790,7 @@ func _public_state(recipient: int,delta: bool=false) -> Dictionary:
 			paper.shared_capable=shareable_document(source)
 			paper.shared_access=shared_document_access(recipient,source)
 			if not paper.shared_access:
-				paper.answers={};paper.strokes={};paper.annotations={};paper.erase("math_ui")
+				paper.answers={};paper.strokes={};paper.annotations={};paper.erase("math_ui");paper.erase("page_rulings")
 			paper.mark={};paper.erase("procedure");paper.erase("annotation_history")
 		paper=paper.duplicate(true)
 		paper.project=_public_project(source.project,(not source.mark.is_empty() or source.lesson) and source.owner==recipient)

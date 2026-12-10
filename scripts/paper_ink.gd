@@ -69,6 +69,11 @@ func _draw() -> void:
 		var width := pencil_width*(pressure_sum/pressure_samples if pressure_samples>0 else 1.0)
 		_paint_stroke({"points":current,"color":pencil_color.to_html(false),"width":width,"hardness":pencil_hardness,"opacity":pencil_opacity},false)
 
+# The same lazy rasterization entry point is used by the drawing path and tests.
+func rasterize_stroke(points: PackedVector2Array, dimensions: Vector2, width: float, hardness: float) -> Dictionary:
+	if not is_instance_valid(rasterizer):rasterizer=Coverage.new()
+	return rasterizer.Rasterize(points,dimensions,width,hardness)
+
 func _paint_stroke(item: Variant, cache: bool) -> void:
 	var points: Array=item if item is Array else item.get("points",[])
 	if points.is_empty():return
@@ -80,8 +85,7 @@ func _paint_stroke(item: Variant, cache: bool) -> void:
 	var key := hash([points,size,width,hardness])
 	var mask: Dictionary=masks.get(key,{}) if cache else {}
 	if mask.is_empty() or mask.get("points",[])!=points or mask.get("geometry",[])!=[size,width,hardness]:
-		if not is_instance_valid(rasterizer):rasterizer=Coverage.new()
-		mask=rasterizer.Rasterize(PackedVector2Array(points),size,width,hardness)
+		mask=rasterize_stroke(PackedVector2Array(points),size,width,hardness)
 		if mask.is_empty():return
 		if cache:
 			var bytes: int=int(mask.texture.get_width())*int(mask.texture.get_height())*4
