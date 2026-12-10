@@ -102,10 +102,11 @@ func run() -> void:
 		check(result.get("playable_preview",false) and not result.get("ok",false),"Unit annotation case retains an unapproved preview: "+mode+" / "+str(result.get("errors",[])))
 		var diagnostics: Dictionary=result.get("diagnostics",{})
 		check(result.get("narration","")==narration,"Unit annotation repair preserves exact script: "+mode)
+		var validation_evidence:=JSON.stringify({"requests":fixture.purposes,"validation":diagnostics.get("validation_history",[]),"errors":result.get("errors",[])})
 		if mode=="unit":
-			check(fixture.purposes==["teaching_content","segment_review"] and diagnostics.get("semantic_compile_attempts",[]).size()==1,"Unit vocabulary repair costs no extra composition request")
+			check(fixture.purposes==["teaching_content","segment_review"] and diagnostics.get("semantic_compile_attempts",[]).size()==1,"Unit vocabulary repair costs no extra composition request: "+validation_evidence)
 		elif mode=="scoped":
-			check(fixture.patched and fixture.purposes==["teaching_content","teaching_content","segment_review"],"Exact annotation repair is independently reviewed")
+			check(fixture.patched and fixture.purposes==["teaching_content","teaching_content","segment_review"],"Exact annotation repair is independently reviewed: "+validation_evidence)
 		else:
 			check(fixture.patched and fixture.purposes==["teaching_content","teaching_content"] and diagnostics.get("semantic_preview_fallback",{}).get("compiled",false),"Failed readout repair gets local preview without another request or approval")
 			check(diagnostics.get("coverage",{}).get("approved",0)==0,"Fallback cannot grant teaching credit")

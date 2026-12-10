@@ -546,7 +546,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	beats=beats.duplicate(true)
 	var automatic_labels:=_automatic_annotations(beats,records,spatial_aliases)
 	var has_annotations: bool=beats.any(func(b):return not b.get("annotations",[]).is_empty() or b.get("focus",[]).any(func(id):return records.has(id) and records[id].raw.has("label")))
-	var bottom:=423. if has_annotations else 480.
+	var bottom:=SemanticLayout.ANNOTATION_ART_BOTTOM if has_annotations else 480.
 	var art_region:=Rect2(30.,98.,900.,bottom-98.)
 	if not physical.is_empty() and not graphs.is_empty():art_region.size.x=438.
 	# A standalone native region is a presentation viewport, not a physical
@@ -787,12 +787,18 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			var ink_width:=ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x
 			var baseline_x:=x+maxf(8.,(width-ink_width)*.5)
 			var stop:=duration if i==beats.size()-1 else at+BEAT_SECONDS-.002
-			var entry: Dictionary={"id":"label%d"%annotation_count,"type":"text","text":label.text,"x":baseline_x,"y":457.,"width":x+width-8.-baseline_x,"font":size,"color":color[1],"start":at,"end":stop,"layer":30,"label_orientation":"screen"}
+			# Reserve both rows using the actual font metrics. The old fixed
+			# 30px baseline separation let the primary and unit labels overlap.
+			var font: Font=ThemeDB.fallback_font
+			var secondary_baseline:=491.
+			var primary_baseline:=minf(453.,secondary_baseline-font.get_ascent(24)-font.get_descent(size)-10.)
+			var leader_y:=minf(SemanticLayout.ANNOTATION_ART_BOTTOM+4.,primary_baseline-font.get_ascent(size)-5.)
+			var entry: Dictionary={"id":"label%d"%annotation_count,"type":"text","text":label.text,"x":baseline_x,"y":primary_baseline,"width":x+width-8.-baseline_x,"font":size,"color":color[1],"start":at,"end":stop,"layer":30,"label_orientation":"screen"}
 			scene.objects.append(entry);annotation_count+=1
-			annotation_targets.append({"target":label.target,"start":at,"end":stop,"endpoint":Vector2(baseline_x+ink_width*.5,425.),"color":color[1]})
+			annotation_targets.append({"target":label.target,"start":at,"end":stop,"endpoint":Vector2(baseline_x+ink_width*.5,leader_y),"color":color[1]})
 			if label.has("quantity"):
 				if not label.quantity is String or not label.get("unit","") is String:return _fail("beats[%d].annotations"%i,"Readout needs a declared model quantity and unit.")
-				var readout: Dictionary={"id":"label%d"%annotation_count,"type":"value","x":x+8.,"y":487.,"width":width-16.,"font":24.,"unit":label.get("unit",""),"color":"e2edf4","start":at,"end":stop,"layer":30,"quantity":{"name":label.quantity,"channel":"value","unit":label.get("unit",""),"drive":true}}
+				var readout: Dictionary={"id":"label%d"%annotation_count,"type":"value","x":x+8.,"y":secondary_baseline,"width":width-16.,"font":24.,"unit":label.get("unit",""),"color":"e2edf4","start":at,"end":stop,"layer":30,"quantity":{"name":label.quantity,"channel":"value","unit":label.get("unit",""),"drive":true}}
 				scene.objects.append(readout);annotation_count+=1
 			else:
 				var caption:=Annotations.unit_caption(label)
@@ -800,7 +806,8 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 					var unit_size:=mini(24,_fit_font(caption,width-16.))
 					if unit_size==0:return _fail("beats[%d].annotations[%d].unit"%[i,j],"Unit caption does not fit its callout slot.")
 					var unit_width:=ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,unit_size).x
-					scene.objects.append({"id":"label%d"%annotation_count,"type":"text","text":caption,"x":x+maxf(8.,(width-unit_width)*.5),"y":487.,"width":width-16.,"font":unit_size,"color":"e2edf4","start":at,"end":stop,"layer":30,"label_orientation":"screen"})
+					var unit_x:=x+maxf(8.,(width-unit_width)*.5)
+					scene.objects.append({"id":"label%d"%annotation_count,"type":"text","text":caption,"x":unit_x,"y":secondary_baseline,"width":x+width-8.-unit_x,"font":unit_size,"color":"e2edf4","start":at,"end":stop,"layer":30,"label_orientation":"screen"})
 					annotation_count+=1
 			slot_x+=width
 	# A single safe numeric expression drives the original path evaluator.
