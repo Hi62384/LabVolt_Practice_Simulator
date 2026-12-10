@@ -10,7 +10,8 @@ const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const Mechanical=preload("res://scripts/procedural_animation/semantic_mechanical.gd")
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
-const VERSION:=11
+const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
+const VERSION:=12
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -525,6 +526,10 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	if not model is Dictionary or not _known(model,["parameters","derived","simulation"]):return _fail("model","Use bounded parameters, derived expressions and optional simulation clock.")
 	for field in model:
 		if not model[field] is Dictionary:return _fail("model."+field,"Expected a dictionary.")
+	var annotation_errors:=Annotations.preflight(beats,model)
+	if not annotation_errors.is_empty():
+		var first: Dictionary=annotation_errors[0]
+		return _fail(str(first.field),str(first.message)).merged({"issues":annotation_errors},true)
 	var scene: Dictionary={"version":2,"title":source.title,"duration":duration,"loop":false,"objects":[]}
 	for field in model:scene[field]=model[field].duplicate(true)
 	var art: Dictionary={"id":"art","type":"group","presentation_group":true}
@@ -541,7 +546,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	beats=beats.duplicate(true)
 	var automatic_labels:=_automatic_annotations(beats,records,spatial_aliases)
 	var has_annotations: bool=beats.any(func(b):return not b.get("annotations",[]).is_empty() or b.get("focus",[]).any(func(id):return records.has(id) and records[id].raw.has("label")))
-	var bottom:=423. if has_annotations else 480.
+	var bottom:=SemanticLayout.ANNOTATION_ART_BOTTOM if has_annotations else 480.
 	var art_region:=Rect2(30.,98.,900.,bottom-98.)
 	if not physical.is_empty() and not graphs.is_empty():art_region.size.x=438.
 	# A standalone native region is a presentation viewport, not a physical
@@ -766,6 +771,8 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		for label in labels:
 			if not label is Dictionary or not _text(label.get("text"),64):return _fail("beats[%d].annotations"%i,"Callout needs short single-line text.")
 			var minimum:=maxf(100.,ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,22).x+24.)
+			var unit_caption:=Annotations.unit_caption(label)
+			if not unit_caption.is_empty():minimum=maxf(minimum,ThemeDB.fallback_font.get_string_size(unit_caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,22).x+24.)
 			widths.append(minimum);required_width+=minimum
 		if required_width>900.:return _fail("beats[%d].annotations"%i,"Essential callouts cannot fit at readable size. Use shorter technical labels or successive beats.")
 		var slot_x:=30.
@@ -780,13 +787,28 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			var ink_width:=ThemeDB.fallback_font.get_string_size(label.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,size).x
 			var baseline_x:=x+maxf(8.,(width-ink_width)*.5)
 			var stop:=duration if i==beats.size()-1 else at+BEAT_SECONDS-.002
-			var entry: Dictionary={"id":"label%d"%annotation_count,"type":"text","text":label.text,"x":baseline_x,"y":457.,"width":x+width-8.-baseline_x,"font":size,"color":color[1],"start":at,"end":stop,"layer":30,"label_orientation":"screen"}
+			# Reserve both rows using the actual font metrics. The old fixed
+			# 30px baseline separation let the primary and unit labels overlap.
+			var font: Font=ThemeDB.fallback_font
+			var secondary_baseline:=491.
+			var primary_baseline:=minf(453.,secondary_baseline-font.get_ascent(24)-font.get_descent(size)-10.)
+			var leader_y:=minf(SemanticLayout.ANNOTATION_ART_BOTTOM+4.,primary_baseline-font.get_ascent(size)-5.)
+			var entry: Dictionary={"id":"label%d"%annotation_count,"type":"text","text":label.text,"x":baseline_x,"y":primary_baseline,"width":x+width-8.-baseline_x,"font":size,"color":color[1],"start":at,"end":stop,"layer":30,"label_orientation":"screen"}
 			scene.objects.append(entry);annotation_count+=1
-			annotation_targets.append({"target":label.target,"start":at,"end":stop,"endpoint":Vector2(baseline_x+ink_width*.5,425.),"color":color[1]})
+			annotation_targets.append({"target":label.target,"start":at,"end":stop,"endpoint":Vector2(baseline_x+ink_width*.5,leader_y),"color":color[1]})
 			if label.has("quantity"):
 				if not label.quantity is String or not label.get("unit","") is String:return _fail("beats[%d].annotations"%i,"Readout needs a declared model quantity and unit.")
-				var readout: Dictionary={"id":"label%d"%annotation_count,"type":"value","x":x+8.,"y":487.,"width":width-16.,"font":24.,"unit":label.get("unit",""),"color":"e2edf4","start":at,"end":stop,"layer":30,"quantity":{"name":label.quantity,"channel":"value","unit":label.get("unit",""),"drive":true}}
+				var readout: Dictionary={"id":"label%d"%annotation_count,"type":"value","x":x+8.,"y":secondary_baseline,"width":width-16.,"font":24.,"unit":label.get("unit",""),"color":"e2edf4","start":at,"end":stop,"layer":30,"quantity":{"name":label.quantity,"channel":"value","unit":label.get("unit",""),"drive":true}}
 				scene.objects.append(readout);annotation_count+=1
+			else:
+				var caption:=Annotations.unit_caption(label)
+				if not caption.is_empty():
+					var unit_size:=mini(24,_fit_font(caption,width-16.))
+					if unit_size==0:return _fail("beats[%d].annotations[%d].unit"%[i,j],"Unit caption does not fit its callout slot.")
+					var unit_width:=ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,unit_size).x
+					var unit_x:=x+maxf(8.,(width-unit_width)*.5)
+					scene.objects.append({"id":"label%d"%annotation_count,"type":"text","text":caption,"x":unit_x,"y":secondary_baseline,"width":x+width-8.-unit_x,"font":unit_size,"color":"e2edf4","start":at,"end":stop,"layer":30,"label_orientation":"screen"})
+					annotation_count+=1
 			slot_x+=width
 	# A single safe numeric expression drives the original path evaluator.
 	# All beat intervals and intermediate states remain seekable.

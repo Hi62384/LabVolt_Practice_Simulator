@@ -3,6 +3,7 @@ extends RefCounted
 ## No repair can award approval. The complete replacement scene is validated
 ## again, and a reviewer must independently approve it.
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
+const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const MAX_PATCH_FIELDS:=8
 const OBJECT_FIELDS:=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","asset","pivot","drive","overlay","legend"]
 const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","pivot","skin","petals","wings"]
@@ -71,6 +72,9 @@ static func normalize(source: Dictionary) -> Dictionary:
 					if annotation not in unique:unique.append(annotation)
 				if unique.size()!=beat.annotations.size():
 					beat.annotations=unique;_record(changes,"beats[%d].annotations"%index,"identical_annotation_deduplication")
+				for annotation_index in beat.annotations.size():
+					var annotation: Variant=beat.annotations[annotation_index]
+					if annotation is Dictionary:Annotations.normalize(annotation,result.get("model",{}),"beats[%d].annotations[%d]"%[index,annotation_index],changes)
 			if beat.get("actions") is Array and not result.has("raw_scene"):
 				var actions: Array=[]
 				for action in beat.actions:
@@ -101,6 +105,16 @@ static func _find(source: Dictionary,section: String,id: String) -> Dictionary:
 		var index:=int(id.substr(4))-1
 		var beats: Variant=source.get("beats",[])
 		if beats is Array and index>=0 and index<beats.size() and beats[index] is Dictionary:return beats[index]
+	elif section=="annotation":
+		var matched:=RegEx.create_from_string("^beat([1-9][0-9]*)/annotation([1-9][0-9]*)$").search(id)
+		if matched==null:return {}
+		var beat_index:=int(matched.get_string(1))-1
+		var annotation_index:=int(matched.get_string(2))-1
+		var beats: Variant=source.get("beats",[])
+		if not beats is Array or beat_index>=beats.size() or not beats[beat_index] is Dictionary:return {}
+		var labels: Variant=beats[beat_index].get("annotations",[])
+		if not labels is Array or annotation_index>=labels.size() or not labels[annotation_index] is Dictionary:return {}
+		return labels[annotation_index]
 	elif section=="derived":
 		var model: Variant=source.get("model",{})
 		if model is Dictionary and model.get("derived",{}) is Dictionary and model.get("derived",{}).get(id) is Dictionary:return model.derived[id]
@@ -118,6 +132,7 @@ static func _field_allowed(source: Dictionary,target: Dictionary,layout_only: bo
 	if section=="beat":
 		if field not in BEAT_FIELDS:return false
 		return not layout_only or field in ["focus","show","hide","annotations","view"]
+	if section=="annotation":return field in (["text","target"] if layout_only else ["quantity","unit","text","target"])
 	if section=="derived":return not layout_only and field in ["expression","unit","min","max"] and row.has(field)
 	if section not in ["object","part"]:return false
 	if layout_only:
@@ -150,17 +165,47 @@ static func scope(source: Dictionary,receipt: Dictionary,outcome: Dictionary) ->
 		_add(allowed,source,target,code in LAYOUT_CODES,str(finding.reason))
 	return allowed
 
-static func compiler_scope(source: Dictionary,field: String,error: String) -> Array:
-	var allowed: Array=[]
+static func _annotation_address(field: String) -> Dictionary:
+	var matched:=RegEx.create_from_string("^beats\\[([0-9]+)\\]\\.annotations\\[([0-9]+)\\]\\.(quantity|unit|text|target)$").search(field)
+	if matched==null:return {}
+	return {"section":"annotation","id":"beat%d/annotation%d"%[int(matched.get_string(1))+1,int(matched.get_string(2))+1],"field":matched.get_string(3)}
+
+static func _compiler_field(allowed: Array,source: Dictionary,field: String,error: String) -> void:
+	var annotation:=_annotation_address(field)
+	if not annotation.is_empty():
+		_add(allowed,source,annotation,false,error);return
 	var matched:=RegEx.create_from_string("^(objects|beats)\\[([0-9]+)\\]\\.([A-Za-z_]+)$").search(field)
-	if matched==null:return allowed
+	if matched==null:return
 	var section:=matched.get_string(1)
 	var rows: Variant=source.get(section,[])
 	var index:=int(matched.get_string(2))
-	if not rows is Array or index>=rows.size() or not rows[index] is Dictionary:return allowed
+	if not rows is Array or index>=rows.size() or not rows[index] is Dictionary:return
 	var id:=str(rows[index].get("id","")) if section=="objects" else "beat"+str(index+1)
 	_add(allowed,source,{"section":"object" if section=="objects" else "beat","id":id,"field":matched.get_string(3)},false,error)
+
+static func compiler_scope(source: Dictionary,field: String,error: String,issues: Array=[]) -> Array:
+	var allowed: Array=[]
+	_compiler_field(allowed,source,field,error)
+	for issue in issues:
+		if issue is Dictionary:_compiler_field(allowed,source,str(issue.get("field","")),str(issue.get("message",error)))
 	return allowed
+
+## Explicitly unapproved diagnostic recovery for undefined optional
+## annotations. No geometry, narration, model or declared readout changes.
+static func annotation_preview(source: Dictionary,issues: Array) -> Dictionary:
+	if issues.is_empty() or issues.size()>36:return {}
+	var revised:=source.duplicate(true)
+	var changes: Array=[]
+	for issue in issues:
+		if not issue is Dictionary or issue.get("code")!="undefined_annotation_quantity":return {}
+		var target:=_annotation_address(str(issue.get("field","")))
+		if target.is_empty() or target.field!="quantity":return {}
+		var row:=_find(revised,"annotation",str(target.id))
+		if row.is_empty() or not row.get("quantity") is String or Annotations.declared(revised.get("model",{}),row.quantity):return {}
+		var omitted: String=row.quantity
+		row.erase("quantity")
+		changes.append({"target":target,"omitted_quantity":omitted,"reason":"Undeclared number omitted; text and unit retained."})
+	return {"source":revised,"changes":changes}
 
 static func prompt(source: Dictionary,allowed: Array,exact_narration: String) -> String:
 	var excerpts: Array=[]
@@ -171,7 +216,7 @@ static func prompt(source: Dictionary,allowed: Array,exact_narration: String) ->
 	for object in source.get("objects",[]):
 		if object is Dictionary:names.append({"id":object.get("id"),"shape":object.get("shape")})
 	var context: Dictionary={"allowed":excerpts,"available_objects":names,"model":source.get("model",{}),"narration":exact_narration}
-	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. A beat id is beat1, beat2, etc. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+JSON.stringify(context)
+	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1. Numeric annotations require exact declared model names. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+JSON.stringify(context)
 	return result if result.length()<=18000 else ""
 
 static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionary:
@@ -186,7 +231,8 @@ static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionar
 		if not allowed.any(func(row):return row.target==target) or changes.has(target):return _fail("Patch changes an unrelated or duplicate field.")
 		var row:=_find(revised,str(target.section),str(target.id))
 		if row.is_empty() or JSON.stringify(row.get(target.field))==JSON.stringify(operation.value):return _fail("Patch target is missing or unchanged.")
-		row[target.field]=operation.value
+		if target.section=="annotation" and target.field in ["quantity","unit"] and operation.value==null:row.erase(target.field)
+		else:row[target.field]=operation.value
 		changes.append(target)
 	if JSON.stringify(revised).to_utf8_buffer().size()>24000:return _fail("Patched source exceeds the semantic byte budget.")
 	return {"ok":true,"source":revised,"changes":changes}

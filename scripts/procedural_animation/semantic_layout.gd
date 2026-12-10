@@ -138,6 +138,8 @@ static func _sample_window(player: RefCounted,focus: Array,start: float,finish: 
 				selected=box if not focused else selected.merge(box);focused=true
 	return {"ok":true,"bounds":bounds,"found":found,"selected":selected,"focused":focused,"visible":visible_ids.keys(),"graphs":active_graphs.keys()}
 
+const ANNOTATION_ART_BOTTOM:=410.
+
 static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Array,records: Dictionary,has_annotations: bool,beat_seconds: float,spatial_ids: Array=[],automatic_native_views: Array=[],graph_planes: Dictionary={}) -> Dictionary:
 	var player:=Player.new()
 	if not player.load_scene(scene):
@@ -156,7 +158,7 @@ static func frame(scene: Dictionary,art: Dictionary,graph_ids: Array,beats: Arra
 		spatial_views[id]=fitted.views
 	if not spatial_views.is_empty() and not player.load_scene(scene):return _fail("Fitted spatial scene failed canonical validation.")
 	var rows: Array=[]
-	var bottom:=423. if has_annotations else 480.
+	var bottom:=ANNOTATION_ART_BOTTOM if has_annotations else 480.
 	var mask_needed:=false
 	var auto_crops: Array=[]
 	var connected: bool=scene.objects.any(func(item):return item.has("connection") or item.has("route") or item.has("follow"))
