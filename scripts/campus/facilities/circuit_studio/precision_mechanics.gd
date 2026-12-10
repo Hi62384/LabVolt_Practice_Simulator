@@ -885,6 +885,32 @@ func _compile_payloads() -> void:
 			owner[id]=joint.a
 		_payload_members[joint.b]=members
 	for id in _locked_rotors:diagnostics.append("Locked moving attachment: "+str(parts[id].name)+" is rigidly bridged by its payload")
+	# A gear resting against the bearing housing is not a rotating mount.
+	# Require a real shaft/bore path from the gear to the bearing inner ring.
+	var mounts: Dictionary={}
+	for edge in edges:
+		if edge.kind not in ["shaft","bearing"]:continue
+		if not mounts.has(edge.a):mounts[edge.a]=[]
+		if not mounts.has(edge.b):mounts[edge.b]=[]
+		mounts[edge.a].append(edge.b);mounts[edge.b].append(edge.a)
+	for edge in blueprint.get("attachments",[]):
+		if not parts.has(edge.a) or not parts.has(edge.b):continue
+		var a: Dictionary=parts[edge.a]
+		var b: Dictionary=parts[edge.b]
+		if a.type=="bearing" and b.type in GEARS:
+			var swap:=a;a=b;b=swap
+		if a.type not in GEARS or a.type=="rack" or b.type!="bearing":continue
+		var pending: Array=[a.id]
+		var checked: Dictionary={a.id:true}
+		var cursor:=0
+		while cursor<pending.size():
+			var current: String=pending[cursor];cursor+=1
+			for neighbor in mounts.get(current,[]):
+				if checked.has(neighbor):continue
+				checked[neighbor]=true;pending.append(neighbor)
+		if checked.has(b.id):continue
+		_locked_rotors[a.id]=true
+		diagnostics.append("Invalid bearing mount: center "+str(a.name)+" on a compatible shaft through the bearing.")
 
 func _payload_inertia(rotor_id: String) -> float:
 	var total:=0.0

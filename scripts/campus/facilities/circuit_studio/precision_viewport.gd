@@ -640,16 +640,35 @@ func _placement_preview(at: Vector2) -> void:
 		var best:=INF
 		var snapped: Dictionary={}
 		var attraction:=maxf(.003,minf(.08,P.dimensions(ghost).length()*.4))
+		var pointer_ray:=_ray(at)
+		var pointed:=P.ray_hit(pointer_ray[0],pointer_ray[1],blueprint.parts)
 		for target in blueprint.parts:
 			if not Mechanics.CATALOG.has(str(target.get("type"))):continue
-			if P.world_bounds(target).grow(attraction).intersects(P.world_bounds(ghost)):
-				var candidate:=Mechanics.snap_to(ghost,target)
+			var pointed_gear: bool=pointed.get("id","")==target.id and target.type in Mechanics.GEARS and ghost.type in Mechanics.GEARS
+			if P.world_bounds(target).grow(attraction).intersects(P.world_bounds(ghost)) or pointed_gear:
+				var requested:=ghost
+				var limit:=attraction
+				# When the cursor is on a gear rim, aim within its pitch plane
+				# instead of using the unrelated surface-aligned ghost height.
+				if pointed_gear and target.type in ["spur_gear","helical_gear","internal_gear"] and ghost.type in ["spur_gear","helical_gear","internal_gear"]:
+					var axis:=Mechanics.axis(target)
+					var plane:=Plane(axis,axis.dot(P.center(target)))
+					var point: Variant=plane.intersects_ray(pointer_ray[0],pointer_ray[1])
+					if point!=null:
+						var radial: Vector3=point-P.center(target)
+						var pitch:=Mechanics.pitch_radius(target)
+						var module:=float(target.parameters.module)
+						if radial.length()>=maxf(module,pitch*.55):
+							requested=ghost.duplicate(true)
+							requested.position=P.encode(point)
+							limit=maxf(attraction,Mechanics.pitch_radius(ghost)+module*2.0)
+				var candidate:=Mechanics.snap_to(requested,target)
 				if candidate.is_empty() or not Mechanics.allowed_overlap(candidate,target):continue
 				var preview_parts: Array=blueprint.parts.duplicate()
 				preview_parts.append(candidate)
 				if obstruct_enabled and not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
-				var gap:=P.center(candidate).distance_to(P.center(ghost))
-				if gap<=attraction and gap<best:snapped=candidate;best=gap
+				var gap:=P.center(candidate).distance_to(P.center(requested))
+				if gap<=limit and gap<best:snapped=candidate;best=gap
 		if not snapped.is_empty():ghost=snapped
 	if ghost.is_empty():_clear_ghost();proposal_error="No construction surface";overlay.queue_redraw();return
 	var parts: Array=blueprint.parts.duplicate()
@@ -862,6 +881,11 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 		if obstruct_enabled:
 			var working: Dictionary=drag_unsnapped if not drag_unsnapped.is_empty() else start
 			var incremental:=delta-drag_requested_delta
+			if selection.size()==1 and kind!="axis_move":
+				var original: Dictionary=_part(selection[0],start)
+				if original.get("type","") in Mechanics.GEARS:
+					var previous: Dictionary=_part(selection[0],working)
+					incremental=P.center(original)+delta-P.center(previous)
 			var slide:=TransformTools.translation_slide(working.parts,selection,incremental,motion_plane,_definitions(),kind!="axis_move")
 			drag_requested_delta=delta
 			candidate=working.duplicate(true)
@@ -1021,10 +1045,10 @@ func _gui_input(event: InputEvent) -> void:
 							overlay.queue_redraw();accept_event();return
 						if hit.is_empty():selection.clear()
 						elif event.shift_pressed or event.ctrl_pressed:
-							if hit.id in selection:
+							if hit.id in selection and event.ctrl_pressed:
 								var remove:=P.expand_rigid(blueprint,[hit.id])
 								selection=selection.filter(func(id):return id not in remove)
-							else:selection.append(hit.id)
+							elif hit.id not in selection:selection.append(hit.id)
 						elif hit.id not in selection:selection=[hit.id]
 						selection=P.expand_rigid(blueprint,selection)
 						selection_changed.emit(selection.duplicate())
