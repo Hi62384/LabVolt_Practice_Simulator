@@ -3,7 +3,7 @@ extends RefCounted
 ## Inputs remain host owned. These functions allocate only the selected fields,
 ## preserve mandatory educational text, and never slice serialized JSON.
 const PURPOSES := ["minisegment_planning","instructional_delivery","conversation","academic_question","visual_generation"]
-const COMMON := ["character","character_core","authored_identity","identity_drivers","temperament","emotional_state","relationship","reputation","beliefs","belief_revision_policy","conversation_orientation","social_character","conversation_willingness","memory_trust","knowledge_restrictions","assessment_rules","assessment_help_blocked","administrative_rules","interpretation","decision","activity","interlocutor","intention","topic","initiate","official_communication","available_actions","executed_action","discipline","observed_event","observations","reconsideration_evidence","biography","personal_records","life_history","dialogue_examples","prior_turns","earlier_turns","memories","reported_facts","topic_summaries","recent_experiences","academic_patterns","interlocutor_academic_patterns","academic_experience"]
+const COMMON := ["character","character_core","authored_identity","identity_drivers","temperament","emotional_state","relationship","reputation","beliefs","belief_revision_policy","conversation_orientation","social_character","conversation_willingness","conversation_timing","memory_trust","knowledge_restrictions","assessment_rules","assessment_help_blocked","administrative_rules","interpretation","decision","activity","interlocutor","intention","topic","initiate","official_communication","available_actions","executed_action","discipline","observed_event","observations","reconsideration_evidence","biography","personal_records","life_history","dialogue_examples","prior_turns","earlier_turns","memories","reported_facts","topic_summaries","recent_experiences","academic_patterns","interlocutor_academic_patterns","academic_experience"]
 const EDUCATION := ["teaching_step","teaching_delivery","station_readings","classroom","current_segment","segment","requirements","concept_requirements","previously_taught_concepts","delivered_concepts","outstanding_requirements","teacher_profile","teaching_methods","classroom_state","validation_feedback","previous_plan"]
 const GEOMETRY := ["paths","trace","extra_traces","path_samples","stroke_points","strokes","vertices","indices","mesh","render_geometry","glyphs","glyph_paths","handwriting","geometry","checkpoint","visual_checkpoint","diagnostic_history","request_history","_retrieval","curriculum_recipe","curriculum_source","_request_metadata"]
 const PRIVATE := ["api_key","apikey","authorization","headers","credentials","access_token","refresh_token","password","answer_key","correct_answer","assessment_answers","audio","pcm","wav"]
@@ -113,12 +113,12 @@ static func budget(instructions: String, source: Dictionary, dialogue: String, m
 	# Keep identity, current mood, relationship and recent continuity. Do
 	# not compact academic requests or disciplinary/action context.
 	if request_purpose=="conversation" and simple_greeting(dialogue,source):
-		for field in ["dialogue_examples","life_history","earlier_turns","recent_experiences","academic_patterns","interlocutor_academic_patterns","academic_experience","topic_summaries","reported_facts","personal_records"]:
+		for field in ["dialogue_examples","life_history","recent_experiences","academic_patterns","interlocutor_academic_patterns","academic_experience","topic_summaries","reported_facts","personal_records"]:
 			if context.has(field):context.erase(field);reduced.append(field)
-		for field in ["prior_turns","memories"]:
+		for field in ["prior_turns","earlier_turns","memories"]:
 			var entries: Variant=context.get(field)
-			if entries is Array and entries.size()>(2 if field=="prior_turns" else 1):
-				context[field]=entries.slice(-2) if field=="prior_turns" else entries.slice(0,1)
+			if entries is Array and entries.size()>(1 if field=="memories" else 2):
+				context[field]=entries.slice(0,1) if field=="memories" else entries.slice(-2)
 				reduced.append(field)
 		input=JSON.stringify(request)
 	if input.length()<before_chars:reduced.append("render_geometry_internal_state_and_duplicate_identity")
