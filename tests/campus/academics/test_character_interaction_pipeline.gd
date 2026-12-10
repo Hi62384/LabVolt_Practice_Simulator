@@ -69,6 +69,7 @@ func _run() -> void:
 	var brain:=Brain.new();brain.bind_mind(mind)
 	var pipeline:=Pipeline.new();pipeline.bind(mind,brain)
 	var client:=FixtureClient.new();root.add_child(client)
+	await _test_encounter_memory()
 	var person:=Profiles.teacher("chad")
 	var activity:={"phase":"lesson","course":"ELM253","title":"AC circuits"}
 	client.busy=true
@@ -308,3 +309,77 @@ func _run() -> void:
 	for failure in failures:push_error(failure)
 	print("CHARACTER_PIPELINE ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," failures=",failures.size()," (deterministic fixture, not live AI)")
 	quit(0 if failures.is_empty() else 1)
+
+
+func _test_encounter_memory() -> void:
+	var brain:=Brain.new()
+	var mind:=Mind.new()
+	brain.bind_mind(mind)
+	var memory_path:="user://npc_encounter_memory_fixture.json"
+	for suffix in ["",".bak",".tmp"]:DirAccess.remove_absolute(memory_path+suffix)
+	brain.memory_path=memory_path
+	var pipeline:=Pipeline.new();pipeline.bind(mind,brain)
+	var client:=FixtureClient.new();root.add_child(client)
+	client.replies=["You built it yourself?","Sure, if it works.","Hey.","Morning.","Okay."]
+	client.interpretation={"event":"chat","tone":"neutral","severity":0.,"meaning":"The player speaks casually.","domain":"conversation","difficulty":0.,"assessment_request":"social","requested_action":"","memories":[]}
+	var person:=Profiles.teacher("chad")
+	var identity:="encounter-player"
+	var activity:={"id":"first-class","phase":"lesson","course":"ELM253","room":"lecture_room"}
+	var extra:={"_conversation_peer":2,"_conversation_stamp":{"identity":identity,"class_id":"first-class","room":"lecture_room","epoch":1}}
+	var now:=int(Time.get_unix_time_from_system())
+	brain.remember_conversation(person.id,identity,"An old memory from last week.","I heard you then.",now-604800)
+	brain.remember_conversation(person.id,identity,"An old unfinished question?","",now-3600)
+	var first: Dictionary=await pipeline.prepare(client,person,identity,activity,"I built a radio.",extra)
+	check(first.context.prior_turns.is_empty() and first.context.earlier_turns.size()==2,"Stored dialogue is a recollection at the start of a new encounter")
+	check(first.context.conversation_timing.state=="new_encounter" and int(first.context.conversation_timing.seconds_since_last_interaction)>=3600,"Provider context has the elapsed time since the previous interaction")
+	check(first.context.earlier_turns[0].has("at_utc") and int(first.context.earlier_turns[0].age_seconds)>=604800,"Historical exchange keeps its actual timestamp and age")
+	check(client.generated_contexts[0].conversation_timing.state=="new_encounter" and client.generated_contexts[0].prior_turns.is_empty() and client.generated_contexts[0].earlier_turns.size()==2,"The actual provider receives dated historical memory and no stale active turns")
+	check("Never automatically resume an unfinished topic" in client.generated_instructions[0],"Model instructions explicitly distinguish recollections from active conversation")
+	var first_reply: Dictionary=await pipeline.generate(client,first)
+	check(pipeline.record(first_reply),"First current exchange is recorded through the production pipeline")
+	var follow: Dictionary=await pipeline.prepare(client,person,identity,activity,"What do you think about it?",extra)
+	check(follow.context.prior_turns.size()==1 and follow.context.prior_turns[0].student=="I built a radio." and follow.context.conversation_timing.state=="ongoing_encounter","Immediate follow-up retains only the current encounter's turns")
+	check(not "An old unfinished question?" in str(follow.context.prior_turns),"Old unanswered questions cannot become live turns")
+	var next_activity:=activity.duplicate(true);next_activity.id="second-class"
+	var next_extra:=extra.duplicate(true);next_extra._conversation_stamp.class_id="second-class"
+	var next: Dictionary=await pipeline.prepare(client,person,identity,next_activity,"Hello",next_extra)
+	check(next.context.prior_turns.is_empty() and next.context.conversation_timing.state=="new_encounter" and "I built a radio." in str(next.context.earlier_turns),"Starting a new class remembers the earlier visit without resuming it")
+	var next_reply: Dictionary=await pipeline.generate(client,next)
+	check(pipeline.record(next_reply),"New class exchange is persisted")
+	var generation_extra:=next_extra.duplicate(true)
+	generation_extra._conversation_stamp.generation=2
+	var new_generation:=pipeline.context(person,identity,next_activity,"Hi",generation_extra)
+	check(new_generation.prior_turns.is_empty() and new_generation.conversation_timing.state=="new_encounter","A reused class ID with a different lecture generation is not an ongoing conversation")
+	pipeline.prune_encounters(func(_peer: int,_stamp: Dictionary):return false)
+	var rejoined:=pipeline.context(person,identity,next_activity,"Hey",next_extra)
+	check(rejoined.prior_turns.is_empty() and "Hello" in str(rejoined.earlier_turns),"Departed peer cannot reopen active dialogue even with the same peer and class IDs")
+	var resumed: Dictionary=await pipeline.prepare(client,person,identity,next_activity,"Good morning",next_extra)
+	var resumed_reply: Dictionary=await pipeline.generate(client,resumed)
+	check(pipeline.record(resumed_reply),"Rejoined player's new exchange is persisted")
+	var encounter_key: String=pipeline._encounter_key(person,identity)
+	pipeline._encounters[encounter_key].last_ms=Time.get_ticks_msec()-Pipeline.ENCOUNTER_IDLE_MS
+	var idle:=pipeline.context(person,identity,next_activity,"What's up?",next_extra)
+	check(idle.prior_turns.is_empty() and idle.conversation_timing.state=="new_encounter","Inactivity expires dialogue without erasing remembered exchanges")
+	check(brain.save_memory()==OK,"Timestamped encounters can use the existing validated save format")
+	var loaded:=Brain.new();loaded.memory_path=memory_path
+	var loaded_mind:=Mind.new();loaded.bind_mind(loaded_mind)
+	check(loaded.load_memory(),"Existing memory format reloads all remembered interactions")
+	var restored_turns:=loaded.recall(person.id,identity)
+	var original_turns:=brain.recall(person.id,identity)
+	check(restored_turns==original_turns,"Original timestamps and dialogue survive a disk save and reload")
+	check(restored_turns.size()==original_turns.size() and restored_turns.all(func(exchange):return exchange.get("at") is int),"Restored timestamps retain their original integer type")
+	if not restored_turns.is_empty():
+		check(int(restored_turns[0].at)==now-604800 and restored_turns[0].student=="An old memory from last week." and restored_turns[0].teacher=="I heard you then.","The earliest remembered exchange keeps its exact timestamp and both speakers' words")
+	var fresh:=Pipeline.new();fresh.bind(loaded_mind,loaded)
+	var restart:=fresh.context(person,identity,next_activity,"Hi",next_extra)
+	check(restart.prior_turns.is_empty() and "Good morning" in str(restart.earlier_turns),"A fresh runtime never resumes a previous conversation")
+	check(not restart.conversation_willingness.has("reason"),"A fresh conversation does not inherit the old ordinary response reason")
+	var other:=fresh.context(person,"another-player",next_activity,"Hi")
+	check(other.prior_turns.is_empty() and other.earlier_turns.is_empty(),"Conversation memory is private to each NPC-player pair")
+	loaded.remember_conversation(person.id,identity,"What was the answer?","774411 volts",now)
+	var assignment:=fresh.context(person,identity,{"id":"exam","phase":"assignment"},"Hello")
+	check(not "774411" in JSON.stringify(assignment),"Assessment privacy also filters historical turns")
+	check(loaded.recall(person.id,identity).size()>=6,"Ending encounters does not discard stored exchanges")
+	for suffix in ["",".bak",".tmp"]:DirAccess.remove_absolute(memory_path+suffix)
+	client.queue_free()
+	await process_frame

@@ -238,6 +238,7 @@ func _sync_character_profile() -> bool:
   memory_error=error
   return false
  character_epoch+=1
+ character_interaction.clear_encounters()
  discipline_records.clear()
  pending_discipline_warnings.clear()
  character_interaction.diagnostics.clear()
@@ -279,6 +280,7 @@ func record_human_academic_outcome(activity: Dictionary,identity: String,kind: S
   int(Time.get_unix_time_from_system()),token,int(activity.get("week",0)))
 
 func _clear_speech() -> void:
+ character_interaction.clear_encounters()
  character_generation.cancel()
  # Invalidate every in-flight lecture planner guard before cancelling playback.
  # A detached class must never retain a request or publish a late presentation.
@@ -2932,6 +2934,7 @@ func _unhandled_input(event: InputEvent) -> void:
  game.ui.log_message("Speak to the instructor in person or raise your hand during a class activity.")
 func _prune_dialogue() -> void:
  if not multiplayer.is_server():return
+ character_interaction.prune_encounters(func(peer: int,stamp: Dictionary):return game.session.roster.has(peer) and voice_context_stamp_current(peer,stamp))
  for peer in manual_conversations.keys():
   if not game.session.roster.has(int(peer)):_end_manual_session(int(peer),str(manual_conversations[peer].token))
  for peer in manual_retired_nonces.keys():
@@ -3409,6 +3412,7 @@ func _manual_session_cancelled(nonce: String) -> void:
  if is_instance_valid(conversation_text):conversation_text.text="The conversation ended. Select the NPC again or send a new question if they are still available."
 
 func _prune_conversation_contexts() -> void:
+ character_interaction.prune_encounters(func(peer: int,stamp: Dictionary):return voice_context_stamp_current(peer,stamp))
  # Preserve direct spoken-reply ownership after local playback ends so a
  # delayed recipient cannot hear a former question after re-entering a room.
  for key in natural_speech.keys():
@@ -3726,6 +3730,16 @@ func generate_character_exchange(person: Dictionary,identity: String,activity: D
  character_jobs+=1
  var epoch:=character_epoch
  var extra:=extra_context.duplicate(true)
+ # Match the host-authenticated speaker to its current connection and place.
+ # NPC-only, public lecture and staff handoff exchanges keep their own scope.
+ for peer in game.school.identities:
+  if str(game.school.identities[peer])!=identity or not game.session.roster.has(int(peer)):continue
+  var encounter_room:=str(_character_activity_target(person,activity).room)
+  if encounter_room.is_empty():
+   var point: Vector3=game.lecture_classes._position(int(peer))
+   if point.is_finite():encounter_room=game.campus.registry.locate(point)
+  if not encounter_room.is_empty():_attach_encounter(extra,int(peer),encounter_room,str(person.id)=="ms_lunch")
+  break
  var captured_activity:=_character_activity_stamp(activity)
  var extra_guard: Variant=extra.get("_valid")
  extra._valid=func():return _character_context_current(epoch,captured_activity) and (not extra_guard is Callable or (extra_guard.is_valid() and bool(extra_guard.call())))
@@ -3734,7 +3748,7 @@ func generate_character_exchange(person: Dictionary,identity: String,activity: D
  if extra.get("record_incoming",false) and not prepared.get("cancelled",false) and _character_context_current(epoch,prepared.activity):
   # The incoming words were actually heard. Persist that perception once;
   # complete this event only if its reply is later delivered.
-  brain.remember_event(prepared.person,identity,prepared.turn,str(prepared.question),"",int(Time.get_unix_time_from_system()),str(prepared.event_id))
+  brain.remember_event(prepared.person,identity,prepared.turn,str(prepared.question),"",int(prepared.get("interaction_at",Time.get_unix_time_from_system())),str(prepared.event_id))
   prepared.extra.existing_event_id=prepared.event_id
  var result:=await character_interaction.generate(game.host_openai,prepared)
  var valid: bool=_character_context_current(epoch,prepared.activity) and not result.get("cancelled",false)
@@ -3763,6 +3777,10 @@ func _attach_thinking(extra: Dictionary,target: Dictionary) -> void:
  if not is_instance_valid(natural_voice):return
  var icons: Node=natural_voice.activity_icons
  if is_instance_valid(icons):extra._begin_thinking=icons.begin.bind(target,"thinking",extra.get("_valid"))
+
+func _attach_encounter(extra: Dictionary,peer: int,room: String,ambient: bool=false) -> void:
+ extra._conversation_peer=peer
+ extra._conversation_stamp=voice_context_stamp(peer,room,ambient)
 
 func _character_activity_stamp(activity: Dictionary) -> Dictionary:
  return {"id":activity.get("id",""),"phase":activity.get("phase",""),"teacher":activity.get("teacher",""),"_lecture_generation":activity.get("_lecture_generation",0)}
@@ -3961,6 +3979,7 @@ func _answer_classmate_inner(entry: Dictionary) -> void:
  observations.current_activity=str(member.get("action","working"))
  var stage: Dictionary=game.lecture_classes._stage(activity) if activity.phase=="lesson" else {}
  var extra:={"observations":observations,"available_actions":CharacterInteraction.ACTIONS,"diagnostic_local":peer==multiplayer.get_unique_id()}
+ _attach_encounter(extra,peer,room)
  extra._timing=timing
  if voice_context.get("mode")=="manual":extra._text_progress=func(spoken: String):_context_stream_status(peer,room,actor,spoken,voice_context)
  var captured_activity:=_character_activity_stamp(activity)
@@ -4326,6 +4345,7 @@ func _answer_question_inner(peer: int,room: String,id: String,class_id: String,q
  var visual:=Visuals.description(lesson_state) if can_show else {}
  var wants_visual:=can_show and Visuals.requested(question,not visual.is_empty())
  var extra:={"observations":observations,"teaching_step":stage,"station_readings":lab_evidence,"current_display":visual,"wants_visual":wants_visual,"available_actions":CharacterInteraction.ACTIONS,"diagnostic_local":peer==multiplayer.get_unique_id()}
+ _attach_encounter(extra,peer,room)
  var check_prompt:=_current_lecture_check(room,stage)
  if not check_prompt.is_empty():
   extra.intention="The following was your most recent classroom question. If the student is answering it, give direct feedback using the current teaching material. If they are asking something else, answer their actual question. Your previous prompt: "+check_prompt

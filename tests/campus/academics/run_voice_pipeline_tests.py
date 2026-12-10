@@ -19,7 +19,11 @@ import time
 
 SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 
-SOCIAL_CASES = ("test_student_background_budget", "test_student_population_portable")
+SOCIAL_CASES = (
+    "test_student_background_budget", "test_student_population_portable",
+    "test_character_memory_v5", "test_character_memory_summaries",
+    "test_character_memory_resilience", "test_character_memory_migration",
+)
 
 LECTURE_CASES = (
     "test_predefined_curriculum",
