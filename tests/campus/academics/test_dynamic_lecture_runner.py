@@ -142,10 +142,10 @@ class LectureProtocolTests(unittest.TestCase):
         self.addCleanup(thread.join, 5)
         self.addCleanup(server.shutdown)
 
-        def post(prompt):
+        def post(prompt, **fields):
             connection = http.client.HTTPConnection(*server.server_address, timeout=5)
             try:
-                connection.request("POST", "/v1/responses", json.dumps({"input": prompt, "store": False}),
+                connection.request("POST", "/v1/responses", json.dumps({"input": prompt, "store": False, **fields}),
                                    {"Authorization": "Bearer sk-test-12345678901234567890",
                                     "Content-Type": "application/json"})
                 response = connection.getresponse()
@@ -189,6 +189,33 @@ class LectureProtocolTests(unittest.TestCase):
                 self.assertEqual(post(runner.FRESH_PLAN_PREFIXES[0] + "\n" + json.dumps(invalid_context))[0], 400)
         self.assertEqual(len(runner.Handler.fresh_generation_evidence), 3)
         self.assertEqual(post("Unrecognized prompt.\n" + json.dumps(context))[0], 400)
+
+        # The visual branch must recognize the same compact joint character
+        # envelope as ordinary dialogue, while retaining the exact action.
+        root = Path(__file__).resolve().parents[3]
+        compact = "Return compact JSON with speech as the first key"
+        joint = "generate the same character\'s response in ONE JSON object"
+        visual = "You are teaching a simulator classroom"
+        self.assertIn(compact, (root / "scripts/campus/academics/character_mind.gd").read_text(encoding="utf-8"))
+        self.assertIn(joint, (root / "scripts/campus/academics/character_interaction.gd").read_text(encoding="utf-8"))
+        self.assertIn(visual, (root / "scripts/campus/academics/classroom_visuals.gd").read_text(encoding="utf-8"))
+        for request, object_id, op in (
+            ("Please draw a series circuit on the board and explain the single current path.", "fixture_series", "draw"),
+            ("Please draw a parallel circuit on the board and explain its separate branches.", "fixture_parallel", "draw"),
+            ("Please highlight that parallel circuit and explain why both branches share the same voltage.", "fixture_parallel", "highlight"),
+        ):
+            for contract in (compact, "Return JSON: {speech,"):
+                with self.subTest(request=request, contract=contract):
+                    status, reply = post(json.dumps({"context": {"knowledge_restrictions": {"allowed": True}}, "player_dialogue": request}),
+                                         instructions=f"{contract}. {joint}. {visual}.", max_output_tokens=2400)
+                    self.assertEqual(status, 200, reply)
+                    result = json.loads(reply["output"][0]["content"][0]["text"])
+                    self.assertEqual(result["action"]["command"]["id"], object_id)
+                    self.assertEqual(result["action"]["command"]["op"], op)
+                    self.assertEqual(result["interpretation"]["domain"], "electronics")
+                    self.assertEqual(result["interpretation"]["event"], "help")
+                    self.assertEqual(result["delivery"]["knowledge_mode"], "explain")
+                    self.assertTrue(result["speech"])
 
 
 if __name__ == "__main__":

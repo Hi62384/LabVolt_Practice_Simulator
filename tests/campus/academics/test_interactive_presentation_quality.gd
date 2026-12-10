@@ -133,7 +133,21 @@ func run() -> void:
 		var item:={"concept_ids":[fact.id],"method":"explain"}
 		var review:=Slides.validate_education(document,{"trusted_facts":[fact]},item)
 		check(review.ok,"Educational review rejected "+str(fact.title)+" "+str(review.errors))
-		check(document.part_beats.size()==Speech.sentence_parts(document.narration).size(),"Speech mapping length differs")
+		# Presentation parts retain authored beat boundaries and can exceed the
+		# six-part limit for ordinary conversation. Verify actual delivery.
+		var parts: Array=document.presentation_parts
+		var mapping: Array=document.part_beats
+		check(mapping.size()==parts.size() and Speech.valid_presentation_parts(parts,document.narration),"Speech mapping length/content differs: "+str(fact.title))
+		check(mapping.all(func(owner):return owner is int and owner>=0 and owner<document.beats.size()),"Speech mapping references an invalid beat")
+		var prior_owner:=-1
+		for owner in mapping:
+			check(int(owner)>=prior_owner,"Speech parts must follow narration beat order")
+			prior_owner=int(owner)
+		for owner in document.beats.size():
+			var spoken: Array[String]=[]
+			for part_index in mini(parts.size(),mapping.size()):
+				if mapping[part_index]==owner:spoken.append(str(parts[part_index]))
+			check(" ".join(spoken)==str(document.beats[owner].narration),"Speech mapping crossed or omitted an authored beat: "+str(document.beats[owner].id))
 		for beat in range(document.beats.size()):
 			var state:=Slides.apply_beat(document,beat)
 			for ref in state.highlight_ids:check(state.visible_ids.has(document.references[ref].element_id),"Narration highlighted a hidden object")
