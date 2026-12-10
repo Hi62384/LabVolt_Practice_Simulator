@@ -1,0 +1,1252 @@
+[
+  {
+    "mode": "segment",
+    "plan": {
+      "title": "Understanding Electric Charge in Copper",
+      "objects": [
+        {
+          "id": "copper_wire",
+          "shape": "cylinder",
+          "label": "Copper wire",
+          "material": "copper",
+          "size": [
+            3,
+            0.35
+          ]
+        },
+        {
+          "id": "atom",
+          "shape": "sphere",
+          "label": "Atom (schematic)",
+          "material": "copper",
+          "size": [
+            1.4,
+            1.4
+          ]
+        },
+        {
+          "id": "nucleus",
+          "shape": "sphere",
+          "label": "Nucleus",
+          "material": "schematic",
+          "inside": "atom",
+          "relative_size": 0.3
+        },
+        {
+          "id": "proton",
+          "shape": "sphere",
+          "label": "Proton (+)",
+          "material": "schematic",
+          "inside": "nucleus",
+          "relative_size": 0.35
+        },
+        {
+          "id": "bound_electron",
+          "shape": "sphere",
+          "label": "Electron (−)",
+          "material": "schematic",
+          "around": "atom",
+          "relative_size": 0.12
+        },
+        {
+          "id": "free_electron",
+          "shape": "sphere",
+          "label": "Free electron (−)",
+          "material": "schematic",
+          "size": [
+            0.18,
+            0.18
+          ],
+          "inside": "copper_wire"
+        }
+      ],
+      "beats": [
+        {
+          "say": "Today, we're going to learn how to understand and measure electricity in a circuit. Before we start working with AC circuits, there are a few important things we need to understand.",
+          "focus": [
+            "copper_wire"
+          ],
+          "intent": "introduce",
+          "show": [
+            "copper_wire"
+          ],
+          "actions": []
+        },
+        {
+          "say": "Let's start by looking inside a copper wire. Everything is made of atoms, and inside these atoms are particles called electrons.",
+          "focus": [
+            "atom",
+            "nucleus",
+            "bound_electron"
+          ],
+          "intent": "inspect",
+          "show": [
+            "atom",
+            "nucleus",
+            "bound_electron"
+          ],
+          "actions": []
+        },
+        {
+          "say": "Electrons carry negative electric charge, while protons carry positive charge.",
+          "focus": [
+            "bound_electron",
+            "proton"
+          ],
+          "intent": "static_relationship",
+          "show": [
+            "proton"
+          ],
+          "actions": []
+        },
+        {
+          "say": "In materials like copper, some electrons are free to move through the material. This is what allows copper to conduct electricity.",
+          "focus": [
+            "copper_wire",
+            "free_electron"
+          ],
+          "intent": "process",
+          "show": [
+            "free_electron"
+          ],
+          "actions": [
+            {
+              "op": "move",
+              "target": "free_electron",
+              "direction": "right",
+              "distance": 1
+            }
+          ]
+        },
+        {
+          "say": "We measure the amount of electric charge using a unit called the coulomb.",
+          "focus": [
+            "free_electron"
+          ],
+          "intent": "result",
+          "show": [
+            "free_electron"
+          ],
+          "annotations": [
+            {
+              "target": "free_electron",
+              "text": "Electric charge"
+            },
+            {
+              "target": "free_electron",
+              "text": "Coulomb",
+              "unit": "C"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "mode": "segment",
+    "plan": {
+      "title": "Electric current",
+      "objects": [
+        {
+          "id": "wire",
+          "shape": "line",
+          "label": "Wire",
+          "material": "metal"
+        },
+        {
+          "id": "measurement_line",
+          "shape": "line",
+          "label": "Imaginary measurement line",
+          "placement": {
+            "attach": "wire",
+            "side": "center"
+          },
+          "rotation": 90
+        },
+        {
+          "id": "charge_packets",
+          "shape": "particles",
+          "label": "Charge passing through",
+          "placement": {
+            "around": "wire"
+          },
+          "count": 3,
+          "motion": "flow",
+          "carrier": "packet"
+        }
+      ],
+      "beats": [
+        {
+          "say": "Now imagine drawing an imaginary line across this wire and measuring how much charge passes through that line every second. This is what we call electric current.",
+          "focus": [
+            "wire",
+            "measurement_line",
+            "charge_packets"
+          ],
+          "intent": "introduce",
+          "show": [
+            "wire",
+            "measurement_line",
+            "charge_packets"
+          ],
+          "annotations": [
+            {
+              "target": "measurement_line",
+              "text": "Count charge crossing this line"
+            },
+            {
+              "target": "charge_packets",
+              "text": "Electric current: charge passing per second"
+            }
+          ]
+        },
+        {
+          "say": "The more charge that passes through the wire each second, the greater the current.",
+          "focus": [
+            "charge_packets"
+          ],
+          "intent": "comparison",
+          "actions": [
+            {
+              "op": "expand",
+              "target": "charge_packets",
+              "factor": 1.3
+            }
+          ],
+          "annotations": [
+            {
+              "target": "charge_packets",
+              "text": "More charge per second means greater current"
+            }
+          ]
+        },
+        {
+          "say": "We measure current in amperes, or amps for short. If one coulomb of charge passes through a point every second, we have a current of one amp.",
+          "focus": [
+            "wire",
+            "measurement_line",
+            "charge_packets"
+          ],
+          "intent": "inspect",
+          "annotations": [
+            {
+              "target": "charge_packets",
+              "text": "Current",
+              "unit": "A"
+            },
+            {
+              "target": "charge_packets",
+              "text": "Charge",
+              "unit": "C"
+            },
+            {
+              "target": "measurement_line",
+              "text": "Time",
+              "unit": "s"
+            }
+          ]
+        },
+        {
+          "say": "So, if two coulombs pass through in one second, our current is two amps.",
+          "focus": [
+            "charge_packets",
+            "measurement_line"
+          ],
+          "intent": "result",
+          "annotations": [
+            {
+              "target": "charge_packets",
+              "text": "2 C in 1 s gives 2 A"
+            }
+          ]
+        },
+        {
+          "say": "We can calculate average current simply by dividing the amount of charge by the time it takes to pass.",
+          "focus": [
+            "wire",
+            "measurement_line",
+            "charge_packets"
+          ],
+          "intent": "result",
+          "annotations": [
+            {
+              "target": "measurement_line",
+              "text": "Average current = charge ÷ time"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "mode": "segment",
+    "plan": {
+      "title": "What Makes Electrons Move?",
+      "circuit": true,
+      "objects": [
+        {
+          "id": "battery",
+          "shape": "component",
+          "label": "Battery",
+          "material": "schematic"
+        },
+        {
+          "id": "resistor",
+          "shape": "component",
+          "label": "Resistor",
+          "material": "schematic"
+        },
+        {
+          "id": "wire",
+          "shape": "path",
+          "label": "Wire",
+          "points": [
+            [
+              -2,
+              -1
+            ],
+            [
+              2,
+              -1
+            ],
+            [
+              2,
+              1
+            ],
+            [
+              -2,
+              1
+            ],
+            [
+              -2,
+              -1
+            ]
+          ],
+          "material": "copper"
+        },
+        {
+          "id": "voltage_arrow",
+          "shape": "arrow",
+          "label": "Voltage"
+        },
+        {
+          "id": "current_arrow",
+          "shape": "arrow",
+          "label": "Current"
+        },
+        {
+          "id": "electrons",
+          "shape": "particles",
+          "label": "Electrons",
+          "count": 6,
+          "carrier": "electron",
+          "motion": "flow",
+          "route": "wire"
+        }
+      ],
+      "links": [
+        {
+          "from": "battery",
+          "to": "resistor",
+          "from_socket": "terminal_a",
+          "to_socket": "terminal_a"
+        },
+        {
+          "from": "resistor",
+          "to": "battery",
+          "from_socket": "terminal_b",
+          "to_socket": "terminal_b"
+        }
+      ],
+      "beats": [
+        {
+          "say": "But what makes these electrons move in the first place? Let's connect our wire and a resistor to a battery.",
+          "focus": [
+            "electrons",
+            "wire",
+            "resistor",
+            "battery"
+          ],
+          "intent": "introduce",
+          "show": [
+            "electrons",
+            "wire",
+            "resistor",
+            "battery"
+          ]
+        },
+        {
+          "say": "The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.",
+          "focus": [
+            "battery",
+            "voltage_arrow"
+          ],
+          "intent": "name_parts",
+          "show": [
+            "voltage_arrow"
+          ],
+          "annotations": [
+            {
+              "target": "voltage_arrow",
+              "text": "Voltage: electrical potential difference between two points"
+            }
+          ]
+        },
+        {
+          "say": "Voltage tells us how much energy is transferred for each coulomb of charge moving between two points. For example, if each coulomb gains three joules of energy, the voltage difference is three volts.",
+          "focus": [
+            "voltage_arrow",
+            "battery"
+          ],
+          "intent": "inspect",
+          "annotations": [
+            {
+              "target": "voltage_arrow",
+              "text": "Energy transferred per coulomb; 3 joules per coulomb is 3 volts"
+            }
+          ]
+        },
+        {
+          "say": "Notice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.",
+          "focus": [
+            "current_arrow",
+            "voltage_arrow",
+            "electrons"
+          ],
+          "intent": "comparison",
+          "show": [
+            "current_arrow"
+          ]
+        },
+        {
+          "say": "Voltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.",
+          "focus": [
+            "voltage_arrow",
+            "battery"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "rotate",
+              "target": "voltage_arrow",
+              "by": 180
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "mode": "topic",
+    "plan": {
+      "title": "Bicycle gears trade pedaling force for wheel speed",
+      "objects": [
+        {
+          "id": "front_sprocket",
+          "shape": "gear",
+          "label": "Front sprocket",
+          "material": "metal",
+          "teeth": 12
+        },
+        {
+          "id": "rear_sprocket",
+          "shape": "gear",
+          "label": "Rear sprocket",
+          "material": "metal",
+          "teeth": 8,
+          "relative_size": 0.67,
+          "inside": "rear_cluster"
+        },
+        {
+          "id": "rear_cluster",
+          "shape": "group",
+          "label": "Rear sprockets",
+          "material": "metal"
+        },
+        {
+          "id": "crank",
+          "shape": "line",
+          "label": "Crank",
+          "material": "metal",
+          "attach": "front_sprocket",
+          "pivot": "center"
+        },
+        {
+          "id": "chain",
+          "shape": "path",
+          "label": "Chain",
+          "material": "metal",
+          "points": [
+            [
+              -1,
+              0
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "id": "wheel",
+          "shape": "ellipse",
+          "label": "Rear wheel",
+          "material": "rubber",
+          "attach": "rear_sprocket",
+          "pivot": "center"
+        },
+        {
+          "id": "speed_plot",
+          "shape": "graph",
+          "label": "Wheel rotations per crank rotation",
+          "model": "wheel_ratio",
+          "argument": "rear_size",
+          "range": [
+            0.5,
+            2
+          ],
+          "x_label": "Relative rear sprocket size",
+          "y_label": "Wheel rotations per crank rotation"
+        }
+      ],
+      "links": [
+        {
+          "from": "crank",
+          "to": "front_sprocket"
+        },
+        {
+          "from": "front_sprocket",
+          "to": "rear_sprocket",
+          "route": "belt"
+        },
+        {
+          "from": "rear_sprocket",
+          "to": "wheel"
+        }
+      ],
+      "model": {
+        "parameters": {
+          "rear_size": [
+            1,
+            0.5,
+            2
+          ]
+        },
+        "derived": {
+          "wheel_ratio": {
+            "expression": "1/rear_size",
+            "min": 0.5,
+            "max": 2
+          }
+        }
+      },
+      "beats": [
+        {
+          "say": "The crank turns the front sprocket, and the chain carries that motion to a rear sprocket. The rear sprocket turns the wheel. Focus on these linked parts: the chain’s travel per turn is shared, so sprocket size determines how many times each one rotates.",
+          "focus": [
+            "crank",
+            "front_sprocket",
+            "chain",
+            "rear_sprocket",
+            "wheel"
+          ],
+          "intent": "introduce",
+          "show": [
+            "crank",
+            "front_sprocket",
+            "chain",
+            "rear_cluster",
+            "rear_sprocket",
+            "wheel"
+          ],
+          "actions": [
+            {
+              "op": "rotate",
+              "target": "crank",
+              "by": 360
+            }
+          ]
+        },
+        {
+          "say": "Now the chain is on a larger rear sprocket. For each crank turn, the chain advances the same distance, but the larger sprocket needs fewer turns to take it up. The wheel therefore turns more slowly, while the larger sprocket gives more turning force at the wheel. This is a lower gear.",
+          "focus": [
+            "chain",
+            "rear_sprocket",
+            "wheel"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "rotate",
+              "target": "crank",
+              "by": 360
+            },
+            {
+              "op": "expand",
+              "target": "rear_sprocket",
+              "factor": 1.5
+            }
+          ]
+        },
+        {
+          "say": "The plot shows wheel rotations per crank rotation against relative rear sprocket size. Its falling curve means a larger rear sprocket gives fewer wheel rotations for each crank turn. These are normalized relationships, not measurements for a particular bicycle.",
+          "focus": [
+            "speed_plot"
+          ],
+          "intent": "inspect",
+          "show": [
+            "speed_plot"
+          ]
+        },
+        {
+          "say": "So a larger rear sprocket trades wheel speed for wheel turning force; a smaller rear sprocket trades force for more wheel rotations per crank turn. The chain links the change in sprocket size to that trade.",
+          "focus": [
+            "rear_sprocket",
+            "wheel",
+            "speed_plot"
+          ],
+          "intent": "result"
+        }
+      ]
+    }
+  },
+  {
+    "mode": "topic",
+    "plan": {
+      "title": "How a Flying Buttress Carries Roof Thrust",
+      "objects": [
+        {
+          "id": "vault",
+          "shape": "path",
+          "label": "Stone vault",
+          "material": "stone",
+          "points": [
+            [
+              -1,
+              0
+            ],
+            [
+              0,
+              1
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "id": "upper_wall",
+          "shape": "rectangle",
+          "label": "Upper wall",
+          "material": "stone",
+          "above": "pier",
+          "side": "center"
+        },
+        {
+          "id": "flying_arch",
+          "shape": "path",
+          "label": "Flying buttress",
+          "material": "stone",
+          "beside": "upper_wall",
+          "side": "right",
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              0.5,
+              0.6
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "id": "pier",
+          "shape": "rectangle",
+          "label": "Pier",
+          "material": "stone",
+          "below": "flying_arch",
+          "side": "right"
+        },
+        {
+          "id": "ground",
+          "shape": "line",
+          "label": "Ground",
+          "below": "pier",
+          "side": "center"
+        },
+        {
+          "id": "roof_thrust",
+          "shape": "arrow",
+          "label": "Roof thrust",
+          "beside": "vault",
+          "side": "right"
+        },
+        {
+          "id": "pier_force",
+          "shape": "arrow",
+          "label": "Force to pier",
+          "beside": "flying_arch",
+          "side": "right"
+        },
+        {
+          "id": "unsupported_wall",
+          "shape": "rectangle",
+          "label": "Wall without support",
+          "material": "stone",
+          "beside": "upper_wall",
+          "side": "right"
+        },
+        {
+          "id": "unsupported_sway",
+          "shape": "arrow",
+          "label": "Outward sway",
+          "beside": "unsupported_wall",
+          "side": "right"
+        },
+        {
+          "id": "supported_wall",
+          "shape": "rectangle",
+          "label": "Wall with support",
+          "material": "stone",
+          "beside": "unsupported_wall",
+          "side": "right"
+        },
+        {
+          "id": "mini_arch",
+          "shape": "path",
+          "label": "Support",
+          "material": "stone",
+          "beside": "supported_wall",
+          "side": "right",
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              0.5,
+              0.5
+            ],
+            [
+              1,
+              0
+            ]
+          ]
+        },
+        {
+          "id": "mini_pier",
+          "shape": "rectangle",
+          "label": "Pier",
+          "material": "stone",
+          "below": "mini_arch",
+          "side": "right"
+        },
+        {
+          "id": "supported_sway",
+          "shape": "arrow",
+          "label": "Reduced sway",
+          "beside": "supported_wall",
+          "side": "left"
+        }
+      ],
+      "beats": [
+        {
+          "say": "This cutaway shows a stone vault pressing outward on the upper wall. That sideways push is called roof thrust. The flying buttress, the outer stone arch, meets the wall and provides a path for that force toward the ground.",
+          "focus": [
+            "vault",
+            "upper_wall",
+            "flying_arch"
+          ],
+          "intent": "introduce",
+          "show": [
+            "vault",
+            "upper_wall",
+            "flying_arch",
+            "pier",
+            "ground",
+            "roof_thrust",
+            "pier_force"
+          ],
+          "actions": []
+        },
+        {
+          "say": "The red thrust arrow points outward from the vault. The flying buttress receives the push and carries it to the pier, the thick outer support. The pier transfers the force down into the ground, helping keep the upper wall from pushing outward.",
+          "focus": [
+            "roof_thrust",
+            "flying_arch",
+            "pier"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "draw",
+              "target": "roof_thrust"
+            },
+            {
+              "op": "draw",
+              "target": "pier_force"
+            }
+          ]
+        },
+        {
+          "say": "Compare the diagrams: without support, the wall can sway outward under the thrust. With a flying buttress and pier, the force has an outward path to the ground, so wall sway is reduced. The buttress redirects the push; it does not remove the thrust.",
+          "focus": [
+            "unsupported_wall",
+            "supported_wall",
+            "mini_arch",
+            "mini_pier"
+          ],
+          "intent": "comparison",
+          "show": [
+            "unsupported_wall",
+            "unsupported_sway",
+            "supported_wall",
+            "mini_arch",
+            "mini_pier",
+            "supported_sway"
+          ],
+          "actions": []
+        }
+      ]
+    }
+  },
+  {
+    "mode": "topic",
+    "plan": {
+      "title": "How a hand pump raises tire pressure",
+      "objects": [
+        {
+          "id": "pump_barrel",
+          "shape": "rectangle",
+          "label": "Pump barrel",
+          "material": "glass"
+        },
+        {
+          "id": "handle",
+          "shape": "line",
+          "label": "Handle"
+        },
+        {
+          "id": "piston",
+          "shape": "rectangle",
+          "label": "Piston",
+          "material": "metal"
+        },
+        {
+          "id": "inlet_valve",
+          "shape": "component",
+          "label": "Inlet check valve",
+          "material": "schematic"
+        },
+        {
+          "id": "outlet_valve",
+          "shape": "component",
+          "label": "Outlet check valve",
+          "material": "schematic"
+        },
+        {
+          "id": "air_molecules",
+          "shape": "particles",
+          "label": "Air molecules",
+          "material": "schematic",
+          "count": 8,
+          "motion": "flow",
+          "carrier": "particle",
+          "route": "air_path"
+        },
+        {
+          "id": "tire_chamber",
+          "shape": "rectangle",
+          "label": "Tire chamber",
+          "material": "rubber"
+        },
+        {
+          "id": "gauge",
+          "shape": "ellipse",
+          "label": "Pressure gauge",
+          "material": "metal"
+        },
+        {
+          "id": "gauge_needle",
+          "shape": "line",
+          "label": "Gauge needle",
+          "material": "metal"
+        }
+      ],
+      "links": [
+        {
+          "from": "handle",
+          "to": "piston"
+        },
+        {
+          "from": "pump_barrel",
+          "to": "inlet_valve"
+        },
+        {
+          "from": "pump_barrel",
+          "to": "outlet_valve"
+        },
+        {
+          "id": "air_path",
+          "from": "outlet_valve",
+          "to": "tire_chamber"
+        },
+        {
+          "from": "tire_chamber",
+          "to": "gauge"
+        }
+      ],
+      "beats": [
+        {
+          "say": "This cutaway shows the pump barrel, its handle and piston, two one-way check valves, and the tire chamber. The gauge is connected to the tire, so its needle indicates tire pressure.",
+          "focus": [
+            "pump_barrel",
+            "handle",
+            "piston",
+            "inlet_valve",
+            "outlet_valve",
+            "tire_chamber",
+            "gauge",
+            "gauge_needle"
+          ],
+          "intent": "introduce",
+          "show": [
+            "pump_barrel",
+            "handle",
+            "piston",
+            "inlet_valve",
+            "outlet_valve",
+            "tire_chamber",
+            "gauge",
+            "gauge_needle"
+          ]
+        },
+        {
+          "say": "On the downstroke, the handle pushes the piston down. The inlet check valve closes, while compression raises the barrel’s air pressure. When that pressure exceeds the tire pressure, the outlet valve opens and air flows into the tire.",
+          "focus": [
+            "handle",
+            "piston",
+            "inlet_valve",
+            "outlet_valve",
+            "air_molecules"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "move",
+              "target": "piston",
+              "direction": "down",
+              "distance": 0.7
+            },
+            {
+              "op": "move",
+              "target": "handle",
+              "direction": "down",
+              "distance": 0.7
+            },
+            {
+              "op": "follow",
+              "target": "air_molecules",
+              "path": "air_path",
+              "to": 1
+            }
+          ],
+          "show": [
+            "air_molecules"
+          ]
+        },
+        {
+          "say": "On the upstroke, the outlet valve closes to prevent tire air from flowing back. The inlet valve opens, letting fresh air enter the barrel as the piston rises.",
+          "focus": [
+            "piston",
+            "inlet_valve",
+            "outlet_valve",
+            "air_molecules"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "move",
+              "target": "piston",
+              "direction": "up",
+              "distance": 0.7
+            },
+            {
+              "op": "move",
+              "target": "handle",
+              "direction": "up",
+              "distance": 0.7
+            },
+            {
+              "op": "move",
+              "target": "air_molecules",
+              "to": "pump_barrel"
+            }
+          ]
+        },
+        {
+          "say": "Each downstroke sends another portion of air into the tire. As air accumulates, tire pressure rises, and the gauge needle moves higher. Repeating the strokes builds the pressure; the gauge shows the result.",
+          "focus": [
+            "air_molecules",
+            "tire_chamber",
+            "gauge",
+            "gauge_needle"
+          ],
+          "intent": "result",
+          "actions": [
+            {
+              "op": "rotate",
+              "target": "gauge_needle",
+              "by": 25
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "mode": "topic",
+    "plan": {
+      "title": "At the Bus Stop: Set a Boundary and Get to Safety",
+      "objects": [
+        {
+          "id": "stop_sign",
+          "shape": "rectangle",
+          "label": "Bus stop sign"
+        },
+        {
+          "id": "bench",
+          "shape": "box",
+          "label": "Bench",
+          "below": "stop_sign"
+        },
+        {
+          "id": "you",
+          "shape": "custom",
+          "label": "You",
+          "beside": "bench"
+        },
+        {
+          "id": "stranger",
+          "shape": "custom",
+          "label": "Stranger",
+          "beside": "you"
+        },
+        {
+          "id": "nearby_people",
+          "shape": "group",
+          "label": "Other people",
+          "beside": "stop_sign"
+        },
+        {
+          "id": "phone",
+          "shape": "component",
+          "label": "Phone",
+          "attach": "you"
+        },
+        {
+          "id": "safe_place",
+          "shape": "rectangle",
+          "label": "Staffed place",
+          "beside": "nearby_people"
+        }
+      ],
+      "beats": [
+        {
+          "say": "At the bus stop, the person labeled “Stranger” asks you for a hug or a handshake. You do not owe anyone touch, even if they seem friendly. If you feel uncomfortable, trust that feeling; their appearance is not what matters here—the unwanted contact is.",
+          "focus": [
+            "you",
+            "stranger"
+          ],
+          "intent": "introduce",
+          "show": [
+            "stop_sign",
+            "bench",
+            "you",
+            "stranger"
+          ],
+          "actions": []
+        },
+        {
+          "say": "Keep space between you and the Stranger, and say clearly, “No. Don’t touch me.” You can raise a hand to signal stop. You do not need to explain, apologize, or accept a handshake to be polite.",
+          "focus": [
+            "you",
+            "stranger"
+          ],
+          "intent": "process",
+          "actions": []
+        },
+        {
+          "say": "Move toward the people labeled “Other people,” or toward a staffed place, and stay where others can see you. If the person follows, blocks you, or you feel in immediate danger, call emergency services. Otherwise, contact someone you trust and tell them what happened.",
+          "focus": [
+            "you",
+            "nearby_people",
+            "safe_place"
+          ],
+          "intent": "process",
+          "show": [
+            "nearby_people",
+            "safe_place",
+            "phone"
+          ],
+          "actions": [
+            {
+              "op": "move",
+              "target": "you",
+              "to": "safe_place"
+            }
+          ]
+        },
+        {
+          "say": "Keep your phone ready, but do not stop to argue or try to manage the person alone. Ask nearby people or staff for help, and wait in a safer place or with someone you trust. Your safety matters more than being courteous.",
+          "focus": [
+            "you",
+            "phone",
+            "safe_place"
+          ],
+          "intent": "result",
+          "actions": []
+        }
+      ]
+    }
+  },
+  {
+    "mode": "topic",
+    "plan": {
+      "title": "Why Moon Phases Repeat",
+      "objects": [
+        {
+          "id": "earth",
+          "shape": "sphere",
+          "label": "Earth",
+          "material": "schematic"
+        },
+        {
+          "id": "moon",
+          "shape": "sphere",
+          "label": "Moon",
+          "material": "schematic",
+          "around": "earth",
+          "relative_size": 0.35
+        },
+        {
+          "id": "orbit",
+          "shape": "ellipse",
+          "label": "Moon’s orbit",
+          "around": "earth"
+        },
+        {
+          "id": "sunlight",
+          "shape": "arrow",
+          "label": "Sunlight",
+          "beside": "earth",
+          "side": "left"
+        },
+        {
+          "id": "observer",
+          "shape": "ellipse",
+          "label": "Observer",
+          "attach": "earth",
+          "side": "right"
+        },
+        {
+          "id": "phase_plot",
+          "shape": "graph",
+          "label": "Visible lit fraction",
+          "model": "visible_fraction",
+          "argument": "orbit_fraction",
+          "range": [
+            0,
+            1
+          ],
+          "x_label": "Orbit fraction",
+          "y_label": "Visible lit fraction"
+        }
+      ],
+      "model": {
+        "parameters": {
+          "orbit_fraction": [
+            0,
+            0,
+            1
+          ]
+        },
+        "derived": {
+          "visible_fraction": {
+            "expression": "(1-cos(tau*orbit_fraction))/2",
+            "min": 0,
+            "max": 1
+          }
+        }
+      },
+      "beats": [
+        {
+          "say": "Sunlight travels from the left and illuminates half the Moon. The Moon’s orbit around Earth carries it to different positions; the observer on Earth sees different portions of that sunlit half.",
+          "focus": [
+            "earth",
+            "moon",
+            "orbit",
+            "sunlight",
+            "observer"
+          ],
+          "intent": "introduce",
+          "show": [
+            "earth",
+            "moon",
+            "orbit",
+            "sunlight",
+            "observer"
+          ]
+        },
+        {
+          "say": "At new moon, the lit half faces away from us, so the Moon appears dark. As it orbits, more of the lit half becomes visible; at full moon, we see nearly all of it. The phases come from our changing viewing angle, not Earth’s shadow.",
+          "focus": [
+            "moon",
+            "observer",
+            "sunlight"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "follow",
+              "target": "moon",
+              "path": "orbit",
+              "to": 0.5
+            }
+          ]
+        },
+        {
+          "say": "The plot shows the visible lit fraction across one orbit: it rises from new moon to full moon, then falls back to new. After one orbit, the positions and viewing geometry repeat, so the phases repeat in the same order.",
+          "focus": [
+            "phase_plot",
+            "moon",
+            "orbit"
+          ],
+          "intent": "result",
+          "show": [
+            "phase_plot"
+          ],
+          "actions": [
+            {
+              "op": "follow",
+              "target": "moon",
+              "path": "orbit",
+              "to": 1
+            },
+            {
+              "op": "sweep",
+              "quantity": "orbit_fraction",
+              "to": 1
+            }
+          ]
+        }
+      ]
+    }
+  }
+]
