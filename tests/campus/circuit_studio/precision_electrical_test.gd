@@ -94,6 +94,16 @@ func _rating_family(model: Dictionary) -> String:
 func run() -> void:
 	var all:=E.catalog()
 	_check_construction_catalogue(all)
+	var adjustable:=E.make_part("battery_adjustable")
+	var configured:=E.configure_property(adjustable,"value",12.0)
+	check(configured.ok,"adjustable battery maximum can be edited")
+	if configured.ok:
+		check(is_equal_approx(float(E.entry(configured.part).maximum),12.0),"adjustable battery runtime maximum follows configured value")
+		var steps:=E.configure_property(configured.part,"steps",24)
+		check(steps.ok and is_equal_approx(float(E.entry(steps.part).maximum),12.0),"editing steps preserves voltage maximum")
+	var custom_led:=E.make_part("led")
+	var rated:=E.configure_property(custom_led,"max_current",.2)
+	check(rated.ok and is_equal_approx(float(E.entry(rated.part).max_current),.2),"LED current rating is configurable")
 	var terminal_contract:=true
 	for id in all:
 		var p:=E.make_part(str(id))

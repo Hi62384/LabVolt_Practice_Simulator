@@ -119,7 +119,38 @@ static func engineering_reference(id: String) -> Dictionary:
 	elif id=="stainless_steel":magnetic="Grade dependent"
 	elif id=="ferrite":magnetic="Ferrimagnetic; grade dependent permeability"
 	elif id=="permanent_magnet":magnetic="Hard magnetic; typical NdFeB remanence ~1–1.4 T"
-	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":"Reciprocal of conductivity when quantified","Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":"Not characterized; floor model does not simulate rebound"}
+	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":_resistivity(str(row[4])),"Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":"Not characterized; floor model does not simulate rebound"}
+
+static func _conductivity_number(raw: String) -> float:
+	var exponent:=""
+	for character in raw:
+		var digit: int="⁰¹²³⁴⁵⁶⁷⁸⁹".find(character)
+		if digit>=0:exponent+=str(digit)
+		elif character=="⁻":exponent+="-"
+	if not exponent.is_empty():return pow(10.0,float(exponent))
+	return float(raw) if raw.is_valid_float() else 0.0
+
+static func _reference_number(value: float) -> String:
+	if value>=.001 and value<10000.0:
+		var s:=String.num(value,3)
+		return s.rstrip("0").trim_suffix(".") if "." in s else s
+	var exponent:=floori(log(value)/log(10.0))
+	return String.num(value/pow(10.0,exponent),3)+"e"+str(exponent)
+
+static func _resistivity(conductivity: String) -> String:
+	var compact:=conductivity.replace(" × ","×").split(" ")[0]
+	var less:=compact.begins_with("<")
+	var approx:=compact.begins_with("~")
+	compact=compact.trim_prefix("<").trim_prefix("~")
+	var factors:=compact.split("×")
+	var scale:=_conductivity_number(factors[1]) if factors.size()==2 else 1.0
+	var endpoints:=factors[0].split("–")
+	var lower:=_conductivity_number(endpoints[0])*scale
+	var upper:=_conductivity_number(endpoints[-1])*scale
+	if lower<=0.0 or upper<=0.0:return "—"
+	var result:=_reference_number(1.0/upper)
+	if lower!=upper:result+="–"+_reference_number(1.0/lower)
+	return (">" if less else "~" if approx else "")+result
 
 ## Cached, material-specific seamless texture assets; no runtime noise generation.
 static func source_image(id: String) -> Image:

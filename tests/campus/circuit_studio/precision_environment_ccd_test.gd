@@ -70,6 +70,20 @@ func run() -> void:
 			reading=runtime.snapshot().measurements[design.parts[0].id]
 			check(float(reading.angle)>stopped+.001 and float(reading.omega)>0,"Reversing torque releases a workshop wall contact")
 			runtime.close()
+		# A rotor and a fixed pole on one connected base are different moving
+		# surfaces even though the body compiler groups them together.
+		var assembly:=fixture(false)
+		var hinge_id: String=assembly.parts[0].id
+		var base:=P.block("steel",Vector3(0,.02,0),Vector3(.4,.04,.4))
+		var pole:=P.block("softwood",Vector3(.06,.08,.05),Vector3(.01,.08,.01))
+		assembly.parts.push_front(base);assembly.parts.append(pole)
+		assembly=P.with_contacts(assembly)
+		var internal_runtime:=prepare(assembly,reference)
+		internal_runtime.set_input(hinge_id,{"torque":-3.0})
+		internal_runtime.advance(.04)
+		var stopped: Dictionary=internal_runtime.snapshot().measurements[hinge_id]
+		check(float(stopped.angle)<0.0 and float(stopped.angle)>-1.5 and absf(float(stopped.omega))<1e-8,"Rotating arm stalls against a pole on its own base")
+		internal_runtime.close()
 		var design:=fixture(false)
 		var runtime:=prepare(design,reference)
 		var wall:=AABB(Vector3(-1,-1,.04),Vector3(2,2,.00005))

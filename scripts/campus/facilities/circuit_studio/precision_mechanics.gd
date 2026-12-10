@@ -161,7 +161,7 @@ static func schema(part: Dictionary) -> Array:
 	var p:=defaults(str(part.get("type","")))
 	var out: Array=[]
 	var definitions:={
-		"teeth":["Teeth",3,256,1,"",true],"module":["Tooth module",0.00005,0.05,0.0001,"m"],
+		"teeth":["Teeth",3,256,1,"",true],"module":["Tooth spacing (module)",0.00005,0.05,0.0001,"m"],
 		"face_width":["Face width",0.0001,2.0,0.001,"m"],"bore":["Bore radius",0.0,2.0,0.001,"m"],
 		"radius":["Radius",0.0001,2.0,0.001,"m"],"length":["Length",0.0001,10.0,0.001,"m"],
 		"height":["Rack backing height",0.0001,2.0,0.001,"m"],"travel":["Rack half travel",0.001,10.0,0.001,"m"],
@@ -467,7 +467,7 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 		var distance:=absf(pitch_radius(result)-pitch_radius(target)) if "internal_gear" in [kind,target_kind] else pitch_radius(result)+pitch_radius(target)
 		var direction:=_v(result.position)-_v(target.position)
 		direction-=axis(target)*direction.dot(axis(target))
-		if direction.length()<0.00001:direction=orientation(target).x
+		if direction.length()<0.00001:return result
 		direction=direction.normalized()
 		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
 		var reach:=(_width(part)+_width(target))*0.5-minf(_width(part),_width(target))*0.25
@@ -488,8 +488,13 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 		if ratio>=1.0:return result
 		var cone:=asin(ratio)
 		result.parameters.cone_angle=rad_to_deg(cone)
-		var direction:=axis(target)*cos(target_cone+cone)+orientation(target).x*sin(target_cone+cone)
-		var basis:=Basis(orientation(target).z,direction,orientation(target).z.cross(direction)).orthonormalized()
+		var radial:=_v(part.position)-_v(target.position)
+		radial-=axis(target)*radial.dot(axis(target))
+		if radial.length_squared()<1e-10:radial=orientation(target).x
+		radial=radial.normalized()
+		var direction:=axis(target)*cos(target_cone+cone)+radial*sin(target_cone+cone)
+		var tangent:=axis(target).cross(radial).normalized()
+		var basis:=Basis(tangent,direction,tangent.cross(direction)).orthonormalized()
 		result.rotation=_enc(basis.get_euler()*180.0/PI)
 		var apex:=_v(target.position)+axis(target)*pitch_radius(target)/tan(target_cone)
 		result.position=_enc(apex-direction*pitch_radius(result)/tan(cone))
@@ -619,6 +624,9 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 	var kind:=str(source.type)
 	# Bore engagement is already a transmission edge. Do not double-drive it.
 	if allowed_overlap(source,payload):return ""
+	# An offset gear is not a shaft-mounted follower. Coaxial gears are
+	# already handled by transmission edges, never implicit rigid payloads.
+	if str(payload.type) in GEARS and kind in GEARS:return ""
 	if kind in ["dc_motor","generator","servo"] and face==3 and _cap_intersects(source,payload,_shaft_radius(source)):return "rotor"
 	if kind=="solenoid" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*0.35):return "slider"
 	if kind=="hinge" and face not in [2,3]:
@@ -877,6 +885,32 @@ func _compile_payloads() -> void:
 			owner[id]=joint.a
 		_payload_members[joint.b]=members
 	for id in _locked_rotors:diagnostics.append("Locked moving attachment: "+str(parts[id].name)+" is rigidly bridged by its payload")
+	# A gear resting against the bearing housing is not a rotating mount.
+	# Require a real shaft/bore path from the gear to the bearing inner ring.
+	var mounts: Dictionary={}
+	for edge in edges:
+		if edge.kind not in ["shaft","bearing"]:continue
+		if not mounts.has(edge.a):mounts[edge.a]=[]
+		if not mounts.has(edge.b):mounts[edge.b]=[]
+		mounts[edge.a].append(edge.b);mounts[edge.b].append(edge.a)
+	for edge in blueprint.get("attachments",[]):
+		if not parts.has(edge.a) or not parts.has(edge.b):continue
+		var a: Dictionary=parts[edge.a]
+		var b: Dictionary=parts[edge.b]
+		if a.type=="bearing" and b.type in GEARS:
+			var swap:=a;a=b;b=swap
+		if a.type not in GEARS or a.type=="rack" or b.type!="bearing":continue
+		var pending: Array=[a.id]
+		var checked: Dictionary={a.id:true}
+		var cursor:=0
+		while cursor<pending.size():
+			var current: String=pending[cursor];cursor+=1
+			for neighbor in mounts.get(current,[]):
+				if checked.has(neighbor):continue
+				checked[neighbor]=true;pending.append(neighbor)
+		if checked.has(b.id):continue
+		_locked_rotors[a.id]=true
+		diagnostics.append("Invalid bearing mount: center "+str(a.name)+" on a compatible shaft through the bearing.")
 
 func _payload_inertia(rotor_id: String) -> float:
 	var total:=0.0

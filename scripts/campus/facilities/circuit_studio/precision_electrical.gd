@@ -142,6 +142,8 @@ static func property_schema(part: Dictionary,definitions: Dictionary={}) -> Dict
 	if str(part.get("type",""))!="electrical":return {}
 	var model:=entry(part,definitions)
 	var fields:=Values.editable_fields(model)
+	if model.get("source_mode","") in ["battery_adjustable","battery_generator_adjustable"] and fields.has("value"):
+		fields.value.value=float(model.get("maximum",30.0))
 	if model.get("led_color_option",false):
 		var catalog_entries:=Catalog.all()
 		var options: Array=[]
@@ -164,6 +166,11 @@ static func configure_property(part: Dictionary,key: String,value: Variant,defin
 	var settings: Dictionary={}
 	for field in Values.fields(base_catalog[base_id]):
 		if current.has(field):settings[str(field)]=current[field]
+	if current.get("source_mode","") in ["battery_adjustable","battery_generator_adjustable"]:
+		settings.value=float(current.get("maximum",30.0))
+		var minimum:=float(current.get("minimum",0.0))
+		if key=="value":value=maxf(float(value),minimum)
+		if key=="minimum":value=minf(float(value),float(settings.value))
 	if key=="color" and current.get("led_color_option",false):
 		if not value is String or not base_catalog.get(value,{}).get("led_color_option",false):return {"ok":false,"error":"Choose a supported LED colour"}
 		base_id=str(value)

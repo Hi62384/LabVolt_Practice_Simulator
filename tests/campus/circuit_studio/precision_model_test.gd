@@ -45,6 +45,8 @@ func _initialize() -> void:
 	var support:=P.block("steel",Vector3(0,.05,0),Vector3(1,.1,1))
 	var tangential:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[support],.01)
 	check(absf(P.center(tangential).x-.12)<1e-6 and absf(P.center(tangential).z-.46)<1e-6 and P.relation(support,tangential)==0,"tangential grid preserves exact surface contact")
+	var centered:=P.placement(Vector3(.123,2,.456),Vector3.DOWN,tiny,[support],.01,[],true,true,true)
+	check(absf(P.center(centered).x)<1e-6 and absf(P.center(centered).z)<1e-6 and P.relation(support,centered)==0,"surface center snap ignores tangent grid")
 	var moving:=P.block("steel",Vector3(-1,.05,0),Vector3(.1,.1,.1))
 	var barrier:=P.block("steel",Vector3(0,.05,0),Vector3(.002,.1,.2))
 	var limit:=T.translation_limit([moving,barrier],[moving.id],Vector3(2,0,0))

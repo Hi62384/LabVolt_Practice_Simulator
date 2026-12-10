@@ -365,14 +365,15 @@ static func snap_on_surface(point: Vector3,basis: Basis,face_axis: int,origin: V
 
 ## New blocks can align their local Y to the exposed face; the surface's
 ## normal coordinate is never quantized.
-static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true,obstruct: bool=false) -> Dictionary:
+static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true,_obstruct: bool=false,center_surface: bool=false) -> Dictionary:
 	var candidate:=prototype.duplicate(true)
 	var hit:=ray_hit(origin,direction,parts,excluded)
+	var floor_hit: Variant=Plane(Vector3.UP,0.0).intersects_ray(origin,direction)
+	if not hit.is_empty() and floor_hit!=null and origin.distance_squared_to(floor_hit)<origin.distance_squared_to(hit.point):hit={}
 	var n:=Vector3.UP
 	var point:=Vector3.ZERO
 	var basis:=orientation(candidate)
 	if hit.is_empty():
-		var floor_hit: Variant=Plane(Vector3.UP,0.0).intersects_ray(origin,direction)
 		if floor_hit==null:return {}
 		point=snap_point(floor_hit,increment)
 		point.y=0.0
@@ -385,8 +386,11 @@ static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,p
 		var surface_basis: Basis=hit.basis
 		# Keep world X/Z (or the other world tangents) on axis-aligned
 		# surfaces; rotated surfaces use a stable local grid.
-		if surface_basis.is_equal_approx(Basis.IDENTITY):surface_origin=Vector3.ZERO
-		point=snap_on_surface(point,surface_basis,int(hit.axis),surface_origin,increment)
+		if center_surface:
+			point=surface_origin+n*(point-surface_origin).dot(n)
+		else:
+			if surface_basis.is_equal_approx(Basis.IDENTITY):surface_origin=Vector3.ZERO
+			point=snap_on_surface(point,surface_basis,int(hit.axis),surface_origin,increment)
 		if align_surface:
 			var target_basis: Basis=hit.basis
 			var tangent: Vector3=target_basis[(int(hit.axis)+1)%3]
@@ -394,7 +398,8 @@ static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,p
 			candidate.rotation=encode(basis.get_euler()*180.0/PI)
 	# Never snap the resulting normal coordinate, even at coarse increments.
 	candidate.position=encode(point+n*support(basis,dimensions(candidate)*.5,n))
-	if obstruct:candidate=clear_placement(candidate,parts,n,excluded)
+	# Keep the exact targeted face. The caller validates this pose and blocks
+	# invalid placement instead of lifting it onto a neighboring obstacle.
 	return candidate
 
 ## Keep the snapped tangent coordinates, moving only along the hit surface
