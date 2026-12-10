@@ -205,6 +205,17 @@ static func normalize_generated(spec: Dictionary,construction_receipts: Dictiona
 		if not hidden is Array or not shows is Array or not focuses is Array:continue
 		for target in hidden:
 			if target is String:revealed.erase(target)
+		# Exact element.object reveal aliases mean reveal that containing
+		# scene; its own composition owns individual object visibility.
+		# Unknown IDs remain invalid. Never turn a subobject hide into a
+		# whole-scene hide.
+		var canonical_shows: Array=[]
+		for target in shows:
+			var owner_id:=str(target).get_slice(".",0)
+			var resolved: Variant=owner_id if target is String and declared.has(target) and animation_ids.has(owner_id) else target
+			if resolved not in canonical_shows:canonical_shows.append(resolved)
+		beat.reveal_ids=canonical_shows
+		shows=canonical_shows
 		var canonical_focus: Array=[]
 		for ref in focuses:
 			var target: Variant=_canonical_reference(ref,declared)

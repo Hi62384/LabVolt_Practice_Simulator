@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/intelligent-semantic-animation-20261209, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -21,6 +21,63 @@ concurrency:
   group: animation-world-repair-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  semantic-core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/procedural_animation
+            scripts/math_ui
+            scripts/mth147
+            tests/procedural_animation
+          lfs: false
+      - name: Isolated procedural renderer project
+        shell: bash
+        run: |
+          set -euo pipefail
+          PROJECT="$RUNNER_TEMP/semantic-core"
+          mkdir -p "$PROJECT/scripts/math_ui" "$PROJECT/scripts/mth147" "$PROJECT/tests/procedural_animation" "$RUNNER_TEMP/semantic-logs" "$RUNNER_TEMP/semantic-godot"
+          cp -a scripts/procedural_animation "$PROJECT/scripts/"
+          cp scripts/math_ui/expression_view.gd "$PROJECT/scripts/math_ui/"
+          cp scripts/mth147/parser.gd "$PROJECT/scripts/mth147/"
+          cp tests/procedural_animation/test_semantic_plan.gd "$PROJECT/tests/procedural_animation/"
+          printf '%s\n' 'config_version=5' '[application]' 'config/name="LabVolt semantic compiler verification"' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$PROJECT/project.godot"
+          curl -fL --retry 2 -o "$RUNNER_TEMP/semantic-godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip
+          unzip -q "$RUNNER_TEMP/semantic-godot.zip" -d "$RUNNER_TEMP/semantic-godot"
+          GODOT="$RUNNER_TEMP/semantic-godot/Godot_v4.5.1-stable_linux.x86_64"
+          test -x "$GODOT"
+          echo "SEMANTIC_GODOT=$GODOT" >> "$GITHUB_ENV"
+          echo "SEMANTIC_PROJECT=$PROJECT" >> "$GITHUB_ENV"
+      - name: Check procedural script syntax
+        shell: bash
+        run: |
+          set -o pipefail
+          for file in semantic_assets semantic_spatial semantic_mechanical semantic_spatial_layout semantic_layout semantic_plan; do
+            "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --check-only --script "res://scripts/procedural_animation/$file.gd" 2>&1 | tee "$RUNNER_TEMP/semantic-logs/check-$file.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/check-$file.log"; then exit 1; fi
+          done
+      - name: Semantic compiler and behavioral checks
+        shell: bash
+        run: |
+          set -o pipefail
+          "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --script res://tests/procedural_animation/test_semantic_plan.gd 2>&1 | tee "$RUNNER_TEMP/semantic-logs/headless.log"
+          grep -q 'SEMANTIC_PLAN PASS' "$RUNNER_TEMP/semantic-logs/headless.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/headless.log"; then exit 1; fi
+      - name: Native semantic scenes and artifacts
+        shell: bash
+        run: |
+          set -o pipefail
+          LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/semantic-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$SEMANTIC_GODOT" --path "$SEMANTIC_PROJECT" --rendering-method gl_compatibility --script res://tests/procedural_animation/test_semantic_plan.gd 2>&1 | tee "$RUNNER_TEMP/semantic-logs/native.log"
+          grep -q 'SEMANTIC_PLAN PASS' "$RUNNER_TEMP/semantic-logs/native.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/native.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semantic-core-native-evidence
+          path: ${{ runner.temp }}/semantic-logs
+          if-no-files-found: warn
   godot:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -50,8 +107,11 @@ jobs:
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/animation-logs/import.log"; then exit 1; fi
       - name: Targeted choreography and shared-model regressions
         run: |
+          "$GODOT" --headless --path . --script res://tests/procedural_animation/test_semantic_plan.gd
+          "$GODOT" --headless --path . --script res://tests/animation_world/test_semantic_generation.gd
           "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/animation-live-reliability-profile" "$GODOT" --headless --path . --script res://tests/animation_world/test_live_reliability.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_engine_correctness.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_construction.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_line_label_layout.gd
@@ -74,6 +134,9 @@ jobs:
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_geometry_v2.gd
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_geometry_v2.gd
+      - name: Native semantic-plan renderer
+        run: |
+          LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/procedural_animation/test_semantic_plan.gd
       - name: Native spatial and hybrid renderer verification
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_spatial_v2.gd

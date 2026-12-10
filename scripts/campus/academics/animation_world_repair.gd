@@ -8,6 +8,7 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 const VisualLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
 const Construction=preload("res://scripts/procedural_animation/construction.gd")
+const Composition=preload("res://scripts/procedural_animation/semantic_composition.gd")
 const LABEL_CHANNELS: Array[String]=["x","y","width","height","font","rotation","scale"]
 const LABEL_TYPES: Array[String]=["text","equation","value","table"]
 const PHYSICAL_FIELDS: Array[String]=["type","origin","pivot","anchor","follow","route","trajectory","motion","carrier","count","closed","symbol","presentation_group","points","curve","curve_mode","spatial","x","y","width","height","radius","rotation","scale","angle_start","angle_end","turns","secondary_turns","x_min","x_max","y_min","y_max","u_min","u_max","cursor_mode","rate","phase","amplitude","polarity","value"]
@@ -183,14 +184,14 @@ static func _model_name_issues(message: String,draft: Dictionary,scene_id: Strin
 
 static func _graph_marker_issues(message: String,draft: Dictionary,scene_id: String) -> Array:
 	var issues: Array=[]
-	if not "Cursor requires a version 2 formula graph marker." in message:return issues
+	if not ("Cursor requires a version 2 formula graph marker." in message or "Graph marker requires a function trace." in message):return issues
 	for element in draft.get("slide",{}).get("elements",[]):
 		if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("objects") is Array:continue
 		if not ("Animation "+str(element.get("id",""))+":") in message:continue
 		for object in element.scene.objects:
 			if not object is Dictionary or not object.get("id") is String:continue
 			if not ("/ "+str(object.id)+".marker:" in message):continue
-			issues.append({"code":"graph_cursor_marker","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":object.id,"property":"marker","expected":message+" Use a V2 line formula graph with marker:{} and preserve the intended cursor motion.","actual":_issue_actual(object,["marker","cursor","bindings","tracks","function","plot_style"]),"permitted_properties":["marker","cursor","bindings","tracks","function","x_function","points","data_series","plot_style"],"permitted_operations":["update_object","replace_object"]})
+			issues.append({"code":"graph_cursor_marker","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":object.id,"property":"marker","expected":message+" Use a V2 line formula graph with marker:{} and preserve the intended cursor motion. For a calculated graph, prefer model:{quantity:existing_shared_name,argument:existing_axis}. Do not replace empirical data with a guessed function.","actual":_issue_actual(object,["marker","cursor","bindings","tracks","function","plot_style","model"]),"permitted_properties":["marker","cursor","bindings","tracks","function","x_function","points","data_series","plot_style","model"],"permitted_operations":["update_object","replace_object"]})
 	return issues
 
 static func _review_has_qualified_id(message: String,reference: String) -> bool:
@@ -264,6 +265,27 @@ static func structured_issues(errors: Array,draft: Dictionary,scene_id: String="
 		var message:=str(raw)
 		if message.begins_with("Missing meaningful instructional delivery") and errors.size()>1:continue
 		var lower:=message.to_lower()
+		if phase!="review" and "derived quantity falls outside its declared physical range" in lower:
+			var found_range:=false
+			for element in draft.get("slide",{}).get("elements",[]):
+				if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("derived") is Dictionary:continue
+				for name in element.scene.derived:
+					if not (str(element.id)+".derived."+str(name)+":") in message or not element.scene.derived[name] is Dictionary:continue
+					var definition: Dictionary=element.scene.derived[name]
+					if not definition.has("min") and not definition.has("max"):continue
+					issues.append({"code":"declared_range","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":"","property":"derived."+str(name),"symbol":name,"expected":message+" Preserve the equation and units; correct only this quantity's erroneous bounds using the numerical evidence. Omit estimated bounds if they are not physical constraints.","actual":definition,"permitted_properties":["derived"],"permitted_operations":["update_scene"]})
+					found_range=true
+			if found_range:continue
+		if phase!="review" and "only text, equations and value readouts are annotation labels" in lower:
+			var found_roles:=false
+			for element in draft.get("slide",{}).get("elements",[]):
+				if not element is Dictionary or not element.get("scene") is Dictionary or not element.scene.get("composition") is Dictionary or not element.scene.get("objects") is Array:continue
+				var indexed: Dictionary={}
+				_nested_objects(element.scene.objects,indexed)
+				if Composition.normalize_annotation_roles(element.scene.composition.duplicate(true),indexed).is_empty():continue
+				issues.append({"code":"composition_annotation_roles","severity":"error","scene_id":scene_id,"element_id":element.id,"object_id":"","property":"composition","expected":"Remove only known non-label IDs from annotations/essential_labels. Preserve geometry and stages.","actual":element.scene.composition,"permitted_properties":["composition"],"permitted_operations":["update_scene"]})
+				found_roles=true
+			if found_roles:continue
 		if phase!="review" and "construction" in lower and draft.get("slide",{}).get("elements") is Array:
 			var construction_issues:=_construction_authoring_issues(message,draft,scene_id)
 			if not construction_issues.is_empty():issues.append_array(construction_issues);continue
@@ -465,7 +487,16 @@ static func _position_is_referenced(scene: Dictionary,id: String) -> bool:
 static func _semantic_preservation_error(before: Dictionary,after: Dictionary,issues: Array,element_id: String="") -> String:
 	if not _scientific_scope(issues,element_id):
 		for field in ["parameters","derived","simulation","measurements","relations","topology"]:
-			if not _same_field(before,after,field):return "Formatting or layout repair changed protected scene mathematics: "+field
+			if _same_field(before,after,field):continue
+			if field=="derived" and before.get("derived") is Dictionary and after.get("derived") is Dictionary:
+				var permitted: Array=issues.filter(func(issue):return issue.get("code")=="declared_range" and issue.get("element_id")==element_id).map(func(issue):return issue.get("symbol"))
+				var old_bounds: Dictionary=before.derived.duplicate(true)
+				var next_bounds: Dictionary=after.derived.duplicate(true)
+				for name in permitted:
+					if old_bounds.get(name) is Dictionary and next_bounds.get(name) is Dictionary:
+						for key in ["min","max"]:old_bounds[name].erase(key);next_bounds[name].erase(key)
+				if not permitted.is_empty() and _same_value(old_bounds,next_bounds):continue
+			return "Formatting or layout repair changed protected scene mathematics: "+field
 	var old: Dictionary={};var next: Dictionary={}
 	_nested_objects(before.get("objects",[]),old)
 	_nested_objects(after.get("objects",[]),next)
@@ -484,7 +515,13 @@ static func _semantic_preservation_error(before: Dictionary,after: Dictionary,is
 			if protected:return "Repair removed modeled, animated or attached geometry: "+str(id)+". Preserve its identity and retire its presentation instead."
 			continue
 		if not scientific:
+			# The invalid marker/point-trace combination has no live rendered
+			# meaning yet. Allow this exact graph to acquire a shared formula,
+			# but keep every other object's quantities and geometry protected.
+			var marker_repair: bool=object.get("type")=="graph" and issues.any(func(issue):return issue.get("code")=="graph_cursor_marker" and str(issue.get("element_id",""))==element_id and str(issue.get("object_id",""))==str(id))
+			var missing_formula: bool=marker_repair and not object.has("function") and not object.has("model")
 			for field in ["function","x_function","quantity","model","unit","sockets","connection","connect"]:
+				if missing_formula and field in ["function","model"]:continue
 				if not _same_field(object,next[id],field):return "Formatting or layout repair changed protected object meaning: "+str(id)+"."+field
 			var cursor_repair: bool=issues.any(func(issue):return issue.get("code")=="cursor_binding" and str(issue.get("element_id","")) in ["",element_id] and str(issue.get("object_id",""))==str(id))
 			if not cursor_repair:
@@ -500,6 +537,7 @@ static func _semantic_preservation_error(before: Dictionary,after: Dictionary,is
 				if referenced:geometry_fields.append_array(["font","text","precision","label_padding","stroke","label_orientation"])
 				if before.get("measurements",[]) is Array and before.get("measurements",[]).any(func(measure):return measure is Dictionary and measure.get("type")=="crossings" and str(measure.get("source",""))==str(id)):geometry_fields.append_array(["start","end"])
 				for field in geometry_fields:
+					if missing_formula and field=="points" and next[id].has("model") and not next[id].has("points"):continue
 					# An unsupported kind has no valid rendered interpretation.
 					# Permit only its reported type correction; IDs, descendants,
 					# geometry and physical channels still pass every other guard.
@@ -733,7 +771,7 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 	var new_beats: Array=after.get("beats",[])
 	if not _same_value(old_beats.map(func(beat):return beat.get("narration","")),new_beats.map(func(beat):return beat.get("narration",""))):
 		return {"ok":false,"code":"repair_scope","error":"Visual repairs must preserve each narration beat; permitted topic wording corrections use a separate reviewed route."}
-	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker","graph_synchronization","graph_layout"])
+	var restrictive: Array=issues.filter(func(issue):return issue.get("code") in ["appearance_contrast","curve_representation","label_layout","formula_invalid","numeric_property_type","cursor_binding","model_name_conflict","graph_cursor_marker","graph_synchronization","graph_layout","composition_annotation_roles","declared_range"])
 	var strict: bool=not restrictive.is_empty() and restrictive.size()==issues.size()
 	var construction_only: bool=not issues.is_empty() and issues.all(func(issue):return issue.get("code")=="construction_authoring")
 	if construction_only:
@@ -840,6 +878,15 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 			if not model_scene.get("derived",{}) is Dictionary or model_scene.get("derived",{}).has(symbol):return {"ok":false,"code":"repair_scope","error":"Conflicting declaration remains: "+symbol}
 			if symbol in ["pi","tau"] and not Document.model_symbol_references(model_scene,symbol).is_empty():return {"ok":false,"code":"repair_scope","error":"Incomplete model rename: formulas still reference reserved "+symbol+". Update all dependent references; express intentional built-in constants separately."}
 			continue
+		if issue.get("code")=="graph_cursor_marker":
+			var graph_element_index:=_find_id(new_elements,str(issue.element_id))
+			if graph_element_index<0:return {"ok":false,"code":"repair_scope","error":"Graph repair removed its element."}
+			var graph_scene: Dictionary=new_elements[graph_element_index].get("scene",{})
+			var graph_index:=_find_id(graph_scene.get("objects",[]),str(issue.object_id))
+			if graph_index<0:return {"ok":false,"code":"repair_scope","error":"Graph repair removed its trace."}
+			var graph: Dictionary=graph_scene.objects[graph_index]
+			if graph.get("type")!="graph" or not graph.get("marker") is Dictionary or graph.get("plot_style","line")!="line" or not (graph.has("function") or graph.has("model")):return {"ok":false,"code":"repair_scope","error":"Graph repair must retain a synchronized formula marker."}
+			continue
 		if issue.get("code") not in ["numeric_property_type","cursor_binding"]:continue
 		var element_index:=_find_id(new_elements,str(issue.element_id))
 		if element_index<0:return {"ok":false,"code":"repair_scope","error":"Numeric repair removed the affected animation element."}
@@ -884,8 +931,25 @@ static func scope_candidate(draft: Dictionary,candidate: Dictionary,issues: Arra
 		var old_issues: Array=prior_quality.get("issues",[]).map(func(issue):return str(issue.get("field",""))+":"+str(issue.get("message","")))
 		for issue in next_quality.get("issues",[]):
 			var signature:=str(issue.get("field",""))+":"+str(issue.get("message",""))
+			# A failed numerical check defers all layout checks. Discovering a
+			# previously unevaluated label issue is not evidence that a narrowly
+			# scoped bounds repair introduced it. The next full validation still
+			# rejects that layout issue; scientific regressions are never skipped.
+			if issue.get("category")=="visual" and "layout" in prior_quality.get("deferred_checks",[]):continue
 			if signature not in old_issues:return {"ok":false,"code":"repair_regression","error":"Repair introduced a new validation failure: "+signature}
 	if strict and not _same_value(before.get("beats",[]),after.get("beats",[])):return {"ok":false,"code":"repair_scope","error":"Property repairs cannot rewrite unrelated beat choreography."}
+	for issue in issues:
+		if issue.get("code")!="composition_annotation_roles":continue
+		var element_id:=str(issue.get("element_id",""))
+		var old_index:=_find_id(old_elements,element_id)
+		var new_index:=_find_id(new_elements,element_id)
+		if old_index<0 or new_index<0:return {"ok":false,"code":"repair_scope","error":"Annotation repair removed its element."}
+		var original: Dictionary=old_elements[old_index].scene
+		var expected: Dictionary=original.composition.duplicate(true)
+		var indexed: Dictionary={}
+		_nested_objects(original.get("objects",[]),indexed)
+		Composition.normalize_annotation_roles(expected,indexed)
+		if not _same_value(expected,new_elements[new_index].scene.get("composition",{})):return {"ok":false,"code":"repair_scope","error":"Correct annotation classifications only; preserve the composition stages."}
 	if fields_changed.size()>64:return {"ok":false,"code":"repair_scope","error":"Repair exceeds the bounded modification scope."}
 	return {"ok":true,"changed_fields":fields_changed}
 
@@ -1024,6 +1088,11 @@ static func local_formatting(item: Dictionary,construction_receipts: Dictionary=
 			repairs.append("%s: increased %s label from %s to 18 px."%[str(element.get("id","visual")),str(object.get("id","text")),str(old)])
 	for element in slide.elements:
 		if not element is Dictionary or element.get("kind")!="animation" or not element.get("scene") is Dictionary:continue
+		if element.scene.get("composition") is Dictionary and element.scene.get("objects") is Array:
+			var indexed: Dictionary={}
+			_nested_objects(element.scene.objects,indexed)
+			for change: Dictionary in Composition.normalize_annotation_roles(element.scene.composition,indexed):
+				repairs.append(str(element.get("id","scene"))+": "+JSON.stringify(change))
 		var normalized:=Document.normalize_authoring_scene(element.scene)
 		if normalized.get("ok",false):
 			if not normalized.get("construction_metrics",{}).is_empty():

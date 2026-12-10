@@ -32,10 +32,33 @@ static func compile_draft(item: Dictionary,stage: Dictionary) -> Dictionary:
 	if not window_errors(source).is_empty():
 		for beat: Dictionary in source.beats:beat.erase("animation_windows")
 	var document:=Slide.compile(source,int(stage.get("index",0)))
+	var preview_notes: Array=[]
+	if not document.get("ok",false):
+		# The original candidate remains in the ledger. Only a failed
+		# presentation wrapper may be removed, and only if the entire
+		# underlying declarative geometry compiles. Never alter physics.
+		var fallback: Dictionary=source.duplicate(true)
+		for element: Dictionary in fallback.elements:
+			if element.get("kind")!="animation" or not element.get("scene") is Dictionary or not element.scene.has("composition"):continue
+			var original:=Document.compile(element.scene)
+			if original.get("ok",false):continue
+			var issue: Dictionary=original.get("issues",[{}])[0] if not original.get("issues",[]).is_empty() else {}
+			if issue.get("code")!="composition_layout":continue
+			var bare: Dictionary=element.scene.duplicate(true)
+			bare.erase("composition")
+			if not Document.compile(bare).get("ok",false):continue
+			element.scene=bare
+			preview_notes.append(str(element.id)+": automatic composition failed; diagnostic uses original safe geometry without presentation framing.")
+		if preview_notes.is_empty():return {}
+		source=Slide.normalize_generated(fallback)
+		if not window_errors(source).is_empty():
+			for beat: Dictionary in source.beats:beat.erase("animation_windows")
+		document=Slide.compile(source,int(stage.get("index",0)))
 	if not document.get("ok",false):return {}
 	if normalized(str(document.get("narration","")))!=normalized(str(stage.animation_world_text)):return {}
 	if not document.get("elements",[]).any(func(element):return element.get("kind","") in ["animation","diagram","equation"]):return {}
 	var preview: Dictionary={"id":str(item.get("id","debug_preview")),"method":"brief_explanation","purpose":str(item.get("purpose","Debug preview")),"narration":str(document.narration),"slide":source,"prepared_slide":document,"slide_document":document,"preview_only":true,"completion_requirements":[]}
+	if not preview_notes.is_empty():preview.preview_limitations=preview_notes;document.preview_limitations=preview_notes
 	document.origin="animation_world_unvalidated_preview"
 	document.preview_only=true
 	return preview
@@ -393,3 +416,85 @@ static func part_fraction(parts: Array,owners: Array,index: int,fraction: float,
 		if i<index:previous+=weight
 		elif i==index:own=weight
 	return clampf((previous+own*clampf(fraction,0.,1.))/maxf(total,.001),0.,1.)
+
+
+## Legacy generated, nonloop scenes sometimes omit their time windows. Map
+## the complete finite authored event sequence across its visible narration,
+## but never override explicit playback edits, loops, pause cues or clocks.
+## This only changes presentation pacing, not source formulas or approval.
+static func compatibility_windows(document: Dictionary) -> Dictionary:
+	var result:=document.duplicate(true)
+	var beats: Variant=result.get("beats")
+	if not beats is Array or beats.is_empty():return result
+	var allocated: Dictionary={}
+	for element in result.get("elements",[]):
+		if not element is Dictionary or element.get("kind")!="animation" or not element.get("scene") is Dictionary:continue
+		var scene: Dictionary=element.scene
+		var id: String=str(element.get("id",""))
+		if id.is_empty() or scene.get("loop",false) or scene.has("simulation") or not scene.get("cues",[]).is_empty():continue
+		if not Document._number(scene.get("duration"),1.,180.):continue
+		if beats.any(func(beat):return beat.get("animation_windows",{}).has(id)):continue
+		var controlled:=false
+		for beat: Dictionary in beats:
+			for command: Dictionary in beat.get("animation_commands",[]):
+				if command.get("target")==id and command.get("command",{}).get("op") not in ["play","highlight"]:controlled=true
+		if controlled:continue
+		# Only an explicitly timed/revealed finite scene needs this
+		# compatibility path. A static picture or continuous free-running
+		# oscillator without authored endpoints keeps its normal clock.
+		var finite_events:=_has_finite_authored_events(scene)
+		if not finite_events:continue
+		var active:=false
+		var previous_stage:=-1
+		var indices: Array[int]=[]
+		for i in beats.size():
+			var beat: Dictionary=beats[i]
+			if previous_stage!=int(beat.get("stage",0)) and not element.get("persistent",false):active=false
+			previous_stage=int(beat.get("stage",0))
+			if id in beat.get("hide_ids",[]):active=false
+			if id in beat.get("reveal_ids",[]):active=true
+			if active:indices.append(i)
+		if indices.is_empty():continue
+		var duration:=float(scene.duration)
+		for i in indices.size():
+			var beat: Dictionary=beats[indices[i]]
+			beat.get_or_add("animation_windows",{})[id]=[duration*float(i)/float(indices.size()),duration*float(i+1)/float(indices.size())]
+		allocated[id]=indices
+	if not allocated.is_empty():
+		# Keep the replay/export source equivalent to the actual installed
+		# pacing. Imported/manual documents are not modified by this helper.
+		if result.get("source_spec") is Dictionary and result.source_spec.get("beats") is Array and result.source_spec.beats.size()==beats.size():
+			for i in beats.size():
+				if beats[i].has("animation_windows"):result.source_spec.beats[i].animation_windows=beats[i].animation_windows.duplicate(true)
+		result.compatibility_timing={"source":"compiler_allocated_finite_event_windows","scenes":allocated,"limitations":"Narration alignment follows prepared audio; no precise word timestamps are invented."}
+	return result
+
+
+## A path expression such as t*pace is a continuously evaluated physical
+## clock, not an explicit authored endpoint. Retiming it changes its law.
+## Only finite, time-indexed changes provide unambiguous endpoint evidence.
+## Include native geometry tracks/visibility, but exclude camera-only motion.
+static func _has_finite_authored_events(scene: Dictionary) -> bool:
+	for object in scene.get("objects",[]):
+		if not object is Dictionary or object.get("type")=="camera":continue
+		if _finite_object_events(object):return true
+		if object.get("type")=="spatial" and object.get("spatial") is Dictionary:
+			for node in object.spatial.get("nodes",[]):
+				if node is Dictionary and _finite_object_events(node):return true
+	return false
+
+static func _finite_object_events(object: Dictionary) -> bool:
+	if object.has("start") and float(object.start)>0.:return true
+	if object.has("end"):return true
+	var tracks: Variant=object.get("tracks",{})
+	if not tracks is Dictionary:return false
+	for channel in tracks:
+		var keys: Variant=tracks[channel]
+		if keys is Array and keys.size()>1 and keys[-1] is Array and keys[0] is Array and keys[0].size()==2 and keys[-1].size()==2:
+			if JSON.stringify(keys[0][1])!=JSON.stringify(keys[-1][1]):return true
+			# A complete cycle may return to its starting value. Its intermediate
+			# keys are still explicitly timed events that must not be skipped.
+			if keys.size()>2:
+				for key in keys:
+					if key is Array and key.size()==2 and JSON.stringify(key[1])!=JSON.stringify(keys[0][1]):return true
+	return false

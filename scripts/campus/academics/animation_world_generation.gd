@@ -14,6 +14,9 @@ const Ledger=preload("res://scripts/campus/academics/animation_world_ledger.gd")
 const Evidence=preload("res://scripts/campus/academics/animation_world_evidence.gd")
 const Length=preload("res://scripts/campus/academics/animation_length_policy.gd")
 const Validation=preload("res://scripts/campus/academics/animation_validation.gd")
+const Journal=preload("res://scripts/campus/academics/animation_world_journal.gd")
+const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const MAX_INPUT_CHARS:=4000
 const MAX_GENERATION_MS:=240000
 const MAX_COMPLEX_GENERATION_MS:=420000
@@ -42,6 +45,7 @@ class SessionState extends RefCounted:
 	var retries := 0
 	var active := false
 	var overall_review: Dictionary = {}
+	var semantic_authoring := false
 
 ## Keep credentials, audio, callbacks and arbitrary provider fields outside the
 ## report. Capture bounded actual prompts/replies so rejected art is reproducible.
@@ -82,6 +86,18 @@ class RequestCapture extends Node:
 	# composition calls, but never change the user's saved API settings.
 	# Independent text and visual reviewers have their own recovery lanes.
 	var reasoning_overrides: Dictionary={}
+	var journal: RefCounted
+
+	func checkpoint(kind: String,data: Variant) -> void:
+		if journal!=null:journal.append(kind,data)
+
+	# Use Low only for unconfigured standard-mode Animation World
+	# composition. Explicit efforts and independent review remain intact.
+	static func initial_effort(profile: Dictionary,review: bool=false) -> String:
+		if review or profile.get("mode","standard")!="standard" or not str(profile.get("configured_effort","")).is_empty():return ""
+		var supported: Array=profile.get("supported_efforts",[])
+		if str(profile.get("effective_effort","")) in ["none","minimal","low"]:return ""
+		return "low" if "low" in supported else ""
 	const MAX_TRANSIENT_RETRIES:=2
 	const REASONING_ORDER:=["none","minimal","low","medium","high","xhigh","max"]
 
@@ -170,17 +186,20 @@ class RequestCapture extends Node:
 		if not requests.is_empty():requests[-1].review_receipts=retained
 	func animation_world_quality(items: Array) -> Dictionary:
 		if items.size()!=1:return {"ok":false,"errors":["Animation World requires one visual story."]}
+		checkpoint("audit_started",{"request_index":requests.size(),"scene_index":scene_index})
 		var audit:=Storyboard.audit(items[0].slide)
 		audit.scene_id="scene_"+str(scene_index)
 		audit.source_sha256=JSON.stringify(items[0].slide).sha256_text()
 		audit.request_index=requests.size()
 		audits.append(audit)
+		checkpoint("audit_finished",audit)
 		if progress.is_valid():progress.call("Checking visual progression and readability",{"phase":"storyboard_audit","ok":audit.ok,"errors":Evidence.snapshot(audit.errors),"samples":audit.samples,"progression":Evidence.snapshot(audit.get("progression",{}))})
 		return audit
 	func retain_candidate(item: Dictionary,kind: String) -> String:
 		var id: String="candidate_"+JSON.stringify(item).sha256_text().left(20)
 		if not candidate_drafts.any(func(candidate):return candidate.id==id):
 			candidate_drafts.append({"id":id,"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"kind":kind,"source":item.duplicate(true)})
+			checkpoint("candidate",candidate_drafts.back())
 		last_candidate_id=id
 		return id
 	func animation_world_can_repair() -> bool:
@@ -193,6 +212,7 @@ class RequestCapture extends Node:
 		if not draft.is_empty():retain_candidate(draft,"structurally_valid" if accepted and phase=="structure" else "approved" if accepted else "rejected_"+phase)
 		var issues:=Repair.structured_issues(errors,draft,"scene_"+str(scene_index),phase)
 		validation_history.append({"scene_id":"scene_"+str(scene_index),"candidate_id":last_candidate_id,"request_index":requests.size(),"phase":phase,"ok":accepted,"errors":errors.duplicate(true),"issues":issues,"at_ms":Time.get_ticks_msec()})
+		checkpoint("validation",validation_history.back())
 		# A rejected patch is evidence about that attempt, not a structural
 		# failure of the still-selected renderable candidate.
 		if not ledger_entry.is_empty() and not draft.is_empty():
@@ -257,7 +277,7 @@ class RequestCapture extends Node:
 			var profile: Dictionary=client.animation_reasoning_profile(rendered) if client.has_method("animation_reasoning_profile") else {}
 			var lane: String=("review_frames" if rendered else "review_text") if purpose=="segment_review" else "composition"
 			var reasoning_key:=lane+":"+str(profile.get("model",""))+":"+str(profile.get("mode","standard"))+":"+str(profile.get("configured_effort",""))
-			var override_effort:=str(reasoning_overrides.get(reasoning_key,""))
+			var override_effort:=str(reasoning_overrides.get(reasoning_key,initial_effort(profile,purpose=="segment_review")))
 			var effective_effort:=override_effort if not override_effort.is_empty() else str(profile.get("effective_effort",""))
 			var began:=Time.get_ticks_msec()
 			record={"index":requests.size()+1,"scene_index":scene_index,"purpose":purpose,"prompt":Evidence.redact(prompt),"prompt_chars":prompt.length(),"timeout_seconds":allowed,"output_limit":output_limit,"status":"running","retry_attempt":attempt}
@@ -270,6 +290,7 @@ class RequestCapture extends Node:
 				record.reasoning_lane=lane
 				if not recovery_note.is_empty():record.reasoning_recovery=recovery_note.duplicate(true)
 			requests.append(record)
+			checkpoint("request_started",record)
 			if progress.is_valid():progress.call(message,{"phase":purpose,"request_index":record.index,"request":Evidence.snapshot(record)})
 			record.review_input="rendered_frames" if not jpeg.is_empty() else "text"
 			if rendered:
@@ -289,10 +310,11 @@ class RequestCapture extends Node:
 				var reply:=str(response[field])
 				record["response_text" if field=="text" else "partial_response_text"]=Evidence.redact(reply)
 				if reply.length()>Plans.MAX_RESPONSE_CHARS:record.response_exceeds_compiler_budget=true
-			if progress.is_valid() and guard.is_valid() and guard.call():
-				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":Evidence.snapshot(str(response.get("error",""))),"request":Evidence.snapshot(record)})
 			var measurement: Dictionary=response.get("measurement",{})
 			if measurement.has("effort"):record.observed_reasoning_effort=str(measurement.effort)
+			checkpoint("request_finished",record)
+			if progress.is_valid() and guard.is_valid() and guard.call():
+				progress.call(message+" — request finished",{"phase":purpose,"request_index":record.index,"ok":response.get("ok",false),"elapsed_ms":record.elapsed_ms,"error":Evidence.snapshot(str(response.get("error",""))),"request":Evidence.snapshot(record)})
 			if not profile.is_empty() and not response.get("ok",false) and _reasoning_exhaustion(response,record.get("usage",{})) and guard.is_valid() and guard.call():
 				var lower:=_lower_reasoning(profile,effective_effort)
 				var room: bool=attempt<2 and requests.size()<request_ceiling and (deadline_ms<=0 or deadline_ms-Time.get_ticks_msec()>=6000)
@@ -329,6 +351,7 @@ class RequestCapture extends Node:
 			var proposed: Dictionary=scoped.get("item",scoped.get("candidate",{}))
 			var proposed_id: String=retain_candidate(proposed,"applied_patch" if scoped.get("ok",false) else "rejected_patch") if not proposed.is_empty() else ""
 			repair_history.append({"id":"repair_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"base_candidate_id":"candidate_"+JSON.stringify(patch_base).sha256_text().left(20),"candidate_id":proposed_id,"operations":parsed.animation_world_patch,"accepted":scoped.get("ok",false),"error":scoped.get("error",""),"changed_fields":scoped.get("changed_fields",[])})
+			checkpoint("repair",repair_history.back())
 			if not scoped.get("ok",false):
 				record.patch_rejected=scoped.get("error","")
 				if scoped.get("code")=="unchanged_repair":repair_stalled=true
@@ -343,6 +366,7 @@ class RequestCapture extends Node:
 				record.patch_rejected=scoped.get("error","")
 				if scoped.get("code")=="unchanged_repair":repair_stalled=true
 				repair_history.append({"id":"repair_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"kind":"full_replacement","accepted":false,"error":scoped.get("error","")})
+				checkpoint("repair",repair_history.back())
 				return response.merged({"ok":false,"code":"incomplete_response","repair_code":scoped.get("code","repair_scope"),"error":scoped.get("error","Full replacement exceeded repair scope.")},true)
 		var expanded:=expand_reused_scenes(item)
 		if not expanded.ok:return response.merged({"ok":false,"code":"incomplete_response","error":expanded.error},true)
@@ -361,6 +385,7 @@ class RequestCapture extends Node:
 		if not repairs.is_empty():
 			record.local_repairs=repairs
 			repair_history.append({"id":"local_"+str(requests.size()),"scene_id":"scene_"+str(scene_index),"request_index":requests.size(),"kind":"deterministic","changes":repairs,"accepted":true,"validation":"complete scene recompiled; full presentation validation follows"})
+			checkpoint("repair",repair_history.back())
 			retain_candidate(item,"locally_repaired")
 		if record.get("targeted_patch",false) or int(expanded.count)>0 or not repairs.is_empty():
 			var effective:=JSON.stringify(parsed)
@@ -428,8 +453,14 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	capture.name="AnimationWorldGenerationRequests"
 	capture.client=client;capture.progress=progress
 	capture.deadline_ms=int(budget.deadline_ms)
+	capture.journal=Journal.new()
+	capture.journal.begin(run_id,report)
+	report.recovery_folder=capture.journal.folder
+	report.recovery_error=capture.journal.error
 	client.add_child(capture)
 	report.requests=capture.requests
+	if options.get("semantic_authoring",false):
+		return await _generate_semantic(result,report,capture,input_text,mode,length_mode,voice_speed,valid,lease_valid,progress,started)
 	var script:=normalized_narration(input_text)
 	var title:="Animation World"
 	var complex_visuals:=false
@@ -499,6 +530,188 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	var composed:=await _compose_story(capture,stage,state,narrator,valid,progress,report,session)
 	return _finish_composition(result,report,composed,capture,session,started,lease_valid,progress)
 
+## The production workbench composes a compact semantic story in one document
+## request. Existing curriculum and manual V2 consumers retain their contract.
+static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
+	var prompt:="Return ONE compact JSON animation plan, no Markdown. Describe observable things, relationships and beat actions; the local compiler creates geometry, IDs, framing, styling, tracks, and time windows. No renderer coordinates or keyframes. Explain accurately, progressively, in short speech. Never invent facts or measurements.\n"
+	prompt+="Root: {title,objects:[{id,shape,...}],beats:[{say,focus:[id],intent,show:[id],hide:[id],actions:[...],annotations:[{target,text,quantity?,unit?}]}],links?:[{id?,from,to,from_socket?,to_socket?,route?}],model?:{parameters,derived,simulation},circuit?:bool}. Omit unnecessary fields. 1–24 objects, 1–12 beats, <=3 annotations per beat. Shapes: group,box,rectangle,sphere,ellipse,cylinder,gear,pulley,spring,polygon,path,arrow,line,component,particles,graph,spatial,custom. IDs are meaningful names. Optional size:[width,height] in relative design units .06–6, rotation in degrees, label (short), material (abstract,metal,copper,wood,glass,plastic,rubber,liquid,tissue,paper,fabric,ceramic,schematic). One placement: inside,around,attach,beside,above,below,left,right (value: another object's ID); relative_size instead of size; optional side:top/bottom/left/right/center and clearance. Attach/inside/around inherit transforms. pivot:top/bottom/left/right/center sets a hinge; drive:{source,ratio} synchronizes a declared dependent rotation. Declare overlap:[id] only for intentional contact/layering. Beat view:auto (default), overview, or closeup; the engine can isolate independent inspection views without changing physics. Around or count+pattern(grid,row,radial) repeats a primitive; 1–20 copies. Gear teeth, spring turns; polygon/path points are local design units. Component symbol is a standard electrical symbol; connect terminal_a/terminal_b via links. Two circular pulleys can use a link route:belt from driver to driven; the engine calculates tangents and no-slip ratio (fixed centers). Particles: count,motion(flow/oscillate/thermal),carrier,rate,route(path ID). Explicit show/hide only when needed; an object first shown in a later beat starts hidden. Focus identifies actual geometry, not a heading. Intents: introduce,name_parts,static_relationship,process,comparison,inspect,continuous,transform,result.\n"
+	prompt+="Actions: {op:'move',target,direction:'left'|'right'|'up'|'down',distance} or move to a fixed root object via to; follow {target,path,to:0..1} travels along a declared path and retains its progress between beats; rotate/hinge {target,by:degrees}; morph/bend {target,points:local outline}; expand/compress/scale {target,factor}; draw {target}; sweep {quantity,to}. Motion is aligned to the beat and holds its result. Shared model parameters:{name:[initial,min,max]}, derived:{name:{expression:'safe numeric formula',unit?,min?,max?}}; expressions use t,sim_t,pi,tau and named quantities. Graph {id,shape:'graph',model:quantityName,argument:parameterName,range:[min,max],x_label,y_label} computes graph and cursor from model; sweep the parameter instead of inventing samples. Use overlay:primaryGraphId for same-unit curves on shared axes; short legend names. One plot beside artwork or two plot-only panels. Use exact measured data points only when supplied. Safe primitive bindings and quantity encodings are supported as advanced options. Example objects: atom (sphere), nucleus (sphere,inside:atom,relative_size:.3), electrons (sphere,around:atom,count:6). For 3D use shape:spatial, geometry:{view:auto|isometric|front|side|top,parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}]}. Parts support box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring(turns,radius),tube(points,radius),lathe(profile),extrusion(outline),surface,mesh,vector,particles; reusable human (skin:light|medium|dark), pulley, vessel (wall), leaf, flower (petals:3–8), insect (wings:2|4), bottle. Flap(target:panel/insect,by:degrees) moves the wings. Human joints: panel/person.left_arm or .right_arm, .left_forearm/.right_forearm, .head, .left_leg/.right_leg, .left_shin/.right_shin. Wave {target:panel/person.right_arm} is an articulated gesture. Refer to panel/part in beat actions: rotate/hinge(axis,by), move/slide(direction,distance), scale/expand/compress(factor,axis?), flow/deform/section(to), grab(carrier:qualified part at established contact), release, explode(factor)/reassemble, surface_slide(surface,direction,distance). Qualified show/hide targets reveal exact 3D parts. Use actual defining profiles/attachments, not invented parts. For an unsupported specialized illustration use a custom V2 primitive (geometry) or explicit raw_scene (bounded existing V2 scene) with narration/focus beats, not an executable script. Do not use raw_scene for routine geometry.\n"
+	prompt+=Length.prompt_guidance(length_mode,mode=="segment",voice_speed)+Length.clarity_guidance()
+	if not feedback.is_empty():prompt+="Correct the following specific error in the next complete semantic plan: "+feedback.left(1600)+"\n"
+	prompt+=JSON.stringify({"request":request,"mode":mode})
+	return prompt
+
+static func _generate_semantic(result: Dictionary,report: Dictionary,capture: RequestCapture,input_text: String,mode: String,length_mode: String,voice_speed: float,valid: Callable,lease_valid: Callable,progress: Callable,started: int) -> Dictionary:
+	report.pipeline="semantic_animation_v1"
+	report.generation_strategy="one_semantic_document_then_independent_review"
+	capture.request_ceiling=5
+	capture.scene_index=1
+	var exact:=normalized_narration(input_text) if mode=="segment" else ""
+	var feedback:=""
+	var compiled: Dictionary={}
+	var source: Variant={}
+	var compile_attempts: Array=[]
+	var compile_patch_scope: Array=[]
+	var compile_patch_base: Dictionary={}
+	for attempt in 2:
+		var patch_prompt:=SemanticRepair.prompt(compile_patch_base,compile_patch_scope,exact) if not compile_patch_scope.is_empty() else ""
+		var prompt:=patch_prompt if not patch_prompt.is_empty() else semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
+		if progress.is_valid():progress.call("Describing the visual story",{"phase":"semantic_plan","attempt":attempt+1})
+		var response:=await capture.respond_lecture_content(prompt,45. if not patch_prompt.is_empty() else 75.,1800 if not patch_prompt.is_empty() else (3600 if length_mode=="brief" else 6200),"teaching_content",valid)
+		if not valid.call():
+			capture.checkpoint("run_interrupted",{"phase":"semantic_plan"})
+			capture.queue_free()
+			return _interrupted(result,report,started,lease_valid)
+		if not response.get("ok",false):
+			feedback=str(response.get("error","Semantic plan request failed."))
+			break
+		var raw:=str(response.get("text",""))
+		var document:=Plans._single_object(raw) if raw.length()<=Semantic.MAX_BYTES else ""
+		var decoded: Variant=JSON.parse_string(document) if not document.is_empty() and Plans._duplicate_json_key(document).is_empty() else null
+		if not patch_prompt.is_empty():
+			var patch:=SemanticRepair.apply(compile_patch_base,compile_patch_scope,decoded)
+			capture.repair_history.append({"kind":"semantic_compile_patch","accepted":patch.get("ok",false),"changes":patch.get("changes",[]),"error":patch.get("error",""),"operations":decoded})
+			capture.checkpoint("repair",capture.repair_history.back())
+			if not patch.get("ok",false):feedback=str(patch.error);break
+			source=patch.source
+		else:source=decoded
+		if source is Dictionary and source.get("beats") is Array:
+			for beat in source.beats:
+				if beat is Dictionary and beat.get("say") is String:beat.say=normalized_narration(beat.say)
+		capture.checkpoint("semantic_source",{"attempt":attempt+1,"source":source})
+		if progress.is_valid():progress.call("Building objects, connections and timing locally",{"phase":"semantic_compile"})
+		compiled=Semantic.compile(source,exact)
+		if compiled.get("ok",false) and mode=="topic" and not Length.accepts_narration(str(compiled.narration),length_mode,voice_speed):
+			compiled={"ok":false,"error":"The spoken explanation exceeds the chosen length. Shorten it without dropping the requested concept or necessary qualifications."}
+		capture.checkpoint("semantic_compile",compiled)
+		compile_attempts.append({"attempt":attempt+1,"ok":compiled.get("ok",false),"error":compiled.get("error",""),"receipt":compiled.get("receipt",{})})
+		report.semantic_compile_attempts=compile_attempts
+		if compiled.get("ok",false):break
+		feedback=str(compiled.get("error","Invalid semantic plan."))
+		if source is Dictionary:
+			compile_patch_base=SemanticRepair.normalize(source).source
+			compile_patch_scope=SemanticRepair.compiler_scope(compile_patch_base,str(compiled.get("field","")),feedback)
+		if capture.requests.size()>=3:break
+	if not compiled.get("ok",false):
+		report.semantic_error=feedback
+		capture.checkpoint("run_finished",{"status":"failed","phase":"semantic_compile","error":feedback})
+		report.recovery_error=capture.journal.error
+		capture.queue_free()
+		return _failed(result,report,feedback if not feedback.is_empty() else "Semantic compilation failed.",started)
+	report.semantic_original_source=source
+	source=compiled.get("semantic_source",source)
+	report.semantic_source=source
+	report.semantic_compilation=compiled.receipt
+	report.visual_ready_ms=Time.get_ticks_msec()-started
+	var script: String=compiled.narration
+	var title: String=compiled.slide.title
+	report.title=title;report.narration=script
+	report.source_kind="generated_explanation" if mode=="topic" else "user_supplied_segment"
+	var stage:=stage_for_text(script,str(report.run_id),str(report.source_kind))
+	stage.semantic_review_source=source.duplicate(true)
+	stage.semantic_review_compilation=compiled.receipt.duplicate(true)
+	stage.animation_length_mode=length_mode
+	stage.animation_voice_speed=voice_speed
+	stage.generation_deadline_ms=capture.deadline_ms
+	stage.generation_complexity="simple"
+	if mode=="topic":stage.animation_world_request=input_text
+	var moving: bool=compiled.slide.beats.any(func(beat):return beat.get("intent") in ["process","continuous","transform"])
+	stage.trusted_facts[0].animation_world_motion_required=moving
+	stage.animation_world_intent="process" if moving else "static_relationship"
+	stage.trusted_facts[0].animation_world_intent=stage.animation_world_intent
+	var session:=SessionState.new()
+	session.semantic_authoring=true;session.run_id=str(report.run_id);session.mode=mode;session.input_text=input_text;session.title=title;session.active=true
+	session.stage=stage
+	session.state={"presentation_session_id":session.run_id,"lecture_taught_facts":{}}
+	session.scenes=[{"goal":title,"narration":script,"objectives":[input_text if mode=="topic" else title],"intent":stage.animation_world_intent}]
+	session.ledger=Ledger.create(session.scenes)
+	var entry: Dictionary=session.ledger[0]
+	entry.attempts=1;entry.first_request=1
+	Ledger.update(entry,"composing")
+	capture.stage=stage;capture.ledger_entry=entry
+	result.session_state=session
+	if progress.is_valid():progress.call("Preparing your animation",{"phase":"narration_ready","run_id":session.run_id,"title":title,"narration":safe_diagnostics(script)})
+	var outcome:=await _check_semantic_candidate(capture,stage,session.state,compiled,title,script,valid,progress)
+	# One precise repair attempt only when a host diagnostic or independent
+	# reviewer names a resolvable semantic field. Never buy another full
+	# renderer document or change unrelated physics to force admission.
+	var scope:=SemanticRepair.scope(source,compiled.receipt,outcome) if not outcome.get("ok",false) else []
+	var patch_prompt:=SemanticRepair.prompt(source,scope,script) if not scope.is_empty() else ""
+	if not patch_prompt.is_empty() and valid.call() and not outcome.get("review_unavailable",false) and capture.requests.size()+2<=capture.request_ceiling and capture.deadline_ms-Time.get_ticks_msec()>12000:
+		Ledger.update(entry,"repairing",outcome.get("errors",[]))
+		if progress.is_valid():progress.call("Correcting specific semantic fields",{"phase":"semantic_patch","fields":scope})
+		var response:=await capture.respond_lecture_content(patch_prompt,40.,1800,"teaching_content",valid)
+		if not valid.call():return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,session,started,lease_valid,progress)
+		var raw:=str(response.get("text",""))
+		var decoded_text:=Plans._single_object(raw) if raw.length()<=Semantic.MAX_BYTES else ""
+		var decoded: Variant=JSON.parse_string(decoded_text) if not decoded_text.is_empty() and Plans._duplicate_json_key(decoded_text).is_empty() else null
+		var applied:=SemanticRepair.apply(source,scope,decoded) if response.get("ok",false) else {"ok":false,"error":str(response.get("error","Targeted repair unavailable"))}
+		var repair_record: Dictionary={"kind":"semantic_targeted_patch","scope":scope,"accepted":applied.get("ok",false),"changes":applied.get("changes",[]),"operations":decoded,"error":applied.get("error","")}
+		capture.repair_history.append(repair_record);capture.checkpoint("repair",repair_record)
+		if applied.get("ok",false):
+			var repaired:=Semantic.compile(applied.source,script)
+			capture.checkpoint("semantic_compile",repaired)
+			repair_record.compilation_ok=repaired.get("ok",false)
+			repair_record.compilation_error=repaired.get("error","")
+			if repaired.get("ok",false):
+				var original_best:=capture.best_candidate_id
+				var next_stage: Dictionary=stage.duplicate(true)
+				next_stage.semantic_review_source=repaired.get("semantic_source",applied.source)
+				next_stage.semantic_review_compilation=repaired.receipt
+				var revised:=await _check_semantic_candidate(capture,next_stage,session.state,repaired,title,script,valid,progress)
+				repair_record.review_ok=revised.get("ok",false)
+				if revised.get("ok",false) or capture.best_candidate_id!=original_best:
+					outcome=revised;compiled=repaired;stage=next_stage;session.stage=next_stage;source=next_stage.semantic_review_source
+					report.semantic_source=source;report.semantic_compilation=compiled.receipt
+				else:repair_record.retained_original=true
+			capture.checkpoint("repair_result",repair_record)
+	var item: Dictionary={}
+	if outcome.get("ok",false):
+		item=outcome.plan.minisegments[0].duplicate(true)
+		var document:=Slide.build(stage,item)
+		if document.get("ok",false) and normalized_narration(str(document.get("narration","")))==script:
+			item.prepared_slide=document;item.slide_document=document;item.narration=str(document.narration);item.scene_id=entry.id;item.scene_index=1;item.candidate_id=capture.last_candidate_id
+			session.approved_items[entry.id]=item;entry.available=true;entry.selected_candidate_id=item.candidate_id;Ledger.update(entry,"approved")
+		else:outcome={"ok":false,"errors":document.get("errors",["Approved scene does not preserve narration."])}
+	if not outcome.get("ok",false):
+		var errors: Array=outcome.get("errors",[outcome.get("error","Semantic animation validation failed.")])
+		Ledger.update(entry,"semantically_rejected" if capture.best_phase=="review" else "structurally_invalid",errors)
+		if not capture.best_preview.is_empty():
+			var preview: Dictionary=capture.best_preview.duplicate(true)
+			preview.id=str(entry.id)+"_preview";preview.scene_id=entry.id;preview.scene_index=1;preview.candidate_id=capture.best_candidate_id
+			session.preview_items[entry.id]=preview;entry.available=true;entry.selected_candidate_id=preview.candidate_id
+			entry.selected_validation={"phase":capture.best_phase,"request_index":capture.best_request_index,"candidate_id":capture.best_candidate_id,"errors":capture.best_errors.duplicate(true)}
+	entry.last_request=capture.requests.size()
+	session.overall_review={"ok":Ledger.coverage(session.ledger).fully_approved,"kind":"single_scene_review"}
+	capture.ledger_entry={}
+	return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,session,started,lease_valid,progress)
+
+static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,state: Dictionary,compiled: Dictionary,title: String,script: String,valid: Callable,progress: Callable) -> Dictionary:
+	capture.stage=stage
+	var item: Dictionary={"id":"semantic_scene","method":"brief_explanation","purpose":"Explain "+title+" through the depicted relationships.","concept_ids":["animation_world_text"],"depends_on":[],"narration":script,"slide":compiled.slide}
+	capture.retain_candidate(item,"semantic_compilation")
+	if progress.is_valid():progress.call("Animation draft ready for checks",{"phase":"draft","draft":Repair.summary(item),"targeted_patch":false})
+	var wrapper: Dictionary={"version":Plans.VERSION,"session_id":stage.presentation_session_id,"segment_id":stage.id,"source_version":stage.source_fingerprint,"minisegments":[item]}
+	var checked:=Plans.validate(JSON.stringify(wrapper),stage,state,Plans.MAX_ASSEMBLED_CHARS,true)
+	var candidates: Array=[item]
+	if checked.get("ok",false):
+		candidates=checked.plan.minisegments
+		var audit:=capture.animation_world_quality(candidates)
+		var layout_check: Dictionary=compiled.receipt.get("layout_check",{})
+		if not audit.ok or not layout_check.get("ok",true):
+			var errors: Array=audit.errors.duplicate()
+			for issue in layout_check.get("issues",[]):errors.append(str(issue.message))
+			checked={"ok":false,"errors":errors,"error":"Visual progression or readability check failed."}
+		else:checked.plan.readability_findings=audit.get("findings",[])
+	capture.animation_world_validation("structure",checked,candidates)
+	var outcome: Dictionary=checked
+	if checked.get("ok",false) and valid.call():
+		outcome=await Plans.review(capture,stage,checked.plan,valid,{})
+		capture.animation_world_validation("review",outcome,candidates)
+	elif checked.get("ok",false):
+		outcome={"ok":false,"errors":["Review did not run within the generation deadline."],"generation_deadline":true}
+	return outcome
+
 static func _finish_composition(result: Dictionary,report: Dictionary,composed: Dictionary,capture: RequestCapture,session: SessionState,started: int,lease_valid: Callable,progress: Callable) -> Dictionary:
 	report.generation_requests=composed.get("generation_requests",[])
 	report.reused_scene_count=capture.reused_scene_count
@@ -513,6 +726,7 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 	report.scenes=report.scene_ledger
 	report.storyboard=session.storyboard.duplicate(true)
 	report.overall_review=session.overall_review.duplicate(true)
+	capture.checkpoint("composition_finished",{"ledger":report.scene_ledger,"overall_review":report.overall_review})
 	var coverage:=Ledger.coverage(session.ledger)
 	if not session.overall_review.is_empty() and not session.overall_review.get("ok",false):
 		coverage.fully_approved=false
@@ -545,10 +759,14 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 	if coverage.fully_approved:
 		if progress.is_valid():progress.call("Compiling validated animation",{"phase":"compile","run_id":session.run_id})
 		var joined:=normalized_narration(" ".join(items.map(func(item):return str(item.narration))))
-		if joined!=report.narration:return _failed(result,report,"The assembled animation does not preserve its planned narration.",started)
+		if joined!=report.narration:
+			capture.checkpoint("run_finished",{"status":"failed","error":"The assembled animation does not preserve its planned narration."})
+			return _failed(result,report,"The assembled animation does not preserve its planned narration.",started)
 		report.status="ready";report.validation_status="approved"
 		report.replay_source_json=JSON.stringify(items.map(func(item):return item.slide))
 		report.compiled_slides=items.map(func(item):return {"title":item.prepared_slide.get("title",""),"narration":item.narration,"beat_count":item.prepared_slide.get("beats",[]).size(),"source_spec":item.prepared_slide.get("source_spec",{}),"generation_validation":item.prepared_slide.get("generation_validation",{}),"educational_validation":item.prepared_slide.get("educational_validation",{})})
+		capture.checkpoint("run_finished",{"status":report.status,"coverage":coverage,"elapsed_ms":report.elapsed_ms})
+		report.recovery_error=capture.journal.error
 		result.merge({"ok":true,"title":session.title,"narration":report.narration,"minisegments":items,"diagnostics":safe_diagnostics(report)},true)
 		return result
 	var errors: Array=[]
@@ -563,7 +781,10 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 	var message: String="%d of %d scenes are approved; %d are available."%[coverage.approved,coverage.planned,coverage.available]
 	report.provider_unavailable=generated.get("provider_unavailable",false)
 	report.generation_deadline=generated.get("generation_deadline",false)
-	if playable.is_empty():return _failed(result,report,message,started,errors)
+	if playable.is_empty():
+		capture.checkpoint("run_finished",{"status":"failed","coverage":coverage,"errors":errors,"elapsed_ms":report.elapsed_ms})
+		report.recovery_error=capture.journal.error
+		return _failed(result,report,message,started,errors)
 	# Playback of any unapproved assembly is diagnostic only. Even approved
 	# constituent scenes must not award teaching credit through a preview.
 	for item: Dictionary in playable:
@@ -571,6 +792,8 @@ static func _finish_composition(result: Dictionary,report: Dictionary,composed: 
 		item.prepared_slide.preview_only=true;item.slide_document.preview_only=true
 	report.status="partial_preview_ready" if not coverage.complete else "preview_ready"
 	report.error=message;report.errors=errors
+	capture.checkpoint("run_finished",{"status":report.status,"coverage":coverage,"errors":errors,"elapsed_ms":report.elapsed_ms})
+	report.recovery_error=capture.journal.error
 	report.preview_source_json=JSON.stringify(playable.map(func(item):return item.slide) if session.scenes.size()>1 else playable[0].slide)
 	result.merge({"ok":false,"playable_preview":true,"preview_only":true,"preview_items":playable,"partial_preview":not coverage.complete,"title":session.title,"narration":report.narration,"error":message,"errors":safe_diagnostics(errors),"diagnostics":safe_diagnostics(report)},true)
 	if progress.is_valid():progress.call("Draft available — "+message,{"phase":"preview_ready","ok":false,"coverage":coverage})
@@ -580,6 +803,17 @@ static func retry_scene(client: Node,previous_result: Dictionary,scene_id: Strin
 	var session: Variant=previous_result.get("session_state")
 	if not session is SessionState:return {"ok":false,"error":"Only scenes from the current generation session can be retried.","minisegments":[]}
 	if session.active:return {"ok":false,"error":"This generation session already has an active request.","session_state":session,"minisegments":[]}
+	# Explicitly retry the same semantic authoring path; never silently switch
+	# a rejected semantic draft to the legacy renderer-document prompt.
+	if session.semantic_authoring:
+		if session.retries>=3:return {"ok":false,"error":"This session has used its three explicit scene retries.","session_state":session,"minisegments":[]}
+		if not session.ledger.any(func(entry):return entry.id==scene_id and entry.status!="approved"):return {"ok":false,"error":"Select a failed semantic scene.","session_state":session,"minisegments":[]}
+		session.active=true;session.retries+=1
+		var next:=await generate(client,session.input_text,session.mode,guard,progress,{"semantic_authoring":true,"animation_length_mode":session.stage.animation_length_mode,"voice_speed":session.stage.animation_voice_speed})
+		session.active=false
+		var next_session: Variant=next.get("session_state")
+		if next_session is SessionState:next_session.retries=session.retries
+		return next
 	if session.retries>=3:return {"ok":false,"error":"This session has used its three explicit scene retries. Start a fresh generation to continue.","session_state":session,"minisegments":[]}
 	var target: Array=session.ledger.filter(func(entry):return entry.id==scene_id)
 	var review_retry: bool=scene_id=="overall_review" and Ledger.coverage(session.ledger).fully_approved and not session.overall_review.get("ok",false)
@@ -610,6 +844,10 @@ static func retry_scene(client: Node,previous_result: Dictionary,scene_id: Strin
 	capture.audits=report.get("storyboard_audits",[]).duplicate(true)
 	capture.reused_scene_count=int(report.get("reused_scene_count",0))
 	capture.transient_retries=int(report.get("transient_retries",0))
+	capture.journal=Journal.new()
+	capture.journal.begin(session.run_id,{"mode":"retry_scene","scene_id":scene_id,"run_id":session.run_id,"input_text":session.input_text})
+	report.recovery_folder=capture.journal.folder
+	report.recovery_error=capture.journal.error
 	client.add_child(capture);report.requests=capture.requests
 	var stage: Dictionary=session.stage.duplicate(true)
 	stage.generation_deadline_ms=deadline

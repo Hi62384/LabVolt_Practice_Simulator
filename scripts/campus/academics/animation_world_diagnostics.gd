@@ -102,6 +102,11 @@ static func summary(report: Dictionary) -> String:
 		request_ms += int(request.get("elapsed_ms", 0))
 	lines.append("Requests: %d | Provider time: %.1f s | Known estimated cost: $%.6f USD%s" % [requests.size(), float(request_ms) / 1000., known_cost, " (%d unpriced)" % unpriced if unpriced > 0 else ""])
 	lines.append("Generation elapsed: " + str(diagnostic.get("elapsed_ms", result.get("elapsed_ms", "not recorded"))) + " ms")
+	if diagnostic.get("semantic_compilation") is Dictionary:
+		var semantic: Dictionary=diagnostic.semantic_compilation
+		lines.append("Semantic compiler: version %s | %s source bytes → %s expanded bytes | %.2f ms local compile%s"%[str(semantic.get("compiler_version","?")),str(semantic.get("source_bytes","?")),str(semantic.get("expanded_bytes","?")),float(semantic.get("compile_ms",0.))," (cached)" if semantic.get("cache_hit",false) else ""])
+		lines.append("Visual-ready time: "+str(diagnostic.get("visual_ready_ms","unavailable"))+" ms; independent review and speech readiness are separate.")
+	if diagnostic.has("recovery_folder"):lines.append("Local recovery: "+str(diagnostic.recovery_folder))
 	var validation: Dictionary=report.get("validation",diagnostic.get("validation",{}))
 	if validation.get("layers") is Dictionary:
 		lines.append("\nValidation layers")
@@ -248,6 +253,8 @@ static func export_package(host: Node, report: Dictionary, items: Array, timelin
 	var diagnostic: Dictionary = result.get("diagnostics", {})
 	var compact_diagnostic: Dictionary = _deduplicate(diagnostic, files)
 	_json_file(files, "generation/requests.json", compact_diagnostic.get("requests", []))
+	if compact_diagnostic.has("semantic_source"):_json_file(files,"generation/semantic_source.json",compact_diagnostic.semantic_source)
+	if compact_diagnostic.has("semantic_compilation"):_json_file(files,"generation/semantic_compilation.json",compact_diagnostic.semantic_compilation)
 	_json_file(files, "generation/storyboard.json", {"scene_ledger": info.ledger, "coverage": info.coverage, "storyboard": compact_diagnostic.get("storyboard", {})})
 	_json_file(files, "generation/validation.json", compact_diagnostic.get("validation_history", compact_diagnostic.get("audits", [])))
 	_json_file(files, "generation/validation_layers.json", clean_report.get("validation",diagnostic.get("validation",{})))

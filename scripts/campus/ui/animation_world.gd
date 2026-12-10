@@ -15,6 +15,7 @@ const Renderer = preload("res://scripts/campus/academics/educational_slide_rende
 const DebugLog = preload("res://scripts/campus/academics/classroom_debug_log.gd")
 const LocalSpeech = preload("res://scripts/campus/academics/kokoro_speech_provider.gd")
 const Diagnostics = preload("res://scripts/campus/academics/animation_world_diagnostics.gd")
+const Journal = preload("res://scripts/campus/academics/animation_world_journal.gd")
 const DebugJob = preload("res://scripts/campus/academics/animation_world_debug_job.gd")
 const REPORT_FOLDER := "user://animation_world_debug"
 const MAX_EVENTS := 240
@@ -396,6 +397,8 @@ func _build_output() -> void:
 	_button(report_actions, "Export Full Debug Package", "inventory", _export_full_pressed)
 	_button(report_actions, "Export JSON / TXT", "inventory", _export_pressed)
 	_button(report_actions, "Open Export Folder", "inventory", _open_report_folder)
+	_button(report_actions, "Recovery Folder", "inventory", _open_recovery_folder)
+	_button(report_actions, "Recover Latest Draft", "inventory", _recover_latest_draft)
 	_button(report_actions, "Import Debug Animation", "inventory", _show_import_dialog)
 	_button(report_actions, "View Captured Frames", "inventory", _view_captured_frames)
 	cancel_export_button = _button(report_actions, "Cancel Export", "close", _cancel_export)
@@ -525,13 +528,59 @@ func _inspect_scene() -> void:
 	_refresh_retry_button()
 	scene_objects.add_item("Inspect a rendered object…")
 	scene_objects.set_item_metadata(0, {})
+	var compilation: Variant=_result.get("diagnostics",{}).get("semantic_compilation",{})
+	var source_map: Array=_inspector_source_map(compilation)
+	var rendered: Array=[]
+	var structural: Array=[]
 	for item in _selected_items():
 		if str(item.get("scene_id", "")) != str(row.get("id", "")): continue
 		for element in item.get("slide_document", item.get("prepared_slide", {})).get("elements", []):
 			if element.get("kind") != "animation": continue
 			for object in element.get("scene", {}).get("objects", []):
-				scene_objects.add_item(str(element.id) + "." + str(object.id) + " · " + str(object.type))
-				scene_objects.set_item_metadata(scene_objects.item_count - 1, object)
+				var names: Array=[]
+				for entry: Dictionary in source_map:
+					if entry.element_id==element.id and not entry.has("spatial_part") and (entry.body==object.id or entry.group==object.id) and entry.semantic_name not in names:names.append(entry.semantic_name)
+				var definition: Dictionary={"element":element.id,"runtime_id":object.id,"semantic_names":names,"definition":object}
+				if object.type in ["group","camera"]:structural.append(definition)
+				else:rendered.append(definition)
+				if object.type=="spatial" and object.get("spatial") is Dictionary:
+					for node in object.spatial.get("nodes",[]):
+						var part_names: Array=[]
+						for entry: Dictionary in source_map:
+							if entry.element_id!=element.id or entry.body!=object.id or not entry.has("spatial_part"):continue
+							if entry.spatial_part==node.id or (node.type!="group" and node.get("parent","")==entry.spatial_part):
+								if entry.semantic_name not in part_names:part_names.append(entry.semantic_name)
+						var part: Dictionary={"element":element.id,"runtime_id":str(object.id)+"/"+str(node.id),"semantic_names":part_names,"definition":node,"spatial_region":object.id}
+						if node.type=="group":structural.append(part)
+						else:rendered.append(part)
+	# Prefer drawable geometry; compiler groups/cameras remain available.
+	# The labels refer to the source names rather than implementation IDs.
+	for record in rendered+structural:
+		var names: Array=record.semantic_names
+		var label: String=" / ".join(names) if not names.is_empty() else str(record.element)+"."+str(record.runtime_id)
+		scene_objects.add_item(label+" · "+str(record.definition.type))
+		scene_objects.set_item_metadata(scene_objects.item_count - 1, record)
+
+## The exported source map is diagnostic-only. Untrusted ZIP metadata may
+## omit it or contain malformed rows. Only bounded names and renderer IDs
+## are admitted here, and the inspector matches them to real scene objects.
+static func _inspector_source_map(compilation: Variant) -> Array:
+	if not compilation is Dictionary:return []
+	var rows: Variant=compilation.get("object_source_map",[])
+	if not rows is Array or rows.size()>256:return []
+	var result: Array=[]
+	for row in rows:
+		if not row is Dictionary:continue
+		var valid: bool=true
+		for key in ["semantic_name","element_id","group","body"]:
+			var value: Variant=row.get(key)
+			var limit: int=80 if key in ["semantic_name","element_id"] else 24
+			if not value is String or value.is_empty() or value.length()>limit:
+				valid=false;break
+		if not valid:continue
+		if row.has("spatial_part") and (not row.spatial_part is String or row.spatial_part.is_empty() or row.spatial_part.length()>24):continue
+		result.append(row)
+	return result
 
 func _refresh_retry_button() -> void:
 	if not is_instance_valid(retry_scene_button): return
@@ -543,7 +592,9 @@ func _refresh_retry_button() -> void:
 func _inspect_object(index: int) -> void:
 	if index <= 0: _inspect_scene(); return
 	var value: Dictionary = scene_objects.get_item_metadata(index)
-	var details := "Object definition\n" + JSON.stringify(DebugLog.safe(value), "\t")
+	var omissions: Array=[]
+	var details := "Object definition\n" + JSON.stringify(Diagnostics.sanitize(value,omissions),"\t")
+	if not omissions.is_empty():details+="\n\nDiagnostic omissions\n"+JSON.stringify(omissions,"\t")
 	if not _imported_package.is_empty(): details += "\n\nExported measurements\n" + JSON.stringify(_imported_package.get("visual_analysis", {}), "\t")
 	scene_detail.text = details
 
@@ -774,7 +825,7 @@ func submit() -> void:
 	_run_input = value
 	_run_mode = str(mode_choice.get_selected_metadata())
 	_run_speed = float(speed.value)
-	var generation_options: Dictionary = {"animation_length_mode":length_choice.get_selected_metadata(), "voice_speed":_run_speed}
+	var generation_options: Dictionary = {"animation_length_mode":length_choice.get_selected_metadata(), "voice_speed":_run_speed, "semantic_authoring":true}
 	_run_status = "generating"
 	_settings_snapshot = {"text_model": client.model, "reasoning_effort": client.reasoning_effort, "reasoning_mode": client.reasoning_mode, "tts_model": client.tts_model, "tts_enabled": client.tts_enabled, "voice_speed": _run_speed}
 	if client.has_method("animation_reasoning_profile"):
@@ -966,7 +1017,8 @@ func _start_playback(with_imported_voice: bool = false) -> void:
 	var offline: bool = bool(_result.get("imported_debug", false)) and not with_imported_voice
 	_update_progress("Loading imported animation" if offline else "Preparing narration audio", {"phase": "offline_import" if offline else "voice"})
 	var items: Array = _result.get("preview_items", []) if _result.get("playable_preview", false) else _result.get("minisegments", [])
-	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if offline else playback.start(items, _run_speed, with_imported_voice)
+	var semantic_cues: bool=_result.get("diagnostics",{}).get("pipeline")=="semantic_animation_v1"
+	var started: bool = playback.start_offline(items, _imported_package.get("timeline", {}), _run_speed) if offline else playback.start(items, _run_speed, with_imported_voice, semantic_cues)
 	if not started:
 		_run_status = "failed"
 		_awaiting_first_voice = false
@@ -1352,6 +1404,36 @@ func _full_export_finished(result: Dictionary) -> void:
 func _cancel_export() -> void:
 	if is_instance_valid(_debug_job): _debug_job.cancel()
 	export_notice.text = "Canceling debug export…"
+
+func _open_recovery_folder() -> void:
+	var path:=ProjectSettings.globalize_path(Journal.ROOT)
+	var created:=DirAccess.make_dir_recursive_absolute(path)
+	if created!=OK:
+		export_notice.text="Could not create recovery folder: "+error_string(created);return
+	var opened:=OS.shell_open(path)
+	if opened!=OK:export_notice.text="Could not open recovery folder: "+error_string(opened)
+
+func _recover_latest_draft() -> void:
+	if _generating or _example_pending or _exporting or _closing:
+		_notice("Stop the active operation before recovering a local draft.");return
+	var recovered:=Journal.recover_latest()
+	if not recovered.ok:
+		export_notice.text=str(recovered.error);return
+	var item: Dictionary=recovered.item
+	playback.reset_for_generation()
+	_generation_serial+=1;_report_serial=_generation_serial
+	_generation_session=null;_candidate_preview_id="";_last_package_path=""
+	_run_input=str(item.narration);_run_mode="segment";_run_status="imported_diagnostic"
+	_started_ms=Time.get_ticks_msec();_events.clear();_review_images.clear()
+	_settings_snapshot={"provider":"offline","recovered_journal":true,"imported_speech_requested":false}
+	_imported_package={"timeline":{},"candidate_scenes":[{"id":"recovered","scene_id":"scene_1","kind":"journal_candidate","source":{"slide":item.slide,"narration":item.narration}}],"files":{}}
+	var reason: String="Recovered local candidate — not independently approved. Source: "+str(recovered.folder.get_file())+"/"+str(recovered.event)
+	_result={"ok":false,"imported_debug":true,"playable_preview":true,"preview_items":[item],"narration":item.narration,"errors":[reason],"diagnostics":{"pipeline":"local_journal_recovery","recovery_folder":recovered.folder,"recovery_event":recovered.event,"coverage":{"planned":1,"available":1,"approved":0},"scene_ledger":[{"id":"scene_1","goal":"Recovered diagnostic","status":"diagnostic_only","available":true,"errors":[reason]}]}}
+	input_field.text=_run_input
+	_refresh_scene_overview()
+	export_notice.text="Recovered a structurally safe local draft. No provider request was made."
+	tabs.current_tab=0
+	_start_playback()
 
 func _show_import_dialog() -> void:
 	if _generating or _example_pending or _closing:

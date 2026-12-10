@@ -1,0 +1,397 @@
+extends SceneTree
+const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
+const Player=preload("res://scripts/procedural_animation/playback.gd")
+const Document=preload("res://scripts/procedural_animation/document.gd")
+const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
+var failures: Array[String]=[]
+var checks:=0
+func _initialize() -> void:call_deferred("run")
+func check(ok: bool,message: String) -> void:
+	checks+=1
+	if not ok:failures.append(message);push_error(message)
+
+static func atom() -> Dictionary:
+	return {"title":"Structure of an atom","objects":[{"id":"atom","shape":"sphere","size":[4,4],"material":"glass"},{"id":"nucleus","shape":"sphere","inside":"atom","relative_size":.3,"material":"metal"},{"id":"electrons","shape":"sphere","around":"atom","relative_size":.08,"count":6,"material":"copper"}],"beats":[{"say":"The nucleus sits at the center of the atom.","focus":["nucleus"],"intent":"introduce"},{"say":"Electrons are represented around the nucleus in this simplified picture.","focus":["electrons"],"intent":"inspect"}]}
+
+static func mechanism() -> Dictionary:
+	return {"title":"An illustrative rotary assembly","objects":[{"id":"shaft","shape":"cylinder","size":[2,1.1],"material":"metal"},{"id":"wheel","shape":"gear","size":[2,2],"attach":"shaft","side":"center","teeth":12,"material":"copper"},{"id":"pin","shape":"sphere","inside":"wheel","relative_size":.14,"material":"metal"}],"beats":[{"say":"The copper gear is fixed to the shaft.","focus":["shaft","wheel"],"intent":"introduce"},{"say":"Turning the shaft rotates the gear and its central pin together.","focus":["wheel"],"intent":"process","actions":[{"op":"rotate","target":"shaft","by":180}]}]}
+
+static func resonance() -> Dictionary:
+	return {"title":"Series RLC resonance","objects":[{"id":"response","shape":"graph","model":"current","argument":"f","range":[20,1000],"x_label":"Frequency (Hz)","y_label":"Current (A)"}],"model":{"parameters":{"f":[20,20,1000],"r":[10,10,10],"l":[.01,.01,.01],"c":[.0001,.0001,.0001],"v":[10,10,10]},"derived":{"current":{"expression":"v/sqrt(r*r+pow(tau*f*l-1/(tau*f*c),2))","unit":"A"}}},"beats":[{"say":"As frequency increases, the series RLC current peaks at resonance before falling again.","focus":["response"],"intent":"process","actions":[{"op":"sweep","quantity":"f","to":1000}]}]}
+
+func compile_fixture(source: Dictionary) -> Dictionary:
+	var original:=JSON.stringify(source)
+	var compiled:=Semantic.compile(source)
+	check(compiled.get("ok",false),source.title+": "+str(compiled.get("error","")))
+	check(JSON.stringify(source)==original,"Compiler does not mutate provider source")
+	if not compiled.get("ok",false):return {}
+	var runtime: Dictionary=compiled.slide.elements[0].scene
+	check(Document.compile(runtime).get("ok",false),"Expanded runtime passes production validation")
+	check(int(compiled.receipt.source_bytes)<int(compiled.receipt.expanded_bytes),"Semantic source is more compact than the runtime")
+	check(not runtime.has("semantic_plan"),"Runtime contains no unresolved semantic source")
+	return compiled
+
+func test_atom() -> void:
+	var source:=atom()
+	var compiled:=compile_fixture(source)
+	if compiled.is_empty():return
+	var ids: Dictionary=compiled.receipt.identities
+	var player:=Player.new()
+	check(player.load_scene(compiled.slide.elements[0].scene),"Atom loads in real playback")
+	if player.scene.is_empty():return
+	var outer: Transform2D=player.object_pose(player.objects[ids.atom.group]).transform
+	var inner: Transform2D=player.object_pose(player.objects[ids.nucleus.group]).transform
+	check(outer.origin.distance_to(inner.origin)<.001,"Nucleus is centered by a containment relationship")
+	var copies:=0
+	for key in player.objects:
+		if str(key).begins_with(str(ids.electrons.group)+"_b"):copies+=1
+	check(copies==6,"Radial pattern creates exactly six bodies")
+	var repeat:=Semantic.compile(source)
+	check(repeat.ok and repeat.receipt.cache_hit,"Bounded structural cache reuses an identical plan")
+	repeat.slide.title="changed"
+	check(Semantic.compile(source).slide.title==source.title,"Cache returns isolated copies")
+	check(not Semantic.compile(source,"Different exact narration cannot be substituted.").ok,"Exact narration mismatches are rejected")
+
+func test_mechanism() -> void:
+	var compiled:=compile_fixture(mechanism())
+	if compiled.is_empty():return
+	var ids: Dictionary=compiled.receipt.identities
+	var player:=Player.new()
+	check(player.load_scene(compiled.slide.elements[0].scene),"Novel attachment assembly loads")
+	if player.scene.is_empty():return
+	player.seek(4.)
+	var before: Transform2D=player.object_pose(player.objects[ids.wheel.group]).transform
+	player.seek(8.)
+	var after: Transform2D=player.object_pose(player.objects[ids.wheel.group]).transform
+	check(before.x.dot(after.x)<0.,"Attached wheel inherits the shaft's half turn")
+	check(compiled.slide.beats[0].animation_windows.visual==[0.,4.] and compiled.slide.beats[1].animation_windows.visual==[4.,8.],"Every narration beat receives a contiguous authored interval")
+	player.seek(4.)
+	check(player.object_pose(player.objects[ids.wheel.group]).transform.is_equal_approx(before),"Seeking reconstructs the same assembly transform")
+
+func test_model() -> void:
+	var compiled:=compile_fixture(resonance())
+	if compiled.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(compiled.slide.elements[0].scene),"Shared-state graph loads")
+	if player.scene.is_empty():return
+	var graph_id: String=compiled.receipt.identities.response.body
+	var frequency:=1./(TAU*sqrt(.01*.0001))
+	check(absf(player.sample_point(graph_id,frequency).y-1.)<.001,"Calculated series RLC peak matches independent analytic result")
+	for at in [0.,1.,2.,3.,4.]:
+		player.seek(float(at))
+		var cursor:=player.graph_cursor(player.objects[graph_id])
+		var f:=lerpf(20.,1000.,clampf(float(at)/3.68,0.,1.))
+		var x:=TAU*f*.01-1./(TAU*f*.0001)
+		var current:=10./sqrt(100.+x*x)
+		check(absf(cursor.x-f)<.02 and absf(cursor.y-current)<.001,"Graph cursor follows the same frequency and physical model at "+str(at))
+
+func test_path_follow() -> void:
+	var source: Dictionary={"title":"Route motion","objects":[{"id":"track","shape":"path","size":[4,1],"points":[[-2,0],[0,0],[2,1]]},{"id":"marker","shape":"sphere","size":[.4,.4]}],"beats":[{"say":"The marker follows the first part of the route.","focus":["marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":.5}]},{"say":"The marker continues along the same route to its end.","focus":["marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":1.}]}]}
+	var compiled:=compile_fixture(source)
+	if compiled.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(compiled.slide.elements[0].scene),"Route motion loads in production playback")
+	if player.scene.is_empty():return
+	var ids: Dictionary=compiled.receipt.identities
+	for at in [0.,4.,8.]:
+		player.seek(float(at))
+		var path: Dictionary=player.path_geometry(ids.track.body)
+		var expected: Dictionary=preload("res://scripts/procedural_animation/motion_math.gd").path_sample(path,float(at)/8.)
+		var target: Vector2=player.object_pose(player.objects[ids.track.body]).transform*expected.position
+		var actual: Vector2=player.object_pose(player.objects[ids.marker.group]).transform.origin
+		check(actual.distance_to(target)<.002,"Path follower shares the rendered route at "+str(at))
+	var invalid:=source.duplicate(true);invalid.beats[1].actions[0].from=.2
+	check(not Semantic.compile(invalid).ok,"Discontinuous route progress is rejected")
+
+func test_spatial_semantics() -> void:
+	var source: Dictionary={"title":"Cutaway of a fictional rotary instrument","objects":[{"id":"instrument","shape":"spatial","geometry":{"view":"isometric","parts":[{"id":"housing","shape":"shell","size":[3,2,3],"material":"metal","opening":100},{"id":"shaft","shape":"cylinder","size":[.5,1.5,.5],"inside":"housing","material":"copper"},{"id":"wheel","shape":"gear","size":[1.4,1.4,.24],"attach":"shaft","side":"center","material":"metal","teeth":10}]}}],"beats":[{"say":"The open shell lets us see the shaft and wheel.","focus":["instrument/shaft","instrument/wheel"],"intent":"inspect"},{"say":"The shaft turns and carries the attached wheel around.","focus":["instrument/wheel"],"intent":"process","actions":[{"op":"rotate","target":"instrument/shaft","axis":"y","by":180}]}]}
+	var built:=compile_fixture(source)
+	if built.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Compact spatial assembly reaches the native renderer contract")
+	if player.scene.is_empty():return
+	var id: String=built.receipt.identities.instrument.body
+	var native: Dictionary=player.compiled.spatial_scenes[id]
+	var shaft_id: String=built.receipt.identities["instrument/shaft"].spatial_part
+	var wheel_id: String=built.receipt.identities["instrument/wheel"].spatial_part
+	check(native.indexed[wheel_id].parent==shaft_id,"Native wheel inherits the shaft transform")
+	check(native.indexed[shaft_id].tracks.ry[-1][1]==180.,"Beat compiles native rotation without camera/keyframe authoring")
+	check(native.triangles>0 and native.triangles<=12000,"Expanded native geometry remains within resource budget")
+	var bad:=source.duplicate(true);bad.objects[0].geometry.parts[1].inside="wheel"
+	check(not Semantic.compile(bad).ok,"Spatial cyclic placement is rejected")
+
+func test_beat_layout() -> void:
+	var source: Dictionary={"title":"Progressive view and contact","objects":[{"id":"first","shape":"box","size":[3,2],"material":"wood"},{"id":"second","shape":"sphere","size":[2,2],"material":"metal"}],"beats":[{"say":"First we inspect the wooden block by itself.","focus":["first"],"hide":["second"],"intent":"inspect"},{"say":"Now the sphere appears as a separate object beside the block.","focus":["second"],"show":["second"],"intent":"name_parts"}]}
+	var built:=compile_fixture(source)
+	if built.is_empty():return
+	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Beat-aware framing loads")
+	if player.scene.is_empty():return
+	var art: Dictionary=player.objects.art
+	player.seek(0.);var initial:=player.property(art,"scale")
+	player.seek(4.);check(player.property(art,"scale")<initial,"Later object does not consume opening framing space")
+	check(built.receipt.framing.views.size()==2,"Visibility changes create distinct stable teaching views")
+	check(built.receipt.layout_check.ok,"Separated objects pass silhouette collision verification")
+	var contact:=source.duplicate(true);contact.beats[1].intent="process";contact.beats[1].actions=[{"op":"move","target":"second","to":"first"}]
+	var overlap:=Semantic.compile(contact)
+	check(overlap.ok and not overlap.receipt.layout_check.ok,"Unintended overlapping bodies remain renderable but produce unresolved diagnostics")
+	contact.objects[1].overlap=["first"]
+	var allowed:=Semantic.compile(contact)
+	check(allowed.ok and allowed.receipt.layout_check.ok,"Explicit intentional contact is not misclassified")
+	var inset:=source.duplicate(true);inset.beats[0].view="closeup"
+	var focused:=Semantic.compile(inset)
+	check(focused.ok and focused.receipt.framing.closeup_mask,"Explicit closeup uses a bounded presentation clip")
+
+func test_scoped_repair() -> void:
+	var source:=atom()
+	var outcome: Dictionary={"review_findings":[{"finding":{"code":"incorrect_geometry","reason":"The named nucleus has an incorrect relative dimension.","semantic_field":{"section":"object","id":"nucleus","field":"relative_size"}}}]}
+	var scope:=SemanticRepair.scope(source,{},outcome)
+	check(scope.size()==1,"Concrete reviewer finding permits exactly one semantic field")
+	var patched:=SemanticRepair.apply(source,scope,{"semantic_patch":[{"section":"object","id":"nucleus","field":"relative_size","value":.25}]})
+	check(patched.ok and Semantic.compile(patched.source).ok,"Scoped semantic correction recompiles the scene")
+	check(source.objects[1].relative_size!=.25,"Repair never mutates original source")
+	var unrelated:=SemanticRepair.apply(source,scope,{"semantic_patch":[{"section":"object","id":"atom","field":"size","value":[1,1]}]})
+	check(not unrelated.ok,"Unrelated geometry cannot be changed by a narrow correction")
+	outcome.review_findings[0].finding.code="layout"
+	check(SemanticRepair.scope(source,{},outcome).is_empty(),"Layout finding does not authorize scientific dimensional change")
+	var shorthand:=atom()
+	shorthand.objects[0].appearance=shorthand.objects[0].material;shorthand.objects[0].erase("material")
+	shorthand.beats[0].focus="nucleus"
+	var normalized:=Semantic.compile(shorthand)
+	check(normalized.get("ok",false) and normalized.get("receipt",{}).get("source_normalizations",[]).size()>=2,"Safe shorthand is normalized without a provider request")
+
+static func social_scene() -> Dictionary:
+	return {"title":"A simple greeting","objects":[{"id":"people","shape":"spatial","size":[5,4],"geometry":{"view":"front","parts":[{"id":"speaker","shape":"human","size":[1.4,3.2,.85],"material":"fabric","skin":"medium"},{"id":"listener","shape":"human","size":[1.4,3.2,.85],"beside":"speaker","side":"right","clearance":.65,"material":"plastic","skin":"dark"}]}}],"beats":[{"say":"One person stands beside another at a comfortable distance.","focus":["people/speaker","people/listener"],"intent":"introduce"},{"say":"They can greet the other person with a friendly wave.","focus":["people/speaker.right_arm"],"intent":"process","actions":[{"op":"wave","target":"people/speaker.right_arm"}]}]}
+
+func test_asset_and_layout() -> void:
+	var compiled:=compile_fixture(social_scene())
+	if not compiled.is_empty():
+		var player:=Player.new()
+		check(player.load_scene(compiled.slide.elements[0].scene),"Articulated reusable human assembly loads")
+		if not player.scene.is_empty():
+			var ids: Dictionary=compiled.receipt.identities
+			var native: Dictionary=player.compiled.spatial_scenes[ids.people.body]
+			var arm: String=ids["people/speaker.right_arm"].spatial_part
+			var forearm: String=ids["people/speaker.right_forearm"].spatial_part
+			check(not native.indexed[ids["people/listener"].spatial_part].has("parent"),"Neighboring actors are not mechanically attached")
+			check(native.indexed[forearm].parent==arm,"Forearm shares its real joint hierarchy")
+			check(native.indexed[arm].tracks.rz.size()>=4 and native.indexed[forearm].tracks.rz.size()>=6,"Wave expands to coordinated arm and elbow tracks")
+			check(native.triangles<=12000 and native.order.size()<=48,"Native characters retain resource accounting")
+	var source: Dictionary={"title":"A layout of samples","objects":[{"id":"stand","shape":"box","size":[1,2]},{"id":"a","shape":"box","size":[1,1],"beside":"stand"},{"id":"b","shape":"sphere","size":[1,1],"beside":"stand"},{"id":"c","shape":"box","size":[1,1],"beside":"stand","rotation":45}],"beats":[{"say":"Three samples are arranged separately beside the stand.","focus":["a","b","c"],"intent":"inspect"}]}
+	var arranged:=compile_fixture(source)
+	if not arranged.is_empty():check(arranged.receipt.layout_check.ok,"Presentation siblings use separate slots without an AI repair")
+	var motion: Dictionary={"title":"Coupled illustrative shafts","objects":[{"id":"driver","shape":"gear","size":[2,2],"teeth":12},{"id":"follower","shape":"gear","size":[1,1],"teeth":6,"beside":"driver","drive":{"source":"driver","ratio":-2}}],"beats":[{"say":"The linked shaft turns in the opposite direction twice as far.","focus":["driver","follower"],"intent":"process","actions":[{"op":"rotate","target":"driver","by":90}]}]}
+	var driven:=compile_fixture(motion)
+	if not driven.is_empty():
+		var player:=Player.new()
+		check(player.load_scene(driven.slide.elements[0].scene),"Dependent motion compiles")
+		if not player.scene.is_empty():
+			player.seek(4.)
+			check(is_equal_approx(player.property(player.objects[driven.receipt.identities.follower.group],"rotation"),-180.),"Dependent rotation follows declared exact ratio")
+
+func test_limits() -> void:
+	var invalid:=atom();invalid.objects[0].inside="nucleus"
+	check(not Semantic.compile(invalid).ok,"Cyclic attachment graph fails deterministically")
+	invalid=atom();invalid.objects[1].id="atom"
+	check(not Semantic.compile(invalid).ok,"Duplicate semantic IDs are rejected")
+	invalid=atom();invalid.beats[0].focus=["unknown"]
+	check(not Semantic.compile(invalid).ok,"Unknown focus cannot silently disappear")
+	invalid=atom();invalid.beats[0].actions=5
+	check(not Semantic.compile(invalid).ok,"Malformed array is a diagnostic, not a crash")
+	invalid=atom();invalid.beats[0].focus=["atom","atom"]
+	var dedup:=Semantic.compile(invalid)
+	check(dedup.ok and not dedup.receipt.source_normalizations.is_empty(),"Identical focus references are deduplicated locally")
+	var long_story:=atom()
+	long_story.beats=[]
+	for i in 8:long_story.beats.append({"say":"This is a simplified representation of the atom.","focus":["atom"],"intent":"inspect"})
+	var compiled:=Semantic.compile(long_story)
+	check(compiled.ok,"Eight beats do not consume eight renderer stages")
+	if compiled.ok:check(compiled.slide.beats.size()==8 and compiled.slide.beats[-1].animation_windows.visual[1]==32.,"All eight beats retain complete timing")
+
+static func matrix_scene() -> Dictionary:
+	return {"title":"A linear shear of a square","objects":[{"id":"square","shape":"polygon","size":[2,2],"points":[[-1,-1],[1,-1],[1,1],[-1,1]],"material":"schematic"}],"beats":[{"say":"A square has four straight sides.","focus":["square"],"intent":"introduce"},{"say":"A horizontal shear moves each point according to its vertical coordinate.","focus":["square"],"intent":"transform","actions":[{"op":"morph","target":"square","points":[[-2,-1],[0,-1],[2,1],[0,1]]}]}]}
+
+static func vessel_scene() -> Dictionary:
+	return {"title":"Cross-section of an unfamiliar liquid sampler","objects":[{"id":"sampler","shape":"spatial","geometry":{"view":"isometric","parts":[{"id":"container","shape":"vessel","size":[2.8,3.2,2.8],"wall":.08,"material":"glass"},{"id":"probe","shape":"cylinder","size":[.4,2.4,.4],"inside":"container","material":"metal"},{"id":"ring","shape":"torus","size":[1.5,.4,1.5],"attach":"probe","side":"above","material":"copper"}]}}],"beats":[{"say":"A transparent container reveals a metal probe and its attached ring.","focus":["sampler/container","sampler/probe","sampler/ring"],"intent":"inspect"},{"say":"The probe rises slightly, carrying its ring upward.","focus":["sampler/probe","sampler/ring"],"intent":"process","actions":[{"op":"move","target":"sampler/probe","direction":"above","distance":.25}]}]}
+
+static func economics_scene() -> Dictionary:
+	return {"title":"Demand and price","objects":[{"id":"demand","shape":"graph","model":"demand","argument":"price","range":[0,20],"x_label":"Price","y_label":"Quantity demanded"}],"model":{"parameters":{"price":[0,0,20]},"derived":{"demand":{"expression":"100-4*price","unit":"units"}}},"beats":[{"say":"In this illustrative linear demand model, a higher price corresponds to a lower quantity demanded.","focus":["demand"],"intent":"process","actions":[{"op":"sweep","quantity":"price","to":20}]}]}
+
+static func overlay_scene() -> Dictionary:
+	return {"title":"Comparing two linear models","objects":[{"id":"first","shape":"graph","model":"a","argument":"x","range":[0,10],"x_label":"Time (s)","y_label":"Distance (m)","legend":"First"},{"id":"second","shape":"graph","model":"b","argument":"x","range":[0,10],"x_label":"Time (s)","y_label":"Distance (m)","overlay":"first","legend":"Second"}],"model":{"parameters":{"x":[0,0,10]},"derived":{"a":{"expression":"2*x","unit":"m"},"b":{"expression":"x+5","unit":"m"}}},"beats":[{"say":"Compare the two illustrative distances at a shared time.","focus":["first","second"],"intent":"comparison"},{"say":"As time advances, both cursors use the same time value.","focus":["first","second"],"intent":"process","actions":[{"op":"sweep","quantity":"x","to":10}]}]}
+
+static func biology_scene() -> Dictionary:
+	return {"title":"Illustrative flower and insect","objects":[{"id":"nature","shape":"spatial","geometry":{"view":"auto","parts":[{"id":"flower","shape":"flower","material":"tissue","petals":5},{"id":"visitor","shape":"insect","material":"copper","wings":2,"beside":"flower","side":"right","clearance":.6}]}}],"beats":[{"say":"The radial flower and a winged insect are shown side by side.","focus":["nature/flower","nature/visitor"],"intent":"introduce"},{"say":"The insect moves its wings in this slowed illustrative motion.","focus":["nature/visitor"],"intent":"process","actions":[{"op":"flap","target":"nature/visitor","by":30}]}]}
+
+func test_shared_plot_and_assets() -> void:
+	var source:=overlay_scene()
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Same-unit graph overlay compiles: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var objects: Array=built.slide.elements[0].scene.objects.filter(func(o):return o.type=="graph")
+		check(objects.size()==2,"Both model curves survive compilation")
+		if objects.size()==2:
+			check(objects[0].legend!=objects[1].legend and objects[0].color!=objects[1].color,"Distinct automatic legend colors")
+			for field in ["x","y","width","height","y_min","y_max","x_min","x_max"]:check(objects[0][field]==objects[1][field],"Both traces share "+field)
+			check(float(objects[0].y_max)>=20. and float(objects[0].y_min)<=0.,"Shared range covers both curves")
+		check(built.receipt.framing.views[0].graphs.size()==1,"Overlay uses one plot plane")
+	var invalid:=source.duplicate(true);invalid.model.derived.b.unit="A"
+	check(not Semantic.compile(invalid).get("ok",false),"Incompatible units cannot share axes")
+	invalid=source.duplicate(true);invalid.objects[0].overlay="second"
+	check(not Semantic.compile(invalid).get("ok",false),"Overlay cycles rejected")
+	built=Semantic.compile(biology_scene())
+	check(built.get("ok",false),"Procedural biological assets compile: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var ids: Dictionary=built.receipt.identities
+		check(ids.has("nature/flower.petal5") and ids.has("nature/visitor.left_wing1") and ids.has("nature/visitor.right_leg3"),"Biological parts expose stable semantic identities")
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Biological animation plays")
+		if not player.scene.is_empty():
+			var native: Dictionary=player.compiled.spatial_scenes[ids.nature.body]
+			var wing: String=ids["nature/visitor.left_wing1"].spatial_part
+			var spatial: Script=preload("res://scripts/procedural_animation/spatial_document.gd")
+			var rest: Dictionary=spatial.world_states(native,player.inputs,4.)
+			var moving: Dictionary=spatial.world_states(native,player.inputs,4.+4.*.92/6.)
+			check(not rest[wing].transform.is_equal_approx(moving[wing].transform),"Wing rotates about its procedural root joint")
+
+func test_benchmarks() -> void:
+	var records: Array=[]
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene()]:
+		var fresh: Dictionary=source.duplicate(true)
+		fresh.title=str(fresh.title)+" (benchmark)"
+		var started:=Time.get_ticks_usec()
+		var compiled:=Semantic.compile(fresh)
+		var elapsed:=float(Time.get_ticks_usec()-started)/1000.
+		check(compiled.get("ok",false),"Independent fixture compiles: "+str(fresh.title)+": "+str(compiled.get("error","")))
+		if not compiled.get("ok",false):continue
+		started=Time.get_ticks_usec()
+		var cached:=Semantic.compile(fresh)
+		var cache_elapsed:=float(Time.get_ticks_usec()-started)/1000.
+		check(cached.get("ok",false) and cached.receipt.cache_hit,"Measured cache hit for "+str(fresh.title))
+		var receipt: Dictionary=compiled.receipt
+		records.append({"subject":source.title,"source_bytes":receipt.source_bytes,"expanded_bytes":receipt.expanded_bytes,"cold_ms":elapsed,"cached_ms":cache_elapsed,"layout_ok":receipt.get("layout_check",{}).get("ok",false)})
+	print("SEMANTIC_BENCHMARK "+JSON.stringify({"evidence":"authored fixture; no provider calls or token estimates","subjects":records}))
+
+func test_directed_views_and_native_focus() -> void:
+	var crowded: Dictionary={"title":"Inspect separated subjects","objects":[{"id":"large","shape":"box","size":[4,4]},{"id":"small","shape":"sphere","size":[.6,.6]},{"id":"other","shape":"box","size":[3,3]}],"beats":[{"say":"These are three independent examples.","focus":["large","small","other"],"intent":"comparison"},{"say":"Inspect the small round example in more detail.","focus":["small"],"intent":"inspect"}]}
+	var built:=Semantic.compile(crowded)
+	check(built.get("ok",false),"Independent views compile: "+str(built.get("error","")))
+	if built.get("ok",false):check(not built.receipt.framing.automatic_successive_views.is_empty(),"Small independent inspection gets automatic close-up")
+	var covered: Dictionary={"title":"An opaque obstruction","objects":[{"id":"panel","shape":"spatial","geometry":{"view":"front","parts":[{"id":"subject","shape":"sphere","size":[1,1,1]},{"id":"screen","shape":"box","size":[3,3,.3],"attach":"subject","side":"behind","material":"metal"}]}}],"beats":[{"say":"Inspect the named round subject behind the obstruction.","focus":["panel/subject"],"intent":"inspect","annotations":[{"target":"panel/subject","text":"Subject"}]}]}
+	var hidden:=Semantic.compile(covered)
+	check(hidden.get("ok",false),"Occlusion diagnostic retains a structurally safe scene: "+str(hidden.get("error","")))
+	if hidden.get("ok",false):check(hidden.receipt.layout_check.issues.any(func(issue):return issue.code=="native_focus_occluded"),"Native opaque box obstruction is diagnosed rather than approved")
+	covered.objects[0].geometry.parts[1].material="glass"
+	var clear:=Semantic.compile(covered)
+	check(clear.get("ok",false),"Transparent housing compiles")
+	if clear.get("ok",false):
+		check(not clear.receipt.layout_check.issues.any(func(issue):return issue.code=="native_focus_occluded"),"Transparent housing does not count as opaque occlusion")
+		check(int(clear.receipt.callouts.get("native_routed",0))==1,"Native part receives a screen-space leader")
+	var labeled:=Semantic.compile(atom())
+	check(labeled.get("ok",false) and labeled.receipt.automatic_annotations.size()>0,"Part names inferred from semantic identity at naming beats")
+
+static func belt_scene() -> Dictionary:
+	return {"title":"An ideal open belt transmission","objects":[{"id":"driver","shape":"pulley","size":[2,2],"material":"metal"},{"id":"driven","shape":"pulley","size":[1,1],"beside":"driver","clearance":.7,"material":"copper"}],"links":[{"id":"belt","from":"driver","to":"driven","route":"belt"}],"beats":[{"say":"An open belt connects the two pulleys without slipping.","focus":["driver","driven","belt"],"intent":"introduce"},{"say":"The smaller pulley turns twice as far as the larger one.","focus":["driver","driven","belt"],"intent":"process","actions":[{"op":"rotate","target":"driver","by":180}]}]}
+
+func test_mechanical_transmission() -> void:
+	var source:=belt_scene()
+	var built:=compile_fixture(source)
+	if built.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Ideal belt loads in playback")
+	if player.scene.is_empty():return
+	var receipt: Dictionary=built.receipt.mechanical_transmissions[0]
+	check(is_equal_approx(float(receipt.ratio),2.) and absf(float(receipt.analytic_length)-float(receipt.sampled_length))/float(receipt.analytic_length)<.005,"Belt uses tangent route and physical radius ratio")
+	for at in [4.,5.,6.,7.,8.]:
+		player.seek(float(at))
+		var ids: Dictionary=built.receipt.identities
+		var driver:=player.property(player.objects[ids.driver.group],"rotation")
+		var driven:=player.property(player.objects[ids.driven.group],"rotation")
+		check(absf(driven-2.*driver)<.001,"No-slip angular relation holds throughout the beat")
+		var path: Dictionary=player.path_geometry(str(receipt.route),false)
+		var expected: Dictionary=preload("res://scripts/procedural_animation/motion_math.gd").path_sample(path,-deg_to_rad(driver)*80./float(receipt.sampled_length),true)
+		var pose: Transform2D=player.object_pose(player.objects[receipt.route],false).transform
+		var actual: Transform2D=player.object_pose(player.objects[str(receipt.route)+"_m1"],false).transform
+		check(actual.origin.distance_to(pose*expected.position)<.05,"Belt marker shares exact driver phase")
+	var invalid:=source.duplicate(true);invalid.beats[1].actions.append({"op":"move","target":"driven","direction":"right","distance":.5})
+	check(not Semantic.compile(invalid).get("ok",false),"Moving a fixed-center belt pulley is rejected rather than disconnected")
+
+static func grip_scene() -> Dictionary:
+	return {"title":"A rigidly carried object","objects":[{"id":"panel","shape":"spatial","geometry":{"view":"front","parts":[{"id":"carrier","shape":"box","size":[1.3,1.2,1],"material":"metal"},{"id":"cargo","shape":"sphere","size":[.5,.5,.5],"beside":"carrier","side":"right","clearance":0.,"material":"copper"}]}}],"beats":[{"say":"The carrier holds the object after establishing contact.","focus":["panel/carrier","panel/cargo"],"intent":"inspect","actions":[{"op":"grab","target":"panel/cargo","carrier":"panel/carrier"}]},{"say":"As the carrier turns and moves, the held object travels with it.","focus":["panel/carrier","panel/cargo"],"intent":"process","actions":[{"op":"rotate","target":"panel/carrier","axis":"z","by":90},{"op":"move","target":"panel/carrier","direction":"above","distance":1.}]},{"say":"After release the object stays at its last position as the carrier moves away.","focus":["panel/cargo","panel/carrier"],"intent":"process","actions":[{"op":"release","target":"panel/cargo"},{"op":"move","target":"panel/carrier","direction":"left","distance":1.5}]}]}
+
+func test_rigid_grasp() -> void:
+	var source:=grip_scene()
+	var built:=compile_fixture(source)
+	if built.is_empty():return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Timed grasp uses production spatial document")
+	if player.scene.is_empty():return
+	var ids: Dictionary=built.receipt.identities
+	var native: Dictionary=player.compiled.spatial_scenes[ids.panel.body]
+	var held: String=ids["panel/cargo"].spatial_part
+	var carrier: String=ids["panel/carrier"].spatial_part
+	var spatial: Script=preload("res://scripts/procedural_animation/spatial_document.gd")
+	var initial: Dictionary=spatial.world_states(native,player.inputs,0.)
+	var expected_offset: Vector3=initial[carrier].transform.basis.orthonormalized().transposed()*(initial[held].transform.origin-initial[carrier].transform.origin)
+	for at in [0.,4.,5.,6.,7.99]:
+		player.seek(float(at))
+		var states: Dictionary=spatial.world_states(native,player.inputs,float(at))
+		var actual: Vector3=states[carrier].transform.basis.orthonormalized().transposed()*(states[held].transform.origin-states[carrier].transform.origin)
+		check(actual.distance_to(expected_offset)<.002,"Held object maintains rigid local contact at "+str(at))
+	var released: Dictionary=spatial.world_states(native,player.inputs,8.)
+	var ending: Dictionary=spatial.world_states(native,player.inputs,12.)
+	check(released[held].transform.is_equal_approx(ending[held].transform),"Released object holds its deterministic endpoint")
+	check(not released[carrier].transform.is_equal_approx(ending[carrier].transform),"Carrier independently moves away after release")
+	var invalid:=source.duplicate(true);invalid.objects[0].geometry.parts[1].clearance=3.
+	check(not Semantic.compile(invalid).get("ok",false),"Remote grasp is rejected")
+	invalid=source.duplicate(true);invalid.beats[2].actions.append({"op":"move","target":"panel/cargo","direction":"right","distance":1.})
+	check(not Semantic.compile(invalid).get("ok",false),"Competing held-object transforms are rejected")
+
+func test_native_mesh_cache() -> void:
+	var geometry: Script=preload("res://scripts/procedural_animation/spatial_geometry.gd")
+	for kind in ["sphere","cylinder","cone","box","torus","vector"]:
+		var spec: Dictionary={"id":"cache_check","type":kind}
+		var first: Mesh=geometry.primitive(spec,{})
+		check(first!=null and first.get_surface_count()>0,"Native "+kind+" mesh exists")
+		if first==null:continue
+		var second: Mesh=geometry.primitive(spec,{})
+		check(first==second,"Native "+kind+" shares immutable cached geometry")
+	check(geometry.mesh_bytes>0 and geometry.mesh_bytes<=geometry.MESH_CACHE_BYTES,"Native mesh cache tracks its bounded vertex/index memory")
+
+func native_frames() -> void:
+	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
+	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+	if path.is_empty():return
+	test_native_mesh_cache()
+	for source in [atom(),mechanism(),resonance(),social_scene(),matrix_scene(),vessel_scene(),economics_scene(),belt_scene(),grip_scene(),overlay_scene(),biology_scene()]:
+		var compiled:=Semantic.compile(source)
+		if not compiled.ok:continue
+		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		root.add_child(viewport)
+		var canvas:=Canvas.new();canvas.size=Vector2(960,520);canvas.show_progress=false;viewport.add_child(canvas)
+		var player:=Player.new()
+		if not player.load_scene(compiled.slide.elements[0].scene):viewport.queue_free();continue
+		for beat in compiled.slide.beats:
+			var interval: Array=beat.animation_windows.visual
+			for fraction in [.05,.5,.9]:
+				player.seek(lerpf(float(interval[0]),float(interval[1]),fraction));player.playing=false
+				canvas.show_checkpoint("semantic_plan",player.snapshot())
+				for tick in 3:await process_frame
+				await RenderingServer.frame_post_draw
+				var image:=viewport.get_texture().get_image()
+				check(not image.is_empty(),"Native semantic plan produces actual pixels")
+				if not image.is_empty():check(image.save_png(path.path_join("semantic_plan_"+str(source.title).replace(" ","_")+"_"+str(beat.id)+"_"+str(fraction)+".png"))==OK,"Semantic frame saved")
+				for id in canvas.spatial_views:
+					var spatial_view: SubViewport=canvas.spatial_views[id]
+					for entry in spatial_view.entries.values():
+						if entry.drawable is MeshInstance3D:check(entry.drawable.mesh!=null and entry.drawable.mesh.get_surface_count()>0,"Native scene has every declared drawable mesh")
+					var evidence: Dictionary=spatial_view.framing_evidence()
+					check(evidence.tested>0 and evidence.outside.is_empty() and evidence.clipped.is_empty(),"Native overview keeps moving meshes in frame: "+str(evidence))
+		viewport.queue_free();await process_frame
+
+func run() -> void:
+	create_timer(120.).timeout.connect(func():quit(1))
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_benchmarks()
+	await native_frames()
+	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
+	quit(0 if failures.is_empty() else 1)
