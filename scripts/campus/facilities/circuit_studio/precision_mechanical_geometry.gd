@@ -284,7 +284,7 @@ static func build(part: Dictionary) -> Node3D:
 				var marker:=_add(rotor,_box(Vector3(float(p.radius)*0.07,float(p.length)*1.01,float(p.radius)*0.15)),dark,_point(float(p.radius)*0.99,TAU*float(i)/float(p.segments),0),"Gap"+str(i))
 				marker.rotation.y=-TAU*float(i)/float(p.segments)
 		"contact":
-			_add(root,_box(Vector3(float(p.radius)*2.0,float(p.length)*0.3,float(p.radius))),dark,Vector3(0,-float(p.length)*0.3,0))
+			_add(root,_box(Vector3(float(p.radius)*2.0,float(p.length)*0.4,float(p.radius))),dark,Vector3(0,-float(p.length)*0.3,0))
 			_add(root,_box(Vector3(float(p.radius)*1.8,float(p.length)*0.1,float(p.radius)*0.5)),copper,Vector3(0,float(p.length)*0.2,0),"ContactLeaf")
 		"worm":
 			_add(root,_cylinder(float(p.pitch_diameter)*0.5-float(p.module),float(p.length)),metal)

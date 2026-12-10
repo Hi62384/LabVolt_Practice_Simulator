@@ -17,15 +17,32 @@ func check(value: bool,context: String) -> void:
 	checks+=1
 	if not value:failures.append(context);printerr("FAIL: "+context)
 
+func _local_mesh_bounds(node: Node3D,mesh_node: MeshInstance3D) -> AABB:
+	var local:=Transform3D.IDENTITY
+	var current: Node3D=mesh_node
+	while current!=node:
+		local=current.transform*local
+		current=current.get_parent() as Node3D
+		if current==null:return AABB()
+	return local*mesh_node.mesh.get_aabb()
+
 func inspect_art(part: Dictionary,node: Node3D,label: String) -> void:
 	var meshes:=node.find_children("*","MeshInstance3D",true,false)
 	check(not meshes.is_empty(),label+" has visible geometry")
+	var combined:=AABB()
+	var initialized:=false
 	for item in meshes:
 		var mesh_node:=item as MeshInstance3D
 		if mesh_node.mesh==null:check(false,label+" null mesh");continue
 		var bounds:=mesh_node.mesh.get_aabb()
 		check(bounds.position.is_finite() and bounds.size.is_finite() and bounds.size.length_squared()>0.0,label+" finite mesh "+str(mesh_node.name))
 		check(mesh_node.position.is_finite() and mesh_node.scale.is_finite() and mesh_node.scale.abs().length_squared()>0.0,label+" finite transform")
+		var local:=_local_mesh_bounds(node,mesh_node)
+		combined=combined.merge(local) if initialized else local
+		initialized=true
+	if initialized:
+		var size:=P.dimensions(part)
+		check(combined.position.y<=-size.y*.47 and combined.position.y>=-size.y*.58,label+" rest geometry meets mounting plane: "+str(combined.position.y)+" / "+str(size.y))
 	if part.type=="electrical":
 		for terminal in E.terminals(part):
 			var pin:=node.get_node_or_null("Terminal_"+str(terminal.id)) as Node3D

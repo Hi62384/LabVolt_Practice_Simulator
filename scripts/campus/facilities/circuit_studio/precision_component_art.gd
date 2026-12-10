@@ -21,26 +21,27 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 	var kind:=str(model.get("kind",""))
 	var family:=str(model.get("worker_model",kind)) if kind=="worker_model" else kind
 	var radial:=minf(size.y,size.z)*.34
+	var axial_y:=E.axial_center(model,size)
 	root.set_meta("kind",kind);root.set_meta("size",size)
 	if family=="fuse":
 		var radius:=minf(size.y,size.z)*.30
-		var shell:=cylinder(root,size.x*.62,radius,Color("d7e6e5"));shell.rotation.z=PI*.5
+		var shell:=cylinder(root,size.x*.62,radius,Color("d7e6e5"),Vector3(0,axial_y,0));shell.rotation.z=PI*.5
 		var glass:=shell.material_override as StandardMaterial3D
 		glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;glass.albedo_color=Color(.75,.88,.87,.38);glass.roughness=.19
-		line(root,Vector3(-size.x*.31,0,0),Vector3(size.x*.31,0,0),radius*.12,COPPER)
+		line(root,Vector3(-size.x*.31,axial_y,0),Vector3(size.x*.31,axial_y,0),radius*.12,COPPER)
 		for side in [-1.0,1.0]:
-			var cap:=cylinder(root,size.x*.10,radius*1.05,METAL,Vector3(side*size.x*.31,0,0));cap.rotation.z=PI*.5
+			var cap:=cylinder(root,size.x*.10,radius*1.05,METAL,Vector3(side*size.x*.31,axial_y,0));cap.rotation.z=PI*.5
 	elif family in ["R","D","diode","zener","tvs"]:
 		var body_color: Color=Color("c8aa7a") if family=="R" else Color("ba6d49") if family=="zener" else DARK
-		var body:=cylinder(root,size.x*.64,radial,body_color)
+		var body:=cylinder(root,size.x*.64,radial,body_color,Vector3(0,axial_y,0))
 		body.rotation.z=PI*.5
 		if family=="R":
 			var bands:=Bands.bands(float(model.get("value",1000)),float(model.get("resistance_tolerance",.05)))
 			for i in bands.size():
-				var band:=cylinder(root,size.x*.025,radial*1.01,Color(bands[i].color),Vector3((float(i)/maxf(bands.size()-1,1)-.5)*size.x*.45,0,0))
+				var band:=cylinder(root,size.x*.025,radial*1.01,Color(bands[i].color),Vector3((float(i)/maxf(bands.size()-1,1)-.5)*size.x*.45,axial_y,0))
 				band.rotation.z=PI*.5
 		else:
-			var stripe:=cylinder(root,size.x*.045,radial*1.01,METAL,Vector3(size.x*.22,0,0));stripe.rotation.z=PI*.5
+			var stripe:=cylinder(root,size.x*.045,radial*1.01,METAL,Vector3(size.x*.22,axial_y,0));stripe.rotation.z=PI*.5
 	elif family in ["C","polar_cap"]:
 		if str(model.get("passive_family",""))=="ceramic":
 			var radius:=minf(size.x*.42,size.y*.49)
@@ -85,10 +86,10 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 				var winding:=mesh(root,ring,winding_color,Vector3(side*size.x*.2+(turn-2)*size.x*.035,0,0));winding.rotation.z=PI*.5
 		for side in [-1.0,1.0]:box(root,size*Vector3(.78,.1,.87),DARK,Vector3(0,side*size.y*.44,0))
 	elif family=="L":
-		box(root,size*Vector3(.72,.6,.64),Color("46525a"))
+		box(root,size*Vector3(.72,.6,.64),Color("46525a"),Vector3(0,axial_y,0))
 		for i in 8:
 			var ring:=TorusMesh.new();ring.inner_radius=minf(size.y,size.z)*.24;ring.outer_radius=minf(size.y,size.z)*.37;ring.rings=16;ring.ring_segments=6
-			var winding:=mesh(root,ring,COPPER,Vector3((i-3.5)*size.x*.075,0,0));winding.rotation.z=PI*.5
+			var winding:=mesh(root,ring,COPPER,Vector3((i-3.5)*size.x*.075,axial_y,0));winding.rotation.z=PI*.5
 	elif family in ["button","toggle","pot","variable_resistor","variable_cap","variable_inductor","io_encoder","io_selector","io_joystick","io_slider"]:
 		box(root,size*Vector3(.76,.65,.7),DARK,Vector3(0,-size.y*.175,0))
 		var control: Node3D
@@ -199,14 +200,51 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 		mark(root,title,Vector3(0,size.y*.36,0),minf(size.x*.44/maxf(1.0,float(title.length())),size.z*.17))
 	for terminal in E.terminals(part,definitions):
 		var at: Vector3=terminal.position
-		var inside:=Vector3(at.x*.65,at.y,at.z*.64)
-		line(root,inside,at,minf(size.x,minf(size.y,size.z))*.035,METAL)
+		var inside:=_lead_origin(model,family,size,at)
+		var lead_radius:=minf(size.x,minf(size.y,size.z))*.025
+		line(root,inside,at,lead_radius,METAL)
 		var tip:=sphere(root,minf(size.x,minf(size.y,size.z))*.045,Color("d8bd7a"),at)
 		(tip.material_override as StandardMaterial3D).metallic=.65
 		tip.name="Terminal_"+str(terminal.id);tip.set_meta("pin",terminal.id)
 		if terminal.id in ["p0","p1"] and model.get("kind","") in ["V","portable_source","polar_cap","LED","D"]:
 			mark(root,"+" if terminal.id=="p0" else "−",at+Vector3(0,size.y*.12,0),minf(size.x,size.z)*.12)
 	return root
+
+## Route each connector into the actual package instead of assuming that
+## every body fills the same fraction of the rectangular selection bounds.
+static func _lead_origin(model: Dictionary,family: String,size: Vector3,at: Vector3) -> Vector3:
+	var inside:=Vector3(at.x*.55,at.y,at.z*.4)
+	var radial:=minf(size.x,size.z)
+	var radius:=0.0
+	match family:
+		"R","D","diode","zener","tvs","fuse","L":
+			inside.x=at.x*.59
+			inside.y=E.axial_center(model,size)
+			return inside
+		"LED","photodiode","io_rgb":
+			radius=minf(radial*.36,size.y*.34)
+			inside.y=-size.y*.5+minf(size.y*.18,radius*.4)*.5
+		"C","polar_cap":
+			if model.get("passive_family","")=="film":return inside
+			if model.get("passive_family","")=="ceramic":
+				var disc_radius:=minf(size.x*.42,size.y*.49)
+				return Vector3(clampf(at.x,-disc_radius*.5,disc_radius*.5),-size.y*.5+disc_radius,0)
+			radius=radial*.42
+			inside.y=-size.y*.35
+		"buzzer","piezo","speaker","photoresistor","io_motor","io_vibration":
+			radius=radial*.33
+			inside.y=clampf(inside.y,-size.y*.4,size.y*.1)
+		"native_controller","controller","io_bridge","io_relay","relay":
+			inside.y=-size.y*.28
+		"module":
+			if model.get("category","")=="PCB":
+				inside.y=-size.y*.5+minf(size.y*.2,.0016)*.5
+				inside.x=at.x*.94
+				inside.z=at.z*.94
+	if radius>0.0:
+		var radial_position:=Vector2(inside.x,inside.z).limit_length(radius*.8)
+		inside.x=radial_position.x;inside.z=radial_position.y
+	return inside
 
 ## Public physical description only. Circuit nodes, wires, source code, images
 ## and private device state never enter another player's package definition.

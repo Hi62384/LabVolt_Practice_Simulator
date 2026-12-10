@@ -154,6 +154,17 @@ func run() -> void:
 	runtime.step(.001)
 	check(float(runtime.snapshot().measurements[led.id].brightness)>0,"LED brightness follows actual forward current")
 	check(float(runtime.snapshot().measurements[led.id].health)>.999,"rated LED remains healthy")
+	var normal_led_current:=float(runtime.snapshot().measurements[led.id].current)
+	var brighter:=E.configure_property(led,"brightness",100.0)
+	check(brighter.get("ok",false),"LED supports configurable optical maximum")
+	if brighter.get("ok",false):
+		var bright_circuit:=led_circuit.duplicate(true)
+		bright_circuit.parts[2]=brighter.part
+		check(runtime.configure(bright_circuit),"configure high-brightness LED")
+		runtime.step(.001)
+		var bright_reading: Dictionary=runtime.snapshot().measurements[led.id]
+		near(float(bright_reading.current),normal_led_current,1e-10,"maximum brightness does not alter electrical resistance")
+		check(is_equal_approx(float(bright_reading.brightness_max),100.0) and float(bright_reading.brightness_output)>float(bright_reading.brightness),"LED optical output honors maximum 100")
 	var overload: Dictionary={"parts":[battery,led],"wires":[wire(battery,0,led,0),wire(led,1,battery,1)]}
 	check(runtime.configure(overload),"configure LED overcurrent regression")
 	runtime.step(.1)
