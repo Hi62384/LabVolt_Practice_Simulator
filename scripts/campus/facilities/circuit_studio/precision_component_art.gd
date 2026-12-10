@@ -74,6 +74,43 @@ static func create(part: Dictionary,definitions: Dictionary={}) -> Node3D:
 		lamp.set_meta("lamp_color",color)
 		var cap:=sphere(root,radius,color.darkened(.75),Vector3(0,size.y*.5-radius,0))
 		cap.material_override=lamp.material_override
+		if family in ["LED","io_rgb"]:
+			var light:=OmniLight3D.new()
+			light.name="OpticalLight"
+			light.position=Vector3(0,size.y*.48,0)
+			light.light_color=color
+			light.light_energy=0.0
+			light.omni_range=maxf(.015,radius*4.0)
+			light.omni_attenuation=1.4
+			light.shadow_enabled=false
+			light.visible=false
+			root.add_child(light)
+			var halo:=MeshInstance3D.new()
+			halo.name="OpticalHalo"
+			var quad:=QuadMesh.new()
+			quad.size=Vector2.ONE*maxf(.001,radius*4.0)
+			halo.mesh=quad
+			halo.position=light.position
+			var gradient:=Gradient.new()
+			gradient.set_color(0,Color.WHITE)
+			gradient.set_color(1,Color(1,1,1,0))
+			gradient.add_point(.28,Color(1,1,1,.22))
+			var texture:=GradientTexture2D.new()
+			texture.width=64;texture.height=64
+			texture.gradient=gradient
+			texture.fill=GradientTexture2D.FILL_RADIAL
+			texture.fill_from=Vector2(.5,.5);texture.fill_to=Vector2(1,.5)
+			var halo_material:=StandardMaterial3D.new()
+			halo_material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			halo_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+			halo_material.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+			halo_material.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
+			halo_material.albedo_texture=texture
+			halo_material.albedo_color=Color(color.r,color.g,color.b,0.0)
+			halo.material_override=halo_material
+			halo.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			halo.visible=false
+			root.add_child(halo)
 		# The round lens never stretches into an ellipsoid.
 		(lamp.material_override as StandardMaterial3D).roughness=.28
 	elif family=="signal_transformer":
@@ -380,7 +417,23 @@ static func update_state(root: Node3D,measurement: Dictionary,input_state: Dicti
 		if kind=="native_controller":brightness=1.0 if state.get("powered",false) and float(state.get("outputs",{}).get(str(root.get_meta("indicator_pin","D13")),0))>.5 else 0.0
 		if kind=="io_rgb" and state.get("levels",[]).size()==3:
 			color=Color(float(state.levels[0]),float(state.levels[1]),float(state.levels[2]));brightness=maxf(color.r,maxf(color.g,color.b))
-		material.albedo_color=color.darkened(.82*(1.0-brightness));material.emission_enabled=brightness>.001;material.emission=color;material.emission_energy_multiplier=brightness*2.5*sqrt(clampf(float(measurement.get("brightness_max",1.0)),1.0,100.0))
+		var output:=clampf(brightness*float(measurement.get("brightness_max",1.0)),0.0,100.0)
+		material.albedo_color=color.darkened(.82*(1.0-brightness))
+		material.emission_enabled=output>.001
+		material.emission=color
+		material.emission_energy_multiplier=minf(30.0,output*2.0)
+		var optical:=root.get_node_or_null("OpticalLight") as OmniLight3D
+		if optical!=null:
+			optical.visible=output>.001
+			optical.light_color=color
+			optical.light_energy=output*.12
+			optical.omni_range=clampf(.04+sqrt(output)*.08,.04,1.0)
+		var halo:=root.get_node_or_null("OpticalHalo") as MeshInstance3D
+		if halo!=null:
+			halo.visible=output>.02
+			var glow_material:=halo.material_override as StandardMaterial3D
+			glow_material.albedo_color=Color(color.r,color.g,color.b,clampf(sqrt(output)*.09,0.0,.85))
+			halo.scale=Vector3.ONE*(1.0+sqrt(output)*.5)
 	if measurement.has("health"):
 		var wear:=1.0-clampf(float(measurement.health),0.0,1.0)
 		if absf(wear-float(root.get_meta("display_wear",-1.0)))>.015 or (wear>=1.0 and float(root.get_meta("display_wear",-1.0))<1.0):

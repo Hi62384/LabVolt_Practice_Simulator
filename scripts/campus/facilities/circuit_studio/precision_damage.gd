@@ -13,7 +13,7 @@ static func limits(part: Dictionary,model: Dictionary) -> Dictionary:
 	match kind:
 		"LED":
 			var nominal:=maxf(.0001,float(model.get("rated_current",.02)))
-			rating={"current":nominal*1.5,"reverse":maxf(.1,float(model.get("max_voltage",5.0))),"power":maxf(.005,float(model.get("vf",1.8))*nominal*1.5),"seconds":.25,"max_temperature":125.0,"thermal_capacity":maxf(.005,capacity*.1),"cooling_time":1.5}
+			rating={"current":float(model.get("max_current",nominal*1.5)),"reverse":maxf(.1,float(model.get("max_voltage",5.0))),"voltage":float(model.get("max_voltage",5.0)),"power":float(model.get("power_rating_w",maxf(.005,float(model.get("vf",1.8))*nominal*1.5))),"seconds":.25,"max_temperature":125.0,"thermal_capacity":maxf(.005,capacity*.1),"cooling_time":1.5}
 		"D","diode","zener","tvs":rating={"current":float(model.get("max_current",.2)),"seconds":1.0,"max_temperature":150.0}
 		"R","variable_resistor":rating={"power":float(model.get("power_rating_w",.25)),"seconds":2.0,"max_temperature":155.0}
 		"C","polar_cap","variable_cap":
@@ -73,6 +73,10 @@ static func advance(previous: Dictionary,rating: Dictionary,voltage: float,curre
 		if float(checks[key])>stress:stress=float(checks[key]);reason=str(key)
 	stress=minf(stress,10000.0)
 	state.stress=stress;state.warning=reason if stress>1.0 else ""
+	state.erase("limit_detail")
+	if stress>1.0:
+		var readings: Dictionary={"Overcurrent":[absf(current),rating.get("current",0.0),"A"],"Excess power":[absf(voltage*current),rating.get("power",0.0),"W"],"Overvoltage":[absf(voltage),rating.get("voltage",0.0),"V"],"Reverse voltage":[maxf(0.0,-voltage),rating.get("reverse",0.0),"V"],"Overheating":[state.temperature,rating.get("max_temperature",125.0),"°C"]}
+		if readings.has(reason):state.limit_detail={"actual":readings[reason][0],"limit":readings[reason][1],"unit":readings[reason][2]}
 	if stress>1.0:
 		var dose:=dt*pow(stress-1.0,2.0)/maxf(.001,float(rating.get("seconds",2.0)))
 		state.health=maxf(0.0,float(state.health)-dose)

@@ -968,7 +968,33 @@ func _inspector_section(parent: Control,title: String,key: String,icon: String,d
 func _section_rows(parent: Control,title: String,rows: Dictionary,key: String,default_open:=true) -> void:
 	var icon: String="electrical" if key.ends_with("electrical") else "mechanical" if key.ends_with("mechanical") else "other" if key.ends_with("other") else "structural"
 	var details:=_inspector_section(parent,title,key,icon,default_open)
-	for property in rows:_stat_row(details,str(property),str(rows[property]))
+	for property in rows:
+		var name:=str(property)
+		var value:=str(rows[property])
+		if not key.begins_with("material.") or key=="material.physical":
+			_stat_row(details,name,value);continue
+		var line:=HBoxContainer.new()
+		details.add_child(line)
+		var title_label:=_label(line,name)
+		title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		title_label.theme_type_variation="MutedLabel"
+		var numeric:=RegEx.new()
+		numeric.compile("[<>~]?[0-9][0-9.⁰¹²³⁴⁵⁶⁷⁸⁹⁻e+–-]*(?: × [0-9][0-9⁰¹²³⁴⁵⁶⁷⁸⁹⁻]*)?")
+		var match_value:=numeric.search(value)
+		var short_value:=match_value.get_string() if match_value!=null else "N/A"
+		var reading:=_label(line,short_value)
+		reading.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		reading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		reading.custom_minimum_size.x=65
+		reading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		var meanings: Dictionary={"Young":"Stiffness: higher means harder to stretch or bend.","Tensile":"Resistance to being pulled apart.","Compressive":"Resistance to being crushed.","Yield":"Stress where permanent deformation begins.","conductivity":"Higher means electricity flows more easily.","resistivity":"Higher means stronger electrical insulation.","Thermal":"Higher means heat passes through more easily.","Specific":"Energy needed to warm one kilogram by one degree.","Temperature":"Approximate temperature limit; actual behavior depends on grade."}
+		var help:=""
+		for prefix in meanings:
+			if name.to_lower().begins_with(str(prefix).to_lower()):help=str(meanings[prefix]);break
+		var tooltip:=name+" · "+value+("\n"+help if not help.is_empty() else "")
+		if name.begins_with("resistivity"):tooltip+="\nCalculated from the conductivity range and its conditions."
+		title_label.tooltip_text=tooltip;reading.tooltip_text=tooltip
 
 func _show_material_details(id: String) -> void:
 	var info:=M.info(id)
@@ -1970,8 +1996,11 @@ func _update_readout() -> void:
 		var value: Variant=values[key]
 		if value is float or value is int:
 			var display_value:=float(value)*100.0 if key in ["brightness","health"] else float(value)
-			lines.append(str(labels.get(key,str(key).capitalize()))+": "+String.num(display_value,2 if key in ["brightness","health","temperature"] else 5)+" "+str(units[key]))
-	if values.has("brightness_output"):lines.append("Light output: "+String.num(float(values.brightness_output),2)+" / "+String.num(float(values.get("brightness_max",1.0)),2))
+			lines.append(str(labels.get(key,str(key).capitalize()))+": "+_display_number(display_value)+" "+str(units[key]))
+	if values.has("brightness_output"):lines.append("Light output: "+_display_number(float(values.brightness_output))+" / "+_display_number(float(values.get("brightness_max",1.0)))+" lm")
+	if values.has("limit_detail"):
+		var detail: Dictionary=values.limit_detail
+		lines.append("Limit exceeded: "+_display_number(float(detail.actual))+" / "+_display_number(float(detail.limit))+" "+str(detail.unit))
 	if bool(values.get("locked",false)):lines.append("⚠ Mechanism is locked")
 	if not str(values.get("warning","")).is_empty():lines.append("⚠ "+str(values.warning))
 	readout.text="\n".join(lines) if not lines.is_empty() else "No active measurement for this component."

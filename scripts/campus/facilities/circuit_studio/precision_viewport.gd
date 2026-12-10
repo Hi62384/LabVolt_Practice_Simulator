@@ -127,6 +127,8 @@ func _ready() -> void:
 	environment.environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	environment.environment.ambient_light_color=Color("c5deed")
 	environment.environment.ambient_light_energy=.7
+	if not thumbnail_mode:
+		environment.environment.glow_enabled=true
 	scene.add_child(environment)
 	var light:=DirectionalLight3D.new()
 	light.rotation_degrees=Vector3(-55,-35,0)
