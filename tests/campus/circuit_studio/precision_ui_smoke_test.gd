@@ -88,6 +88,19 @@ func _run() -> void:
 	dimension_field.text_changed.emit("180")
 	dimension_field.text_submitted.emit("180")
 	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,.18),"Enter commits final numeric text")
+	var initial_value:=P.dimensions(editor.blueprint.parts[1]).x
+	var history_size:=editor.undo.size()
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true;press.position=Vector2(5,5)
+	editor._numeric_input(dimension_field,"dimensions0",1.0,.1,20000.0,press)
+	var motion:=InputEventMouseMotion.new()
+	motion.position=Vector2(25,5);motion.relative=Vector2(20,0);motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	editor._numeric_input(dimension_field,"dimensions0",1.0,.1,20000.0,motion)
+	check(P.dimensions(editor.blueprint.parts[1]).x>initial_value+.01,"numeric scrub changes geometry live")
+	var cancel:=InputEventMouseButton.new()
+	cancel.button_index=MOUSE_BUTTON_RIGHT;cancel.pressed=true
+	editor._numeric_input(dimension_field,"dimensions0",1.0,.1,20000.0,cancel)
+	check(is_equal_approx(P.dimensions(editor.blueprint.parts[1]).x,initial_value) and editor.undo.size()==history_size,"right-click restores numeric value and undo history")
 	check(editor.placement_bar.get_parent()==editor.palette_panel,"placement scale controls live in component library")
 	var inspector_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
 	check(inspector_scroll!=null and inspector_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"inspector never requires horizontal scrolling")

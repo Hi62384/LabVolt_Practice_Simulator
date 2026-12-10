@@ -668,6 +668,7 @@ func _tree_selected(item: TreeItem,_column: int,selected: bool) -> void:
 	if tree_sync or locked:return
 	var id: String=str(item.get_metadata(0))
 	if id.is_empty():return
+	selected_wire="";view.selected_wire=""
 	if selected and id not in raw_selection:raw_selection.append(id)
 	elif not selected:raw_selection.erase(id)
 	selection=P.expand_rigid(blueprint,raw_selection)
@@ -1031,7 +1032,7 @@ func _material_selector(role: String="",parent: Control=null,display_title: Stri
 		if on:populate.call();search.grab_focus())
 
 func _apply_material_pick(id: String,role: String,expected: Array,placing: bool,picker: Control,toggle: Button) -> void:
-	if locked or not is_instance_valid(picker) or picker.is_queued_for_deletion() or expected!=selection or expected_wire!=selected_wire or placing!=placement_inspector:return
+	if locked or not is_instance_valid(picker) or picker.is_queued_for_deletion() or expected!=selection or not selected_wire.is_empty() or placing!=placement_inspector:return
 	picker.hide()
 	toggle.set_pressed_no_signal(false)
 	if not role.is_empty():_subpart_change(role,id)
@@ -1114,7 +1115,7 @@ func _bind_numeric_commit(number: LineEdit,key: String,action: Callable) -> void
 	var expected_wire:=selected_wire
 	var placing:=placement_inspector
 	var finish:=func():
-		if field_sync or not is_instance_valid(number) or number.is_queued_for_deletion() or expected!=selection or placing!=placement_inspector:return
+		if field_sync or not is_instance_valid(number) or number.is_queued_for_deletion() or expected!=selection or expected_wire!=selected_wire or placing!=placement_inspector:return
 		if not number.get_meta("numeric_pending",false):return
 		number.set_meta("numeric_pending",false)
 		invalid_fields.erase(key)
@@ -1168,7 +1169,7 @@ func _field_value(key: String) -> Variant:
 		var parameter:=key.trim_prefix("functional.")
 		if part.type=="electrical":
 			var schema:=Electrical.property_schema(part,_definitions())
-			return schema.get(parameter,{}).get("value",null)
+			return schema.get(parameter,{}).get("value",schema.get(parameter,{}).get("default",null))
 		return part.get("parameters",{}).get(parameter,null)
 	var field:=key.left(-1)
 	if not part.has(field) or not key.right(1).is_valid_int():return null
