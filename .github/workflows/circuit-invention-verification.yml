@@ -2,7 +2,7 @@ name: Verify circuits and inventions
 
 on:
   push:
-    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/electronics-workshop-overhaul, codex/invention-workshop-ui-overhaul, dev/invention-precision-overhaul-20261207, fix/invention-default-editor, dev/invention-editor-experience-overhaul, fix/invention-editor-usability]
+    branches: [windows-launcher, dev/electronics-passives-20261203, dev/regression-repair-20261204, codex/electronics-workshop-overhaul, codex/invention-workshop-ui-overhaul, dev/invention-precision-overhaul-20261207, dev/invention-editor-overhaul-20261209, fix/invention-default-editor, dev/invention-editor-experience-overhaul, fix/invention-editor-usability]
     paths:
       - 'scripts/electronics_solver.gd'
       - 'scripts/dc_lab.gd'
@@ -63,7 +63,7 @@ concurrency:
 
 jobs:
   precision-fast:
-    if: (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability')
+    if: (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability' || github.ref_name == 'dev/invention-editor-overhaul-20261209')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -317,7 +317,7 @@ jobs:
             throw ("Circuit/invention verification failures: " + ($failed -join ", "))
           }
       - name: Render precision construction and exercise native pointer interaction
-        if: (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability')
+        if: (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability' || github.ref_name == 'dev/invention-editor-overhaul-20261209')
         shell: pwsh
         run: |
           $env:LABVOLT_PRECISION_VISUAL_DIR = "$env:RUNNER_TEMP/precision-visual"
@@ -328,7 +328,7 @@ jobs:
           if (Test-Path $log) { Get-Content $log -Tail 100 }
           if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_NATIVE_VISUAL PASS' -Quiet) -or (Select-String -Path $log -Pattern '(^|\s)(SCRIPT ERROR:|ERROR:)' -Quiet)) { throw 'Native renderer or input verification failed; inspect log and screenshots' }
       - name: Render electromechanical workspaces and operate real inputs
-        if: (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability')
+        if: (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability' || github.ref_name == 'dev/invention-editor-overhaul-20261209')
         shell: pwsh
         run: |
           $env:LABVOLT_PRECISION_VISUAL_DIR = "$env:RUNNER_TEMP/precision-visual"
@@ -339,7 +339,7 @@ jobs:
           if (Test-Path $log) { Get-Content $log -Tail 100 }
           if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'PRECISION_WORKSPACES_VISUAL PASS' -Quiet) -or (Select-String -Path $log -SimpleMatch 'ERROR:' -Quiet)) { throw 'Electromechanical native interaction verification failed; inspect log and screenshots' }
       - name: Publish precision renderer evidence
-        if: always() && (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability')
+        if: always() && (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability' || github.ref_name == 'dev/invention-editor-overhaul-20261209')
         uses: actions/upload-artifact@v4
         with:
           name: precision-native-visual
@@ -350,7 +350,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Verify actual hosted and singleplayer startup with local relay
-        if: github.ref_name == 'windows-launcher' || github.ref_name == 'codex/invention-workshop-ui-overhaul' || (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability')
+        if: github.ref_name == 'windows-launcher' || github.ref_name == 'codex/invention-workshop-ui-overhaul' || (github.ref_name == 'dev/invention-precision-overhaul-20261207' || github.ref_name == 'fix/invention-default-editor' || github.ref_name == 'dev/invention-editor-experience-overhaul' || github.ref_name == 'fix/invention-editor-usability' || github.ref_name == 'dev/invention-editor-overhaul-20261209')
         shell: pwsh
         run: |
           npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0

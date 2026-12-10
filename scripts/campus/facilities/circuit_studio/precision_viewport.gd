@@ -85,6 +85,7 @@ var panning:=false
 var pressed:=false
 var dragging:=false
 var press_at:=Vector2.ZERO
+var drag_requested_delta:=Vector3.ZERO
 var handle: Dictionary={}
 var start: Dictionary={}
 var proposed: Dictionary={}
@@ -555,7 +556,7 @@ func _ray(at: Vector2) -> Array:
 
 func _placement(at: Vector2,prototype: Dictionary,excluded: Array=[],align:=true) -> Dictionary:
 	var ray:=_ray(at)
-	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align)
+	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align,obstruct_enabled)
 
 func _preview_materials(node: Node) -> void:
 	if node is MeshInstance3D:
@@ -612,6 +613,9 @@ func _placement_preview(at: Vector2) -> void:
 			if P.world_bounds(target).grow(attraction).intersects(P.world_bounds(ghost)):
 				var candidate:=Mechanics.snap_to(ghost,target)
 				if candidate.is_empty() or not Mechanics.allowed_overlap(candidate,target):continue
+				var preview_parts: Array=blueprint.parts.duplicate()
+				preview_parts.append(candidate)
+				if obstruct_enabled and not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
 				var gap:=P.center(candidate).distance_to(P.center(ghost))
 				if gap<=attraction and gap<best:snapped=candidate;best=gap
 		if not snapped.is_empty():ghost=snapped
@@ -737,8 +741,30 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 				var width:=maxf(_ring_radius(),P.MIN_DIMENSION)
 				travel=snappedf(travel*width,snap_step)/width
 		var make:=func(fraction):return _scaled(pivot,kind,axis,travel,shift,fraction,planar)
-		candidate=make.call(1.0)
-		if obstruct_enabled:
+		var single: Dictionary=_part(selection[0],start)
+		# Structural and electrical boxes can independently resize every face.
+		# Parametric cylindrical/geared parts keep their coupled radial axes.
+		if selection.size()==1 and single.type in ["structural_block","electrical"] and kind in ["scale","plane_scale"]:
+			var requests: Array=[]
+			if kind=="scale":
+				requests.append({"axis":axis,"positive":bool(handle.positive),"travel":travel})
+				if shift:requests.append({"axis":axis,"positive":not bool(handle.positive),"travel":travel})
+			else:
+				var dims:=P.dimensions(single)
+				if shift:
+					var u:=(axis+1)%3
+					var z:=(axis+2)%3
+					var factor:=planar[u]/dims[u] if absf(planar[u]/dims[u])>=absf(planar[z]/dims[z]) else planar[z]/dims[z]
+					planar[u]=dims[u]*factor;planar[z]=dims[z]*factor
+				for i in 3:
+					if i==axis:continue
+					requests.append({"axis":i,"positive":true,"travel":planar[i]})
+					if shift:requests.append({"axis":i,"positive":false,"travel":planar[i]})
+			var resized:=TransformTools.resize_faces(start,str(single.id),requests,_definitions(),obstruct_enabled)
+			candidate=resized.design;transform_warning=resized.warning
+		else:
+			candidate=make.call(1.0)
+		if obstruct_enabled and not (selection.size()==1 and single.type in ["structural_block","electrical"] and kind in ["scale","plane_scale"]):
 			var motion:=planar.length()*2.0 if kind=="plane_scale" else absf(travel)*(2.0 if shift else 1.0)*(1.0 if kind=="scale" else _ring_radius()*3.0)
 			var swept:=TransformTools.sweep(start,selection,make,motion,_definitions())
 			candidate=swept.design;transform_warning=swept.warning
@@ -784,12 +810,15 @@ func _drag_proposal(at: Vector2,shift: bool) -> void:
 				delta=basis*local
 				delta-=normal*delta.dot(normal)
 		if obstruct_enabled:
-			var slide:=TransformTools.translation_slide(start.parts,selection,delta,motion_plane,_definitions(),kind!="axis_move")
-			candidate=start.duplicate(true)
+			var working: Dictionary=proposed if not proposed.is_empty() else start
+			var incremental:=delta-drag_requested_delta
+			var slide:=TransformTools.translation_slide(working.parts,selection,incremental,motion_plane,_definitions(),kind!="axis_move")
+			drag_requested_delta=delta
+			candidate=working.duplicate(true)
 			candidate.parts=slide.parts
 			if not str(slide.warning).is_empty():transform_warning="Obstructed by "+str(slide.warning)
 		else:candidate=_moved(delta)
-	proposal_error=P.geometry_error(candidate.parts,selection,_definitions(),not obstruct_enabled)
+	proposal_error=P.transition_error(start.parts,candidate.parts,selection,_definitions()) if obstruct_enabled else P.geometry_error(candidate.parts,selection,_definitions(),true)
 	proposed=candidate
 	proposal_dirty=proposed!=start
 	var persistent:=blueprint
@@ -882,6 +911,7 @@ func _gui_input(event: InputEvent) -> void:
 					pressed=true
 					press_at=event.position
 					start=blueprint.duplicate(true)
+					drag_requested_delta=Vector3.ZERO
 					drag_camera_basis=camera.global_basis
 					drag_trackball_center=camera.unproject_position(_pivot(start))
 					drag_trackball_radius=clampf(_ring_radius()/_world_for_pixels(_pivot(start),1.0),55.0,240.0)

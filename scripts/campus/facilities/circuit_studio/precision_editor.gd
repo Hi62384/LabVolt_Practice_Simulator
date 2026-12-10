@@ -1188,7 +1188,7 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 					candidate.definitions[id]=captured[id]
 	var definitions:=custom_library.duplicate(true)
 	definitions.merge(candidate.get("definitions",{}),true)
-	var error:=P.geometry_error(candidate.parts,[],definitions,not view.obstruct_enabled)
+	var error:=P.transition_error(blueprint.parts,candidate.parts,[],definitions) if view.obstruct_enabled else P.geometry_error(candidate.parts,[],definitions,true)
 	if not error.is_empty():
 		if not key.is_empty():invalid_fields[key]=true
 		status.text=error
@@ -1202,7 +1202,7 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 				status.text="Component name cannot be blank"
 				return
 	candidate=P.with_contacts(candidate)
-	var group_error:=P.validate(candidate,not view.obstruct_enabled) if not candidate.parts.is_empty() else P.group_error(candidate)
+	var group_error:=P.validate(candidate,true) if not candidate.parts.is_empty() else P.group_error(candidate)
 	if not group_error.is_empty():
 		if not key.is_empty():invalid_fields[key]=true
 		status.text=group_error

@@ -67,6 +67,11 @@ static func translation_limit(parts: Array,ids: Array,delta: Vector3) -> Diction
 			if b.id in ids or not swept.intersects(P.world_bounds(b).grow(P.EPS)):continue
 			if Mechanics.allowed_overlap(target,b):continue
 			if Mechanics.allowed_overlap(a,b) and P.relation(target,b)<=0:continue
+			if P.relation(a,b)==1 and not Mechanics.allowed_overlap(a,b):
+				var depth:=P.overlap_depth(a,b)
+				if P.overlap_depth(_translated(a,delta*.001),b)<=depth+P.tolerance(a,b) and P.overlap_depth(target,b)<=depth+P.tolerance(a,b):continue
+				fraction=0.0;warning=str(b.name);normal=(P.center(a)-P.center(b)).normalized()
+				continue
 			var hit:=_entry_contact(a,b,delta)
 			if not hit.is_empty() and float(hit.fraction)<fraction:
 				fraction=float(hit.fraction);warning=str(b.name);normal=hit.normal
@@ -91,7 +96,7 @@ static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_norma
 			if candidate[i].id in ids:candidate[i]=_translated(candidate[i],accepted)
 		# Float rounding or a construction bound must not invalidate the
 		# whole drag. Retain the last valid swept interval.
-		if not P.geometry_error(candidate,ids,definitions).is_empty():
+		if not P.transition_error(working,candidate,ids,definitions).is_empty():
 			var lo:=0.0
 			var hi:=fraction
 			for step in 18:
@@ -99,7 +104,7 @@ static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_norma
 				var probe: Array=working.duplicate(true)
 				for i in probe.size():
 					if probe[i].id in ids:probe[i]=_translated(probe[i],remaining*mid)
-				if P.geometry_error(probe,ids,definitions).is_empty():lo=mid;candidate=probe
+				if P.transition_error(working,probe,ids,definitions).is_empty():lo=mid;candidate=probe
 				else:hi=mid
 			fraction=lo
 			accepted=remaining*fraction
@@ -123,8 +128,8 @@ static func translation_slide(parts: Array,ids: Array,delta: Vector3,plane_norma
 		remaining-=tangent_normal*inward
 	return {"delta":total,"parts":working,"warning":warning}
 
-static func _error(design: Dictionary,ids: Array,definitions: Dictionary) -> String:
-	return P.geometry_error(design.parts,ids,definitions)
+static func _error(before: Dictionary,design: Dictionary,ids: Array,definitions: Dictionary) -> String:
+	return P.transition_error(before.parts,design.parts,ids,definitions)
 
 ## For rotations and shape changes, sample the actual transform path rather
 ## than merely testing its end. Never jump beyond the checked interval when
@@ -149,7 +154,7 @@ static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion:
 		nearby=true
 		var d:=P.dimensions(part)
 		feature=minf(feature,minf(d.x,minf(d.y,d.z)))
-	var final_error:=_error(end,ids,definitions)
+	var final_error:=_error(before,end,ids,definitions)
 	if not nearby and final_error.is_empty():return {"design":end,"warning":"","fraction":1.0}
 	var required:=maxi(1,ceili(motion/maxf(feature*.25,.000025)))
 	var count:=mini(required,MAX_SWEEP_STEPS)
@@ -158,7 +163,7 @@ static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion:
 	for index in range(1,count+1):
 		var fraction:=float(index)/float(required)
 		var candidate: Dictionary=make_candidate.call(fraction)
-		var issue:=_error(candidate,ids,definitions)
+		var issue:=_error(before,candidate,ids,definitions)
 		if issue.is_empty():
 			good=fraction
 			result=candidate
@@ -167,13 +172,35 @@ static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion:
 		for _iteration in 20:
 			var middle: float=(good+bad)*.5
 			var trial: Dictionary=make_candidate.call(middle)
-			if _error(trial,ids,definitions).is_empty():
+			if _error(before,trial,ids,definitions).is_empty():
 				good=middle
 				result=trial
 			else:bad=middle
 		return {"design":result,"warning":issue,"fraction":good}
 	return {"design":result,"warning":"Transform stopped at the checked collision interval" if good<1.0 else "","fraction":good}
 
+
+## Independent face requests: keep accepted faces even if another face is
+## obstructed. Each step is swept against the geometry accepted so far.
+static func resize_faces(before: Dictionary,id: String,requests: Array,definitions: Dictionary={},obstruct: bool=true) -> Dictionary:
+	var working:=before.duplicate(true)
+	var warning:=""
+	for request in requests:
+		var index:=-1
+		for i in working.parts.size():
+			if working.parts[i].id==id:index=i;break
+		if index<0:break
+		var origin: Dictionary=working.parts[index]
+		var make:=func(fraction: float)->Dictionary:
+			var candidate:=working.duplicate(true)
+			candidate.parts[index]=P.face_resize(origin,int(request.axis),bool(request.positive),float(request.travel)*fraction)
+			return candidate
+		if obstruct:
+			var swept:=sweep(working,[id],make,absf(float(request.travel)),definitions)
+			working=swept.design
+			if not str(swept.warning).is_empty():warning=str(swept.warning)
+		else:working=make.call(1.0)
+	return {"design":working,"warning":warning}
 
 ## Apply typed inspector geometry edits with the same swept rules as gizmos.
 ## Discrete functional settings must be accepted or rejected as a whole.
