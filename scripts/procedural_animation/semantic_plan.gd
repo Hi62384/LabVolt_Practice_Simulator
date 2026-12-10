@@ -551,7 +551,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	var spatial_receipts: Dictionary={}
 	var expanded_objects: Array=raw_objects.duplicate(true)
 	for raw in expanded_objects:
-		if not raw is Dictionary or raw.get("shape")!="spatial" or not raw.get("geometry") is Dictionary or not raw.geometry.has("parts"):continue
+		if not raw is Dictionary or not raw.get("shape") is String or raw.shape!="spatial" or not raw.get("geometry") is Dictionary or not raw.geometry.has("parts"):continue
 		if not _text(raw.get("id"),80) or "/" in raw.id:return _fail("objects.spatial","Spatial panel name cannot contain /.")
 		var expanded:=SpatialSemantic.compile(raw.geometry,raw.id,beats,BEAT_SECONDS)
 		if not expanded.ok:return expanded
@@ -602,7 +602,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		var root: String=record.root
 		if root not in roots:roots.append(root)
 		var offsets:=_offsets(record,records)
-		if record.relation=="around" and beats.any(func(beat):return beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="follow" and action.get("target")==name)):
+		if record.relation=="around" and beats.any(func(beat):return beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("op") is String and action.op=="follow" and action.get("target") is String and action.target==name)):
 			offsets=[Vector2.ZERO]
 		record.offsets=offsets
 		var radius: float=(record.size as Vector2).length()*.5
@@ -682,7 +682,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 			belts.append(built);scene.objects.append(built.object);by_id[link_id]=built.object
 			if link.has("id"):
 				if not _text(link.id,80) or records.has(link.id):return _fail("links.id","Link names must be unique.")
-				records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path","label":str(link.get("label",""))},"field":"links[%d]"%index}
+				records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path"}.merged({"label":link.label} if link.get("label") is String and not str(link.label).is_empty() else {}),"field":"links[%d]"%index}
 			continue
 		var endpoints: Dictionary={}
 		for field in ["from","to"]:
@@ -698,7 +698,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		scene.objects.append(line);by_id[link_id]=line;connections.append(link_id)
 		if link.has("id"):
 			if not _text(link.id,80) or records.has(link.id):return _fail("links.id","Link names must be unique.")
-			records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path","label":str(link.get("label",""))},"field":"links[%d]"%index}
+			records[link.id]={"id":link_id,"body_id":link_id,"raw":{"shape":"path"}.merged({"label":link.label} if link.get("label") is String and not str(link.label).is_empty() else {}),"field":"links[%d]"%index}
 	if not source.get("circuit",false) is bool:return _fail("circuit","Circuit flag must be boolean.")
 	if source.get("circuit",false):scene.topology={"closed":true,"components":components,"connections":connections}
 	for name in physical:
@@ -806,7 +806,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		var labels: Array=annotations.duplicate(true)
 		if labels.is_empty():
 			for id in beat.get("focus",[]):
-				if records[id].raw.has("label") and labels.size()<3:labels.append({"target":id,"text":records[id].raw.label})
+				if records[id].raw.get("label") is String and not str(records[id].raw.label).is_empty() and labels.size()<3:labels.append({"target":id,"text":records[id].raw.label})
 		var widths: Array=[]
 		var required_width:=0.
 		for label in labels:

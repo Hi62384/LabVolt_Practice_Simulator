@@ -65,7 +65,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 		var field: String="objects[%d]"%index
 		var nested: Variant=row.get("placement")
 		if nested is Dictionary and not nested.is_empty() and nested.keys().all(func(key):return key in RELATIONS or key in ["side","clearance"]) and nested.keys().filter(func(key):return key in RELATIONS).size()==1:
-			var conflict: bool=nested.keys().any(func(key):return row.has(key) and row[key]!=nested[key])
+			var conflict: bool=nested.keys().any(func(key):return row.has(key) and JSON.stringify(row[key])!=JSON.stringify(nested[key]))
 			conflict=conflict or RELATIONS.any(func(key):return row.has(key) and not nested.has(key))
 			if not conflict:
 				for key in nested:row[key]=nested[key]

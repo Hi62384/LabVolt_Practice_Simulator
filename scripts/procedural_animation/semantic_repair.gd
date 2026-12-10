@@ -37,11 +37,11 @@ static func normalize(source: Dictionary) -> Dictionary:
 			var field: String="objects[%d]"%index
 			if object.has("appearance") and not object.has("material") and object.appearance is String:
 				object.material=object.appearance;object.erase("appearance");_record(changes,field+".material","appearance_alias")
-			if object.get("shape")=="circle":
+			if object.get("shape") is String and object.shape=="circle":
 				object.shape="sphere";_record(changes,field+".shape","centered_circle_alias")
-			if object.get("shape")=="particle":
+			if object.get("shape") is String and object.shape=="particle":
 				object.shape="sphere";_record(changes,field+".shape","single_particle_glyph")
-			if object.get("shape")=="particles":
+			if object.get("shape") is String and object.shape=="particles":
 				for property in ["carrier","motion"]:
 					if not object.has(property):continue
 					var before: Variant=object[property]
@@ -49,7 +49,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 					if canonical!=before:
 						object[property]=canonical
 						changes.append({"field":field+"."+property,"kind":"particle_vocabulary_alias","before":before,"after":canonical})
-			if object.get("align")=="center" and (object.has("inside") or object.has("around")):
+			if object.get("align") is String and object.align=="center" and (object.has("inside") or object.has("around")):
 				object.erase("align");_record(changes,field+".align","implicit_center_alignment")
 			if object.get("distribute") is String and str(object.distribute).begins_with("around ") and not object.has("around") and not ["inside","attach","beside","above","below","left","right"].any(func(name):return object.has(name)):
 				var target:=str(object.distribute).trim_prefix("around ").strip_edges()
@@ -81,7 +81,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 				for action in beat.actions:
 					var target: Variant=null
 					if action is Dictionary and action.size()==1 and action.get("highlight") is String:target=action.highlight
-					elif action is Dictionary and action.size()==2 and action.get("op")=="highlight" and action.get("target") is String:target=action.target
+					elif action is Dictionary and action.size()==2 and action.get("op") is String and action.op=="highlight" and action.get("target") is String:target=action.target
 					if target!=null and beat.get("focus",[]) is Array:
 						var focus: Array=beat.get_or_add("focus",[])
 						if target not in focus:focus.append(target)
