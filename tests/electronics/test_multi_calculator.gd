@@ -46,6 +46,15 @@ func run() -> void:
 	var loaded := Profile.new()
 	loaded.open("multi-calculator-regression")
 	assert(loaded.data.dorm.carry_items==profile.data.dorm.carry_items)
+	# JSON changes numeric types and can round floating-point body dimensions.
+	# Compare the canonical equipment configuration, then verify that subsequent
+	# transfers preserve the actual saved configuration of each individual copy.
+	for key in [first,second]:
+		var canonical := Equipment.quote(Equipment.CALCULATOR,0,loaded.data.dorm.calculator_options[key],true)
+		assert(not canonical.is_empty(),"Saved calculator configuration is invalid")
+		assert(Profile.same(canonical.configuration,profile.data.dorm.calculator_options[key]),"Saved calculator configuration changed")
+	options=loaded.data.dorm.calculator_options[first].duplicate(true)
+	other_options=loaded.data.dorm.calculator_options[second].duplicate(true)
 	var working: Dictionary=loaded.data
 	var stored := _intent(working,{"op":"carry_item","item":second,"carry":false})
 	assert(stored.ok,str(stored.get("error","Store operation failed")))
@@ -61,7 +70,9 @@ func run() -> void:
 	assert(discarded.ok,str(discarded.get("error","Discard failed")))
 	var received := Transfer.give(discarded.profile,discarded.parcel,6)
 	assert(received.ok,str(received.get("error","Transfer failed")))
-	assert(received.profile.dorm.calculator_options[first]==options and received.profile.dorm.calculator_options[second]==other_options)
+	assert(Profile.same(discarded.parcel.calculator_options[second],other_options),"Discard lost the selected calculator configuration")
+	assert(Profile.same(received.profile.dorm.calculator_options[first],options),"Transfer changed the calculator that remained in the hotbar")
+	assert(Profile.same(received.profile.dorm.calculator_options[second],other_options),"Transfer changed the returned calculator")
 	assert(first in received.profile.dorm.carry_items and second in received.profile.dorm.carry_items)
 	var bag_profile: Dictionary=received.profile.duplicate(true)
 	var bag := "a".repeat(24)
@@ -72,12 +83,17 @@ func run() -> void:
 	var unpacked := _intent(packed.profile,{"op":"bag_unpack","bag":bag,"slot":0})
 	assert(unpacked.ok,str(unpacked.get("error","Unpack failed")))
 	assert(second in unpacked.profile.dorm.carry_items and first in unpacked.profile.dorm.carry_items)
+	assert(Profile.same(unpacked.profile.dorm.calculator_options[first],options) and Profile.same(unpacked.profile.dorm.calculator_options[second],other_options),"Packing or unpacking changed a calculator")
+	print("MULTI_CALCULATOR_INVENTORY_PASS")
 	var duplicate: Dictionary=unpacked.profile.duplicate(true)
 	duplicate.dorm.carry_items.append(first)
 	assert(not Profile.valid(duplicate))
 	var full: Dictionary=unpacked.profile.dorm.duplicate(true)
+	full.supply_counts["notebook"]=1
+	full.supply_counts["calculator"]=1
 	full.carry_items=[first,second,"calculator_financial","notebook","pencil_case","calculator"]
-	assert(Dorm.receive_purchase(full,"supply","calculator_basic",6)!="hotbar" and full.carry_items.size()==6)
+	assert(Dorm.valid(full,unpacked.profile.inventory,unpacked.profile.get("component_instances",{})),"Six distinct hotbar entries should be valid")
+	assert(Dorm.receive_purchase(full,"supply","calculator_basic",6)!="hotbar" and full.carry_items.size()==6,"A seventh item must not enter the hotbar")
 
 	# Exercise the real reader, hotbar, and selector against an actual game scene.
 	var game: Node=load("res://scenes/Main.tscn").instantiate()
@@ -104,7 +120,7 @@ func run() -> void:
 	assert(reader.calculator_selector.get_item_text(0)!=reader.calculator_selector.get_item_text(1))
 	var original_page: Control=reader.page_view
 	_choose(reader,first)
-	assert(reader.calculator_widget.equipment_options==options)
+	assert(Profile.same(reader.calculator_widget.equipment_options,options),"Wrong configuration for first calculator")
 	reader.calculator_widget.display.text="12"
 	reader.calculator_widget.memory=12.0
 	reader.calculator_widget.pending_number=7.0
@@ -112,7 +128,7 @@ func run() -> void:
 	reader.calculator_drawer.set_locked(true)
 	_choose(reader,second)
 	assert(reader.page_view==original_page and reader.calculator_widget.graph_storage_key==second)
-	assert(reader.calculator_widget.equipment_options==other_options)
+	assert(Profile.same(reader.calculator_widget.equipment_options,other_options),"Wrong configuration for second calculator")
 	assert(reader.calculator_widget.memory==0.0 and reader.calculator_widget.display.text!="12")
 	reader.calculator_widget.display.text="34"
 	_choose(reader,"calculator_financial")
@@ -123,6 +139,16 @@ func run() -> void:
 	_choose(reader,second)
 	assert(reader.calculator_widget.display.text=="34")
 	var paper: Dictionary=game.school.papers[reader.document_id]
+	# Moving a hotbar item changes the label, not which physical copy is selected.
+	var available: Array[Dictionary]=game.hotbar.calculator_slots()
+	var from: int=available[0].slot
+	var to: int=available[1].slot
+	var moved: Dictionary=game.hotbar.slots[from]
+	game.hotbar.slots[from]=game.hotbar.slots[to]
+	game.hotbar.slots[to]=moved
+	reader._refresh_calculators(paper)
+	assert(reader.mounted_calculator_id==second and reader.calculator_widget.display.text=="34","Reordering hotbar lost the selected calculator")
+	assert(reader.calculator_selector.get_item_metadata(reader.calculator_selector.selected)==second)
 	dorm.carry_items.erase(second)
 	game.hotbar._sync_dorm_items()
 	reader._refresh_calculators(paper)
