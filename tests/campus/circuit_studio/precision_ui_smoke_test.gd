@@ -134,10 +134,13 @@ func _run() -> void:
 	var inspector_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
 	check(inspector_scroll!=null and inspector_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"inspector never requires horizontal scrolling")
 	editor._numeric_text("dimensions",1,"200")
-	check(P.dimensions(editor.blueprint.parts[1]).y<.1001,"obstructed inspector resize stays at contact")
+	check(absf(P.dimensions(editor.blueprint.parts[1]).y-.2)<.0001,"height edit grows away from supporting surface")
 	check(absf(float(editor.numeric_fields["dimensions1"].control.text)-P.dimensions(editor.blueprint.parts[1]).y*1000.0)<.01,"numeric display matches applied geometry")
 	check(editor.invalid_fields.is_empty(),"clamped geometry is not a stale invalid text field")
 	check(editor.view.nodes[base.id].get_instance_id()==first_id,"unaffected render node persists")
+	var tabs:=editor.inspector.find_child("ComponentInspectorTabs",true,false) as TabContainer
+	check(tabs!=null,"Selected component inspector uses separate tabs")
+	if tabs!=null:tabs.current_tab=1;await process_frame
 	var picker_button:=_find_button(editor.inspector,"Change material…")
 	check(is_instance_valid(picker_button),"material picker is visible in actual inspector")
 	if is_instance_valid(picker_button):

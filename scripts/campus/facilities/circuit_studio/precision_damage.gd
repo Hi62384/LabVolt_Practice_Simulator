@@ -30,7 +30,7 @@ static func limits(part: Dictionary,model: Dictionary) -> Dictionary:
 				var winding_mass:=0.0
 				for spec in Subparts.specs(part):
 					if spec.role=="windings":winding_mass+=Subparts.volume(spec)*float(Materials.info(material).get("density",8960.0))
-				if winding_mass>0.0:capacity=maxf(.005,winding_mass*float(HEAT_CAPACITY.get(material,385.0)))
+				if winding_mass>0.0:capacity=maxf(.005,winding_mass*float(Materials.representative_properties(material).get("Specific heat",{}).get("value",HEAT_CAPACITY.get(material,385.0))))
 			rating={"current":float(p.get("max_current",maxf(.5,float(p.get("voltage",5.0))/maxf(resistance,.001)*2.0))),"seconds":3.0,"max_temperature":130.0,"heat_resistance":resistance,"cooling_time":18.0}
 		_:return {}
 	if not rating.has("thermal_capacity"):rating.thermal_capacity=capacity

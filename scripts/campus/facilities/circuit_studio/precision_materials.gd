@@ -102,6 +102,8 @@ const REFERENCE={
 static var _textures: Dictionary={}
 static var _swatches: Dictionary={}
 static var _surfaces: Dictionary={}
+static var _normals: Dictionary={}
+static var _properties: Dictionary={}
 
 static func friction(id: String) -> float:
 	match id:
@@ -111,6 +113,18 @@ static func friction(id: String) -> float:
 		"glass","ceramic":return 0.25
 		_:return 0.4
 
+## Approximate coefficients for the material impacting a hard workshop floor.
+## Small impacts settle instead of bouncing forever.
+static func restitution(id: String) -> float:
+	match id:
+		"rubber":return .68
+		"silicone":return .52
+		"foam","lead","cork":return .05
+		"glass","ceramic":return .28
+		"steel","stainless_steel","iron","titanium":return .17
+		"softwood","hardwood","plywood","bamboo":return .12
+		_:return .10
+
 static func engineering_reference(id: String) -> Dictionary:
 	var row: Array=REFERENCE.get(id,[])
 	if row.is_empty():return {}
@@ -119,7 +133,7 @@ static func engineering_reference(id: String) -> Dictionary:
 	elif id=="stainless_steel":magnetic="Grade dependent"
 	elif id=="ferrite":magnetic="Ferrimagnetic; grade dependent permeability"
 	elif id=="permanent_magnet":magnetic="Hard magnetic; typical NdFeB remanence ~1–1.4 T"
-	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":_resistivity(str(row[4])),"Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":"Not characterized; floor model does not simulate rebound"}
+	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":_resistivity(str(row[4])),"Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":String.num(restitution(id),2)+" · approximate floor rebound"}
 
 static func _conductivity_number(raw: String) -> float:
 	var exponent:=""
@@ -169,6 +183,7 @@ static func representative(raw: String,conductivity: bool=false) -> float:
 	return (lo+hi)*.5
 
 static func representative_properties(id: String) -> Dictionary:
+	if _properties.has(id):return _properties[id].duplicate(true)
 	var row: Array=REFERENCE.get(id,[])
 	if row.is_empty():return {}
 	var out: Dictionary={}
@@ -180,6 +195,7 @@ static func representative_properties(id: String) -> Dictionary:
 		out[entry[0]]={"value":value*float(entry[2]),"unit":entry[1],"category":entry[3],"source":str(row[i])}
 	if out.has("Conductivity") and float(out.Conductivity.value)>0.0:
 		out.Resistivity={"value":1.0/float(out.Conductivity.value),"unit":"Ω·m","category":"electrical","source":"Reciprocal of representative conductivity; "+str(row[4])}
+	_properties[id]=out.duplicate(true)
 	return out
 
 ## Cached, material-specific seamless texture assets; no runtime noise generation.
@@ -220,6 +236,17 @@ static func texture(id: String) -> Texture2D:
 	_textures[id]=result
 	return result
 
+static func normal_texture(id: String) -> Texture2D:
+	if _normals.has(id):return _normals[id]
+	var image:=source_image(id)
+	if image==null or image.is_empty():return null
+	image.convert(Image.FORMAT_RGBA8)
+	image.bump_map_to_normal_map(1.2)
+	image.generate_mipmaps()
+	var result:=ImageTexture.create_from_image(image)
+	_normals[id]=result
+	return result
+
 static func surface(id: String) -> StandardMaterial3D:
 	if _surfaces.has(id):return _surfaces[id]
 	var data:=info(id)
@@ -227,7 +254,7 @@ static func surface(id: String) -> StandardMaterial3D:
 	if data.is_empty():return result
 	result.albedo_texture=texture(id)
 	result.uv1_triplanar=true
-	var repetitions: float=6.0 if str(data.category)=="Wood" else 18.0
+	var repetitions: float=6.0 if str(data.category)=="Wood" else 9.0
 	if id in ["carbon_fiber","fiberglass","concrete","cork"]:repetitions=10.0
 	result.uv1_scale=Vector3.ONE*repetitions
 	result.roughness=0.82
@@ -241,6 +268,10 @@ static func surface(id: String) -> StandardMaterial3D:
 	var finishes: Dictionary={"steel":[.88,.36],"stainless_steel":[.92,.2],"aluminum":[.86,.48],"iron":[.68,.69],"cast_iron":[.42,.88],"copper":[.82,.32],"brass":[.77,.27],"bronze":[.65,.55],"titanium":[.85,.38],"zinc":[.63,.67],"tin":[.83,.25],"nickel":[.93,.18],"lead":[.5,.76],"abs":[0.0,.67],"pvc":[0.0,.48],"acrylic":[0.0,.18],"polycarbonate":[0.0,.3],"nylon":[0.0,.78],"polyethylene":[0.0,.52],"polypropylene":[0.0,.42],"ptfe":[0.0,.65],"silicone":[0.0,.79],"rubber":[0.0,.96]}
 	if finishes.has(id):
 		result.metallic=float(finishes[id][0]);result.roughness=float(finishes[id][1])
+	if id not in ["glass","acrylic","polycarbonate","ptfe","nickel","tin"]:
+		result.normal_texture=normal_texture(id)
+		result.normal_enabled=result.normal_texture!=null
+		result.normal_scale=.18 if str(data.category)=="Metals" else .38
 	if id=="glass":
 		result.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		result.albedo_color=Color(1,1,1,0.36)

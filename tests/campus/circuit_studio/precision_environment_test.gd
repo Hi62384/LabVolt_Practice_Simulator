@@ -38,6 +38,18 @@ func _init() -> void:call_deferred("run")
 
 func run() -> void:
 	var runtime:=R.new()
+	var manual:=P.empty("Manual force")
+	var block:=P.block("softwood",Vector3(0,.1,0),Vector3(.1,.1,.1))
+	var input:=M.component("physical_input",Vector3(0,.17,0))
+	manual.parts=[block,input];manual.joints=[{"a":block.id,"b":input.id,"kind":"fixed"}];manual.simulation={"fixed":false,"gravity":0.0};manual=P.with_contacts(manual)
+	var manual_error:=runtime.configure(manual)
+	check(manual_error.is_empty(),"Configure invisible physical input: "+manual_error)
+	if manual_error.is_empty():
+		check(not runtime.set_input(input.id,{"grab_target":[NAN,0,0]}),"Reject nonfinite grab target")
+		check(runtime.set_input(input.id,{"grab_target":[.2,.17,0.0]}),"Accept a bounded manual grab")
+		for step in 25:runtime.advance(.01)
+		check(P.center(runtime.snapshot().parts[0]).x>.005,"Grab applies force to attached free body")
+		check(runtime.set_input(input.id,{"grab_release":true}),"Release physical grab")
 	var pinion:=M.component("spur_gear",Vector3(0,.2,0));pinion.parameters.teeth=12;pinion=M.normalize(pinion)
 	var gear:=M.component("spur_gear",Vector3(.036,.2,0))
 	var draft:=P.empty("Loose gear")

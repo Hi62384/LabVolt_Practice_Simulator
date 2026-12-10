@@ -91,12 +91,17 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		var bounds:=_bounds(body,poses)
 		body.rest_bounds=bounds;body.bounds=bounds;body.kernel_index=_simple_bodies.size()
 		var coefficient:=1.0
-		for id in body.members:coefficient=minf(coefficient,friction(parts[id]))
+		var rebound:=1.0
+		for id in body.members:
+			if parts[id].type=="physical_input":continue
+			coefficient=minf(coefficient,friction(parts[id]))
+			rebound=minf(rebound,Materials.restitution(str(parts[id].material)))
 		body.friction=coefficient
+		body.restitution=rebound
 		body.yaw_drag=coefficient*float(body.mass)*Vector2(bounds.size.x,bounds.size.z).length()*0.25/float(body.yaw_inertia)
 		_simple_bodies.append(body)
 		var center:=bounds.get_center()
-		config.append_array(PackedFloat64Array([1.0 if body.fixed else 0.0,coefficient,bounds.position.y,body.center.x,body.center.z,center.x,center.y,center.z,bounds.size.x*0.5,bounds.size.y*0.5,bounds.size.z*0.5,body.yaw_drag]))
+		config.append_array(PackedFloat64Array([1.0 if body.fixed else 0.0,coefficient,bounds.position.y,body.center.x,body.center.z,center.x,center.y,center.z,bounds.size.x*0.5,bounds.size.y*0.5,bounds.size.z*0.5,body.yaw_drag,rebound]))
 		for _i in 15:state.append(0.0)
 	if ClassDB.class_exists("CSharpScript") and not _simple_bodies.is_empty():
 		var script: Variant=load("res://scripts/electronics/PrecisionEnvironmentKernel.cs")
@@ -240,12 +245,12 @@ func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
 	if float(body.offset.y)+float(body.rest_bounds.position.y)<=floor_height:
 		body.offset.y=floor_height-float(body.rest_bounds.position.y)
 		var normal_speed:=maxf(gravity*dt,-float(body.velocity.y))
-		body.velocity.y=0.0
+		body.velocity.y=-float(body.velocity.y)*float(body.restitution) if body.velocity.y<-.4 else 0.0
 		var planar:=Vector2(body.velocity.x,body.velocity.z)
 		var next:=planar.move_toward(Vector2.ZERO,float(body.friction)*normal_speed)
 		body.velocity.x=next.x;body.velocity.z=next.y
 		body.yaw_velocity=move_toward(float(body.yaw_velocity),0.0,float(body.yaw_drag)*normal_speed)
-		body.sleeping=absf(body.velocity.x)+absf(body.velocity.z)+absf(float(body.yaw_velocity))<1e-9
+		body.sleeping=body.velocity.length()+absf(float(body.yaw_velocity))<1e-9
 	else:body.sleeping=false
 	body.bounds=body_transform(body)*body.rest_bounds
 
@@ -486,7 +491,8 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 		var denominator:=inverse_mass+normal_lever*normal_lever*rotor_inverse
 		var normal_impulse:=0.0
 		if denominator>1e-12 and normal_speed<0.0:
-			normal_impulse=-normal_speed/denominator
+			var rebound: float=Materials.restitution(str(parts[id].material)) if normal_speed<-.4 and not body.fixed and owner.is_empty() else 0.0
+			normal_impulse=-(1.0+rebound)*normal_speed/denominator
 			if not body.fixed:body.velocity.y+=normal_impulse*inverse_mass
 			if not owner.is_empty():mechanism.apply_impulse(owner,normal_lever*normal_impulse)
 		normal_budget+=normal_impulse

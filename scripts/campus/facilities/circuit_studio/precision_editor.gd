@@ -891,9 +891,9 @@ func _refresh_inspector() -> void:
 	tabs.name="ComponentInspectorTabs"
 	tabs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	root_inspector.add_child(tabs)
-	var property_panel:=VBoxContainer.new();property_panel.name="Properties";tabs.add_child(property_panel)
-	var material_panel:=VBoxContainer.new();material_panel.name="Materials";tabs.add_child(material_panel)
-	var connection_panel:=VBoxContainer.new();connection_panel.name="Connections";tabs.add_child(connection_panel)
+	var property_panel:=VBoxContainer.new();property_panel.name="Props";tabs.add_child(property_panel)
+	var material_panel:=VBoxContainer.new();material_panel.name="Material";tabs.add_child(material_panel)
+	var connection_panel:=VBoxContainer.new();connection_panel.name="Links";tabs.add_child(connection_panel)
 	inspector=property_panel
 	var transform:=_inspector_section(inspector,"Transform","inspector.transform","move",true)
 	var table:=GridContainer.new()
@@ -1007,6 +1007,7 @@ func _show_material_details(id: String) -> void:
 	_compact_stat(properties,"Density",_quantity(float(info.density),"kg/m³"),"Mass per cubic metre; determines mass and inertia.")
 	_compact_stat(properties,"Cost","$"+str(info.cost_per_m3)+"/m³","Workshop material price per cubic metre.")
 	_compact_stat(properties,"Friction",_display_number(M.friction(id)),"Coefficient of friction; higher means more resistance to sliding.")
+	_compact_stat(properties,"Rebound",_display_number(M.restitution(id)),"Approximate fraction of impact speed retained after a hard floor impact.")
 	var reference:=M.representative_properties(id)
 	if reference.is_empty():return
 	var header:=_inspector_section(inspector,"Reference only","material.reference","other",false)
@@ -1287,7 +1288,7 @@ func _numeric_input(number: LineEdit,key: String,step: float,minimum: float,maxi
 		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			if number.get_meta("numeric_pending",false) or event.double_click or not number.text.is_valid_float():return
+			if number.get_meta("numeric_pending",false) or event.double_click or not number.text.is_valid_float():numeric_drag.clear();return
 			var stored: Variant=_field_value(key)
 			var exact: float=float(stored)*float(numeric_fields.get(key,{}).get("scale",1.0)) if stored is float or stored is int else float(number.text)
 			numeric_drag={"key":key,"start_x":event.position.x,"value":exact,"active":false}

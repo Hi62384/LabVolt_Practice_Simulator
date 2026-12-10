@@ -141,6 +141,15 @@ func _run() -> void:
 	_check(not edge.is_empty() and is_equal_approx(absf(float(edge.ratio)),0.05),"Two-start worm to forty-tooth wheel reduction")
 	var rack:=_part("rack")
 	_check(M.engagement(rack,_part("rack")).is_empty(),"rack versus rack terminates without recursive engagement")
+	var rack_mesh:=Art.mesh(rack)
+	for n in 40:
+		var other:=rack.duplicate(true);other.parameters.mass=.1+float(n)*.01
+		_check(Art.mesh(other)==rack_mesh,"Rack geometry cache ignores nongeometry properties")
+	var rack_many: Array=[]
+	for n in 40:rack_many.append(_part("rack",Vector3(float(n)*.04,.2,0)))
+	var rack_started:=Time.get_ticks_msec()
+	var rack_connections:=M.connections(rack_many)
+	_check(rack_connections.edges.is_empty() and Time.get_ticks_msec()-rack_started<3000,"Forty nearby racks never recursively mesh")
 	var rack_pinion:=_part("spur_gear",Vector3(0,0.216,0),{"teeth":12})
 	rack_pinion.rotation=[90,0,0]
 	edge=M.engagement(rack_pinion,rack)

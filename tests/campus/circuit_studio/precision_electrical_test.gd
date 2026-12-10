@@ -202,6 +202,10 @@ func run() -> void:
 	var open_wire: Dictionary=runtime.snapshot().wire_measurements[wire_overload.wires[0].id]
 	check(open_wire.failed and absf(float(runtime.snapshot().measurements[small_load.id].current))<1e-7,"overheated wire opens the actual circuit")
 	var thermal=preload("res://scripts/campus/facilities/circuit_studio/precision_damage.gd")
+	var overloaded_led:=E.make_part("led")
+	var led_limits: Dictionary=thermal.limits(overloaded_led,E.entry(overloaded_led))
+	var extreme: Dictionary=thermal.advance(thermal.initial(),led_limits,524.0,1.0,.001)
+	check(extreme.failed and extreme.health==0.0 and float(extreme.temperature)>20.0,"524 W exceeds normal LED ratings and causes immediate electrical failure")
 	var cap_model:=E.make_part("passive_supercap_10e-1")
 	var cap_limits: Dictionary=thermal.limits(cap_model,E.entry(cap_model))
 	var cap_state: Dictionary=thermal.advance(thermal.initial(),cap_limits,5.0,0.0,.5)

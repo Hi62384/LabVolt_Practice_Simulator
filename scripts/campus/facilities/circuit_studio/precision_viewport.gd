@@ -1106,6 +1106,7 @@ func _gui_input(event: InputEvent) -> void:
 								if not hit.is_empty():
 									var parent: Dictionary=_part(hit.id)
 									var joint_kind: String="rotor" if parent.type in ["shaft","rotor","hinge","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear"] else "fixed"
+									if not candidate.has("joints"):candidate.joints=[]
 									candidate.joints.append({"a":hit.id,"b":part.id,"kind":joint_kind})
 							candidate.parts.append(part)
 							_clear_ghost()
