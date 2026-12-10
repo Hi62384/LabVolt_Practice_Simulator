@@ -193,7 +193,7 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 					"right":delta.x=half.x+gap
 					"top":delta.y=-half.y-gap
 					"bottom":delta.y=half.y+gap
-				if relation=="inside" and (extent.x>target.size.x+.001 or extent.y>target.size.y+.001):return _fail(record.field,"Contained part exceeds its container; preserve intended dimensions or correct the constraint.")
+				if relation=="inside" and target.raw.shape!="group" and (extent.x>target.size.x+.001 or extent.y>target.size.y+.001):return _fail(record.field,"Contained part exceeds its container; preserve intended dimensions or correct the constraint.")
 				# Physical attachments use the target's local axes and inherit its
 				# rotation. Beside/above/below are initial presentation placement.
 				if relation in ["inside","around","attach"]:
@@ -804,7 +804,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 						if object.has("pivot") or not records.has(action.to) or not records[action.to].has("absolute_center") or not str(record.parent_key).is_empty():return _fail("beats[%d].move"%i,"Move-to needs a root part and an existing fixed physical target.")
 						var destination: Dictionary=records[action.to]
 						var dest_object: Dictionary=by_id[destination.id]
-						if not str(destination.parent_key).is_empty() or not dest_object.get("tracks",{}).is_empty():return _fail("beats[%d].move"%i,"A moving/attached destination requires an explicit dependent motion model.")
+						if not str(destination.parent_key).is_empty() or dest_object.has("follow") or dest_object.has("anchor") or ["x","y","scale","rotation"].any(func(channel):return dest_object.get("tracks",{}).has(channel) or dest_object.get("bindings",{}).has(channel)) or actions.any(func(other):return other is Dictionary and str(other.get("target",""))==str(action.to) and other.get("op") in ["move","approach","rotate","hinge","follow","scale","expand","compress"]):return _fail("beats[%d].move"%i,"A moving/attached destination requires an explicit dependent motion model.")
 						var origin:=Vector2(_current(object,"x"),_current(object,"y"))
 						var endpoint: Vector2=destination.absolute_center
 						if op=="approach":

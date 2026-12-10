@@ -160,6 +160,82 @@ static func _try(plan: Dictionary,script: String,accept: Callable) -> Dictionary
 		return {}
 	return {"compiled":built}
 
+## A changing transmission is recovered as discrete, physically fixed
+## configurations. The belt never stretches to fake a gear change. The
+## result remains an unapproved preview and retains the spoken comparison.
+static func _fixed_transmission(source: Dictionary,beat: Dictionary,scales: Dictionary) -> Dictionary:
+	var plan:=source.duplicate(true)
+	var catalog:=_catalog(plan)
+	var links:=_links(plan)
+	var belts: Array=links.filter(func(link):return link.get("route","")=="belt")
+	if belts.is_empty():return {"source":source,"beat":beat,"notes":[]}
+	var next:=beat.duplicate(true)
+	var notes: Array=[]
+	var actions: Array=next.get("actions",[]) if next.get("actions",[]) is Array else []
+	var retained: Array=[]
+	for action in actions:
+		var id: String=str(action.get("target","")) if action is Dictionary else ""
+		var factor: Variant=action.get("factor") if action is Dictionary else null
+		if action is Dictionary and action.get("op") in ["expand","compress","scale"] and catalog.has(id) and belts.any(func(link):return link.from==id or link.to==id) and (factor is float or factor is int) and float(factor)>=.1 and float(factor)<=4.:
+			var total: float=float(scales.get(id,1.))*float(factor)
+			var row: Dictionary=catalog[id]
+			var dimensions: Variant=row.get("size",[1.5,1.5])
+			var relative: Variant=row.get("relative_size")
+			var valid: bool=total>=.1 and total<=4.
+			if relative is float or relative is int:valid=valid and float(relative)*total>=.03 and float(relative)*total<=2.
+			elif dimensions is Array and dimensions.size()==2 and (dimensions[0] is float or dimensions[0] is int) and (dimensions[1] is float or dimensions[1] is int):valid=valid and float(dimensions[0])*total>=.06 and float(dimensions[0])*total<=6. and float(dimensions[1])*total>=.06 and float(dimensions[1])*total<=6.
+			else:valid=false
+			if valid:
+				scales[id]=total
+				notes.append("Gear change shown as a new fixed-size transmission, not a continuously stretching belt.")
+				continue
+		retained.append(action)
+	for id in scales:
+		if not catalog.has(id):continue
+		var row: Dictionary=catalog[id]
+		var factor: float=float(scales[id])
+		if row.get("relative_size") is float or row.get("relative_size") is int:row.relative_size=float(row.relative_size)*factor
+		else:
+			var dimensions: Array=row.get("size",[1.5,1.5])
+			row.size=[float(dimensions[0])*factor,float(dimensions[1])*factor]
+	# Select a single explicitly actuated alternate transmission. Competing
+	# direct rotations are reconciled only when the authored ratio agrees
+	# with the declared sizes, or sizes were not authored at all.
+	var rotates: Dictionary={}
+	for action in retained:
+		if action is Dictionary and action.get("op") in ["rotate","hinge"] and action.get("target") is String and (action.get("by") is float or action.get("by") is int):rotates[action.target]=float(action.by)
+	var active: Array=belts.filter(func(link):return rotates.has(link.from) and rotates.has(link.to))
+	if belts.size()>1 and active.size()==1:
+		var belt: Dictionary=active[0]
+		var driver: Dictionary=catalog.get(belt.from,{})
+		var driven: Dictionary=catalog.get(belt.to,{})
+		if not driver.is_empty() and not driven.is_empty() and not driver.has("size") and not driver.has("relative_size") and not driven.has("size") and not driven.has("relative_size") and absf(float(rotates[belt.to]))>.001:
+			var ratio: float=float(rotates[belt.from])/float(rotates[belt.to])
+			if ratio>=.1 and ratio<=4.:
+				driver.size=[1.5,1.5];driven.size=[1.5*ratio,1.5*ratio]
+				retained=retained.filter(func(action):return not (action is Dictionary and action.get("op") in ["rotate","hinge"] and str(action.get("target",""))==str(belt.to)))
+				plan.links=links.filter(func(link):return link.get("route","")!="belt" or link==belt)
+				belts=[belt]
+				notes.append("Selected the authored active sprocket; its fixed radius ratio follows the stated rotations.")
+	if belts.size()==1:
+		var belt: Dictionary=belts[0]
+		var ids:=_ids_for_beat(next)
+		if belt.from in ids or belt.to in ids:
+			var aliases: Array=plan.objects.filter(func(row):return row is Dictionary and row.get("shape") in ["path","line"] and row.get("id") is String and (str(row.id)=="chain" or (str(row.id).begins_with("chain_") and row.id in ids)))
+			if aliases.size()==1 and not belt.has("id"):
+				var chain: Dictionary=aliases[0]
+				if not retained.any(func(action):return action is Dictionary and str(action.get("target",""))==str(chain.id)):
+					belt.id=chain.id
+					if chain.get("label") is String:belt.label=chain.label
+					plan.objects.erase(chain)
+					notes.append("Chain artwork is reconstructed from its actual fixed sprocket connection.")
+			# Ensure the driven mechanism keeps the driver in the isolated view.
+			var focus: Array=_strings(next.get("focus",[]))
+			_add_id(focus,belt.from);_add_id(focus,belt.to)
+			next.focus=focus
+	next.actions=retained
+	return {"source":plan,"beat":next,"notes":notes}
+
 static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable(),guard: Callable=Callable()) -> Dictionary:
 	var source: Dictionary=Repair.normalize(raw).source
 	var beats: Variant=source.get("beats",[])
@@ -180,8 +256,11 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 	var available:=0
 	var previous: Array=[]
 	var last_progress: Dictionary={}
+	var gear_scales: Dictionary={}
 	for authored: Dictionary in beats:
-		var beat:=authored.duplicate(true)
+		var configuration:=_fixed_transmission(source,authored,gear_scales)
+		var beat: Dictionary=configuration.beat.duplicate(true)
+		var section_source: Dictionary=configuration.source
 		var ids:=_ids_for_beat(beat)
 		if beat.get("actions") is Array:
 			for action in beat.actions:
@@ -193,10 +272,11 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 		if not ids.is_empty():previous=ids.duplicate()
 		var result: Dictionary={}
 		var notes: Array=["Isolated view: continuous scene state and omitted relationships are not independently approved."]
+		notes.append_array(configuration.notes)
 		if (not guard.is_valid() or bool(guard.call())) and Time.get_ticks_msec()-started<MAX_RECOVERY_MS:
 			# Keep individually valid original actions when a different action
 			# is malformed; do not turn an entire mechanism into a still image.
-			var intact:=_candidate(source,beat,ids,false,true)
+			var intact:=_candidate(section_source,beat,ids,false,true)
 			if not intact.is_empty():
 				result=_try(intact,str(beat.say),accept)
 				if result.is_empty() and intact.beats[0].get("actions",[]).size()>1:
@@ -213,14 +293,14 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 				if not result.is_empty():break
 				var independent: bool=pass_index==2
 				var names: Array=ids.slice(0,4) if independent else ids
-				result=_try(_candidate(source,beat,names,independent,pass_index==0),str(beat.say),accept)
+				result=_try(_candidate(section_source,beat,names,independent,pass_index==0),str(beat.say),accept)
 				if not result.is_empty():
 					if pass_index>0:notes.append("This inspection omits actions that could not be safely reconstructed.")
 					break
 			if result.is_empty():
 				for id in ids:
 					if not catalog.has(id):continue
-					result=_try(_candidate(source,beat,[id],true,false),str(beat.say),accept)
+					result=_try(_candidate(section_source,beat,[id],true,false),str(beat.say),accept)
 					if not result.is_empty():
 						notes.append("Only the named valid part "+str(id)+" could be reconstructed; additional parts or motion are missing.")
 						break

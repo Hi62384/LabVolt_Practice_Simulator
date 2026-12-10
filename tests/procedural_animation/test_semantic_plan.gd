@@ -567,6 +567,12 @@ func test_recorded_provider_plans() -> void:
 		print("RECORDED_PLAN "+JSON.stringify({"title":plan.title,"kind":recovered.get("kind"),"available":recovered.get("available",0),"planned":recovered.get("scenes",[]).size(),"complete":recovered.get("complete",false)}))
 	check(complete==8,"Every recorded narration has playable artwork throughout")
 	for fixture: Dictionary in cases:
+		var plan: Dictionary=fixture.plan
+		if "hand pump" in str(plan.title).to_lower() or "moon phases" in str(plan.title).to_lower():
+			var built:=Semantic.compile(plan)
+			check(built.get("ok",false),plan.title+": authored motion compiles without replacing the story")
+			if built.get("ok",false):check(built.receipt.source_normalizations.size()>0,plan.title+": explicit normalization receipt retained")
+	for fixture: Dictionary in cases:
 		var retry: Dictionary=fixture.get("retry_reply",{})
 		if not retry.get("beats") is Array:continue
 		var script: String=" ".join(retry.beats.map(func(beat):return str(beat.say)))

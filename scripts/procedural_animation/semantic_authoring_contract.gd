@@ -142,6 +142,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 	var beats: Variant=source.get("beats",[])
 	if not beats is Array:return
 	_assembly_details(objects,by_name,beats,links if links is Array else [],changes)
+	if links is Array:_switch_inlet_flow(objects,by_name,beats,links,changes)
 	for index in beats.size():
 		var beat: Variant=beats[index]
 		if not beat is Dictionary:continue
@@ -256,7 +257,73 @@ static func _route_aliases(source: Dictionary,objects: Array,by_name: Dictionary
 			row.erase("inside");row.erase("relative_size")
 			_note(changes,"objects."+str(row.id)+".inside","route_supplies_position",old,null)
 
+## Separate inlet and outlet carrier fields rather than teleporting particles
+## across valves. Only an explicitly named and uniquely connected inlet is
+## sufficient to resolve this shorthand. Never invent a missing connection.
+static func _switch_inlet_flow(objects: Array,by_name: Dictionary,beats: Array,links: Array,changes: Array) -> void:
+	var switched: Dictionary={}
+	for beat in beats:
+		if not beat is Dictionary or not beat.get("actions") is Array or not beat.get("show",[]) is Array or not beat.get("hide",[]) is Array:continue
+		var switched_now: Array=[]
+		for action in beat.actions:
+			if not action is Dictionary or action.get("op") not in ["move"] or not action.get("target") is String or not action.get("to") is String:continue
+			var original: Variant=by_name.get(action.target,{})
+			if not original is Dictionary or original.get("shape") not in ["particles"] or original.get("carrier","packet") not in ["particle"] or original.get("motion","flow") not in ["flow"] or not original.get("route") is String or original.has("bindings") or original.has("quantity"):continue
+			var destination: String=action.to
+			var candidates: Array=[]
+			for link in links:
+				if not link is Dictionary or link.get("route","straight") not in ["straight","horizontal_first","vertical_first"]:continue
+				var other: Variant=link.get("from") if str(link.get("to"))==destination else link.get("to") if str(link.get("from"))==destination else null
+				if other is String and by_name.has(other) and by_name[other].get("shape")=="valve" and _name(by_name[other]).begins_with("inlet "):candidates.append(link)
+			if candidates.size()!=1:continue
+			var link: Dictionary=candidates[0]
+			var clone_id: String=str(original.id)+"_inlet"
+			if by_name.has(clone_id) or objects.size()>=24:continue
+			var route_id: String=str(link.get("id","inlet_"+destination))
+			if by_name.has(route_id) or links.any(func(row):return row is Dictionary and row!=link and str(row.get("id",""))==route_id):continue
+			if str(link.get("from"))==destination:
+				var previous: Variant=link.from
+				link.from=link.to;link.to=previous
+				var a: Variant=link.get("from_socket");var b: Variant=link.get("to_socket")
+				link.erase("from_socket");link.erase("to_socket")
+				if a!=null:link.to_socket=a
+				if b!=null:link.from_socket=b
+			link.id=route_id
+			var clone: Dictionary=original.duplicate(true)
+			clone.id=clone_id;clone.route=route_id
+			for key in RELATIONS+["relative_size","overlap"]:clone.erase(key)
+			objects.append(clone);by_name[clone_id]=clone
+			switched[original.id]=clone_id;switched_now.append(original.id)
+			action.clear();action.merge({"op":"flow","target":clone_id,"path":route_id})
+			for key in ["focus","show"]:
+				if beat.get(key) is Array:
+					var values: Array=beat[key]
+					for index in values.size():
+						if values[index]==original.id:values[index]=clone_id
+			if beat.get("annotations") is Array:
+				for annotation in beat.annotations:
+					if annotation is Dictionary and str(annotation.get("target",""))==str(original.id):annotation.target=clone_id
+			var show: Array=beat.get("show",[]);var hide: Array=beat.get("hide",[])
+			if clone_id not in show:show.append(clone_id)
+			if original.id not in hide:hide.append(original.id)
+			beat.show=show;beat.hide=hide
+			_note(changes,"beats.actions","separate_inlet_carriers_on_declared_route",original.id,clone_id)
+		for original_id in switched:
+			if original_id in switched_now or original_id not in beat.get("focus",[]):continue
+			# Subsequent outlet-focused narration restores the outlet field.
+			var show: Array=beat.get("show",[]);var hide: Array=beat.get("hide",[])
+			if original_id not in show:show.append(original_id)
+			if switched[original_id] not in hide:hide.append(switched[original_id])
+			beat.show=show;beat.hide=hide
+
 static func _assembly_details(objects: Array,by_name: Dictionary,beats: Array,links: Array,changes: Array) -> void:
+	# An observer on a planet is a surface marker, not another celestial body.
+	for row in objects:
+		if not row is Dictionary or _name(row)!="observer" or row.get("shape") not in ["ellipse","sphere"] or row.has("size") or row.has("relative_size") or not row.get("attach") is String:continue
+		var planet: Variant=by_name.get(row.attach,{})
+		if planet is Dictionary and planet.get("shape")=="planet":
+			row.relative_size=.08
+			_note(changes,"objects."+str(row.id)+".relative_size","schematic_observer_surface_marker",null,.08)
 	# A dial's named needle turns about its hub, not around a detached line.
 	var gauges: Array=objects.filter(func(row):return row is Dictionary and row.get("shape") in ["gauge"])
 	for row in objects:
