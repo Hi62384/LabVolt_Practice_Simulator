@@ -299,7 +299,15 @@ public partial class CampusPrintRenderer : RefCounted
                 Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.ProgramFilesX86), "LibreOffice", "program", "soffice.exe") }
             : new[] { "/usr/bin/libreoffice", "/usr/bin/soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice" };
         foreach (string candidate in candidates)
-            if (Path.IsPathFullyQualified(candidate) && File.Exists(candidate)) return candidate;
+        {
+            if (!Path.IsPathFullyQualified(candidate)) continue;
+            if (OperatingSystem.IsWindows())
+            {
+                string console = Path.ChangeExtension(candidate, ".com");
+                if (File.Exists(console)) return console;
+            }
+            if (File.Exists(candidate)) return candidate;
+        }
         return "";
     }
 

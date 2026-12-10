@@ -123,7 +123,7 @@ func _build_panel() -> void:
 	heading=Label.new();heading.add_theme_font_size_override("font_size",24);heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(heading)
 	var close := Button.new();close.text="Close";header.add_child(close);close.pressed.connect(close_panel)
 	var description := Label.new()
-	description.text="Print a local document as a single paper with multiple pages.\nPDFs, Word documents, office files, images and text are supported.\nYour original file and rendered pages are kept on this computer."
+	description.text="Print a local document as a single paper with multiple pages.\nPDFs, Office documents, images and text are supported.\nPrint content stays on this computer; Office layout needs LibreOffice."
 	column.add_child(description)
 	print_button=Button.new();print_button.text="Browse computer and print";column.add_child(print_button);print_button.pressed.connect(_browse)
 	cancel_button=Button.new();cancel_button.text="Cancel print job";column.add_child(cancel_button);cancel_button.pressed.connect(func():renderer.Cancel();status.text="Cancelling print job…")
@@ -215,7 +215,10 @@ func _paper_updated() -> void:
 			if Store.remember(_profile(),paper):saved_revisions[key]=int(paper.revision)
 		if uid==pending_uid:
 			pending_uid=""
-			if panel_open():status.text="Collected %d pages. Open the paper from your hotbar. %s"%[paper.project.guide_pages.size(),"This printout is also saved for later."]
+			if panel_open():
+				var document := Store.read(_profile(),uid)
+				status.text="Collected %d pages. Open the paper from your hotbar. Saved for later."%paper.project.guide_pages.size()
+				if document.get("mode")=="text":status.text+=" Text-only layout."
 			_update_buttons()
 
 func _update_buttons() -> void:

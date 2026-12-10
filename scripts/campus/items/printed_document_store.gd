@@ -56,6 +56,7 @@ static func commit(identity: String, uid: String, title: String, count: int, mod
 	if DirAccess.rename_absolute(path+"/manifest.tmp",path+"/manifest.cfg")!=OK:return false
 	var saved := read(identity,uid)
 	if saved.is_empty():return false
+	if title_cache.size()>=256:title_cache.clear()
 	title_cache[identity+":"+uid]=saved.title
 	return true
 

@@ -1,0 +1,72 @@
+name: Printer room regressions
+on:
+  push:
+    branches: [feature/printer-room-import]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: printer-room-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  printer-room:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build Godot Mono project
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-printer"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v4.5.1-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          $godot = "$engineDir/$engine/$($engine)_console.exe"
+          "GODOT=$godot" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/printer-logs" | Out-Null
+          & $godot --headless --path . --import --log-file "$env:RUNNER_TEMP/printer-logs/import.log"
+          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          if (Select-String -Path "$env:RUNNER_TEMP/printer-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Verify printer conversion, paper rendering and campus geometry
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, tempfile
+          logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "printer-logs"
+          tests = [
+              ("printer", "res://tests/campus/printer_room/test_print_room.gd", "PRINTER_TESTS"),
+              ("campus", "res://tests/campus/world/world_tests.gd", "WORLD_TESTS"),
+          ]
+          failed = []
+          for name, script, marker in tests:
+              with tempfile.TemporaryDirectory(prefix="printer-test-") as data:
+                  env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, XDG_DATA_HOME=data)
+                  env.pop("OPENAI_API_KEY", None)
+                  p = subprocess.run([env["GODOT"], "--headless", "--path", ".", "--script", script],
+                      env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                      encoding="utf-8", errors="replace", timeout=240)
+                  (logs / (name + ".log")).write_text(p.stdout, encoding="utf-8")
+                  print(p.stdout[-16000:])
+                  if p.returncode or marker not in p.stdout or "failures=0" not in p.stdout or any(s in p.stdout for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed")):
+                      failed.append(name)
+          assert not failed, failed
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Printer/campus regression failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: printer-room-logs
+          path: ${{ runner.temp }}/printer-logs
+          if-no-files-found: warn

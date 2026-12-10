@@ -78,7 +78,7 @@ func run() -> void:
 		var fraction: PackedFloat32Array=physics.cast_motion(query)
 		check(fraction[0]>.99,"walkable door "+str(room.id))
 	# Continuous ground hall and upper bypass are clear of solid walls.
-	for segment in [[Vector3(14.5,.9,-18),Vector3(0,0,83)],[Vector3(14.5,5.9,-3),Vector3(0,0,97)]]:
+	for segment in [[Vector3(14.5,.9,-18),Vector3(0,0,83)],[Vector3(14.5,.9,65),Vector3(0,0,14)],[Vector3(14.5,5.9,-3),Vector3(0,0,97)]]:
 		var query := PhysicsShapeQueryParameters3D.new()
 		query.shape=capsule
 		query.transform=Transform3D(Basis.IDENTITY,segment[0])
