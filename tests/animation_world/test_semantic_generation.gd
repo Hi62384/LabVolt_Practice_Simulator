@@ -12,11 +12,17 @@ class Fixture extends Node:
 	var targeted:=false
 	var patched:=false
 	var reviews:=0
+	var particle_case:=false
 	func ready_for_class() -> bool:return true
 	func respond_lecture_content(prompt: String,_timeout: float,_output_limit: int,purpose: String,_guard: Callable) -> Dictionary:
 		purposes.append(purpose);prompts.append(prompt)
 		if fail_primary:return {"ok":false,"error":"Synthetic provider unavailable","retryable":false}
 		if purpose=="teaching_content":
+			if particle_case:
+				if prompt.begins_with("Repair only"):
+					patched=true
+					return {"ok":true,"text":JSON.stringify({"semantic_patch":[{"section":"object","id":"mobile","field":"carrier","value":"electrons"}]})}
+				return {"ok":true,"text":JSON.stringify({"title":"Mobile electrons","objects":[{"id":"wire","shape":"path","size":[5,.3],"points":[[-2.5,0],[2.5,0]]},{"id":"mobile","shape":"particles","route":"wire","carrier":"unsupported","motion":"flow","count":12}],"beats":[{"say":"Mobile electrons are represented moving along the conducting path.","focus":["wire","mobile"],"intent":"continuous"}]})}
 			if targeted and prompt.begins_with("Repair only"):
 				patched=true
 				return {"ok":true,"text":JSON.stringify({"semantic_patch":[{"section":"object","id":"nucleus","field":"relative_size","value":.4}]})}
@@ -73,7 +79,14 @@ func run() -> void:
 	check(result.get("ok",false),"Fresh independent fixture approval admits the corrected semantic source")
 	source_map=result.get("diagnostics",{}).get("semantic_compilation",{}).get("object_source_map",[])
 	check(source_map.any(func(row):return row.semantic_name=="nucleus" and row.body=="o2_b1"),"Approved corrected candidate retains its named drawable mapping")
-	fixture.purposes.clear();fixture.fail_primary=true
+	fixture.purposes.clear();fixture.targeted=false;fixture.patched=false;fixture.particle_case=true
+	result=await Generation.generate(fixture,"Mobile electrons are represented moving along the conducting path.","segment",guard,Callable(),{"semantic_authoring":true})
+	check(fixture.patched and fixture.purposes.count("teaching_content")==2 and fixture.purposes.count("segment_review")==1,"An unsupported carrier receives exactly one scoped compile repair and independent review")
+	var attempts: Array=result.get("diagnostics",{}).get("semantic_compile_attempts",[])
+	check(attempts.size()==2 and attempts[0].get("field")=="objects[1].carrier" and attempts[1].get("ok",false),"Repair diagnostics retain exact bad field and successful recompilation")
+	check(result.get("playable_preview",false),"Repaired carrier remains playable even if independent review rejects approval")
+	check(result.get("diagnostics",{}).get("semantic_source",{}).get("objects",[{},{}])[1].get("carrier")=="electron","Scoped repair canonicalizes the replacement alias")
+	fixture.purposes.clear();fixture.particle_case=false;fixture.fail_primary=true
 	result=await Generation.generate(fixture,"Explain an atom.","topic",guard,Callable(),{"semantic_authoring":true})
 	check(not result.get("ok",false) and fixture.purposes.size()==1,"Provider unavailability is bounded without purchasing a legacy composition")
 	fixture.queue_free()

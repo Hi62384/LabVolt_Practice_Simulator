@@ -6,6 +6,28 @@ const NUMERIC_FIELDS:=["x","y","width","height","rotation","scale","alpha","stro
 const PIXEL_FIELDS:=["x","y","width","height","stroke","font","radius","outline_width","label_padding"]
 const GRAPH_FIELDS:=["function","x_function","x_min","x_max","y_min","y_max","u_min","u_max","x_label","y_label","legend","marker","cursor","cursor_mode","equal_axes","plot_style","data_series","shade","model"]
 
+## One contract shared by semantic source, direct V2 source and manual
+## imports. Only normalize unambiguous names; an ion, proton or unspecified
+## negative charge must never silently become an electron.
+const PARTICLE_CARRIERS:=["particle","packet","electron"]
+const PARTICLE_MOTIONS:=["flow","oscillate","thermal"]
+
+static func particle_alias(field: String,value: Variant) -> Variant:
+	if not value is String:return value
+	var key:=str(value).strip_edges().to_lower().replace("_"," ").replace("-"," ")
+	key=RegEx.create_from_string("\\s+").sub(key," ",true)
+	if field=="carrier":
+		match key:
+			"electron","electrons","free electron","free electrons","conduction electron","conduction electrons":return "electron"
+			"packet","packets","charge packet","charge packets","illustrative charge packet","illustrative charge packets":return "packet"
+			"particle","particles","dot","dots","marker","markers":return "particle"
+	elif field=="motion":
+		match key:
+			"flow","flowing":return "flow"
+			"oscillate","oscillating","oscillation","back and forth","back and forth motion":return "oscillate"
+			"thermal","thermal motion","random thermal motion":return "thermal"
+	return value
+
 static func failure(field: String,message: String,id: String="") -> Dictionary:
 	return {"ok":false,"error":message,"issues":[{"category":"structural","code":"ambiguous_authoring","object_id":id,"field":field,"message":message,"repair_scope":[field]}]}
 
@@ -82,6 +104,14 @@ static func flatten(values: Variant,limit: int,repairs: Array,spatial: bool=fals
 			# Stroke colors have their own conflict-aware normalization. Leave
 			# hex strings to that stage rather than mistaking six digits for ink width.
 			numeric_fields(object,NUMERIC_FIELDS.filter(func(field):return field!="stroke"),repairs,id)
+			if object.get("type")=="particles":
+				for field in ["carrier","motion"]:
+					if not object.has(field):continue
+					var before: Variant=object[field]
+					var canonical: Variant=particle_alias(field,before)
+					if canonical!=before:
+						object[field]=canonical
+						change(repairs,id,field,before,canonical,"particle_vocabulary_alias")
 			if object.get("type")=="graph" and object.get("legend") is Array and object.legend.size()==1 and object.legend[0] is String:
 				var old: Array=object.legend
 				object.legend=old[0]

@@ -9,7 +9,8 @@ const SpatialSemantic=preload("res://scripts/procedural_animation/semantic_spati
 const SemanticLayout=preload("res://scripts/procedural_animation/semantic_layout.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const Mechanical=preload("res://scripts/procedural_animation/semantic_mechanical.gd")
-const VERSION:=10
+const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
+const VERSION:=11
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -121,7 +122,14 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 		if raw.get("pivot","center") not in ["top","bottom","left","right","center"]:return _fail(field+".pivot","Choose a semantic pivot face or center.")
 		if raw.has("drive") and (not raw.drive is Dictionary or not _known(raw.drive,["source","ratio"]) or not _text(raw.drive.get("source"),80) or not Document._number(raw.drive.get("ratio"),-20.,20.) or absf(float(raw.drive.ratio))<.001):return _fail(field+".drive","Dependent rotation needs a source ID and finite nonzero ratio.")
 		if raw.get("side","top") not in ["top","bottom","left","right","center"]:return _fail(field+".side","Choose top, bottom, left, right or center.")
-		if not Geometry.integer(raw.get("count",1),1,20) or raw.get("pattern","grid") not in ["grid","row","radial"]:return _fail(field+".count","Patterns need 1–20 copies and grid, row or radial layout.")
+		if raw.shape=="particles":
+			if not Geometry.integer(raw.get("count",12),1,48):return _fail(field+".count","Particle count must be an integer from 1 to 48.")
+			if raw.get("carrier","packet") not in Authoring.PARTICLE_CARRIERS:return _fail(field+".carrier","Invalid charge carrier for "+str(raw.id)+": use 'electron' for actual electrons, 'packet' for illustrative charge packets, or 'particle' for generic markers. Received "+JSON.stringify(raw.get("carrier")).left(120)+".")
+			var motion: Variant=raw.get("motion","flow" if raw.has("route") else "thermal")
+			if motion not in Authoring.PARTICLE_MOTIONS:return _fail(field+".motion","Particle motion must be flow, oscillate, or thermal.")
+			if not Document._number(raw.get("rate",.22),-5000.,5000.):return _fail(field+".rate","Particle rate must be a finite number in cycles per second.")
+			if raw.has("route") and (not _text(raw.route,80) or motion=="thermal"):return _fail(field+(".motion" if motion=="thermal" else ".route"),"A named route needs flow or oscillate motion and an existing path ID; thermal motion uses an enclosing region.")
+		elif not Geometry.integer(raw.get("count",1),1,20) or raw.get("pattern","grid") not in ["grid","row","radial"]:return _fail(field+".count","Patterns need 1–20 copies and grid, row or radial layout.")
 		if raw.shape in ["group","graph","spatial"] and int(raw.get("count",1))!=1:return _fail(field+".count","Repeat a primitive or procedural profile, not a whole panel or particle field.")
 		if raw.shape=="graph" and not relation.is_empty():return _fail(field,"A graph is an independent supporting panel.")
 		if (raw.has("overlay") or raw.has("legend")) and raw.shape!="graph":return _fail(field,"Overlay and legend belong to graph objects.")
@@ -293,7 +301,7 @@ static func _body(record: Dictionary,id: String,offset: Vector2,ordinal: int) ->
 		"component":
 			body.type="component";body.symbol=raw.get("symbol","");body.erase("fill")
 		"particles":
-			body.type="particles";body.count=raw.get("count",12);body.motion=raw.get("motion","thermal");body.carrier=raw.get("carrier","packet");body.radius=5.;body.rate=raw.get("rate",.22);body.erase("fill")
+			body.type="particles";body.count=raw.get("count",12);body.motion=raw.get("motion","flow" if raw.has("route") else "thermal");body.carrier=raw.get("carrier","packet");body.radius=5.;body.rate=raw.get("rate",.22);body.erase("fill")
 			if body.motion!="thermal" and not raw.has("route"):
 				body.x=offset.x-size.x*.5;body.y=offset.y;body.points=[[0.,0.],[size.x,0.]]
 		"spatial":
@@ -842,14 +850,39 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	if not shared_ranges.ok:return _fail("graphs",str(shared_ranges.get("error","Shared plot range failed.")))
 	var graph_ids: Array=graphs.map(func(name):return records[name].id)
 	var framing:=SemanticLayout.frame(scene,art,graph_ids,beats,records,has_annotations,BEAT_SECONDS,spatial_receipts.keys().map(func(name):return records[name].body_id),spatial_receipts.keys().filter(func(name):return spatial_receipts[name].get("auto_view",false)).map(func(name):return records[name].body_id),graph_planes)
-	if not framing.ok:return framing
+	if not framing.ok:return _source_compile_error(framing,records)
 	var callouts:=SemanticLayout.route_callouts(scene,annotation_targets,records)
 	var normalized:=Document.normalize_authoring_scene(scene)
-	if not normalized.ok:return _fail("scene",str(normalized.get("error","Canonical normalization failed.")))
+	if not normalized.ok:return _source_compile_error(normalized,records)
 	var checked:=Document.compile(normalized.scene)
-	if not checked.ok:return _fail("scene",str(checked.get("error","Canonical validation failed.")))
+	if not checked.ok:return _source_compile_error(checked,records)
 	var layout_check:=SemanticLayout.verify(normalized.scene,records,beats,BEAT_SECONDS,framing)
 	return _slide(source.title,script,beats,normalized.scene,records,{"object_count":normalized.scene.objects.size(),"semantic_objects":raw_objects.size(),"generated_annotations":annotation_count,"automatic_annotations":automatic_labels,"mechanical_transmissions":transmissions.receipts,"framing":framing,"layout_check":layout_check,"callouts":callouts,"normalized_repairs":normalized.get("repairs",[]),"spatial":spatial_receipts,"view_policy":"Beat-local motion envelopes; stable framing across identical visibility states and explicit safe closeup crops."})
+
+## Renderer validation can fail before layout has anything to sample.
+## Translate structured object errors back to their authored field so the
+## next bounded repair request changes that field rather than redrawing
+## unrelated objects. Do not guess a source field for generated-only data.
+static func _source_compile_error(failure: Dictionary,records: Dictionary) -> Dictionary:
+	var issues: Array=failure.get("issues",[])
+	for issue in issues:
+		if not issue is Dictionary:continue
+		var runtime_id: String=str(issue.get("object_id",""))
+		var property: String=str(issue.get("property",issue.get("field",""))).get_slice(".",0)
+		if property=="type":property="shape"
+		for name in records:
+			var record: Dictionary=records[name]
+			if not record.has("field") or not record.get("raw") is Dictionary or runtime_id.is_empty():continue
+			if runtime_id!=record.get("id") and runtime_id!=record.get("body_id"):continue
+			var authored: Dictionary=record.raw
+			if authored.get("shape")=="custom" and authored.get("geometry") is Dictionary and authored.geometry.has(property):property="geometry"
+			if property not in SemanticRepair.OBJECT_FIELDS or not authored.has(property):continue
+			var result:=_fail(str(record.field)+"."+property,str(issue.get("message",failure.get("error","Invalid object field."))))
+			result.issues=issues.duplicate(true)
+			return result
+	var result:=failure.duplicate(true)
+	if not result.has("field"):result.field="scene" if not issues.is_empty() else "layout"
+	return result
 
 ## Infer short part names only when the plan explicitly names/inspects
 ## selected parts. Do not turn arbitrary IDs, graphs, comparisons or a whole
