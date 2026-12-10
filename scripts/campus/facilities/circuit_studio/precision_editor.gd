@@ -50,7 +50,11 @@ var tree: Tree
 var inspector: VBoxContainer
 var status: Label
 var title_field: LineEdit
-var library: VBoxContainer
+var library: Tree
+var library_rebuilding:=false
+var layout_splits: Array[SplitContainer]=[]
+var layout_timer: Timer
+const LAYOUT_PATH="user://precision_editor_layout.cfg"
 var active_buttons: Dictionary={}
 var tree_sync:=false
 var field_sync:=false
@@ -67,10 +71,12 @@ var library_info: Label
 var favorite_button: Button
 var inspector_panel: VBoxContainer
 var assembly_panel: VBoxContainer
-var material_summary: Label
+var material_summary: VBoxContainer
+var material_values: Dictionary={}
 var placement_inspector:=false
-var placement_bar: HFlowContainer
-var placement_metrics: Label
+var placement_bar: HBoxContainer
+var placement_metrics: VBoxContainer
+var placement_values: Dictionary={}
 var tree_menu: PopupMenu
 var assembly_search:=""
 var numeric_fields: Dictionary={}
@@ -104,63 +110,97 @@ func _ready() -> void:
 	add_child(split)
 	var palette:=VBoxContainer.new()
 	palette_panel=palette
-	palette.custom_minimum_size.x=176
+	palette.custom_minimum_size.x=100
+	palette.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	palette.size_flags_stretch_ratio=.21
+	palette.clip_contents=true
 	split.add_child(palette)
-	_label(palette,"COMPONENT LIBRARY")
+	_panel_heading(palette,"COMPONENT LIBRARY")
 	var search:=LineEdit.new()
-	search.placeholder_text="Search components and materials"
+	search.placeholder_text="Search library…"
 	palette.add_child(search)
-	var filter:=OptionButton.new()
-	for label in ["All","Materials","Components","Favorites","Recent"]:filter.add_item(label)
-	palette.add_child(filter)
-	filter.item_selected.connect(func(index):library_filter=filter.get_item_text(index);_fill_library())
-	var scroll:=ScrollContainer.new()
-	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
-	palette.add_child(scroll)
-	library=VBoxContainer.new()
-	library.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	scroll.add_child(library)
+	var filters:=HFlowContainer.new()
+	filters.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	palette.add_child(filters)
+	var filter_group:=ButtonGroup.new()
+	for mode in ["All","Materials","Components","Favorites","Recent"]:
+		var filter:=_button(filters,{"All":"All","Materials":"Materials","Components":"Parts","Favorites":"★","Recent":"Recent"}[mode],_set_library_filter.bind(str(mode)))
+		filter.tooltip_text=mode
+		filter.toggle_mode=true;filter.button_group=filter_group;filter.button_pressed=mode==library_filter
+	library=Tree.new()
+	library.name="ComponentLibraryTree"
+	library.hide_root=true
+	library.select_mode=Tree.SELECT_ROW
+	# Selecting the same component again must also re-enter Place.
+	library.allow_reselect=true
+	library.set_column_clip_content(0,true)
+	library.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	library.custom_minimum_size.y=80
+	palette.add_child(library)
+	library.item_collapsed.connect(func(item):
+		if library_rebuilding:return
+		var key: Variant=item.get_metadata(0)
+		if key is Dictionary:open_categories[str(key.category)]=not item.collapsed)
+	# The selected item is authoritative. Re-hit-testing the position carried
+	# by item_mouse_selected mixes Tree-local and internal scroll coordinates.
+	# A single selection signal also avoids double insertion of saved assemblies.
+	library.item_selected.connect(func():_library_choose(library.get_selected()))
 	search.text_changed.connect(func(value):search_text=value;_fill_library())
-	library_info=_label(palette,"Choose a component")
-	library_info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	favorite_button=_button(palette,"☆ Favorite",_toggle_favorite)
+	var info_row:=HBoxContainer.new()
+	palette.add_child(info_row)
+	library_info=_label(info_row,"Choose a component")
+	library_info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	library_info.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	favorite_button=_button(info_row,"☆",_toggle_favorite)
+	favorite_button.tooltip_text="Toggle favorite"
 	favorite_button.disabled=true
+
 	var right_split:=HSplitContainer.new()
 	right_split.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	right_split.size_flags_stretch_ratio=.79
 	split.add_child(right_split)
 	var central:=VBoxContainer.new()
 	central.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	central.custom_minimum_size.x=185
+	central.custom_minimum_size.x=240
+	central.size_flags_stretch_ratio=.60
+	central.clip_contents=true
 	right_split.add_child(central)
 	var toolbar:=HFlowContainer.new()
 	construction_bar=toolbar
+	toolbar.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	central.add_child(toolbar)
 	var tools:=ButtonGroup.new()
 	for tool in ["select","move","scale","rotate","place"]:
-		var b:=_button(toolbar,{"select":"↖ Select","place":"＋ Place","move":"✥ Move","scale":"↔ Scale","rotate":"⟳ Rotate"}[tool],_tool.bind(tool))
-		b.tooltip_text={"select":"Select · V · all transform handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R"}[tool]
+		var b:=_tool_button(toolbar,tool.capitalize(),tool,_tool.bind(tool))
+		b.tooltip_text={"select":"Select · V · individual axis handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R"}[tool]
 		b.toggle_mode=true
 		b.button_group=tools
 		b.button_pressed=tool=="select"
 		active_buttons[tool]=b
 		build_only_controls.append(b)
-	_button(toolbar,"↶ Undo",_history.bind(false)).tooltip_text="Ctrl+Z"
-	_button(toolbar,"↷ Redo",_history.bind(true)).tooltip_text="Ctrl+Y"
-	_button(toolbar,"Fit",func():view.fit_view(not selection.is_empty()))
-	var magnet:=_button(toolbar,"🧲 Snap",func():pass)
+	var editing:=HBoxContainer.new()
+	editing.add_theme_constant_override("separation",2)
+	toolbar.add_child(editing)
+	_tool_button(editing,"Undo","undo",_history.bind(false)).tooltip_text="Undo · Ctrl+Z"
+	_tool_button(editing,"Redo","redo",_history.bind(true)).tooltip_text="Redo · Ctrl+Y"
+	_tool_button(editing,"Fit","fit",func():view.fit_view(not selection.is_empty())).tooltip_text="Fit selection or assembly · F"
+	var constraints:=HBoxContainer.new()
+	constraints.add_theme_constant_override("separation",2)
+	toolbar.add_child(constraints)
+	var magnet:=_tool_button(constraints,"Snap","snap",func():pass)
 	magnet.toggle_mode=true
 	magnet.button_pressed=true
 	magnet.tooltip_text="Snap grid and compatible mechanical connections; independent of obstruction."
-	magnet.toggled.connect(func(on):view.snap_enabled=on;view.update_grid();_status())
-	var obstruct:=_button(toolbar,"Obstruct",func():pass)
+	magnet.toggled.connect(func(on):view.snap_enabled=on;view.update_grid();view.refresh_placement_preview();_status())
+	var obstruct:=_tool_button(constraints,"Obstruct","obstruct",func():pass)
 	build_only_controls.append(obstruct)
 	obstruct.toggle_mode=true;obstruct.button_pressed=true
-	obstruct.tooltip_text="Prevent intersecting geometry during construction. Invalid overlap drafts cannot be saved or simulated."
-	obstruct.toggled.connect(func(on):view.cancel_action();view.obstruct_enabled=on;_status())
+	obstruct.tooltip_text="Stop at obstructions. Disable to deliberately overlap parts; invalid drafts are marked red and cannot be saved or simulated."
+	obstruct.toggled.connect(func(on):view.cancel_action();view.obstruct_enabled=on;view.refresh_placement_preview();_status())
+
 	var increments:=OptionButton.new()
 	for mm in [.1,.5,1,5,10,20,50,100,250,300,500,1000]:
-		increments.add_item("%.3f mm"%mm)
+		increments.add_item(String.num(float(mm),3)+" mm")
 		increments.set_item_metadata(increments.item_count-1,float(mm)/1000.0)
 	increments.add_item("Custom…")
 	increments.set_item_metadata(increments.item_count-1,-1.0)
@@ -182,22 +222,30 @@ func _ready() -> void:
 	toolbar.add_child(angular)
 	build_only_controls.append(angular)
 	angular.item_selected.connect(func(index):view.angle_step=float(angular.get_item_metadata(index)))
-	var axes:=_button(toolbar,"Local axes",func():pass)
+	var axes:=_tool_button(toolbar,"Local axes","axes",func():pass)
 	build_only_controls.append(axes)
 	axes.toggle_mode=true
 	axes.button_pressed=true
 	axes.toggled.connect(func(on):view.local_axes=on;axes.text="Local axes" if on else "World axes";view.queue_redraw();view.overlay.queue_redraw())
-	var projection:=_button(toolbar,"Perspective",func():pass)
+	var projection:=_tool_button(toolbar,"Perspective","view",func():pass)
 	projection.toggle_mode=true
 	projection.toggled.connect(func(on):view.orthographic=on;projection.text="Orthographic" if on else "Perspective";view._camera_update())
-	placement_bar=HFlowContainer.new()
+	placement_bar=HBoxContainer.new()
+	placement_bar.name="PlacementScaleRow"
+	placement_bar.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	placement_bar.custom_minimum_size.y=26
 	central.add_child(placement_bar)
-	_label(placement_bar,"Placement scale")
+	_label(placement_bar,"Scale")
 	var placement_slider:=HSlider.new()
 	placement_slider.min_value=.05;placement_slider.max_value=5.0;placement_slider.step=.01;placement_slider.value=1.0
-	placement_slider.custom_minimum_size.x=75;placement_bar.add_child(placement_slider)
+	placement_slider.custom_minimum_size.x=52
+	placement_slider.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	placement_slider.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	placement_bar.add_child(placement_slider)
 	var multiplier:=SpinBox.new()
 	multiplier.min_value=.001;multiplier.max_value=50.0;multiplier.step=.001;multiplier.value=1.0;multiplier.suffix=" ×"
+	multiplier.get_line_edit().add_theme_constant_override("minimum_character_width",3)
+	multiplier.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	placement_bar.add_child(multiplier)
 	placement_slider.value_changed.connect(func(value):multiplier.value=value)
 	multiplier.value_changed.connect(func(value):
@@ -206,10 +254,9 @@ func _ready() -> void:
 		view.refresh_placement_preview()
 		_update_placement_metrics())
 	_button(placement_bar,"1×",func():multiplier.value=1.0)
-	placement_metrics=_label(placement_bar,"")
-	placement_metrics.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	placement_bar.hide()
 	simulation_bar=HFlowContainer.new()
+	simulation_bar.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	central.add_child(simulation_bar)
 	_button(simulation_bar,"▶ Run",func():running=true;_status())
 	_button(simulation_bar,"Ⅱ Pause",func():running=false;_status())
@@ -231,6 +278,7 @@ func _ready() -> void:
 	view.custom_library=custom_library.duplicate(true)
 	view.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	view.custom_minimum_size=Vector2(150,120)
+	view.clip_contents=true
 	central.add_child(view)
 	view.selection_changed.connect(_selection)
 	view.committed.connect(_commit)
@@ -242,12 +290,17 @@ func _ready() -> void:
 	hint_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint_label.theme_type_variation="MutedLabel"
 	var detail_split:=HSplitContainer.new()
+	detail_split.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	detail_split.size_flags_stretch_ratio=.40
 	right_split.add_child(detail_split)
 	var side:=VBoxContainer.new()
 	assembly_panel=side
-	side.custom_minimum_size.x=145
+	side.custom_minimum_size.x=90
+	side.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	side.size_flags_stretch_ratio=.42
+	side.clip_contents=true
 	detail_split.add_child(side)
-	_label(side,"ASSEMBLY")
+	_panel_heading(side,"ASSEMBLY")
 	var assembly_filter:=LineEdit.new();assembly_filter.placeholder_text="Find in assembly";side.add_child(assembly_filter)
 	assembly_filter.text_changed.connect(func(value):assembly_search=value;_filter_tree())
 	if not assembly_library.is_empty():
@@ -263,6 +316,7 @@ func _ready() -> void:
 		side.add_child(insert)
 	tree=Tree.new()
 	tree.hide_root=true
+	tree.set_column_clip_content(0,true)
 	tree.select_mode=Tree.SELECT_MULTI
 	tree.custom_minimum_size.y=95
 	tree.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -275,9 +329,12 @@ func _ready() -> void:
 	tree_menu=PopupMenu.new();tree.add_child(tree_menu)
 	tree_menu.id_pressed.connect(_tree_action)
 	inspector_panel=VBoxContainer.new()
-	inspector_panel.custom_minimum_size.x=235
+	inspector_panel.custom_minimum_size.x=120
+	inspector_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	inspector_panel.size_flags_stretch_ratio=.58
+	inspector_panel.clip_contents=true
 	detail_split.add_child(inspector_panel)
-	_label(inspector_panel,"INSPECTOR")
+	_panel_heading(inspector_panel,"INSPECTOR")
 	var panels:=_button(top,"Panels",func():pass)
 	var panel_menu:=PopupMenu.new()
 	panels.add_child(panel_menu)
@@ -293,19 +350,76 @@ func _ready() -> void:
 		elif id==2:inspector_panel.visible=not inspector_panel.visible
 	)
 	var props:=ScrollContainer.new()
-	props.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	# Allow narrow panels without propagating every inspector child's minimum
+	# width into the outer split. Wider content remains reachable by scrolling.
+	props.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
 	props.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	props.size_flags_stretch_ratio=1.5
 	inspector_panel.add_child(props)
 	inspector=VBoxContainer.new()
 	inspector.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	props.add_child(inspector)
+	layout_splits=[split,right_split,detail_split]
+	layout_timer=Timer.new();layout_timer.one_shot=true;layout_timer.wait_time=.35
+	add_child(layout_timer)
+	layout_timer.timeout.connect(_save_layout)
+	for divider in layout_splits:divider.dragged.connect(func(_offset):layout_timer.start())
+	_restore_layout.call_deferred()
 	status=_label(self,"")
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_fill_library()
 	_refresh_tree()
 	_refresh_inspector()
 	_status()
+
+func _restore_layout() -> void:
+	var config:=ConfigFile.new()
+	if config.load(LAYOUT_PATH)!=OK:return
+	for i in layout_splits.size():layout_splits[i].split_offset=int(config.get_value("panels","split_"+str(i),0))
+
+func _save_layout() -> void:
+	var config:=ConfigFile.new()
+	for i in layout_splits.size():config.set_value("panels","split_"+str(i),layout_splits[i].split_offset)
+	config.save(LAYOUT_PATH)
+
+func _panel_heading(parent: Control,title: String) -> void:
+	var label:=_label(parent,title)
+	label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	label.tooltip_text=title
+
+func _glyph(id: String) -> Texture2D:
+	var key:="glyph:"+id
+	if icon_cache.has(key):return icon_cache[key]
+	var paths: Dictionary={
+		"select":"M3 2L17 11L10 12L7 19Z",
+		"move":"M12 2V22M2 12H22M9 5L12 2L15 5M9 19L12 22L15 19M5 9L2 12L5 15M19 9L22 12L19 15",
+		"scale":"M3 3H10V10H3ZM14 14H21V21H14ZM10 10L14 14M15 3H21V9M21 3L15 9M3 15V21H9M3 21L9 15",
+		"rotate":"M20 9A8 8 0 1 0 20 15M20 3V9H14",
+		"place":"M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22",
+		"undo":"M8 4L3 9L8 14M3 9H14A6 6 0 0 1 14 21",
+		"redo":"M16 4L21 9L16 14M21 9H10A6 6 0 0 0 10 21",
+		"fit":"M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15M9 9H15V15H9Z",
+		"snap":"M5 3H10V13A2 2 0 0 0 14 13V3H19V13A7 7 0 0 1 5 13ZM5 8H10M14 8H19",
+		"obstruct":"M12 2L21 6V13C21 17 16 21 12 23C8 21 3 17 3 13V6ZM8 12L16 12",
+		"axes":"M12 12V3M12 12L21 16M12 12L3 19M9 6L12 3L15 6",
+		"view":"M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22",
+		"folder":"M2 6H10L12 8H22V20H2Z",
+		"structural":"M12 2L22 8V17L12 23L2 17V8ZM2 8L12 14L22 8M12 14V23",
+		"mechanical":"M9 2H15L16 6L20 5L23 10L20 13L21 18L16 22L12 20L8 22L3 18L4 13L1 10L4 5L8 6ZM12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8",
+		"electrical":"M13 2L4 14H11L10 22L20 10H13Z"}
+	var image:=Image.new()
+	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><path d="'+str(paths.get(id,paths.folder))+'" fill="none" stroke="#c6dfe6" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+	var texture:=ImageTexture.create_from_image(image)
+	icon_cache[key]=texture
+	return texture
+
+func _tool_button(parent: Node,title: String,id: String,action: Callable) -> Button:
+	var button:=_button(parent,title,action)
+	button.icon=_glyph(id)
+	button.add_theme_constant_override("icon_max_width",17)
+	button.tooltip_text=title
+	button.custom_minimum_size.y=29
+	return button
 
 func _button(parent: Node,title: String,action: Callable) -> Button:
 	var button:=Button.new()
@@ -325,8 +439,37 @@ func _clear(parent: Node) -> void:
 		parent.remove_child(child)
 		child.queue_free()
 
+func _set_library_filter(mode: String) -> void:
+	library_filter=mode
+	_fill_library()
+
+func _library_choose(item: TreeItem) -> void:
+	if item==null or library_rebuilding or not item.is_selectable(0):return
+	var id: Variant=item.get_metadata(0)
+	if id is String and catalogue.has(id):_choose_catalogue(id)
+
+func _tree_folder(target: Tree,parent: TreeItem,title: String,key: String,expanded: bool,icon: String="folder") -> TreeItem:
+	var item:=target.create_item(parent)
+	item.set_text(0,title)
+	item.set_icon(0,_glyph(icon))
+	item.set_icon_max_width(0,17)
+	item.set_selectable(0,false)
+	item.set_metadata(0,{"category":key})
+	item.collapsed=not expanded
+	return item
+
+func _tree_leaf(target: Tree,parent: TreeItem,entry: Dictionary) -> TreeItem:
+	var item:=target.create_item(parent)
+	item.set_text(0,str(entry.name))
+	item.set_tooltip_text(0,str(entry.name)+" · "+str(entry.get("subcategory","")))
+	item.set_metadata(0,str(entry.id))
+	item.set_icon(0,_catalogue_icon(entry))
+	item.set_icon_max_width(0,19)
+	return item
+
 func _fill_library() -> void:
-	_clear(library)
+	library_rebuilding=true
+	library.clear()
 	catalogue.clear()
 	var entries: Array=[]
 	for id in M.DATA:
@@ -346,62 +489,35 @@ func _fill_library() -> void:
 		if library_filter=="Components" and is_material:continue
 		if library_filter=="Favorites" and not library_favorites.has(entry.id):continue
 		if library_filter=="Recent" and entry.id not in library_recent:continue
-		var search:=str(entry.name)+" "+str(entry.category)+" "+str(entry.get("subcategory",""))
-		if not needle.is_empty() and not search.to_lower().contains(needle):continue
 		var category:=str(entry.category)
-		if not grouped.has(category):grouped[category]=[]
-		grouped[category].append(entry)
+		var subcategory:=str(entry.get("subcategory","Components"))
+		if not needle.is_empty() and not (str(entry.name)+" "+category+" "+subcategory).to_lower().contains(needle):continue
+		if not grouped.has(category):grouped[category]={}
+		if not grouped[category].has(subcategory):grouped[category][subcategory]=[]
+		grouped[category][subcategory].append(entry)
+	var root:=library.create_item()
 	for category in grouped:
-		var heading:=Button.new()
-		heading.toggle_mode=true
-		heading.button_pressed=bool(open_categories.get(category,category=="Structural")) or not needle.is_empty()
-		heading.text=str(category)+"  ·  "+str(grouped[category].size())
-		heading.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		library.add_child(heading)
-		var cards:=VBoxContainer.new()
-		library.add_child(cards)
-		cards.visible=heading.button_pressed
-		heading.toggled.connect(func(on):open_categories[category]=on;cards.visible=on)
-		var entries_here: Array=grouped[category]
-		if cards.visible:_populate_cards(cards,entries_here)
-		heading.toggled.connect(func(on):
-			if on and cards.get_child_count()==0:_populate_cards(cards,entries_here))
-	if grouped.is_empty():_label(library,"No matching components")
-
-func _populate_cards(cards: VBoxContainer,entries: Array) -> void:
-	var subsections: Dictionary={}
-	for entry in entries:
-		var category:=str(entry.get("subcategory","Components"))
-		if not subsections.has(category):subsections[category]=[]
-		subsections[category].append(entry)
-	var first:=true
-	for subcategory in subsections:
-		var key:=str(entries[0].get("category",""))+"/"+str(subcategory)
-		var heading:=Button.new();heading.toggle_mode=true;heading.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		heading.text="▸ "+str(subcategory)+" · "+str(subsections[subcategory].size())
-		heading.button_pressed=bool(open_categories.get(key,first)) or not search_text.strip_edges().is_empty()
-		cards.add_child(heading)
-		var rows:=VBoxContainer.new();cards.add_child(rows);rows.visible=heading.button_pressed
-		var selected_entries: Array=subsections[subcategory]
-		if rows.visible:_component_cards(rows,selected_entries)
-		heading.toggled.connect(func(on):
-			open_categories[key]=on;rows.visible=on
-			if on and rows.get_child_count()==0:_component_cards(rows,selected_entries))
-		first=false
-
-func _component_cards(rows: VBoxContainer,entries: Array) -> void:
-	for entry in entries:
-		var button:=_button(rows,str(entry.name),_choose_catalogue.bind(str(entry.id)))
-		button.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		button.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		button.tooltip_text=str(entry.name)+" · "+str(entry.get("subcategory",""))
-		button.icon=_catalogue_icon(entry)
-		button.custom_minimum_size.y=24
+		var count:=0
+		for subcategory in grouped[category]:count+=grouped[category][subcategory].size()
+		var expanded: bool=bool(open_categories.get(category,category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"]
+		var heading:=_tree_folder(library,root,str(category)+" · "+str(count),category,expanded,str(category).to_lower() if str(category).to_lower() in ["structural","mechanical","electrical"] else "folder")
+		var first:=true
+		for subcategory in grouped[category]:
+			var key:=str(category)+"/"+str(subcategory)
+			var sub:=_tree_folder(library,heading,str(subcategory)+" · "+str(grouped[category][subcategory].size()),key,bool(open_categories.get(key,first and category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"])
+			for entry in grouped[category][subcategory]:
+				var item:=_tree_leaf(library,sub,entry)
+				if entry.id==library_selected:item.select(0)
+			first=false
+	if grouped.is_empty():
+		var item:=library.create_item(root)
+		item.set_text(0,"No matching components");item.set_selectable(0,false)
+	library_rebuilding=false
 
 func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	var kind:=str(entry.get("entry",{}).get("kind",entry.id))
-	if str(entry.id).begins_with("material:"):return M.texture(str(entry.id).trim_prefix("material:"))
-	var color:=str(entry.get("color","64cfbe")).trim_prefix("#")
+	if str(entry.id).begins_with("material:"):kind="block"
+	var color:=str(entry.get("color",M.info(str(entry.id).trim_prefix("material:")).get("color","64cfbe"))).trim_prefix("#")
 	var key:=kind+":"+color
 	if icon_cache.has(key):return icon_cache[key]
 	var body:=""
@@ -436,7 +552,7 @@ func _toggle_favorite() -> void:
 	if library_selected.is_empty():return
 	if library_favorites.has(library_selected):library_favorites.erase(library_selected)
 	else:library_favorites[library_selected]=true
-	favorite_button.text="★ Favorite" if library_favorites.has(library_selected) else "☆ Favorite"
+	favorite_button.text="★" if library_favorites.has(library_selected) else "☆"
 	if library_filter=="Favorites":_fill_library()
 
 func _choose_catalogue(id: String) -> void:
@@ -448,7 +564,7 @@ func _choose_catalogue(id: String) -> void:
 	if library_recent.size()>24:library_recent.pop_back()
 	library_info.text=str(entry.get("name",id))+" · "+str(entry.get("subcategory",""))
 	favorite_button.disabled=false
-	favorite_button.text="★ Favorite" if library_favorites.has(id) else "☆ Favorite"
+	favorite_button.text="★" if library_favorites.has(id) else "☆"
 	if entry.get("assembly",false):_insert(id);return
 	if id.begins_with("material:"):_choose(id.trim_prefix("material:"));return
 	var component: Dictionary
@@ -478,7 +594,7 @@ func _tool(kind: String) -> void:
 	if kind=="wire" and workspace!="wire":_workspace("wire");return
 	if kind!="wire" and workspace=="wire":_workspace("build")
 	var was_placing: bool=view.tool=="place"
-	view.tool=kind
+	view.set_tool(kind)
 	if active_buttons.has(kind):active_buttons[kind].button_pressed=true
 	placement_bar.visible=workspace=="build" and kind=="place"
 	if kind=="place":_update_placement_metrics()
@@ -533,9 +649,12 @@ func _refresh_tree() -> void:
 	var unanchored:=P.unanchored(blueprint)
 	for part in blueprint.parts:
 		var item: TreeItem=tree_items[part.id]
-		item.set_text(0,("⚠ " if part.id in unanchored else "")+str(part.name))
+		var overlaps: Array=view.overlap_warnings.get(part.id,[])
+		item.set_text(0,("⚠ " if part.id in unanchored or not overlaps.is_empty() else "")+str(part.name))
+		item.set_custom_color(0,Color("f58b82") if not overlaps.is_empty() else Color("e0edf2"))
 		item.set_icon(0,_catalogue_icon({"id":"material:"+str(part.material),"color":M.info(str(part.material)).color}) if part.type=="structural_block" else _catalogue_icon({"id":str(part.type),"entry":Electrical.entry(part,_definitions()) if part.type=="electrical" else {}}))
-		item.set_tooltip_text(0,"Disconnected from base assembly" if part.id in unanchored else "Attached")
+		item.set_icon_max_width(0,19)
+		item.set_tooltip_text(0,"Intersects: "+", ".join(overlaps) if not overlaps.is_empty() else "Disconnected from base assembly" if part.id in unanchored else "Attached")
 		if part.id in raw_selection:item.select(0)
 		else:item.deselect(0)
 	for group in blueprint.get("groups",[]):
@@ -616,6 +735,9 @@ func _refresh_inspector() -> void:
 	mass_label=null
 	attachment_label=null
 	material_summary=null
+	material_values.clear()
+	placement_metrics=null
+	placement_values.clear()
 	placement_inspector=false
 	numeric_fields.clear()
 	_clear(inspector)
@@ -624,6 +746,10 @@ func _refresh_inspector() -> void:
 	if workspace=="build" and view.tool=="place":
 		placement_inspector=true
 		_label(inspector,"PLACEMENT · before construction")
+		placement_metrics=VBoxContainer.new()
+		inspector.add_child(placement_metrics)
+		for key in ["Dimensions","Mass","Estimated cost"]:placement_values[key]=_stat_row(placement_metrics,key,"")
+		_update_placement_metrics()
 		if view.prototype.is_empty():
 			_show_material_details(view.material_id)
 		else:
@@ -671,7 +797,8 @@ func _refresh_inspector() -> void:
 	inspector.add_child(name_edit)
 	name_edit.text_changed.connect(func(value):_change_property("name",value))
 	var unanchored:=P.unanchored(blueprint)
-	attachment_label=_label(inspector,"⚠ Unanchored" if part.id in unanchored else "Connected")
+	attachment_label=_label(inspector,_attachment_text(part,unanchored))
+	attachment_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var mass:=Mechanics.mass(part)
 	mass_label=_label(inspector,"Mass: %.4f kg"%mass)
 	var table:=GridContainer.new()
@@ -698,35 +825,84 @@ func _refresh_inspector() -> void:
 	if part.get("type")!="electrical":
 		_show_material_details(str(part.material))
 		if part.type=="structural_block":
-			material_summary=_label(inspector,_material_metrics(part))
-			material_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+			material_summary=VBoxContainer.new()
+			inspector.add_child(material_summary)
+			for key in ["Volume","Surface area","Material cost"]:material_values[key]=_stat_row(material_summary,key,"")
+			_update_material_summary(part)
 		_material_selector()
 	_functional_inspector(part)
 	_subparts_inspector(part)
 	_connections_inspector(part)
 
+func _stat_row(parent: Control,key: String,value: String) -> Label:
+	var row:=HBoxContainer.new()
+	row.add_theme_constant_override("separation",8)
+	parent.add_child(row)
+	var label:=_label(row,key)
+	label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	label.size_flags_stretch_ratio=1.0
+	label.custom_minimum_size.x=66
+	label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	label.theme_type_variation="MutedLabel"
+	label.tooltip_text=key
+	var result:=_label(row,value)
+	result.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	result.size_flags_stretch_ratio=1.0
+	result.custom_minimum_size.x=64
+	result.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	result.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	result.tooltip_text=value
+	return result
+
+func _section_rows(parent: Control,title: String,rows: Dictionary,key: String,default_open:=true) -> void:
+	var toggle:=_button(parent,title,func():pass)
+	toggle.alignment=HORIZONTAL_ALIGNMENT_LEFT
+	toggle.toggle_mode=true
+	var details:=VBoxContainer.new()
+	details.add_theme_constant_override("separation",4)
+	parent.add_child(details)
+	for property in rows:_stat_row(details,str(property),str(rows[property]))
+	toggle.button_pressed=bool(open_categories.get(key,default_open))
+	details.visible=toggle.button_pressed
+	toggle.text=("▾ " if toggle.button_pressed else "▸ ")+title
+	toggle.toggled.connect(func(on):details.visible=on;open_categories[key]=on;toggle.text=("▾ " if on else "▸ ")+title)
+
 func _show_material_details(id: String) -> void:
 	var info:=M.info(id)
 	if info.is_empty():return
 	_label(inspector,str(info.name)+" · "+str(info.category)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var properties:=_label(inspector,"Density: %s kg/m³\nPrice: $%s/m³\nDry floor friction: %.2f\nThese affect mass, cost and floor contact."%[str(info.density),str(info.cost_per_m3),M.friction(id)])
-	properties.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	properties.theme_type_variation="MutedLabel"
-	var details:=VBoxContainer.new()
-	var toggle:=_button(inspector,"▸ Engineering reference",func():pass)
-	toggle.toggle_mode=true
-	toggle.button_pressed=bool(open_categories.get("material.reference",false))
-	toggle.toggled.connect(func(on):details.visible=on;open_categories["material.reference"]=on)
-	details.visible=toggle.button_pressed
-	inspector.add_child(details)
-	_label(details,"Approximate generic-grade ranges, not simulated strength, heat or electrical behaviour.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_section_rows(inspector,"Material · simulated",{"Density":str(info.density)+" kg/m³","Price":"$"+str(info.cost_per_m3)+"/m³","Floor friction":String.num(M.friction(id),2)},"material.physical")
 	var reference:=M.engineering_reference(id)
+	if reference.is_empty():return
+	var header:=_label(inspector,"ENGINEERING REFERENCE")
+	header.theme_type_variation="MutedLabel"
+	header.tooltip_text="Approximate generic-grade ranges. These strength, heat and electrical properties are not simulated by structural blocks."
+	var mechanical: Dictionary={}
+	var electrical: Dictionary={}
+	var thermal: Dictionary={}
+	var other: Dictionary={}
 	for property in reference:
-		_label(details,str(property)+": "+str(reference[property])).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		var name:=str(property)
+		if name.begins_with("Electrical"):electrical[name.trim_prefix("Electrical ")]=reference[property]
+		elif name.begins_with("Thermal") or name.begins_with("Specific") or name.begins_with("Temperature"):thermal[name]=reference[property]
+		elif name.begins_with("Young") or name.contains("strength"):mechanical[name]=reference[property]
+		else:other[name]=reference[property]
+	_section_rows(inspector,"Mechanical",mechanical,"material.mechanical",false)
+	_section_rows(inspector,"Electrical",electrical,"material.electrical",false)
+	_section_rows(inspector,"Thermal",thermal,"material.thermal",false)
+	_section_rows(inspector,"Other",other,"material.other",false)
 
-func _material_metrics(part: Dictionary) -> String:
+func _rounded(value: float) -> String:
+	# Godot's percent formatter does not support the C printf %e conversion.
+	# Keep nonzero miniature parts readable without rounding them to zero.
+	return String.num(value,6) if absf(value)>=.000001 or value==0.0 else String.num_scientific(value)
+
+func _update_material_summary(part: Dictionary) -> void:
+	if not is_instance_valid(material_summary):return
 	var d:=P.dimensions(part)
-	return "Volume: %s m³\nSurface: %s m²\nMaterial cost: $%d (rounded per part)"%[String.num(d.x*d.y*d.z,12),String.num(2.0*(d.x*d.y+d.y*d.z+d.z*d.x),9),M.price(str(part.material),d)]
+	material_values.Volume.text=_rounded(d.x*d.y*d.z)+" m³"
+	material_values["Surface area"].text=_rounded(2.0*(d.x*d.y+d.y*d.z+d.z*d.x))+" m²"
+	material_values["Material cost"].text="$"+str(M.price(str(part.material),d))
 
 func _update_placement_metrics() -> void:
 	if not is_instance_valid(placement_metrics) or not is_instance_valid(view):return
@@ -735,7 +911,9 @@ func _update_placement_metrics() -> void:
 	var d:=P.dimensions(part)*1000.0
 	var design: Dictionary={"parts":[part]}
 	if part.type=="electrical":design.definitions=_definitions()
-	placement_metrics.text="%.2f × %.2f × %.2f mm · %.4f kg · $%d"%[d.x,d.y,d.z,Mechanics.mass(part),P.price(design)]
+	placement_values.Dimensions.text=String.num(d.x,2)+" × "+String.num(d.y,2)+" × "+String.num(d.z,2)+" mm"
+	placement_values.Mass.text=_rounded(Mechanics.mass(part))+" kg"
+	placement_values["Estimated cost"].text="$"+str(P.price(design))
 
 func _material_selector(role: String="",parent: Control=null) -> void:
 	if parent==null:parent=inspector
@@ -748,21 +926,13 @@ func _material_selector(role: String="",parent: Control=null) -> void:
 	search.placeholder_text="Search materials"
 	picker.add_child(search)
 	var choices:=Tree.new()
+	choices.name="MaterialPickerTree"
 	choices.hide_root=true
+	choices.set_column_clip_content(0,true)
 	choices.custom_minimum_size.y=180
 	picker.add_child(choices)
-	var preview:=_label(picker,"Choose a material to preview")
-	preview.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var apply:=_button(picker,"Apply material",func():
-		var item:=choices.get_selected()
-		if item!=null and item.get_metadata(0) is String:
-			if role.is_empty():_change_property("material",item.get_metadata(0))
-			else:_subpart_change(role,str(item.get_metadata(0)))
-	)
-	apply.disabled=true
 	var populate:=func():
 		choices.clear()
-		apply.disabled=true
 		var root:=choices.create_item()
 		var categories: Dictionary={}
 		var needle:=search.text.strip_edges().to_lower()
@@ -776,23 +946,31 @@ func _material_selector(role: String="",parent: Control=null) -> void:
 			var info:=M.info(id)
 			if not needle.is_empty() and not (str(info.name)+" "+str(info.category)).to_lower().contains(needle):continue
 			if not categories.has(info.category):
-				var heading:=choices.create_item(root)
-				heading.set_text(0,str(info.category));heading.set_selectable(0,false)
-				categories[info.category]=heading
-			var item:=choices.create_item(categories[info.category])
-			item.set_text(0,str(info.name)+(" · current" if current_material==id else ""))
-			item.set_icon(0,_catalogue_icon({"id":"material:"+id,"color":info.color}))
+				categories[info.category]=_tree_folder(choices,root,str(info.category),"material/"+str(info.category),not needle.is_empty() or str(info.category)==str(M.info(current_material).get("category","")))
+			var item:=_tree_leaf(choices,categories[info.category],{"id":"material:"+id,"name":str(info.name)+(" · current" if current_material==id else ""),"subcategory":info.category,"color":info.color})
 			item.set_metadata(0,id)
-	choices.item_selected.connect(func():
+			item.set_tooltip_text(0,"%s · %s kg/m³ · $%s/m³"%[info.name,info.density,info.cost_per_m3])
+	var choose:=func():
 		var item:=choices.get_selected()
 		if item==null or not item.get_metadata(0) is String:return
-		var info:=M.info(str(item.get_metadata(0)))
-		preview.text="%s · %s kg/m³ · $%s/m³"%[info.name,info.density,info.cost_per_m3]
-		apply.disabled=false)
+		# Defer rebuilding the inspector until the Tree selection signal returns.
+		_apply_material_pick.call_deferred(str(item.get_metadata(0)),role,selection.duplicate(),placement_inspector,picker,toggle)
+	choices.item_selected.connect(choose)
 	search.text_changed.connect(func(_value):populate.call())
 	toggle.toggled.connect(func(on):
 		picker.visible=on
 		if on:populate.call();search.grab_focus())
+
+func _apply_material_pick(id: String,role: String,expected: Array,placing: bool,picker: Control,toggle: Button) -> void:
+	if locked or not is_instance_valid(picker) or picker.is_queued_for_deletion() or expected!=selection or placing!=placement_inspector:return
+	picker.hide()
+	toggle.set_pressed_no_signal(false)
+	if not role.is_empty():_subpart_change(role,id)
+	elif placing:
+		if view.prototype.is_empty():view.material_id=id
+		else:view.prototype.material=id
+		view.refresh_placement_preview();_refresh_inspector()
+	else:_change_property("material",id)
 
 func _subparts_inspector(part: Dictionary) -> void:
 	if not Subparts.supported(part):return
@@ -968,8 +1146,10 @@ func _change_property(field: String,value: Variant) -> void:
 	if locked or field_sync:return
 	var candidate:=blueprint.duplicate(true)
 	for part in candidate.parts:
-		if part.id in selection:part[field]=value
-	_apply(candidate,field,field=="material")
+		if part.id not in selection:continue
+		if field=="material" and part.type=="structural_block" and part.name==M.info(str(part.material)).name:part.name=M.info(str(value)).name
+		part[field]=value
+	_apply(candidate,"" if field=="material" else field,field=="material")
 
 func _rename(value: String) -> void:
 	if locked or field_sync:return
@@ -1097,6 +1277,11 @@ func _duplicate() -> void:
 			candidate[field].append_array(copies[field])
 	_commit(candidate)
 
+func _attachment_text(part: Dictionary,unanchored: Array) -> String:
+	var overlaps: Array=view.overlap_warnings.get(part.id,[])
+	if not overlaps.is_empty():return "⚠ Intersects: "+", ".join(overlaps)
+	return "⚠ Unanchored" if part.id in unanchored else "Connected"
+
 func _status() -> void:
 	if not is_instance_valid(status):return
 	var unanchored:=P.unanchored(blueprint).size()
@@ -1111,8 +1296,8 @@ func _status() -> void:
 		var part:=_selected_part()
 		if not part.is_empty():
 			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%Mechanics.mass(part)
-			if is_instance_valid(material_summary):material_summary.text=_material_metrics(part)
-			if is_instance_valid(attachment_label):attachment_label.text="⚠ Unanchored" if part.id in P.unanchored(blueprint) else "Connected"
+			if is_instance_valid(material_summary):_update_material_summary(part)
+			if is_instance_valid(attachment_label):attachment_label.text=_attachment_text(part,P.unanchored(blueprint))
 	var warning:=P.geometry_error(blueprint.parts,[],_definitions())
 	if not warning.is_empty():status.text+=" · "+warning+" · Resolve before saving/simulating"
 	if not invalid_fields.is_empty():status.text+=" · Correct the invalid inspector entry"
@@ -1205,7 +1390,7 @@ func _definitions() -> Dictionary:
 func _workspace(kind: String) -> void:
 	if locked or not is_instance_valid(view):return
 	if kind==workspace:
-		if kind=="wire":view.tool="wire"
+		if kind=="wire":view.set_tool("wire")
 		return
 	view.cancel_action()
 	if workspace=="simulate" and simulation!=null:
@@ -1225,7 +1410,7 @@ func _workspace(kind: String) -> void:
 		probe_label.text=""
 	workspace=kind
 	view.set_workspace(kind)
-	view.tool="wire" if kind=="wire" else "select"
+	view.set_tool("wire" if kind=="wire" else "select")
 	if kind=="build":active_buttons[view.tool].button_pressed=true
 	workspace_buttons[kind].button_pressed=true
 	# Wiring is an editing workspace too: keep history, fit, projection and
@@ -1626,7 +1811,10 @@ func _compact_theme() -> void:
 	theme.default_font_size=13
 	for type in ["Label","Button","OptionButton","LineEdit","Tree","CheckBox","CheckButton","PopupMenu","SpinBox"]:
 		theme.set_font_size("font_size",type,13)
-	for type in ["HBoxContainer","VBoxContainer"]:theme.set_constant("separation",type,6)
+	for type in ["HBoxContainer","VBoxContainer"]:theme.set_constant("separation",type,5)
+	theme.set_constant("minimum_character_width","LineEdit",1)
+	theme.set_constant("icon_max_width","Button",19)
+	theme.set_constant("icon_max_width","OptionButton",19)
 	for type in ["GridContainer","HFlowContainer","VFlowContainer"]:
 		theme.set_constant("h_separation",type,5);theme.set_constant("v_separation",type,5)
 	for type in ["Button","PrimaryButton","OptionButton"]:
@@ -1647,9 +1835,14 @@ func _compact_theme() -> void:
 		theme.set_stylebox("panel" if type=="Tree" else "normal",type,box)
 		theme.set_stylebox("read_only",type,box)
 	theme.set_font_size("font_size","MutedLabel",12)
-	theme.set_constant("v_separation","Tree",2)
-	theme.set_constant("inner_item_margin_top","Tree",3)
-	theme.set_constant("inner_item_margin_bottom","Tree",3)
+	theme.set_constant("v_separation","Tree",1)
+	theme.set_constant("inner_item_margin_top","Tree",2)
+	theme.set_constant("inner_item_margin_bottom","Tree",2)
+	theme.set_constant("item_margin","Tree",16)
+	var selection_style:=StyleBoxFlat.new()
+	selection_style.bg_color=Color("285951");selection_style.set_corner_radius_all(3)
+	theme.set_stylebox("selected","Tree",selection_style)
+	theme.set_stylebox("selected_focus","Tree",selection_style)
 
 
 func mark_saved() -> void:

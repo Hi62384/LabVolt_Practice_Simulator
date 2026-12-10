@@ -52,7 +52,7 @@ func _run() -> void:
 	assert(window.find_child("EditorColumns",true,false)==null and window.find_child("PartPalette",true,false)==null,"Default action must not mount the old grid editor")
 	var editor=window.precision_editor
 	assert(editor.workspace=="build" and editor.workspace_buttons.has("wire") and editor.workspace_buttons.has("simulate") and is_instance_valid(editor.tree),"Default editor must expose the new workspaces and scene tree")
-	assert(is_instance_valid(_button(editor,"🧲 Snap")),"Default construction editor must expose the magnet toggle")
+	assert(is_instance_valid(_button(editor,"Snap")),"Default construction editor must expose the magnet toggle")
 	var viewport_id: int=editor.view.viewport.get_instance_id()
 	editor.workspace_buttons.wire.pressed.emit()
 	assert(editor.workspace=="wire" and editor.view.viewport.get_instance_id()==viewport_id)

@@ -187,6 +187,20 @@ static func with_contacts(design: Dictionary) -> Dictionary:
 	candidate.attachments=contacts(candidate.parts)
 	return candidate
 
+## Draft-only diagnostics. Use the same actual compatibility and SAT tests as
+## strict geometry validation, so legal shaft/gear connections are not marked.
+static func overlap_warnings(parts: Array) -> Dictionary:
+	var warnings: Dictionary={}
+	for pair in nearby_pairs(parts):
+		var a: Dictionary=parts[int(pair[0])]
+		var b: Dictionary=parts[int(pair[1])]
+		if Mechanics.allowed_overlap(a,b) or relation(a,b)!=1:continue
+		if not warnings.has(a.id):warnings[a.id]=[]
+		if not warnings.has(b.id):warnings[b.id]=[]
+		warnings[a.id].append(str(b.name))
+		warnings[b.id].append(str(a.name))
+	return warnings
+
 static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionary={},allow_overlap: bool=false) -> String:
 	if parts.size()>MAX_PARTS:return "Too many precision components"
 	var ids: Dictionary={}

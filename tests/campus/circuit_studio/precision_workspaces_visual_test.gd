@@ -104,8 +104,8 @@ func _run() -> void:
 		expected.wires[wire_index].points=after.wires[wire_index].points.duplicate(true)
 		check(after!=before and after==expected,"native bend drag changes only the route, not terminals or other components")
 		check(editor.undo.size()==history_before+1,"native multi-motion bend drag commits exactly one history entry")
-		var undo_button:=action(editor.construction_bar,"↶ Undo")
-		var redo_button:=action(editor.construction_bar,"↷ Redo")
+		var undo_button:=action(editor.construction_bar,"Undo")
+		var redo_button:=action(editor.construction_bar,"Redo")
 		check(is_instance_valid(undo_button) and undo_button.is_visible_in_tree() and not undo_button.disabled,"native undo button is available in Wire")
 		check(is_instance_valid(redo_button) and redo_button.is_visible_in_tree() and not redo_button.disabled,"native redo button is available in Wire")
 		if is_instance_valid(undo_button) and is_instance_valid(redo_button):

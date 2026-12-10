@@ -11,6 +11,24 @@ func check(condition: bool,label: String) -> void:
 
 func _initialize() -> void:call_deferred("_run")
 
+func _find_item(item: TreeItem,id: String) -> TreeItem:
+	if item==null:return null
+	var metadata: Variant=item.get_metadata(0)
+	if metadata is String and metadata==id:return item
+	var child:=item.get_first_child()
+	while child!=null:
+		var found:=_find_item(child,id)
+		if found!=null:return found
+		child=child.get_next()
+	return null
+
+func _find_button(parent: Node,title: String) -> Button:
+	for child in parent.get_children():
+		if child is Button and child.text==title:return child
+		var found:=_find_button(child,title)
+		if found!=null:return found
+	return null
+
 func _run() -> void:
 	var design:=P.empty("Precision fixture")
 	var base: Dictionary=design.parts[0]
@@ -30,8 +48,22 @@ func _run() -> void:
 		var resistor:=E.make_part(str(resistors[0].id))
 		var configured:=E.configure_property(resistor,"value",1100.0)
 		check(configured.get("ok",false) and is_equal_approx(float(E.entry(configured.get("part",resistor)).value),1100.0),"deduplicated resistor uses real configurable catalogue ID")
-	editor._choose_catalogue("material:steel")
-	check(editor.placement_inspector and editor.view.material_id=="steel","material inspected before placement")
+	check(editor.library is Tree and editor.library.get_root()!=null,"component library is a compact hierarchical tree")
+	var library_item:=_find_item(editor.library.get_root(),"material:steel")
+	check(library_item!=null and library_item.get_icon(0).get_width()<=26,"material row uses a compact icon, not a full-size texture")
+	var persistent_viewport:=editor.view.viewport.get_instance_id()
+	if library_item!=null:
+		library_item.select(0)
+		# Headless fixture drives the actual connected selection signal.
+		editor.library.item_selected.emit()
+	check(editor.placement_inspector and editor.view.material_id=="steel" and editor.library_selected=="material:steel","library selection signal enters placement and updates inspector")
+	check(editor.library.allow_reselect,"same material can be selected again")
+	for value in [0.0,0.0000003,0.000000000001,0.031234567]:
+		var formatted: String=editor._rounded(value)
+		check(formatted.is_valid_float() and (value==0.0 or float(formatted)>0.0),"small physical value remains numeric and nonzero: "+formatted)
+	check(absf(float(editor._rounded(0.0000003))-0.0000003)<1e-12,"scientific display preserves miniature component volume")
+	for i in 3:await process_frame
+	check(editor.placement_bar.size.y<64.0 and editor.view.size.y>=120.0 and editor.view.viewport.get_instance_id()==persistent_viewport,"placement scale remains a compact row without consuming the viewport")
 	editor._choose_catalogue("battery")
 	editor._functional_change("value",8.0)
 	check(is_equal_approx(float(E.entry(editor.view.prototype).value),8.0),"electrical prototype rating configured before placement")
@@ -53,8 +85,21 @@ func _run() -> void:
 	check(absf(float(editor.numeric_fields["dimensions1"].control.text)-P.dimensions(editor.blueprint.parts[1]).y*1000.0)<.01,"numeric display matches applied geometry")
 	check(editor.invalid_fields.is_empty(),"clamped geometry is not a stale invalid text field")
 	check(editor.view.nodes[base.id].get_instance_id()==first_id,"unaffected render node persists")
-	editor._change_property("material","steel")
-	check(editor.blueprint.parts[1].material=="steel","material replacement")
+	var picker_button:=_find_button(editor.inspector,"Change material…")
+	check(is_instance_valid(picker_button),"material picker is visible in actual inspector")
+	if is_instance_valid(picker_button):
+		picker_button.button_pressed=true
+		await process_frame
+		var picker:=editor.inspector.find_child("MaterialPickerTree",true,false) as Tree
+		check(is_instance_valid(picker),"categorized material picker")
+		if is_instance_valid(picker):
+			var steel:=_find_item(picker.get_root(),"steel")
+			check(steel!=null,"steel entry in material picker")
+			if steel!=null:
+				steel.select(0)
+				picker.item_selected.emit()
+				await process_frame
+	check(editor.blueprint.parts[1].material=="steel","single selection applies material without a hidden Apply button")
 	editor._history(false)
 	check(editor.blueprint.parts[1].material=="aluminum","undo material replacement")
 	editor._history(true)
@@ -80,7 +125,22 @@ func _run() -> void:
 	for i in handles.size():
 		for j in range(i+1,handles.size()):
 			check(handles[i].at.distance_to(handles[j].at)>=16.0,"face handle separation")
-	check(v._move_handles().size()==6,"three axis and three plane move controls")
+	check(v._move_handles().size()==3 and v._extra_scale_handles().is_empty(),"Select exposes only single-axis handles")
+	editor.active_buttons.move.pressed.emit()
+	check(v.tool=="move" and v.hovered_handle.is_empty(),"toolbar updates tool and hover state without viewport input")
+	var move_handles: Array=v._move_handles()
+	check(move_handles.filter(func(item):return item.kind=="axis_move").size()==3,"three single-axis arrows in Move")
+	for item in move_handles:
+		if item.kind=="axis_move":
+			var probe: Vector2=item.origin.lerp(item.at,.64)
+			check(v._handle_at(probe).get("kind")=="axis_move","visible arrow shaft has priority over planar hitbox")
+		else:check(item.has("polygon") and item.polygon.size()==4,"plane handle projects its actual quadrilateral")
+	editor.active_buttons.scale.pressed.emit()
+	check(v._extra_scale_handles().all(func(item):return item.kind=="plane_scale"),"Scale has no center handle")
+	editor.active_buttons.rotate.pressed.emit()
+	check(v.tool=="rotate" and v._extra_scale_handles().is_empty(),"Rotate exposes only its rings")
+	editor.active_buttons.select.pressed.emit()
+	handles=v._scale_handles()
 	var before: Dictionary=editor.blueprint.duplicate(true)
 	var press:=InputEventMouseButton.new()
 	press.button_index=MOUSE_BUTTON_LEFT
