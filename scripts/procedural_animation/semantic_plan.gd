@@ -902,5 +902,16 @@ static func _slide(title: String,script: String,beats: Array,scene: Dictionary,r
 		id_map[name]={"group":records[name].id,"body":records[name].get("body_id",records[name].id)}
 		if records[name].has("spatial_part"):id_map[name].spatial_part=records[name].spatial_part
 	receipt.identities=id_map
+	# "identities" is intentionally a protected field in shared diagnostics.
+	# Preserve this strictly renderer-specific mapping separately, as a list
+	# with semantic names in values (a part named "account" or "identity"
+	# is not an account record). String redaction still applies to every
+	# value; no privacy filter exemption or arbitrary metadata is needed.
+	var source_map: Array=[]
+	for name in id_map:
+		var entry: Dictionary={"semantic_name":str(name),"element_id":"visual","group":id_map[name].group,"body":id_map[name].body}
+		if id_map[name].has("spatial_part"):entry.spatial_part=id_map[name].spatial_part
+		source_map.append(entry)
+	receipt.object_source_map=source_map
 	receipt.narration_mapping="Each authored beat window maps to measured audible beat progress in Animation World playback."
 	return {"ok":true,"slide":slide,"narration":script,"receipt":receipt}

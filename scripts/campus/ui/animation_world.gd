@@ -528,7 +528,8 @@ func _inspect_scene() -> void:
 	_refresh_retry_button()
 	scene_objects.add_item("Inspect a rendered object…")
 	scene_objects.set_item_metadata(0, {})
-	var identities: Dictionary=_result.get("diagnostics",{}).get("semantic_compilation",{}).get("identities",{})
+	var compilation: Variant=_result.get("diagnostics",{}).get("semantic_compilation",{})
+	var source_map: Array=_inspector_source_map(compilation)
 	var rendered: Array=[]
 	var structural: Array=[]
 	for item in _selected_items():
@@ -537,18 +538,18 @@ func _inspect_scene() -> void:
 			if element.get("kind") != "animation": continue
 			for object in element.get("scene", {}).get("objects", []):
 				var names: Array=[]
-				for name in identities:
-					var identity: Dictionary=identities[name]
-					if not identity.has("spatial_part") and (identity.get("body")==object.id or identity.get("group")==object.id):names.append(str(name))
+				for entry: Dictionary in source_map:
+					if entry.element_id==element.id and not entry.has("spatial_part") and (entry.body==object.id or entry.group==object.id) and entry.semantic_name not in names:names.append(entry.semantic_name)
 				var definition: Dictionary={"element":element.id,"runtime_id":object.id,"semantic_names":names,"definition":object}
 				if object.type in ["group","camera"]:structural.append(definition)
 				else:rendered.append(definition)
 				if object.type=="spatial" and object.get("spatial") is Dictionary:
 					for node in object.spatial.get("nodes",[]):
 						var part_names: Array=[]
-						for name in identities:
-							var identity: Dictionary=identities[name]
-							if identity.get("body")==object.id and identity.get("spatial_part")==node.id:part_names.append(str(name))
+						for entry: Dictionary in source_map:
+							if entry.element_id!=element.id or entry.body!=object.id or not entry.has("spatial_part"):continue
+							if entry.spatial_part==node.id or (node.type!="group" and node.get("parent","")==entry.spatial_part):
+								if entry.semantic_name not in part_names:part_names.append(entry.semantic_name)
 						var part: Dictionary={"element":element.id,"runtime_id":str(object.id)+"/"+str(node.id),"semantic_names":part_names,"definition":node,"spatial_region":object.id}
 						if node.type=="group":structural.append(part)
 						else:rendered.append(part)
@@ -559,6 +560,27 @@ func _inspect_scene() -> void:
 		var label: String=" / ".join(names) if not names.is_empty() else str(record.element)+"."+str(record.runtime_id)
 		scene_objects.add_item(label+" · "+str(record.definition.type))
 		scene_objects.set_item_metadata(scene_objects.item_count - 1, record)
+
+## The exported source map is diagnostic-only. Untrusted ZIP metadata may
+## omit it or contain malformed rows. Only bounded names and renderer IDs
+## are admitted here, and the inspector matches them to real scene objects.
+static func _inspector_source_map(compilation: Variant) -> Array:
+	if not compilation is Dictionary:return []
+	var rows: Variant=compilation.get("object_source_map",[])
+	if not rows is Array or rows.size()>256:return []
+	var result: Array=[]
+	for row in rows:
+		if not row is Dictionary:continue
+		var valid: bool=true
+		for key in ["semantic_name","element_id","group","body"]:
+			var value: Variant=row.get(key)
+			var limit: int=80 if key in ["semantic_name","element_id"] else 24
+			if not value is String or value.is_empty() or value.length()>limit:
+				valid=false;break
+		if not valid:continue
+		if row.has("spatial_part") and (not row.spatial_part is String or row.spatial_part.is_empty() or row.spatial_part.length()>24):continue
+		result.append(row)
+	return result
 
 func _refresh_retry_button() -> void:
 	if not is_instance_valid(retry_scene_button): return
