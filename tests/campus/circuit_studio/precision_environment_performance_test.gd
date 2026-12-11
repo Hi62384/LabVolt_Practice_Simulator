@@ -139,7 +139,12 @@ func run() -> void:
 		compare(native,reference,"Physical contact native/reference fixed="+str(fixed))
 		var collision_state: Dictionary=native.snapshot()
 		check(P.center(collision_state.parts[0]).distance_to(P.center(collision_state.parts[1]))>=.01999,"Contact prevents constituent boxes from interpenetrating")
-		check(native._bodies.all(func(body):return body.velocity.length()<.000001),"Inelastic head-on contact removes approaching momentum fixed="+str(fixed)+" states="+str(native._bodies.map(func(body):return {"velocity":body.velocity,"offset":body.offset})))
+		if fixed:
+			check(float(native._bodies[1].velocity.x)>=-1e-6,"Fixed-body contact removes approaching velocity")
+		else:
+			var first: Vector3=native._bodies[0].velocity
+			var second: Vector3=native._bodies[1].velocity
+			check(first.x<0.0 and second.x>0.0 and (first+second).length()<.000002,"Material rebound preserves momentum and reverses approaching motion")
 	var fast:=P.empty("Thin workshop wall")
 	fast.parts=[P.block("abs",Vector3(-.1,.04,0),Vector3.ONE*.02)]
 	fast.simulation={"fixed":false,"gravity":0.0};fast=P.with_contacts(fast)

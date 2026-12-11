@@ -1396,6 +1396,20 @@ func apply_impulse(id: String,impulse: float) -> void:
 		group.omega+=float(group.ratios[id])*impulse/float(group.inertia)
 		_restore_group_states(group)
 
+func linear_position(id: String) -> float:
+	if _state_dirty and _fast_indices.has(id) and parts[id].type=="rack":return _fast_output[int(_fast_indices[id])*12+9]
+	return float(_states.get(id,{}).get("displacement",0.0))
+
+func stop_at_displacement(id: String,value: float) -> void:
+	if not is_finite(value) or not parts.has(id):return
+	if parts[id].type=="rack":
+		stop_at_angle(id,value)
+	elif parts[id].type in ["solenoid","magnetic_core"]:
+		var state: Dictionary=_states[id]
+		state.displacement=clampf(value,0.0,float(parts[id].parameters.stroke))
+		state.velocity=0.0;state.locked=true
+		if parts[id].type=="solenoid":state.emf=0.0
+
 func stop_at_angle(id: String,angle: float) -> void:
 	if not is_finite(angle) or not _member_group.has(id):return
 	if _kernel_ready and _kernel!=null:

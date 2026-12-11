@@ -17,6 +17,25 @@ var adjustments: Dictionary={}
 var deformations: Dictionary={}
 var readings: Dictionary={}
 
+## Rebuild load paths after a support breaks without discarding plastic set.
+func rebuild(design: Dictionary,bodies: Array,parts: Dictionary,edges: Array) -> void:
+	var previous: Dictionary={}
+	for record in records:previous[record.id]=record
+	var old_readings:=readings.duplicate(true)
+	configure(design,bodies,parts,edges)
+	for record in records:
+		var old: Dictionary=previous.get(record.id,{})
+		if old.is_empty():continue
+		for key in ["plastic","plastic_extension","solid_plastic"]:
+			if old.has(key):record[key]=old[key]
+		if old.failed:record.failed=true
+		if old_readings.has(record.id):readings[record.id]=old_readings[record.id]
+		previous.erase(record.id)
+	for id in previous:
+		if previous[id].failed:
+			records.append(previous[id])
+			if old_readings.has(id):readings[id]=old_readings[id]
+
 static func pair_key(a: String,b: String) -> String:
 	return a+"|"+b if a<b else b+"|"+a
 
@@ -184,7 +203,7 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 			var member_pose: Transform3D=env.world_pose(member,poses[member])
 			var f:=Vector3.DOWN*(M.mass(env.parts[member])*gravity if grounded[index] and not supported_elsewhere else 0.0)
 			var torque:=Vector3.ZERO
-			for source in [env.grab_loads,env.magnetic_loads]:
+			for source in [env.grab_loads,env.magnetic_loads,env.contact_loads]:
 				if not source.has(member):continue
 				f+=source[member].force
 				torque+=source[member].get("torque",Vector3.ZERO)
@@ -197,7 +216,7 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 				var local_pose: Transform3D=beam_pose.affine_inverse()*env.world_pose(member,poses[member])
 				var f:=Vector3.DOWN*(M.mass(env.parts[member])*gravity if member!=id and grounded[index] and not supported_elsewhere else 0.0)
 				var torque:=Vector3.ZERO
-				for source in [env.grab_loads,env.magnetic_loads]:
+				for source in [env.grab_loads,env.magnetic_loads,env.contact_loads]:
 					if source.has(member):f+=source[member].force;torque+=source[member].get("torque",Vector3.ZERO)
 				if f.length_squared()>1e-20 or torque.length_squared()>1e-20:solid_loads.append({"point":local_pose.origin,"force":inverse*f,"torque":inverse*torque})
 			var computed:=_advance_solid(record,env,poses,members,beam_pose,body,gravity_density,solid_loads,dt,solve_budget>0)

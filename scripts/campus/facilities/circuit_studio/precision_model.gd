@@ -271,6 +271,34 @@ static func shape_axes(a: Dictionary,b: Dictionary) -> Array[Vector3]:
 	_append_axis(result,offset)
 	return result
 
+## Minimum translation normal points from B towards A.
+static func shape_contact(a: Dictionary,b: Dictionary,epsilon: float=EPS) -> Dictionary:
+	var depth:=INF;var normal:=Vector3.ZERO
+	for axis in shape_axes(a,b):
+		var av:=shape_interval(a,axis);var bv:=shape_interval(b,axis)
+		var negative:=av.y-bv.x;var positive:=bv.y-av.x
+		var penetration:=minf(negative,positive)
+		if penetration<=epsilon:return {}
+		if penetration<depth:
+			depth=penetration;normal=axis if positive<negative else -axis
+	if not is_finite(depth) or normal.is_zero_approx():return {}
+	return {"depth":depth,"normal":normal,"point":(shape_point(a,-normal)+shape_point(b,normal))*.5}
+
+static func contact_info(a: Dictionary,b: Dictionary) -> Dictionary:
+	var epsilon:=tolerance(a,b)
+	if not world_bounds(a).grow(epsilon).intersects(world_bounds(b).grow(epsilon)):return {}
+	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return {}
+	var result: Dictionary={}
+	var targets:=collision_shapes(b)
+	for sa in collision_shapes(a):
+		var broad:=shape_aabb(sa).grow(epsilon)
+		for sb in targets:
+			if not broad.intersects(shape_aabb(sb).grow(epsilon)):continue
+			var hit:=shape_contact(sa,sb,epsilon)
+			if hit.is_empty():continue
+			if result.is_empty() or float(hit.depth)>float(result.depth):result=hit
+	return result
+
 static func shape_depth(a: Dictionary,b: Dictionary) -> float:
 	var depth:=INF
 	for axis in shape_axes(a,b):
