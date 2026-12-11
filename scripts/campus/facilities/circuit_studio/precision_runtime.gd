@@ -37,6 +37,7 @@ func configure_environment(floor_height: float=0.0,is_clear: Callable=Callable()
 	environment_floor=floor_height
 	_environment_clear=is_clear
 	if is_instance_valid(_environment):_environment.configure_environment(environment_floor,_environment_clear)
+	_last_snapshot.clear()
 	return true
 
 func configure(design: Dictionary,custom_library: Dictionary={}) -> String:

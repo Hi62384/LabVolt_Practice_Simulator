@@ -13,6 +13,7 @@ public partial class PrecisionEnvironmentKernel : RefCounted
     public void Release() => Dispose();
 
     private const int ConfigStride = 13;
+    private const double ReboundThreshold = 0.4;
     private const int StateStride = 15;
     private double[] _config = System.Array.Empty<double>();
     private double[] _state = System.Array.Empty<double>();
@@ -58,8 +59,12 @@ public partial class PrecisionEnvironmentKernel : RefCounted
                 if (_state[s + 1] + _config[c + 2] <= floor)
                 {
                     _state[s + 1] = floor - _config[c + 2];
-                    double normalSpeed = System.Math.Max(gravity * dt, -_state[s + 4]);
-                    _state[s + 4] = _state[s + 4] < -0.4 ? -_state[s + 4] * _config[c + 12] : 0;
+                    double incoming = System.Math.Max(0.0, -_state[s + 4]);
+                    double outgoing = incoming > ReboundThreshold ? incoming * _config[c + 12] : 0.0;
+                    // The friction budget is proportional to the whole normal
+                    // impulse, including the rebound contribution.
+                    double normalSpeed = System.Math.Max(gravity * dt, incoming + outgoing);
+                    _state[s + 4] = outgoing;
                     double vx = _state[s + 3], vz = _state[s + 5];
                     double speed = System.Math.Sqrt(vx * vx + vz * vz);
                     double deceleration = _config[c + 1] * normalSpeed;

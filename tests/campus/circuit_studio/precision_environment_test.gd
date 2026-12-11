@@ -4,6 +4,7 @@ const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechan
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const R=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
 const Contact=preload("res://scripts/campus/facilities/circuit_studio/precision_environment.gd")
+const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 var checks:=0
 var errors: Array=[]
 
@@ -157,7 +158,20 @@ func run() -> void:
 			runtime._environment._sync_simple_body(runtime._bodies[0])
 			runtime.advance(.008)
 			var impact_deceleration:=1.0-float(runtime._bodies[0].velocity.x)
-			check(absf(impact_deceleration-.08*(1.0+9.81*.008))<.000002,"Impact normal reactions increase friction without double counting weight, with or without a passive shaft: "+str(impact_deceleration))
+			var incoming:=1.0+9.81*.008
+			var restitution:=Materials.restitution("ptfe")
+			var expected_rebound:=incoming*restitution
+			var expected_friction:=.08*(incoming+expected_rebound)
+			check(absf(impact_deceleration-expected_friction)<.000002,"Impact friction includes the complete normal impulse, with or without a passive shaft: "+str(impact_deceleration))
+			check(absf(float(runtime._bodies[0].velocity.y)-expected_rebound)<.000002,"Foot material sets rebound independently of contact order and passive shafts")
+			# Floor reconfiguration is not an impact, even at a speed that
+			# would otherwise cause restitution.
+			runtime._bodies[0].velocity=Vector3(0,-1,0)
+			runtime._environment._sync_simple_body(runtime._bodies[0])
+			runtime.configure_environment(.02)
+			check(absf(runtime._environment._bounds(runtime._bodies[0],runtime.mechanical.poses()).position.y-.02)<.000001 and absf(float(runtime._bodies[0].velocity.y))<.000001,"Raised floor projects rigid/articulated bodies without an artificial bounce")
+			runtime.advance(.008)
+			check(absf(float(runtime._bodies[0].velocity.y))<.000001,"Corrected floor support remains stable on the next physics step")
 	runtime.close()
 	if errors.is_empty():print("PRECISION_ENVIRONMENT_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_FAIL ",checks," ",errors)

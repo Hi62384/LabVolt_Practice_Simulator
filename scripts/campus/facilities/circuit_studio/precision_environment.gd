@@ -9,6 +9,8 @@ const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechan
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const ROUND=["hinge","shaft","bearing","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","generator","coil","solenoid","magnet","magnetic_core","commutator"]
 const CONTACT_EPS:=0.00002
+# Suppress tiny settling impacts, not real material-dependent rebounds.
+const REBOUND_THRESHOLD:=0.4
 const MAX_CONTACT_STEP:=1.0/120.0
 var blueprint: Dictionary={}
 var mechanism: RefCounted
@@ -96,13 +98,18 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		for id in body.members:
 			if parts[id].type=="physical_input":continue
 			coefficient=minf(coefficient,friction(parts[id]))
-			rebound=minf(rebound,Materials.restitution(str(parts[id].material)))
+			# Only members touching the lowest support determine rebound. A
+			# decorative part or an added passive shaft above the feet cannot
+			# change the effective material of the floor contact.
+			var support:=support_point(parts[id],world_pose(id,poses[id]),Vector3.DOWN)
+			if support.y<=bounds.position.y+CONTACT_EPS:
+				rebound=minf(rebound,Materials.restitution(str(parts[id].material)))
 		body.friction=coefficient
-		body.restitution=rebound
+		body.restitution=rebound if rebound<1.0 else 0.0
 		body.yaw_drag=coefficient*float(body.mass)*Vector2(bounds.size.x,bounds.size.z).length()*0.25/float(body.yaw_inertia)
 		_simple_bodies.append(body)
 		var center:=bounds.get_center()
-		config.append_array(PackedFloat64Array([1.0 if body.fixed else 0.0,coefficient,bounds.position.y,body.center.x,body.center.z,center.x,center.y,center.z,bounds.size.x*0.5,bounds.size.y*0.5,bounds.size.z*0.5,body.yaw_drag,rebound]))
+		config.append_array(PackedFloat64Array([1.0 if body.fixed else 0.0,coefficient,bounds.position.y,body.center.x,body.center.z,center.x,center.y,center.z,bounds.size.x*0.5,bounds.size.y*0.5,bounds.size.z*0.5,body.yaw_drag,body.restitution]))
 		for _i in 15:state.append(0.0)
 	if ClassDB.class_exists("CSharpScript") and not _simple_bodies.is_empty():
 		var script: Variant=load("res://scripts/electronics/PrecisionEnvironmentKernel.cs")
@@ -111,9 +118,23 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 			_fast_kernel.call("Configure",config,state)
 
 func configure_environment(height: float,clearance: Callable=Callable()) -> void:
-	if not is_equal_approx(floor_height,height):_simple_awake=true
+	var previous:=floor_height
 	floor_height=height
 	is_clear=clearance
+	if is_equal_approx(previous,height):return
+	_simple_awake=true
+	if height<=previous:return
+	# Changing the workshop floor is a geometry correction, not a physical
+	# collision at the body's incoming speed. Project penetrating free
+	# bodies onto the raised support without manufacturing a bounce.
+	var poses: Dictionary=mechanism.poses()
+	for body in bodies:
+		if body.fixed:continue
+		var bottom: float=_bounds(body,poses).position.y
+		if bottom>=floor_height:continue
+		body.offset.y+=floor_height-bottom
+		body.velocity.y=maxf(0.0,float(body.velocity.y))
+		_sync_simple_body(body)
 
 func body_transform(body: Dictionary) -> Transform3D:
 	var basis:=Basis(Vector3.UP,float(body.yaw))
@@ -245,13 +266,17 @@ func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
 	body.yaw+=float(body.yaw_velocity)*dt
 	if float(body.offset.y)+float(body.rest_bounds.position.y)<=floor_height:
 		body.offset.y=floor_height-float(body.rest_bounds.position.y)
-		var normal_speed:=maxf(gravity*dt,-float(body.velocity.y))
-		body.velocity.y=-float(body.velocity.y)*float(body.restitution) if body.velocity.y<-.4 else 0.0
+		var incoming:=maxf(0.0,-float(body.velocity.y))
+		var outgoing:=incoming*float(body.restitution) if incoming>REBOUND_THRESHOLD else 0.0
+		# Coulomb friction uses the complete normal impulse M*(v_out-v_in),
+		# including restitution, with a standing-weight minimum.
+		var normal_speed:=maxf(gravity*dt,incoming+outgoing)
+		body.velocity.y=outgoing
 		var planar:=Vector2(body.velocity.x,body.velocity.z)
 		var next:=planar.move_toward(Vector2.ZERO,float(body.friction)*normal_speed)
 		body.velocity.x=next.x;body.velocity.z=next.y
 		body.yaw_velocity=move_toward(float(body.yaw_velocity),0.0,float(body.yaw_drag)*normal_speed)
-		body.sleeping=body.velocity.length()+absf(float(body.yaw_velocity))<1e-9
+		body.sleeping=absf(body.velocity.x)+absf(body.velocity.y)+absf(body.velocity.z)+absf(float(body.yaw_velocity))<1e-9
 	else:body.sleeping=false
 	body.bounds=body_transform(body)*body.rest_bounds
 
@@ -471,6 +496,18 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 		for contact in contacts:contact.point.y+=floor_height-lowest
 		lowest=floor_height
 	contacts=contacts.filter(func(c):return c.point.y<=floor_height+CONTACT_EPS)
+	# Choose one effective coefficient for the entire supporting footprint
+	# before solving impulses. Rebound must not depend on which foot happens
+	# to be visited first. Articulated rotary supports retain their existing
+	# inelastic normal constraint (no extra bounce injected into a wheel).
+	var rebound:=1.0
+	for contact in contacts:
+		var support_id:=str(contact.id)
+		if not str(_owners[support_id]).is_empty():
+			rebound=0.0
+			break
+		rebound=minf(rebound,Materials.restitution(str(parts[support_id].material)))
+	if rebound==1.0:rebound=0.0
 	var normal_budget:=0.0
 	for contact in contacts:
 		var id:=str(contact.id)
@@ -492,8 +529,8 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 		var denominator:=inverse_mass+normal_lever*normal_lever*rotor_inverse
 		var normal_impulse:=0.0
 		if denominator>1e-12 and normal_speed<0.0:
-			var rebound: float=Materials.restitution(str(parts[id].material)) if normal_speed<-.4 and not body.fixed and owner.is_empty() else 0.0
-			normal_impulse=-(1.0+rebound)*normal_speed/denominator
+			var effective_rebound:=rebound if normal_speed<-REBOUND_THRESHOLD and not body.fixed and owner.is_empty() else 0.0
+			normal_impulse=-(1.0+effective_rebound)*normal_speed/denominator
 			if not body.fixed:body.velocity.y+=normal_impulse*inverse_mass
 			if not owner.is_empty():mechanism.apply_impulse(owner,normal_lever*normal_impulse)
 		normal_budget+=normal_impulse

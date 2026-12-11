@@ -124,7 +124,7 @@ jobs:
           mkdir -p "$project/launcher" "$project/tools/kokoro"
           cp launcher/KokoroInstaller.cs launcher/kokoro-runtime.json "$project/launcher/"
           cp tools/kokoro/worker.py "$project/tools/kokoro/"
-          for name in precision_ui_smoke_test precision_electrical_test precision_catalogue_art_test; do cp "tests/campus/circuit_studio/$name.gd" "$project/tests/campus/circuit_studio/"; done
+          for name in precision_ui_smoke_test precision_electrical_test precision_catalogue_art_test precision_environment_test precision_environment_performance_test; do cp "tests/campus/circuit_studio/$name.gd" "$project/tests/campus/circuit_studio/"; done
           printf '\n[dotnet]\nproject/assembly_name="CollegeSimulator"\n' >> "$project/project.godot"
           dotnet build "$project/CollegeSimulator.csproj" --configuration Debug
           curl --fail --location --retry 3 -o "$RUNNER_TEMP/godot-mono.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_mono_linux_x86_64.zip"
@@ -144,7 +144,7 @@ jobs:
           timeout 60s "$PRECISION_GODOT_MONO" --headless --path "$project" --script res://tests/campus/circuit_studio/precision_ui_smoke_test.gd 2>&1 | tee "$RUNNER_TEMP/precision-ui.log"
           grep -F 'PRECISION_UI_SMOKE PASS' "$RUNNER_TEMP/precision-ui.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/precision-ui.log"; then exit 1; fi
-          for pair in "precision_electrical_test:PRECISION_ELECTRICAL_PASS" "precision_catalogue_art_test:PRECISION_CATALOGUE_ART PASS"; do
+          for pair in "precision_environment_test:PRECISION_ENVIRONMENT_PASS" "precision_environment_performance_test:PRECISION_ENVIRONMENT_PERFORMANCE_PASS" "precision_electrical_test:PRECISION_ELECTRICAL_PASS" "precision_catalogue_art_test:PRECISION_CATALOGUE_ART PASS"; do
             name="${pair%%:*}"
             marker="${pair#*:}"
             timeout 90s "$PRECISION_GODOT_MONO" --headless --path "$project" --script "res://tests/campus/circuit_studio/$name.gd" 2>&1 | tee "$RUNNER_TEMP/$name.log"
