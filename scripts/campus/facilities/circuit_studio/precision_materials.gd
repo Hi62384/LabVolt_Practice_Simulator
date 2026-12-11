@@ -135,6 +135,9 @@ static func magnetic_profile(id: String) -> Dictionary:
 		"nickel":return {"permeability":100.0,"saturation":.6,"remanence":0.0}
 		"ferrite":return {"permeability":500.0,"saturation":.4,"remanence":0.0}
 		"permanent_magnet":return {"permeability":1.05,"saturation":1.3,"remanence":1.2}
+		"aluminum":return {"permeability":1.000022,"saturation":0.0,"remanence":0.0}
+		"copper":return {"permeability":.9999904,"saturation":0.0,"remanence":0.0}
+		"lead":return {"permeability":.999982,"saturation":0.0,"remanence":0.0}
 		_:return {"permeability":1.0,"saturation":0.0,"remanence":0.0}
 
 ## Approximate isotropic Poisson ratio used by the tetrahedral solid solver.

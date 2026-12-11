@@ -1,26 +1,62 @@
 extends RefCounted
-## External, softened dipole model for exposed magnets, powered coils and
-## bulk magnetic materials. Explicit motor/core joints retain their own model.
+## Finite-volume magnetic quadrature with a softened energy-gradient kernel.
+## Near sources use eight distributed dipoles; far sources use the exact
+## net moment. Induced material magnetization responds to the vector sum of
+## external fields with shape-dependent demagnetization and saturation.
+## Explicit motor/core joints retain their specialized coupling.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const MU0:=1.2566370614359173e-6
 const K:=1e-7
 const MAX_FORCE:=10000.0
 const MAX_PAIRS:=4096
+const NEAR_WORK:=8192
 var sources: Array=[]
 var targets: Array=[]
 var excluded: Dictionary={}
 var readings: Dictionary={}
+var emfs: Dictionary={}
+var previous_flux: Dictionary={}
+var budget_limited:=false
 
 static func pair_key(a: String,b: String) -> String:
 	return a+"|"+b if a<b else b+"|"+a
 
+## Ellipsoid demagnetizing factors, from the standard integral with
+## logarithmic quadrature. Their sum is one, even for thin plates/long rods.
+static func demagnetization(dimensions: Vector3) -> Vector3:
+	var a:=dimensions/maxf(dimensions.x,maxf(dimensions.y,dimensions.z))
+	a=a.max(Vector3.ONE*.00001)
+	var square:=a*a
+	var low:=log(minf(square.x,minf(square.y,square.z)))-12.0
+	var high:=log(maxf(square.x,maxf(square.y,square.z)))+12.0
+	var step:=(high-low)/64.0
+	var factors:=Vector3.ZERO
+	for i in 64:
+		var s:=exp(low+(float(i)+.5)*step)
+		var d:=square+Vector3.ONE*s
+		var weight:=s*step*a.x*a.y*a.z/(2.0*sqrt(d.x*d.y*d.z))
+		factors+=Vector3(weight/d.x,weight/d.y,weight/d.z)
+	return factors/maxf(1e-12,factors.x+factors.y+factors.z)
+
+static func local_samples(dimensions: Vector3,kind: String,turn_area: float=0.0,turns: float=0.0) -> PackedVector3Array:
+	var points:=PackedVector3Array()
+	if kind in ["structural_block","rack"]:
+		for bit in 8:
+			points.append(Vector3(1.0 if bit&1 else -1.0,1.0 if bit&2 else -1.0,1.0 if bit&4 else -1.0)*dimensions/(2.0*sqrt(3.0)))
+	else:
+		var radius:=minf(dimensions.x,dimensions.z)*.5/sqrt(2.0)
+		if kind=="coil" and turns>0.0:radius=minf(minf(dimensions.x,dimensions.z)*.49,sqrt(maxf(0.0,turn_area/turns)/PI)*.70710678)
+		for level in [-1.0,1.0]:
+			for i in 4:
+				var angle: float=TAU*(float(i)+.5)/4.0
+				points.append(Vector3(cos(angle)*radius,float(level)*dimensions.y/(2.0*sqrt(3.0)),sin(angle)*radius))
+	return points
+
 func configure(design: Dictionary) -> void:
-	sources.clear();targets.clear();excluded.clear();readings.clear()
+	sources.clear();targets.clear();excluded.clear();readings.clear();emfs.clear();previous_flux.clear()
 	for part in design.parts:
 		var kind:=str(part.type)
-		# Internal motor/solenoid fields are already represented by their
-		# electromechanical model, not by an external unshielded dipole.
 		if kind not in ["structural_block","magnet","magnetic_core","coil","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear","bearing","rack"]:continue
 		var profile:=Materials.magnetic_profile(str(part.material))
 		var d:=P.dimensions(part)
@@ -33,85 +69,171 @@ func configure(design: Dictionary) -> void:
 		if kind=="magnet":remanence=float(p.field_tesla);permeability=1.05;saturation=maxf(saturation,remanence)
 		if kind=="magnetic_core":permeability=float(p.permeability);saturation=float(p.saturation)
 		if kind=="coil":remanence=0.0;permeability=1.0
-		if kind!="coil" and remanence<=0.0 and permeability<=1.0:continue
+		if kind!="coil" and remanence<=0.0 and absf(permeability-1.0)<1e-8:continue
 		var source:=kind=="coil" or remanence>0.0
 		var range_m:=float(p.get("range",clampf(radius*8.0,.015,2.0)))
-		var record: Dictionary={"id":part.id,"kind":kind,"volume":volume,"radius":radius,"remanence":remanence,"permeability":permeability,"saturation":saturation,"range":range_m,"turn_area":float(p.get("turns",0))*float(p.get("area",0)),"source":source}
+		var turns:=float(p.get("turns",0.0))
+		var turn_area:=turns*float(p.get("area",0.0))
+		var record: Dictionary={"id":part.id,"kind":kind,"volume":volume,"radius":radius,"remanence":remanence,"permeability":permeability,"saturation":saturation,"range":range_m,"turn_area":turn_area,"max_current":float(p.get("max_current",20.0)),"source":source,"demag":demagnetization(d),"samples":local_samples(d,kind,turn_area,turns)}
 		targets.append(record)
 		if source:sources.append(record)
+	# Exclude pairs already represented by the specialized reciprocal
+	# motor/commutator or guided-core model, not arbitrary nearby materials.
 	for joint in design.get("joints",[]):
 		if joint.kind=="magnetic":excluded[pair_key(joint.a,joint.b)]=true
 
 static func field(moment: Vector3,direction: Vector3,distance: float) -> Vector3:
-	return K*(3.0*direction*moment.dot(direction)-moment)/pow(maxf(distance,.0001),3.0)
+	return softened_field(moment,direction*distance,0.0)
+
+static func softened_field(moment: Vector3,offset: Vector3,softness: float) -> Vector3:
+	var s2:=maxf(1e-12,offset.length_squared()+softness*softness)
+	var inv3:=1.0/(s2*sqrt(s2))
+	return K*inv3*(3.0*offset*moment.dot(offset)/s2-moment)
 
 static func dipole_force(first: Vector3,second: Vector3,direction: Vector3,distance: float) -> Vector3:
-	# Force on the second dipole, direction from first to second.
-	var a:=first.dot(direction)
-	var b:=second.dot(direction)
-	return 3.0*K/pow(maxf(distance,.0001),4.0)*(a*second+b*first+direction*(first.dot(second)-5.0*a*b))
+	return softened_force(first,second,direction*distance,0.0)
 
-static func induced_moment(profile: Dictionary,local_field: Vector3) -> Vector3:
-	var chi:=maxf(0.0,float(profile.permeability)-1.0)
-	var effective:=chi/(1.0+chi/3.0)
+static func softened_force(first: Vector3,second: Vector3,offset: Vector3,softness: float) -> Vector3:
+	# Exact derivative of -m2 dot B1 for the same softened potential.
+	var s2:=maxf(1e-12,offset.length_squared()+softness*softness)
+	var a:=first.dot(offset);var b:=second.dot(offset)
+	return (3.0*K/(s2*s2*sqrt(s2)))*(a*second+b*first+offset*(first.dot(second)-5.0*a*b/s2))
+
+static func induced_moment(profile: Dictionary,local_field: Vector3,basis: Basis=Basis.IDENTITY) -> Vector3:
+	var chi:=float(profile.permeability)-1.0
+	var n: Vector3=profile.get("demag",Vector3.ONE/3.0)
+	var susceptibility:=Vector3.ONE*chi/(Vector3.ONE+n*chi)
 	var volume:=float(profile.volume)
-	return (local_field*(effective*volume/MU0)).limit_length(float(profile.saturation)*volume/MU0)
+	var moment:=basis*((basis.inverse()*local_field)*susceptibility)*(volume/MU0)
+	var saturation:=float(profile.saturation)
+	return moment.limit_length(saturation*volume/MU0) if saturation>0.0 else moment
 
 func _moment(record: Dictionary,pose: Transform3D,signals: Dictionary) -> Vector3:
-	if record.kind=="coil":return pose.basis.y*float(signals.get(record.id,{}).get("current",0.0))*float(record.turn_area)
+	if record.kind=="coil":
+		var current:=clampf(float(signals.get(record.id,{}).get("current",0.0)),-float(record.max_current),float(record.max_current))
+		return pose.basis.y*current*float(record.turn_area) if is_finite(current) else Vector3.ZERO
 	return pose.basis.y*float(record.remanence)*float(record.volume)/MU0
 
-func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: Dictionary) -> Dictionary:
-	readings.clear()
+static func _cloud(record: Dictionary,pose: Transform3D,near: bool) -> PackedVector3Array:
+	var cloud:=PackedVector3Array()
+	if not near:cloud.append(pose.origin);return cloud
+	for point in record.samples:cloud.append(pose*point)
+	return cloud
+
+static func _field_from(cloud: PackedVector3Array,moment: Vector3,point: Vector3,softness: float) -> Vector3:
+	var out:=Vector3.ZERO
+	var sample:=moment/float(cloud.size())
+	for center in cloud:out+=softened_field(sample,point-center,softness)
+	return out
+
+## Pair force and both torques are integrated over the same sample pairs,
+## preserving action/reaction and angular momentum (up to float rounding).
+static func pair_wrench(a: PackedVector3Array,b: PackedVector3Array,ma: Vector3,mb: Vector3,center_a: Vector3,center_b: Vector3,softness: float) -> Dictionary:
+	var fa:=Vector3.ZERO;var ta:=Vector3.ZERO;var tb:=Vector3.ZERO
+	var am:=ma/float(a.size());var bm:=mb/float(b.size())
+	for pa in a:
+		for pb in b:
+			var offset: Vector3=pb-pa
+			var f:=softened_force(am,bm,offset,softness)
+			fa+=f
+			ta+=am.cross(softened_field(bm,-offset,softness))-(pa-center_a).cross(f)
+			tb+=bm.cross(softened_field(am,offset,softness))+(pb-center_b).cross(f)
+	return {"force":fa,"torque_a":ta,"torque_b":tb}
+
+func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: Dictionary,dt: float=0.0) -> Dictionary:
+	readings.clear();emfs.clear();budget_limited=false
 	var out: Dictionary={}
 	if sources.is_empty():return out
+	var by_id: Dictionary={}
+	var moments: Dictionary={}
+	var fields: Dictionary={}
+	var permanent_fields: Dictionary={}
 	var spatial: Array=[]
+	var reach_max:=0.0
 	for target in targets:
 		if not poses.has(target.id):continue
 		var pose: Transform3D=poses[target.id]
+		by_id[target.id]=target;fields[target.id]=Vector3.ZERO;permanent_fields[target.id]=Vector3.ZERO
+		if target.source:
+			moments[target.id]=_moment(target,pose,signals)
+			reach_max=maxf(reach_max,float(target.range))
 		spatial.append({"record":target,"pose":pose,"x":pose.origin.x})
 	spatial.sort_custom(func(a,b):return float(a.x)<float(b.x))
+	var pairs: Array=[]
 	var seen: Dictionary={}
-	var count:=0
 	for first in sources:
 		if not poses.has(first.id):continue
 		var a: Transform3D=poses[first.id]
-		var ma:=_moment(first,a,signals)
-		if ma.length_squared()<1e-20:continue
-		var reach:=float(first.range)
 		for item in spatial:
-			if float(item.x)<a.origin.x-reach:continue
-			if float(item.x)>a.origin.x+reach:break
+			if float(item.x)<a.origin.x-reach_max:continue
+			if float(item.x)>a.origin.x+reach_max:break
 			var second: Dictionary=item.record
 			if first.id==second.id:continue
 			var key:=pair_key(first.id,second.id)
 			if excluded.has(key) or seen.has(key):continue
-			if body_for.get(first.id,-1)==body_for.get(second.id,-2) and str(owners.get(first.id,""))==str(owners.get(second.id,"")):continue
 			var b: Transform3D=item.pose
-			var offset:=b.origin-a.origin
-			var gap:=offset.length()
+			var reach:=maxf(float(first.range),float(second.range) if second.source else 0.0)
+			var gap:=a.origin.distance_to(b.origin)
 			if gap<1e-8 or gap>=reach:continue
-			var direction:=offset/gap
-			var distance:=sqrt(gap*gap+pow((float(first.radius)+float(second.radius))*.5,2.0))
-			var fa:=field(ma,direction,distance)
-			var mb:=_moment(second,b,signals) if second.source else induced_moment(second,fa)
-			if mb.length_squared()<1e-20:continue
 			seen[key]=true
-			count+=1
-			var fade:=1.0-smoothstep(reach*.8,reach,gap)
-			var force: Vector3=(dipole_force(ma,mb,direction,distance)*fade).limit_length(MAX_FORCE)
-			var torque_a:=ma.cross(field(mb,-direction,distance))*fade
-			var torque_b:=mb.cross(fa)*fade
-			_add(out,str(first.id),-force,torque_a,field(mb,-direction,distance).length()*fade)
-			_add(out,str(second.id),force,torque_b,fa.length()*fade)
-			if count>=MAX_PAIRS:return out
+			pairs.append({"a":first.id,"b":second.id,"gap":gap,"reach":reach,"key":key})
+	# Closest interactions receive finite-volume integration first, with
+	# deterministic ordering independent of catalogue insertion order.
+	pairs.sort_custom(func(a,b):return str(a.key)<str(b.key) if is_equal_approx(float(a.gap),float(b.gap)) else float(a.gap)<float(b.gap))
+	if pairs.size()>MAX_PAIRS:pairs.resize(MAX_PAIRS);budget_limited=true
+	var work:=0
+	for pair in pairs:
+		var a: Dictionary=by_id[pair.a];var b: Dictionary=by_id[pair.b]
+		var pa: Transform3D=poses[pair.a];var pb: Transform3D=poses[pair.b]
+		var scale:=float(a.radius)+float(b.radius)
+		var near:=float(pair.gap)<scale*4.0 and work+64<=NEAR_WORK
+		if float(pair.gap)<scale*4.0 and not near:budget_limited=true
+		if near:work+=64
+		pair.cloud_a=_cloud(a,pa,near);pair.cloud_b=_cloud(b,pb,near)
+		pair.softness=maxf(.00001,scale*.12)
+		pair.fade=1.0-smoothstep(float(pair.reach)*.8,float(pair.reach),float(pair.gap))
+		var ma: Vector3=moments.get(pair.a,Vector3.ZERO)
+		var mb: Vector3=moments.get(pair.b,Vector3.ZERO)
+		var field_a:=_field_from(pair.cloud_b,mb,pa.origin,float(pair.softness))*float(pair.fade)
+		var field_b:=_field_from(pair.cloud_a,ma,pb.origin,float(pair.softness))*float(pair.fade)
+		fields[pair.a]+=field_a;fields[pair.b]+=field_b
+		if float(b.remanence)>0.0:permanent_fields[pair.a]+=field_a
+		if float(a.remanence)>0.0:permanent_fields[pair.b]+=field_b
+	# Superposition before saturation: two opposing external fields cancel
+	# rather than magnetizing the same material independently twice.
+	for target in targets:
+		if target.source or not poses.has(target.id):continue
+		moments[target.id]=induced_moment(target,fields[target.id],poses[target.id].basis)
+	for pair in pairs:
+		var ma: Vector3=moments.get(pair.a,Vector3.ZERO);var mb: Vector3=moments.get(pair.b,Vector3.ZERO)
+		if ma.length_squared()<1e-24 or mb.length_squared()<1e-24:continue
+		var pa: Transform3D=poses[pair.a];var pb: Transform3D=poses[pair.b]
+		var wrench:=pair_wrench(pair.cloud_a,pair.cloud_b,ma,mb,pa.origin,pb.origin,float(pair.softness))
+		var force: Vector3=wrench.force
+		var cap:=minf(1.0,MAX_FORCE/maxf(1e-9,force.length()))*float(pair.fade)
+		var ta: Vector3=wrench.torque_a*cap;var tb: Vector3=wrench.torque_b*cap
+		force*=cap
+		_add(out,str(pair.a),-force,ta)
+		_add(out,str(pair.b),force,tb)
+		# Publish the induced target's field back to the hard source too.
+		if not by_id[pair.b].source:fields[pair.a]+=_field_from(pair.cloud_b,mb,pa.origin,float(pair.softness))*float(pair.fade)
+		if not by_id[pair.a].source:fields[pair.b]+=_field_from(pair.cloud_a,ma,pb.origin,float(pair.softness))*float(pair.fade)
+	for target in targets:
+		if not poses.has(target.id):continue
+		var f: Vector3=fields[target.id]
+		if out.has(target.id) or f.length_squared()>1e-20:
+			var force: Vector3=out.get(target.id,{}).get("force",Vector3.ZERO)
+			readings[target.id]={"magnetic_force":force.length(),"external_field":f.length(),"external_field_vector":P.encode(f)}
+		if target.kind=="coil":
+			var external: Vector3=permanent_fields[target.id]
+			var flux:=float(target.turn_area)*external.dot(poses[target.id].basis.y)
+			# Voltage opposing changing permanent-magnet flux. Keep coil
+			# self-inductance in the electrical solver; do not double-count it.
+			var emf:=clampf((flux-float(previous_flux[target.id]))/dt,-1000.0,1000.0) if dt>0.0 and previous_flux.has(target.id) else 0.0
+			previous_flux[target.id]=flux;emfs[target.id]=emf
+			if readings.has(target.id):readings[target.id].external_emf=emf
 	return out
 
-func _add(out: Dictionary,id: String,force: Vector3,torque: Vector3,field_strength: float) -> void:
+func _add(out: Dictionary,id: String,force: Vector3,torque: Vector3) -> void:
 	if not out.has(id):out[id]={"force":Vector3.ZERO,"torque":Vector3.ZERO}
 	out[id].force+=force;out[id].torque+=torque
-	var total: Vector3=out[id].force
-	var reading: Dictionary=readings.get(id,{"magnetic_force":0.0,"external_field":0.0})
-	reading.magnetic_force=total.length()
-	reading.external_field=float(reading.external_field)+field_strength
-	readings[id]=reading

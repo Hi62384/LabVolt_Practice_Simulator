@@ -758,6 +758,7 @@ var _payload_members: Dictionary={}
 var _locked_rotors: Dictionary={}
 var _last_signals: Dictionary={}
 var _manual_torque: Dictionary={}
+var external_emfs: Dictionary={}
 var _fast_ids: Array=[]
 var _fast_input:=PackedFloat64Array()
 var _auxiliary_ids: Array=[]
@@ -786,7 +787,7 @@ func _notification(what: int) -> void:
 func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
-	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear()
+	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_emfs.clear()
 	time=0.0
 	paused=false
 	_kernel_ready=false
@@ -1276,6 +1277,7 @@ func electrical_feedback() -> Dictionary:
 			var offset:=int(_fast_indices[id])*12
 			if str(part.type)!="coil":emf=_fast_output[offset+11]
 			torque=_fast_output[offset+3]
+		if part.type=="coil":emf+=float(external_emfs.get(id,0.0))
 		var info:={"back_emf":emf,"resistance":Subparts.resistance(part,float(p.get("resistance",10.0))),"inductance":float(p.get("inductance",0.0)),"closed":true,"polarity":1}
 		if str(part.type)=="servo":
 			# Servo supply accounts for effort; position control is bounded above.
