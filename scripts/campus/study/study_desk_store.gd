@@ -1,0 +1,122 @@
+extends RefCounted
+## Personal study workspace, deliberately independent of graded documents and inventory.
+const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
+const KINDS := ["paper", "notebook", "pencil_case", "calculator", "browser"]
+const MAX_ACTIVE := 16
+const MAX_ITEMS := 96
+const MAX_PAGES := 100
+const MAX_BYTES := 32 * 1024 * 1024
+var items: Array = []
+var identity := ""
+
+func open(owner_identity: String) -> void:
+	identity = owner_identity
+	items = []
+	if identity.is_empty():return
+	for file in [path(), path()+".bak"]:
+		var cfg := ConfigFile.new()
+		if cfg.load(file) != OK:continue
+		var candidate: Variant = cfg.get_value("study", "items", null)
+		if valid(candidate):
+			items = candidate
+			return
+
+func path() -> String:
+	return "user://study_desk_" + identity.sha256_text().left(32) + ".cfg"
+
+func save() -> bool:
+	if identity.is_empty():return false
+	if not valid(items):return false
+	var file := path()
+	var cfg := ConfigFile.new()
+	cfg.set_value("study", "items", items)
+	if cfg.save(file+".tmp") != OK:return false
+	if FileAccess.file_exists(file):
+		if DirAccess.copy_absolute(file,file+".bak") != OK:return false
+	return DirAccess.rename_absolute(file+".tmp",file) == OK
+
+func active_count() -> int:
+	var count := 0
+	for item in items:
+		if not item.stored:count += 1
+	return count
+
+func spawn(kind: String, ruling := "lined", pages := 16) -> Dictionary:
+	if kind not in KINDS or items.size() >= MAX_ITEMS or active_count() >= MAX_ACTIVE:return {}
+	if ruling not in Equipment.NOTEBOOK_PAGE_TYPES and not (kind == "notebook" and ruling == "hybrid"):return {}
+	var count := clampi(pages,1,MAX_PAGES) if kind == "notebook" else 1
+	var id := Crypto.new().generate_random_bytes(16).hex_encode()
+	var position := Vector2(fmod(float(active_count())*.17,.75),fmod(float(active_count())*.14,.55))
+	var number := 1
+	var title := kind.replace("_"," ").capitalize()
+	while items.any(func(existing):return existing.name=="%s %02d"%[title,number]):number+=1
+	var item := {"id":id,"kind":kind,"name":"%s %02d"%[title,number],"stored":false,"position":position,"ruling":ruling,"page":0,"page_count":count,"page_rulings":{},"strokes":{},"annotations":{},"state":{}}
+	items.append(item)
+	return item
+
+func find(id: String) -> Dictionary:
+	for item in items:
+		if item.id == id:return item
+	return {}
+
+func store(id: String) -> bool:
+	var item := find(id)
+	if item.is_empty() or item.stored:return false
+	item.stored = true
+	return true
+
+func restore(id: String) -> bool:
+	var item := find(id)
+	if item.is_empty() or not item.stored or active_count() >= MAX_ACTIVE:return false
+	item.stored = false
+	return true
+
+func remove(id: String) -> bool:
+	var item := find(id)
+	if item.is_empty():return false
+	items.erase(item)
+	return true
+
+func page_ruling(item: Dictionary) -> String:
+	if item.ruling != "hybrid":return item.ruling
+	return str(item.page_rulings.get(str(item.page),"lined"))
+
+func set_page_ruling(id: String, ruling: String) -> bool:
+	var item := find(id)
+	if item.is_empty() or item.kind != "notebook" or item.ruling != "hybrid" or ruling not in Equipment.NOTEBOOK_PAGE_TYPES:return false
+	item.page_rulings[str(item.page)] = ruling
+	return true
+
+func turn_page(id: String, delta: int) -> bool:
+	var item := find(id)
+	if item.is_empty() or item.kind != "notebook":return false
+	var next := clampi(int(item.page)+delta,0,int(item.page_count)-1)
+	if next == item.page:return false
+	item.page = next
+	return true
+
+static func valid(candidate: Variant) -> bool:
+	if not candidate is Array or candidate.size() > MAX_ITEMS or var_to_bytes(candidate).size() > MAX_BYTES:return false
+	var ids := {}
+	var active := 0
+	for item in candidate:
+		if not item is Dictionary:return false
+		for key in ["id","kind","name","stored","position","ruling","page","page_count","page_rulings","strokes","annotations","state"]:
+			if not item.has(key):return false
+		if not item.id is String or item.id.length()!=32 or not item.id.is_valid_hex_number(false) or ids.has(item.id):return false
+		ids[item.id] = true
+		if item.kind not in KINDS or not item.name is String or item.name.length()>80 or not item.stored is bool:return false
+		if not item.stored:active += 1
+		if not item.position is Vector2 or not item.position.is_finite() or item.position != item.position.clamp(Vector2.ZERO,Vector2.ONE):return false
+		if item.ruling not in Equipment.NOTEBOOK_PAGE_TYPES and not (item.kind=="notebook" and item.ruling=="hybrid"):return false
+		if not item.page_count is int or item.page_count not in range(1,MAX_PAGES+1) or not item.page is int or item.page not in range(item.page_count):return false
+		if item.kind!="notebook" and item.page_count!=1:return false
+		if not item.state is Dictionary:return false
+		for key in ["page_rulings","strokes","annotations"]:
+			if not item[key] is Dictionary:return false
+			for page in item[key]:
+				if not page is String or not page.is_valid_int() or str(int(page))!=page or int(page) not in range(item.page_count):return false
+				if key=="page_rulings":
+					if item[key][page] not in Equipment.NOTEBOOK_PAGE_TYPES:return false
+				elif not item[key][page] is Array:return false
+	return active <= MAX_ACTIVE

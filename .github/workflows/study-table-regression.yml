@@ -1,9 +1,12 @@
 name: Study table regressions
 on:
   push:
-    branches: [dev/study-tables-20261209, dev/study-table-overhead-ui-20261209]
+    branches: [dev/study-tables-20261209, dev/study-table-overhead-ui-20261209, dev/study-desk-workspace-20261210]
     paths:
       - 'scripts/campus/presentation/decor/social_rooms/quiet_study.gd'
+      - 'scripts/campus/study/**'
+      - 'scripts/campus/computers/browser_surface_native.gd'
+      - 'tests/campus/academics/test_study_desk_store.gd'
       - 'assets/campus/decor/social_rooms/study_desk_overhead.svg'
       - 'scripts/campus_integration.gd'
       - 'scripts/game.gd'
@@ -50,6 +53,13 @@ jobs:
           & $godot --headless --path . --import --log-file "$env:RUNNER_TEMP/study-logs/import.log"
           if ($LASTEXITCODE) { throw 'Godot import failed' }
           if (Select-String -Path "$env:RUNNER_TEMP/study-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Verify personal desk persistence model
+        shell: pwsh
+        run: |
+          & $env:GODOT --headless --path . --script res://tests/campus/academics/test_study_desk_store.gd --log-file "$env:RUNNER_TEMP/study-logs/desk-store.log"
+          if ($LASTEXITCODE) { throw "Study desk store regression failed" }
+          if (!(Select-String -Path "$env:RUNNER_TEMP/study-logs/desk-store.log" -Pattern "STUDY_DESK_STORE PASS" -Quiet)) { throw "Study desk store did not complete" }
+          if (Select-String -Path "$env:RUNNER_TEMP/study-logs/desk-store.log" -Pattern "SCRIPT ERROR|Parse Error|Compile Error|Assertion failed" -Quiet) { throw "Study desk store script error" }
       - name: Verify study room geometry and interaction
         shell: pwsh
         run: |
