@@ -147,8 +147,10 @@ func run() -> void:
 			if with_shaft:feet.parts.append(M.component("shaft",Vector3(0,.11,0)))
 			if reversed_order:feet.parts.reverse()
 			feet.simulation={"fixed":false,"gravity":9.81};feet=P.with_contacts(feet)
-			check(runtime.configure(feet).is_empty() and runtime._bodies.size()==1,"Connected two-foot fixture validates with shaft="+str(with_shaft)+" reversed="+str(reversed_order))
+			# Restore the test floor before compiling each independent fixture.
+			# The previous fixture deliberately raised its floor.
 			runtime.configure_environment(0.0)
+			check(runtime.configure(feet).is_empty() and runtime._bodies.size()==1,"Connected two-foot fixture validates with shaft="+str(with_shaft)+" reversed="+str(reversed_order))
 			runtime._bodies[0].velocity=Vector3(1,0,0)
 			runtime._environment._sync_simple_body(runtime._bodies[0])
 			runtime.advance(.008)
