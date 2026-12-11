@@ -249,6 +249,7 @@ func _advance_solid(record: Dictionary,env: RefCounted,poses: Dictionary,members
 	var size: Vector3=record.size
 	var zero_load:=gravity_density.length_squared()<1e-20 and loads.is_empty()
 	if zero_load:
+		if record.solid_result.is_empty() and record.solid_plastic.is_empty():return false
 		var empty:=PackedVector3Array();empty.resize(Solid.NODES)
 		record.solid_result={"displacements":empty,"equivalent":0.0,"tension":0.0,"compression":0.0,"shear":0.0,"strain":0.0}
 	elif budget and float(record.solid_elapsed)>=SOLID_INTERVAL:

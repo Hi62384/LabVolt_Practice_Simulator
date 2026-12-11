@@ -170,9 +170,10 @@ func solve(modulus: float,body_force_density: Vector3,loads: Array) -> Dictionar
 			var u: Vector3=displacement[element.ids[i]]
 			var g: Vector3=element.g[i]
 			gradient.x+=u*g.x;gradient.y+=u*g.y;gradient.z+=u*g.z
-		var eps: Basis=(gradient+gradient.transposed())*.5
+		var transposed:=gradient.transposed()
+		var eps:=Basis((gradient.x+transposed.x)*.5,(gradient.y+transposed.y)*.5,(gradient.z+transposed.z)*.5)
 		var trace:=eps.x.x+eps.y.y+eps.z.z
-		var stress: Basis=eps*(2.0*mu)+Basis.IDENTITY*(lambda*trace)
+		var stress:=Basis(eps.x*(2.0*mu)+Vector3.RIGHT*(lambda*trace),eps.y*(2.0*mu)+Vector3.UP*(lambda*trace),eps.z*(2.0*mu)+Vector3.BACK*(lambda*trace))
 		var principal:=_principal(stress)
 		tension=maxf(tension,maxf(0.0,principal.z));compression=maxf(compression,maxf(0.0,-principal.x))
 		shear=maxf(shear,(principal.z-principal.x)*.5)
@@ -184,7 +185,7 @@ func solve(modulus: float,body_force_density: Vector3,loads: Array) -> Dictionar
 ## Eigenvalues of a symmetric 3x3 tensor; ordered smallest to largest.
 static func _principal(a: Basis) -> Vector3:
 	var q:=(a.x.x+a.y.y+a.z.z)/3.0
-	var d:=a-Basis.IDENTITY*q
+	var d:=Basis(a.x-Vector3.RIGHT*q,a.y-Vector3.UP*q,a.z-Vector3.BACK*q)
 	var p:=sqrt(maxf(0.0,(d.x.length_squared()+d.y.length_squared()+d.z.length_squared())/6.0))
 	if p<1e-20:return Vector3.ONE*q
 	var angle:=acos(clampf((d*(1.0/p)).determinant()*.5,-1.0,1.0))/3.0
