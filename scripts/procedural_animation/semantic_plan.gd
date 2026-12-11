@@ -13,7 +13,7 @@ const Authoring=preload("res://scripts/procedural_animation/authoring_normalizat
 const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
-const VERSION:=16
+const VERSION:=17
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -88,6 +88,14 @@ static func compile(source: Variant,exact_narration: String="") -> Dictionary:
 		cache_order.append(key);cache[key]=result.duplicate(true)
 	return result
 
+## An unspecified phone attached to one person is an accessory held in
+## their hand, not a separate floating object above their head. Explicit
+## dimensions, attachment faces, and offsets always take precedence.
+static func _default_held_phone(raw: Dictionary,target: Dictionary) -> bool:
+	if target.is_empty() or raw.get("shape")!="phone" or target.raw.get("shape")!="human" or not raw.has("attach"):return false
+	if int(raw.get("count",1))!=1 or int(target.raw.get("count",1))!=1:return false
+	return not ["size","relative_size","side","clearance","rotation","pivot","bindings","quantity"].any(func(key):return raw.has(key))
+
 static func _size(raw: Dictionary,target: Dictionary) -> Vector2:
 	var shape:=str(raw.get("shape"))
 	var default:=Vector2(160.,105.)
@@ -104,7 +112,7 @@ static func _size(raw: Dictionary,target: Dictionary) -> Vector2:
 	if shape in Illustrations.TYPES:default=Illustrations.default_size(shape)
 	if not target.is_empty():
 		var parent_size: Vector2=target.size
-		var ratio:=float(raw.get("relative_size",.18 if raw.has("around") else .34 if raw.has("inside") else .55))
+		var ratio:=float(raw.get("relative_size",.18 if _default_held_phone(raw,target) else .18 if raw.has("around") else .34 if raw.has("inside") else .55))
 		if raw.has("around") and not raw.has("relative_size") and int(raw.get("count",1))>2:
 			var spacing:=sin(PI/float(raw.count))
 			ratio=minf(ratio,.76*spacing/(1.+spacing))
@@ -195,6 +203,10 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 					"right":delta.x=half.x+gap
 					"top":delta.y=-half.y-gap
 					"bottom":delta.y=half.y+gap
+				if _default_held_phone(raw,target):
+					var human_size: Vector2=target.size
+					delta=Vector2(human_size.x*.17,-human_size.y*.035)
+					target.held_phone=true
 				if relation=="inside" and target.raw.shape!="group" and (extent.x>target.size.x+.001 or extent.y>target.size.y+.001):return _fail(record.field,"Contained part exceeds its container; preserve intended dimensions or correct the constraint.")
 				# Physical attachments use the target's local axes and inherit its
 				# rotation. Beside/above/below are initial presentation placement.
@@ -320,7 +332,15 @@ static func _body(record: Dictionary,id: String,offset: Vector2,ordinal: int) ->
 			var pieces: Array=[head,torso]
 			for side in [-1.,1.]:
 				var suffix: String="l" if side<0. else "r"
-				pieces.append({"id":id+"_arm_"+suffix,"type":"line","parent":record.id,"x":offset.x+side*w*.24,"y":offset.y-h*.18,"width":side*w*.21,"height":h*.30,"stroke":maxf(3.,w*.13),"color":palette[1],"layer":body.layer})
+				if side>0. and record.get("held_phone",false):
+					# A bent right arm reaches the phone at the chest. Both
+					# segments are part of the same moving assembly.
+					var elbow: Vector2=offset+Vector2(w*.42,h*.09)
+					var hand: Vector2=offset+Vector2(w*.17,-h*.035)
+					pieces.append({"id":id+"_arm_"+suffix,"type":"line","parent":record.id,"x":offset.x+w*.24,"y":offset.y-h*.18,"width":w*.18,"height":h*.27,"stroke":maxf(3.,w*.13),"color":palette[1],"layer":body.layer})
+					pieces.append({"id":id+"_forearm_r","type":"line","parent":record.id,"x":elbow.x,"y":elbow.y,"width":hand.x-elbow.x,"height":hand.y-elbow.y,"stroke":maxf(2.,w*.10),"color":"d7a682","layer":body.layer+2})
+				else:
+					pieces.append({"id":id+"_arm_"+suffix,"type":"line","parent":record.id,"x":offset.x+side*w*.24,"y":offset.y-h*.18,"width":side*w*.21,"height":h*.30,"stroke":maxf(3.,w*.13),"color":palette[1],"layer":body.layer})
 				pieces.append({"id":id+"_leg_"+suffix,"type":"line","parent":record.id,"x":offset.x+side*w*.13,"y":offset.y+h*.13,"width":side*w*.10,"height":h*.34,"stroke":maxf(4.,w*.17),"color":"9caebe","layer":body.layer})
 			return {"ok":true,"objects":pieces}
 		"phone":

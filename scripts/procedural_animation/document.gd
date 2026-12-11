@@ -217,6 +217,15 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 	var scene: Dictionary=aliases.scene
 	var repairs: Array=construction.get("repairs",[]).duplicate()
 	repairs.append_array(aliases.repairs)
+	for section in ["parameters","derived"]:
+		var declarations: Variant=scene.get(section)
+		if not declarations is Dictionary:continue
+		var canonical: Dictionary={}
+		for key in declarations:
+			var name: Variant=str(key) if key is StringName else key
+			if canonical.has(name):return _issue_error(scene,section,str(name),"model_name_conflict","unique shared model identifier",name,"Duplicate shared model identifier.")
+			canonical[name]=declarations[key]
+		scene[section]=canonical
 	if scene.get("objects") is Array:
 		for object in scene.objects:
 			if not object is Dictionary:continue
@@ -346,8 +355,9 @@ static func _compile_derived(scene: Dictionary,base_names: PackedStringArray) ->
 	var names:=base_names.duplicate()
 	for id in definitions:
 		if not _model_id(id):return _issue_error(scene,"derived",str(id),"invalid_model_identifier","1–64 lowercase ASCII identifier characters beginning with a letter",id,"Invalid derived calculation identifier.")
-		if id in names or id in Formula.FUNCTIONS:return _issue_error(scene,"derived",str(id),"model_name_conflict","unique derived identifier",id,"Derived names must be unique and cannot shadow parameters or reserved names.")
-		names.append(id)
+		var name: String=str(id)
+		if name in names or name in Formula.FUNCTIONS:return _issue_error(scene,"derived",name,"model_name_conflict","unique derived identifier",id,"Derived names must be unique and cannot shadow parameters or reserved names.")
+		names.append(name)
 	var programs: Dictionary={}
 	var dependencies: Dictionary={}
 	for id in definitions:
@@ -1112,8 +1122,8 @@ static func _id(value: Variant) -> bool:
 ## Keep opaque geometry/socket identifiers short; descriptive shared model
 ## names can be longer without changing formula byte/operation budgets.
 static func _model_id(value: Variant) -> bool:
-	if not value is String:return false
-	var identifier: String=value
+	if not (value is String or value is StringName):return false
+	var identifier: String=str(value)
 	var bytes:=identifier.to_utf8_buffer()
 	if bytes.is_empty() or bytes.size()>64 or bytes[0]<97 or bytes[0]>122:return false
 	for code in bytes:

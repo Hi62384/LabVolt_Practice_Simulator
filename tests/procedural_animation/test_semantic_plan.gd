@@ -530,6 +530,18 @@ func test_live_authoring_contract() -> void:
 		var ids: Dictionary=built.receipt.identities
 		var objects: Array=built.slide.elements[0].scene.objects
 		check(objects.any(func(row):return row.id==ids.you.body+"_torso") and objects.any(func(row):return row.id==ids.phone.body+"_screen"),"Human and phone have defining geometry, not text placeholders")
+	people.objects[1].erase("side")
+	built=Semantic.compile(people)
+	check(built.get("ok",false),"Implicitly held phone compiles: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var ids: Dictionary=built.receipt.identities
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Handheld phone loads in playback")
+		var person: Dictionary=player.objects[ids.you.group]
+		var phone: Dictionary=player.objects[ids.phone.group]
+		var offset: Vector2=(player.object_pose(person,false).transform as Transform2D).affine_inverse()*player.object_pose(phone,false).transform.origin
+		check(phone.parent==person.id and offset.x>0. and offset.y<0. and offset.length()<40.,"Implicit phone is attached inside the human silhouette at the hand")
+		check(player.objects.has(ids.you.body+"_forearm_r"),"Human has a bent arm reaching the phone")
 	var route: Dictionary={"title":"Count charge crossing a line","objects":[{"id":"wire","shape":"line","size":[4,.3],"material":"metal"},{"id":"marker","shape":"line","points":[[0,-.4],[0,.4]],"attach":"wire","side":"center","overlap":["wire"]},{"id":"packets","shape":"particles","carrier":"packet","route":"wire","motion":"flow","count":4}],"beats":[{"say":"Illustrative charge packets pass the marked point on this wire.","focus":["wire","marker","packets"],"intent":"continuous"}]}
 	built=Semantic.compile(route)
 	check(built.get("ok",false),"Line used as a route becomes an actual path: "+str(built.get("error","")))
@@ -552,7 +564,7 @@ func test_clipping_diagnostics_and_repeat_layout() -> void:
 	var source: Dictionary={"title":"A row of people between two landmarks","objects":[{"id":"sign","shape":"sign","size":[.7,1.5]},{"id":"crowd","shape":"human","count":3,"pattern":"row","size":[.6,1.4],"beside":"sign"},{"id":"building","shape":"building","size":[1.6,1.5],"beside":"crowd"}],"beats":[{"say":"The people stand between the bus stop sign and the building.","focus":["sign","crowd","building"],"intent":"inspect"}]}
 	var built:=Semantic.compile(source)
 	check(built.get("ok",false) and built.get("receipt",{}).get("layout_check",{}).get("ok",false),"Row layout reserves the entire repeated group: "+str(built.get("error",""))+" "+str(built.get("receipt",{}).get("layout_check",{}).get("issues",[])))
-	check(Document._model_id("wheel_turns_per_crank_turn") and Document._model_id("a".repeat(64)),"Bounded descriptive model identifiers are accepted directly")
+	check(Document._model_id("wheel_turns_per_crank_turn") and Document._model_id(&"wheel_turns_per_crank_turn") and Document._model_id("a".repeat(64)),"String and StringName descriptive identifiers are accepted directly")
 	for invalid_name in ["", "1current", "_current", "Current", "current-a", "current\n", "a".repeat(65), "café"]:
 		check(not Document._model_id(invalid_name),"Invalid or oversized shared name is rejected: "+JSON.stringify(invalid_name))
 	var graph:=resonance()
@@ -562,6 +574,21 @@ func test_clipping_diagnostics_and_repeat_layout() -> void:
 	graph.objects[0].model="wheel_turns_per_crank_turn"
 	built=Semantic.compile(graph)
 	check(built.get("ok",false),"Descriptive shared model identifier is admitted without truncating formula references: "+str(built.get("error","")))
+	var json_graph: Variant=JSON.parse_string(JSON.stringify(graph))
+	check(Semantic.compile(json_graph).get("ok",false),"Equivalent JSON-authored shared model compiles")
+	var explicit_name: Dictionary=resonance()
+	explicit_name.model.derived={&"wheel_turns_per_crank_turn":old}
+	explicit_name.objects[0].model="wheel_turns_per_crank_turn"
+	built=Semantic.compile(explicit_name)
+	check(built.get("ok",false),"Explicit StringName model declaration compiles: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Descriptive shared model survives runtime loading")
+		check(absf(player.sample_point(built.receipt.identities.response.body,1./(TAU*sqrt(.01*.0001))).y-1.)<.001,"Canonicalized name still computes the correct resonance peak")
+		check(built.slide.elements[0].scene.derived.keys().all(func(key):return key is String),"Canonical model declaration keys are ordinary Strings")
+	var malformed: Dictionary=resonance()
+	malformed.model.derived[123]=old
+	check(not Semantic.compile(malformed).get("ok",false),"Non-text model declaration is not silently converted into an identifier")
 	graph.objects[0].model="a".repeat(65)
 	graph.model.derived[graph.objects[0].model]=old
 	check(not Semantic.compile(graph).get("ok",false),"Shared identifier budget remains bounded")
@@ -597,6 +624,12 @@ func test_recorded_provider_plans() -> void:
 	check(complete==8,"Every recorded narration has playable artwork throughout")
 	for fixture: Dictionary in cases:
 		var plan: Dictionary=fixture.plan
+		if "bus stop" in str(plan.title).to_lower():
+			var built:=Semantic.compile(plan)
+			check(built.get("ok",false),"Recorded bus-stop scene compiles")
+			if built.get("ok",false):
+				var issues: Array=built.receipt.layout_check.issues
+				check(not issues.any(func(issue):return issue.code=="unintended_overlap" and issue.field is Array and "phone" in issue.field),"Handheld phone no longer overlaps unrelated people in the original scene: "+str(issues))
 		if "hand pump" in str(plan.title).to_lower() or "moon phases" in str(plan.title).to_lower():
 			var built:=Semantic.compile(plan)
 			check(built.get("ok",false),plan.title+": authored motion compiles without replacing the story")
