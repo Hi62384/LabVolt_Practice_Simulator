@@ -52,12 +52,40 @@ static func _hull(points: Array[Vector3]) -> Dictionary:
 	if normals.size()<3:return {}
 	return {"center":center,"basis":Basis.IDENTITY,"half":half,"round":false,"vertices":vertices,"normals":normals,"edges":edges}
 
+## Straight convex prisms have known face/edge axes. Avoid enumerating
+## every vertex triple for ordinary racks, annular sectors and spur teeth.
+static func _prism(profile: PackedVector2Array,low: float,high: float,axis: int) -> Dictionary:
+	if profile.size()<3 or high-low<1e-10:return {}
+	var u:=0
+	var v:=2 if axis==1 else 1
+	var center:=Vector3.ZERO
+	for point in profile:
+		center[u]+=point.x;center[v]+=point.y
+	center/=float(profile.size());center[axis]=(low+high)*.5
+	var half:=Vector3.ZERO
+	var vertices:=PackedVector3Array()
+	for level in [low,high]:
+		for point in profile:
+			var vertex:=Vector3.ZERO
+			vertex[u]=point.x;vertex[v]=point.y;vertex[axis]=level
+			vertex-=center;half=half.max(vertex.abs());vertices.append(vertex)
+	var n:=Vector3.ZERO;n[axis]=1.0
+	var normals: Array[Vector3]=[n]
+	var edges: Array[Vector3]=[n]
+	for i in profile.size():
+		var delta:=profile[(i+1)%profile.size()]-profile[i]
+		var edge:=Vector3.ZERO;edge[u]=delta.x;edge[v]=delta.y
+		_unique(edges,edge);_unique(normals,n.cross(edge))
+	return {"center":center,"basis":Basis.IDENTITY,"half":half,"round":false,"vertices":vertices,"normals":normals,"edges":edges}
+
 static func _extrude(out: Array,profile: Array[Vector2],low: float,high: float,taper: float=1.0,twist: float=0.0) -> void:
 	if profile.size()<3 or high-low<1e-10:return
 	# Deduplicate profile vertices and use the true 2D convex outline.
 	var outline:=Geometry2D.convex_hull(PackedVector2Array(profile))
 	if outline.size()>1 and outline[0].is_equal_approx(outline[-1]):outline.remove_at(outline.size()-1)
 	if outline.size()<3:return
+	if is_equal_approx(taper,1.0) and absf(twist)<1e-8:
+		out.append(_prism(outline,low,high,1));return
 	# For large twists, use two smaller convex sections, not a full-height
 	# hull that fills an entire tooth gap.
 	var slices:=clampi(ceili(absf(twist)/.22),1,8)
@@ -80,6 +108,9 @@ static func _ring(out: Array,outer: float,bore: float,low: float,high: float,tap
 		return
 	for i in segments:
 		var a:=TAU*float(i)/segments;var b:=TAU*float(i+1)/segments
+		if is_equal_approx(taper,1.0):
+			out.append(_prism(PackedVector2Array([_polar(outer,a),_polar(outer,b),_polar(bore,b),_polar(bore,a)]),low,high,1))
+			continue
 		var points: Array[Vector3]=[]
 		for y in [low,high]:
 			var radius:=outer if y==low else outer*taper
@@ -99,12 +130,7 @@ static func _rack(part: Dictionary,out: Array) -> void:
 	out.append({"center":Vector3(0,(bottom+root)*.5,0),"basis":Basis.IDENTITY,"half":Vector3(length*.5,(root-bottom)*.5,half_z),"round":false})
 	for i in int(p.teeth):
 		var x:=-length*.5+float(i)*pitch
-		var points: Array[Vector3]=[]
-		for z in [-half_z,half_z]:
-			for point in [Vector2(x+pitch*.15,root),Vector2(x+pitch*.38,tip),Vector2(x+pitch*.62,tip),Vector2(x+pitch*.85,root)]:
-				points.append(Vector3(point.x,point.y,float(z)))
-		var hull:=_hull(points)
-		if not hull.is_empty():out.append(hull)
+		out.append(_prism(PackedVector2Array([Vector2(x+pitch*.15,root),Vector2(x+pitch*.38,tip),Vector2(x+pitch*.62,tip),Vector2(x+pitch*.85,root)]),-half_z,half_z,2))
 
 static func _gear(part: Dictionary,out: Array) -> void:
 	var p: Dictionary=part.parameters
@@ -128,7 +154,7 @@ static func _gear(part: Dictionary,out: Array) -> void:
 			var hull:=_hull(points)
 			if not hull.is_empty():out.append(hull)
 		return
-	var internal:=part.type=="internal_gear"
+	var internal: bool=part.type=="internal_gear"
 	var root:=radius+1.25*module if internal else maxf(bore+module*.2,radius-1.25*module)
 	var twist:=0.0
 	var taper:=1.0

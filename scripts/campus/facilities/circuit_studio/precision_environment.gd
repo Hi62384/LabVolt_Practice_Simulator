@@ -161,38 +161,14 @@ static func friction(part: Dictionary) -> float:
 	return preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd").friction(str(part.get("material","steel")))
 
 static func support_point(part: Dictionary,pose: Transform3D,direction: Vector3) -> Vector3:
-	if part.has("deformation"):
-		var best:=Vector3.ZERO;var highest:=-INF
-		for shape in P.collision_shapes(part,pose,true):
-			var point: Vector3=shape.center
-			var basis: Basis=shape.basis
-			for i in 3:point+=basis[i]*signf(direction.dot(basis[i]))*float(shape.half[i])
-			if point.dot(direction)>highest:best=point;highest=point.dot(direction)
-		return best
-	var size:=P.dimensions(part)
-	if str(part.type) in ROUND:
-		var shaft:=pose.basis.y
-		var radial:=direction-shaft*direction.dot(shaft)
-		return pose.origin+shaft*signf(direction.dot(shaft))*size.y*0.5+(radial.normalized()*size.x*0.5 if radial.length_squared()>1e-12 else Vector3.ZERO)
-	var result:=pose.origin
-	for axis in 3:result+=pose.basis[axis]*signf(direction.dot(pose.basis[axis]))*size[axis]*0.5
-	return result
+	var best:=Vector3.ZERO;var highest:=-INF
+	for shape in P.collision_shapes(part,pose,true,false):
+		var point:=P.shape_point(shape,direction)
+		if point.dot(direction)>highest:best=point;highest=point.dot(direction)
+	return best
 
 static func shape_bounds(part: Dictionary,pose: Transform3D) -> AABB:
-	if part.has("deformation"):
-		var result:=AABB();var first:=true
-		for shape in P.collision_shapes(part,pose,true):
-			var half: Vector3=shape.half
-			var bounds:=Transform3D(shape.basis,shape.center)*AABB(-half,half*2.0)
-			result=bounds if first else result.merge(bounds);first=false
-		return result
-	var size:=P.dimensions(part)
-	if str(part.type) not in ROUND:return pose*AABB(-size*0.5,size)
-	var extent:=Vector3.ZERO
-	for axis in 3:
-		var cosine:=absf(pose.basis.y[axis])
-		extent[axis]=size.x*0.5*sqrt(maxf(0.0,1.0-cosine*cosine))+size.y*0.5*cosine
-	return AABB(pose.origin-extent,extent*2.0)
+	return P.physical_bounds(part,pose)
 
 func _bounds(body: Dictionary,poses: Dictionary) -> AABB:
 	if body.get("simple",false) and body.has("bounds"):return body.bounds

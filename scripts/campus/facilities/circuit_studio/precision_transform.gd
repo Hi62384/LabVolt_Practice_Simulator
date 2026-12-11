@@ -33,7 +33,9 @@ static func _shape_entry(a: Dictionary,b: Dictionary,delta: Vector3,epsilon: flo
 		var bv:=P.shape_interval(b,axis)
 		var speed:=delta.dot(axis)
 		if (av.y<=bv.x+epsilon and speed<=0.0) or (av.x>=bv.y-epsilon and speed>=0.0):return {}
-		if absf(speed)<1e-12:continue
+		if absf(speed)<1e-12:
+			if av.y<=bv.x+epsilon or bv.y<=av.x+epsilon:return {}
+			continue
 		var lo: float=(bv.x-av.y)/speed
 		var hi: float=(bv.y-av.x)/speed
 		var axis_enter:=minf(lo,hi)

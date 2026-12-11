@@ -125,9 +125,13 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 		var length:=float(p.length)
 		var shaft_length:=float(p.shaft_length)
 		var radius:=float(p.radius)
-		result.append({"center":t*Vector3(0,-shaft_length*.5,0),"basis":t.basis,"half":Vector3(radius,length*.5,radius*.75 if kind=="servo" else radius),"round":kind!="servo"})
+		var casing_depth:=radius*.75 if kind=="servo" and not part.has("submaterials") else radius
+		result.append({"center":t*Vector3(0,-shaft_length*.5,0),"basis":t.basis,"half":Vector3(radius,length*.5,casing_depth),"round":kind!="servo"})
 		var shaft:=float(p.shaft_radius)
 		result.append({"center":t*Vector3(0,length*.5,0),"basis":t.basis,"half":Vector3(shaft,shaft_length*.5,shaft),"round":true})
+		if kind=="servo":
+			var horn_basis:=t.basis*Basis(Vector3.UP,float(part.get("actuator_angle",0.0)))
+			result.append({"center":t*Vector3(0,length*.5,0),"basis":horn_basis,"half":Vector3(radius*.9,shaft_length*.125,radius*.15),"round":false})
 	else:
 		var round_shape: bool=kind in Mechanics.ROTARY or kind in ["bearing","solenoid","magnet","magnetic_core","commutator"]
 		result.append({"center":t.origin,"basis":t.basis,"half":d*.5,"round":round_shape})
@@ -160,6 +164,35 @@ static func shape_interval(shape: Dictionary,n: Vector3) -> Vector2:
 static func shape_aabb(shape: Dictionary) -> AABB:
 	var half: Vector3=shape.half
 	return Transform3D(shape.basis,shape.center)*AABB(-half,half*2.0)
+
+static func shape_point(shape: Dictionary,n: Vector3) -> Vector3:
+	var basis: Basis=shape.basis
+	var center_pos: Vector3=shape.center
+	var half: Vector3=shape.half
+	if shape.has("vertices"):
+		var best:=Vector3.ZERO;var highest:=-INF
+		for vertex in shape.vertices:
+			var point: Vector3=basis*vertex
+			var value:=point.dot(n)
+			if value>highest:best=point;highest=value
+		return center_pos+best
+	if shape.round:
+		var axis:=basis.y
+		var radial:=n-axis*n.dot(axis)
+		return center_pos+axis*signf(n.dot(axis))*half.y+(radial.normalized()*half.x if radial.length_squared()>1e-14 else Vector3.ZERO)
+	for i in 3:center_pos+=basis[i]*signf(n.dot(basis[i]))*half[i]
+	return center_pos
+
+## Broad phase still uses the declared envelope, but physics support can
+## use actual casing/shaft shapes instead of an imaginary full cylinder.
+static func physical_bounds(part: Dictionary,transform: Transform3D) -> AABB:
+	var shapes:=collision_shapes(part,transform,true,false)
+	var low:=Vector3(INF,INF,INF);var high:=-low
+	for shape in shapes:
+		for axis in 3:
+			var interval:=shape_interval(shape,AXES[axis])
+			low[axis]=minf(low[axis],interval.x);high[axis]=maxf(high[axis],interval.y)
+	return AABB(low,high-low)
 
 static func _append_axis(result: Array[Vector3],direction: Vector3) -> void:
 	if direction.length_squared()<1e-14:return
