@@ -552,6 +552,9 @@ func test_clipping_diagnostics_and_repeat_layout() -> void:
 	var source: Dictionary={"title":"A row of people between two landmarks","objects":[{"id":"sign","shape":"sign","size":[.7,1.5]},{"id":"crowd","shape":"human","count":3,"pattern":"row","size":[.6,1.4],"beside":"sign"},{"id":"building","shape":"building","size":[1.6,1.5],"beside":"crowd"}],"beats":[{"say":"The people stand between the bus stop sign and the building.","focus":["sign","crowd","building"],"intent":"inspect"}]}
 	var built:=Semantic.compile(source)
 	check(built.get("ok",false) and built.get("receipt",{}).get("layout_check",{}).get("ok",false),"Row layout reserves the entire repeated group: "+str(built.get("error",""))+" "+str(built.get("receipt",{}).get("layout_check",{}).get("issues",[])))
+	check(Document._model_id("wheel_turns_per_crank_turn") and Document._model_id("a".repeat(64)),"Bounded descriptive model identifiers are accepted directly")
+	for invalid_name in ["", "1current", "_current", "Current", "current-a", "current\n", "a".repeat(65), "café"]:
+		check(not Document._model_id(invalid_name),"Invalid or oversized shared name is rejected: "+JSON.stringify(invalid_name))
 	var graph:=resonance()
 	var old: Dictionary=graph.model.derived.current
 	graph.model.derived.erase("current")

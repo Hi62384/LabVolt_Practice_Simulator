@@ -26,7 +26,6 @@ const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","swit
 const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways","paint_styles","graph_cursor","linked_particle_routes","mesh_deformation","procedural_spatial_paths","sampled_numeric_relations","graph_legends","shared_graph_models","named_quantity_sweeps","automatic_graph_ranges","quantity_drive","quantity_encodings","graph_cursor_coordinates","connected_paths","circuit_topology","nested_assemblies","per_channel_easing","screen_space_labels"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
 static var object_id_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z0-9_]{0,23}$")
-static var model_id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,63}$")
 
 static func parse(source: String) -> Dictionary:
 	if source.to_utf8_buffer().size()>MAX_BYTES_V2:return _fail("Scene is too large.")
@@ -346,7 +345,8 @@ static func _compile_derived(scene: Dictionary,base_names: PackedStringArray) ->
 	if not definitions is Dictionary or definitions.size()>32:return _fail("Use at most 32 shared derived calculations.")
 	var names:=base_names.duplicate()
 	for id in definitions:
-		if not _model_id(id) or id in names or id in Formula.FUNCTIONS:return _issue_error(scene,"derived",str(id),"model_name_conflict","unique derived identifier",id,"Derived names must be unique and cannot shadow parameters or reserved names.")
+		if not _model_id(id):return _issue_error(scene,"derived",str(id),"invalid_model_identifier","1–64 lowercase ASCII identifier characters beginning with a letter",id,"Invalid derived calculation identifier.")
+		if id in names or id in Formula.FUNCTIONS:return _issue_error(scene,"derived",str(id),"model_name_conflict","unique derived identifier",id,"Derived names must be unique and cannot shadow parameters or reserved names.")
 		names.append(id)
 	var programs: Dictionary={}
 	var dependencies: Dictionary={}
@@ -1112,7 +1112,13 @@ static func _id(value: Variant) -> bool:
 ## Keep opaque geometry/socket identifiers short; descriptive shared model
 ## names can be longer without changing formula byte/operation budgets.
 static func _model_id(value: Variant) -> bool:
-	return value is String and value.length()<=64 and model_id_pattern.search(value)!=null
+	if not value is String:return false
+	var identifier: String=value
+	var bytes:=identifier.to_utf8_buffer()
+	if bytes.is_empty() or bytes.size()>64 or bytes[0]<97 or bytes[0]>122:return false
+	for code in bytes:
+		if not ((code>=97 and code<=122) or (code>=48 and code<=57) or code==95):return false
+	return true
 
 ## Geometry IDs are opaque case-sensitive keys, not formula identifiers.
 static func _object_id(value: Variant) -> bool:
