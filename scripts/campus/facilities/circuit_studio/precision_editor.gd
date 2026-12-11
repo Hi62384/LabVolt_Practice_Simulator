@@ -1,4 +1,5 @@
 extends VBoxContainer
+const Units=preload("res://scripts/campus/facilities/circuit_studio/precision_units.gd")
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
@@ -1026,37 +1027,19 @@ func _show_material_details(id: String) -> void:
 			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+("\nUsed by the beam and 3D solid-element stress, deformation and support-failure models. Generic isotropic small-strain properties." if category=="mechanical" else "\nApproximate bulk model. Wire opposite local X faces for current; heat transfers across attached surfaces in an active electrical simulation."))
 
 func _quantity(value: float,unit: String) -> String:
-	if not is_finite(value):return "Unavailable"
-	if value==0.0:return "0"+(" "+unit if not unit.is_empty() else "")
-	if unit in ["A","V","W","F","H","Ω","g","m","N","N·m","Pa","S/m","Ω·m","J/kg·K","W/m·K","Hz","T"]:
-		for pair in [["T",1e12],["G",1e9],["M",1e6],["k",1e3],["",1.0],["m",1e-3],["µ",1e-6],["n",1e-9],["p",1e-12],["f",1e-15],["a",1e-18]]:
-			if absf(value)>=float(pair[1]):
-				return _display_number(value/float(pair[1]))+" "+str(pair[0])+unit
-	if absf(value)<.001 or absf(value)>=1e9:
-		var exponent:=floori(log(absf(value))/log(10.0))
-		var superscript:=""
-		for digit in str(exponent):
-			superscript+="⁻" if digit=="-" else "⁰¹²³⁴⁵⁶⁷⁸⁹".substr(int(digit),1)
-		return _display_number(value/pow(10.0,exponent))+" × 10"+superscript+(" "+unit if not unit.is_empty() else "")
-	return _display_number(value)+(" "+unit if not unit.is_empty() else "")
+	return Units.quantity(value,unit)
 
 func _display_number(value: float) -> String:
-	if value==0.0:return "0"
-	var decimals:=3 if absf(value)>=.001 else clampi(3-floori(log(absf(value))/log(10.0)),3,30)
-	var result:=String.num(value,decimals)
-	if "." in result:result=result.rstrip("0").trim_suffix(".")
-	return "0" if result=="-0" else result
+	return Units.decimal(value)
 
 func _rounded(value: float) -> String:
-	# Godot's percent formatter does not support the C printf %e conversion.
-	# Keep nonzero miniature parts readable without rounding them to zero.
-	return String.num(value,6) if absf(value)>=.000001 or value==0.0 else String.num_scientific(value)
+	return Units.decimal(value)
 
 func _update_material_summary(part: Dictionary) -> void:
 	if not is_instance_valid(material_summary):return
 	var d:=P.dimensions(part)
-	material_values.Volume.text=_rounded(d.x*d.y*d.z)+" m³"
-	material_values["Surface area"].text=_rounded(2.0*(d.x*d.y+d.y*d.z+d.z*d.x))+" m²"
+	material_values.Volume.text=_quantity(d.x*d.y*d.z,"m³")
+	material_values["Surface area"].text=_quantity(2.0*(d.x*d.y+d.y*d.z+d.z*d.x),"m²")
 	material_values["Material cost"].text="$"+str(M.price(str(part.material),d))
 
 func _update_placement_metrics() -> void:
@@ -1067,7 +1050,7 @@ func _update_placement_metrics() -> void:
 	var design: Dictionary={"parts":[part]}
 	if part.type=="electrical":design.definitions=_definitions()
 	placement_values.Dimensions.text=String.num(d.x,2)+" × "+String.num(d.y,2)+" × "+String.num(d.z,2)+" mm"
-	placement_values.Mass.text=_rounded(Mechanics.mass(part))+" kg"
+	placement_values.Mass.text=_quantity(Mechanics.mass(part),"kg")
 	placement_values["Estimated cost"].text="$"+str(P.price(design))
 
 func _material_selector(role: String="",parent: Control=null,display_title: String="Change material…",current_id: String="") -> void:
@@ -1157,7 +1140,7 @@ func _subparts_inspector(part: Dictionary) -> void:
 		heading.tooltip_text=Subparts.summary(preview,role)
 		if heading.get_child_count()>0:heading.get_child(0).tooltip_text=heading.tooltip_text
 	if not placement_inspector:_button(section,"Show whole component",view.focus_subpart.bind(""))
-	_stat_row(section,"Subpart mass",_rounded(Subparts.mass(preview))+" kg")
+	_stat_row(section,"Subpart mass",_quantity(Subparts.mass(preview),"kg"))
 	_stat_row(section,"Raw material cost","$"+str(Subparts.price(preview)))
 
 func _enable_subparts() -> void:

@@ -1,6 +1,7 @@
 extends Window
 ## A view of the host's running invention. Clients send physical input requests;
 ## they never run a competing electrical or mechanical simulation here.
+const Units=preload("res://scripts/campus/facilities/circuit_studio/precision_units.gd")
 const View=preload("res://scripts/campus/facilities/circuit_studio/precision_viewport.gd")
 const Inputs=preload("res://scripts/campus/facilities/circuit_studio/precision_input_controls.gd")
 const ThemeFactory=preload("res://scripts/ui/design_system/theme.gd")
@@ -130,7 +131,7 @@ func _refresh() -> void:
 	if reading.is_empty():text+="Select a component to inspect its measurements."
 	else:
 		for field in ["voltage","current","power","rpm","torque","angle_degrees","displacement","force","magnetic_force","external_field","stress_pa","strain","deflection"]:
-			if reading.has(field):text+="%s: %s %s\n"%[field.capitalize(),String.num(float(reading[field]),5),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T","stress_pa":"Pa","strain":"","deflection":"m"}[field]]
+			if reading.has(field):text+="%s: %s\n"%[field.capitalize(),Units.quantity(float(reading[field]),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T","stress_pa":"Pa","strain":"","deflection":"m"}[field])]
 	for warning in state.get("warnings",[]):text+="\n"+str(warning)
 	measurements.text=text
 

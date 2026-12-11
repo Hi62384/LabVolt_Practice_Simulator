@@ -1185,10 +1185,13 @@ func _gui_input(event: InputEvent) -> void:
 							overlay.queue_redraw();accept_event();return
 						if hit.is_empty():selection.clear()
 						elif event.shift_pressed or event.ctrl_pressed:
-							if hit.id in selection and event.ctrl_pressed:
-								var remove:=P.expand_rigid(blueprint,[hit.id])
+							var whole_selected: bool=picked_ids.all(func(id):return id in selection)
+							if whole_selected and event.ctrl_pressed and tool!="move":
+								var remove:=P.expand_rigid(blueprint,picked_ids)
 								selection=selection.filter(func(id):return id not in remove)
-							elif hit.id not in selection:selection.append(hit.id)
+							else:
+								for id in picked_ids:
+									if id not in selection:selection.append(id)
 						elif event.double_click or not picked_ids.all(func(id):return id in selection):selection=picked_ids
 						selection=P.expand_rigid(blueprint,selection)
 						selection_changed.emit([picked] if not picked.is_empty() and not event.shift_pressed and not event.ctrl_pressed else selection.duplicate())

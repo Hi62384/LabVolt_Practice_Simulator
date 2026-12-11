@@ -1,7 +1,8 @@
 extends RefCounted
 ## Structural materials. Density is kg/m³; price is fictional workshop credits/m³.
-## Mechanical strength, magnetic field and electrical conductivity are NOT
-## simulated by structural blocks. Do not present these as electrical devices.
+## Representative bulk properties feed structural, thermal, magnetic and electrical models.
+## These are generic engineering estimates, not certified material specifications.
+const Units=preload("res://scripts/campus/facilities/circuit_studio/precision_units.gd")
 const DATA={
 	"softwood":["Softwood","Wood","ad8359",480,300],
 	"hardwood":["Hardwood","Wood","8d6243",750,600],
@@ -170,11 +171,7 @@ static func _conductivity_number(raw: String) -> float:
 	return float(raw) if raw.is_valid_float() else 0.0
 
 static func _reference_number(value: float) -> String:
-	if value>=.001 and value<10000.0:
-		var s:=String.num(value,3)
-		return s.rstrip("0").trim_suffix(".") if "." in s else s
-	var exponent:=floori(log(value)/log(10.0))
-	return String.num(value/pow(10.0,exponent),3)+"e"+str(exponent)
+	return Units.quantity(value)
 
 static func _resistivity(conductivity: String) -> String:
 	var compact:=conductivity.replace(" × ","×").split(" ")[0]
