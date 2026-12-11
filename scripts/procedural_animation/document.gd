@@ -26,6 +26,7 @@ const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","swit
 const CAPABILITIES:=["labels","geometry","path_motion","hierarchy","relative_layout","keyframes","parameter_animation","graph","parametric_graph","graph_shading","live_data","equation","dynamic_values","measurement","particle_crossings","stopwatch","electrical_symbols","magnetic_windings","digital_symbols","camera","morph","checkpoint","conditional_cues","clipping","tables","centered_pivots","named_attachments","bezier_curves","rounded_rectangles","spatial_3d","hybrid_views","spatial_materials","spatial_cutaways","paint_styles","graph_cursor","linked_particle_routes","mesh_deformation","procedural_spatial_paths","sampled_numeric_relations","graph_legends","shared_graph_models","named_quantity_sweeps","automatic_graph_ranges","quantity_drive","quantity_encodings","graph_cursor_coordinates","connected_paths","circuit_topology","nested_assemblies","per_channel_easing","screen_space_labels"]
 static var id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,23}$")
 static var object_id_pattern:=RegEx.create_from_string("^[A-Za-z][A-Za-z0-9_]{0,23}$")
+static var model_id_pattern:=RegEx.create_from_string("^[a-z][a-z0-9_]{0,63}$")
 
 static func parse(source: String) -> Dictionary:
 	if source.to_utf8_buffer().size()>MAX_BYTES_V2:return _fail("Scene is too large.")
@@ -224,7 +225,7 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 			if not object.get("bindings",{}) is Dictionary or not object.get("tracks",{}) is Dictionary:return _issue_error(scene,id,"bindings/tracks","invalid_animation_channels","objects mapping channels to formulas or keyframes",null,"Animation bindings and tracks must be objects.")
 			if object.has("model"):
 				var model: Variant=object.model
-				if object.get("type")!="graph" or not model is Dictionary or not _known(model,["quantity","argument","auto_y"]) or not _id(model.get("quantity")) or not _id(model.get("argument","sim_t")) or not model.get("auto_y",false) is bool:return _issue_error(scene,id,"model","invalid_graph_model","{quantity:shared_name,argument:shared_axis_or_time,auto_y?:true}",model,"A graph model references a shared quantity and a declared argument.")
+				if object.get("type")!="graph" or not model is Dictionary or not _known(model,["quantity","argument","auto_y"]) or not _model_id(model.get("quantity")) or not _model_id(model.get("argument","sim_t")) or not model.get("auto_y",false) is bool:return _issue_error(scene,id,"model","invalid_graph_model","{quantity:shared_name,argument:shared_axis_or_time,auto_y?:true}",model,"A graph model references a shared quantity and a declared argument.")
 				var argument: String=str(model.get("argument","sim_t"))
 				if argument not in ["sim_t","t"] and (argument in BASE_NAMES or not ((scene.get("parameters",{}) is Dictionary and scene.get("parameters",{}).has(argument)) or (scene.get("derived",{}) is Dictionary and scene.get("derived",{}).has(argument)))):return _issue_error(scene,id,"model.argument","unknown_graph_axis","time or declared shared model name",argument,"A graph argument must be a declared parameter or derived quantity, or t/sim_t.")
 				if object.has("function") and object.function!=model.quantity or object.has("x_function") or object.has("points") or object.has("data_series"):return _issue_error(scene,id,"model","conflicting_graph_model","one shared graph model",model,"A shared model cannot be combined with a separate graph function or point data.")
@@ -246,7 +247,7 @@ static func normalize_authoring_scene(source: Variant) -> Dictionary:
 				if q.drive:
 					var channel: String=str(q.get("channel",""))
 					var property: String={"vector_x":"width","vector_y":"height","value":"value","polarity":"polarity"}.get(channel,"")
-					if property.is_empty() or not _id(q.get("name")) or not _number(q.get("scale",1.),-10000.,10000.) or not _number(q.get("offset",0.),-10000.,10000.) or float(q.get("scale",1.))==0.:return _issue_error(scene,id,"quantity.drive","invalid_quantity_drive","direct value, polarity or axis-aligned vector quantity",q,"Choose a direct quantity channel and finite nonzero scale.")
+					if property.is_empty() or not _model_id(q.get("name")) or not _number(q.get("scale",1.),-10000.,10000.) or not _number(q.get("offset",0.),-10000.,10000.) or float(q.get("scale",1.))==0.:return _issue_error(scene,id,"quantity.drive","invalid_quantity_drive","direct value, polarity or axis-aligned vector quantity",q,"Choose a direct quantity channel and finite nonzero scale.")
 					if object.get("bindings",{}).has(property) or object.get("tracks",{}).has(property):return _issue_error(scene,id,"quantity.drive","conflicting_quantity_drive","omit independent driven binding or track",q,"Quantity drive owns its specified channel; do not also animate it independently.")
 					object.get_or_add("bindings",{})[property]="("+str(q.name)+")*("+str(q.get("scale",1.))+")+("+str(q.get("offset",0.))+")"
 					if channel=="vector_x" and not object.has("height"):object.height=0.
@@ -304,7 +305,7 @@ static func _auto_graph_ranges(scene: Dictionary) -> Dictionary:
 	var names:=PackedStringArray(BASE_NAMES)
 	for name in params:
 		var bounds: Variant=params[name]
-		if not _id(name) or name in names or name in Formula.FUNCTIONS or not bounds is Array or bounds.size()!=3:return _fail("Invalid shared model parameter.")
+		if not _model_id(name) or name in names or name in Formula.FUNCTIONS or not bounds is Array or bounds.size()!=3:return _fail("Invalid shared model parameter.")
 		if not _number(bounds[1],-10000.,10000.) or not _number(bounds[2],float(bounds[1]),10000.) or not _number(bounds[0],float(bounds[1]),float(bounds[2])):return _fail("Invalid shared model parameter range.")
 		names.append(name)
 	var derived:=_compile_derived(scene,names)
@@ -345,7 +346,7 @@ static func _compile_derived(scene: Dictionary,base_names: PackedStringArray) ->
 	if not definitions is Dictionary or definitions.size()>32:return _fail("Use at most 32 shared derived calculations.")
 	var names:=base_names.duplicate()
 	for id in definitions:
-		if not _id(id) or id in names or id in Formula.FUNCTIONS:return _issue_error(scene,"derived",str(id),"model_name_conflict","unique derived identifier",id,"Derived names must be unique and cannot shadow parameters or reserved names.")
+		if not _model_id(id) or id in names or id in Formula.FUNCTIONS:return _issue_error(scene,"derived",str(id),"model_name_conflict","unique derived identifier",id,"Derived names must be unique and cannot shadow parameters or reserved names.")
 		names.append(id)
 	var programs: Dictionary={}
 	var dependencies: Dictionary={}
@@ -421,7 +422,7 @@ static func compile(raw: Variant) -> Dictionary:
 	var names:=PackedStringArray(BASE_NAMES)
 	for id in params:
 		var p: Variant=params[id]
-		if not _id(id) or id in names or id in Formula.FUNCTIONS or not p is Array or p.size()!=3:return _fail("Invalid parameter.")
+		if not _model_id(id) or id in names or id in Formula.FUNCTIONS or not p is Array or p.size()!=3:return _fail("Invalid parameter.")
 		if not _number(p[1],-10000.,10000.) or not _number(p[2],float(p[1]),10000.) or not _number(p[0],float(p[1]),float(p[2])):return _fail("Invalid parameter range.")
 		names.append(id)
 	var parameter_names:=names.duplicate()
@@ -724,7 +725,7 @@ static func compile(raw: Variant) -> Dictionary:
 				if not objects.has(endpoint.object) or not has_socket(objects[endpoint.object],str(endpoint.socket)):return _fail("Connection references an unknown object/socket.")
 		if object.has("quantity"):
 			var quantity: Variant=object.quantity
-			if not quantity is Dictionary or not _known(quantity,["name","channel","scale","offset","unit","tolerance"]) or not _id(quantity.get("name")) or str(quantity.name) not in names or str(quantity.name) in BASE_NAMES:return _fail("Quantity encoding needs a declared model name and actual displayed channel.")
+			if not quantity is Dictionary or not _known(quantity,["name","channel","scale","offset","unit","tolerance"]) or not _model_id(quantity.get("name")) or str(quantity.name) not in names or str(quantity.name) in BASE_NAMES:return _fail("Quantity encoding needs a declared model name and actual displayed channel.")
 			if not _relation_endpoint({"object":id,"channel":quantity.get("channel")},objects):return _fail("Quantity encoding refers to an unsupported displayed channel.")
 			if not _number(quantity.get("scale",1.),-10000.,10000.) or float(quantity.get("scale",1.))==0. or not _number(quantity.get("offset",0.),-10000.,10000.) or not _number(quantity.get("tolerance",.01),.000001,1.) or not _text(quantity.get("unit",""),16):return _fail("Quantity encoding requires a finite nonzero scale, bounded offset and tolerance.")
 			var unit:=str(raw.get("derived",{}).get(quantity.name,{}).get("unit",""))
@@ -1108,6 +1109,11 @@ static func _number(value: Variant,low: float,high: float) -> bool:
 static func _id(value: Variant) -> bool:
 	return value is String and value.length()<=24 and id_pattern.search(value)!=null
 
+## Keep opaque geometry/socket identifiers short; descriptive shared model
+## names can be longer without changing formula byte/operation budgets.
+static func _model_id(value: Variant) -> bool:
+	return value is String and value.length()<=64 and model_id_pattern.search(value)!=null
+
 ## Geometry IDs are opaque case-sensitive keys, not formula identifiers.
 static func _object_id(value: Variant) -> bool:
 	return value is String and value.length()<=24 and object_id_pattern.search(value)!=null
@@ -1132,7 +1138,7 @@ static func supported_capabilities() -> Array:
 	return CAPABILITIES.duplicate()+["shared_models","simulation_clock","parametric_trajectories","parameter_progress","transition_events","numerical_diagnostics","readable_outlines","terminal_polarity"]+composition.supported_capabilities()+Construction.supported_capabilities()
 
 static func prompt_schema(detailed: bool=true,requested: Array=[]) -> String:
-	var core:="""Safe JSON scene {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 <=32KB/96 objects/12 parameters/32 derived; V1 <=12KB/36 objects. IDs <=24 letters/digits/underscore, start with letter; model names lowercase. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex; bright ink on #0b2030, omit fill for transparency.
+	var core:="""Safe JSON scene {version:2,title,duration:1..180,loop:false,parameters:{name:[initial,min,max]},derived:{name:{expression,unit,meaning,min,max}},objects:[...]}. V2 <=32KB/96 objects/12 parameters/32 derived; V1 <=12KB/36 objects. Object/socket IDs <=24 letters/digits/underscore, start with letter; shared parameter/derived names lowercase <=64. Canvas960x520, artwork x0..960/y76..503. Colors RGB/RGBA hex; bright ink on #0b2030, omit fill for transparency.
 Objects {id,type,parent,x,y,width,height,radius,rotation:degrees,scale,alpha,stroke,color,fill,font,layer,start,end,bindings,tracks}. Types group,rectangle,round_rect,ellipse,circle,point,arc,line,arrow,path,polygon,particles,text,equation,value,table,graph,grid,coil,component,camera,spatial. Circle/ellipse centered; boxes top-left; text left baseline; line/arrow width,height SIGNED displacement. stroke is numeric thickness; color is hex. Straight arrows already have heads. V2 path/arc arrowhead:true adds tangent head. start/end are scene seconds; end exclusive.
 Group passes transform/opacity; children:[objects] safely flattens with parent references. Local layers add ancestor layers; labels default8. origin:'center' OR pivot:[localx,localy]. sockets:{name:[x,y]}; anchor:{to,socket,offset:[x,y],rotate:true} OR {to,side:'top'|'bottom'|'left'|'right'|'center',offset}. Omit x/y for exact attachment. Acyclic references. clip:[x,y,w,h] on groups. label_orientation:'screen' keeps attached text upright.
 Bindings map numeric properties to formulas. Tracks map properties to increasing [[seconds,value],...] <=24; <=12 channels/object; never bind AND track one property. easing:'linear'|'smooth'; track_easing:{channel:'linear'|'smooth'} overrides per channel. Wrapped {values,easing} accepted without losing easing. t=scene/reveal seconds, sim_t=simulation seconds, u=graph/trajectory argument, pi, tau=2*pi. Those and function names are reserved; use rc_tau for RC time constant. Safe functions sin cos tan asin acos atan atan2 absf sqrt pow exp log minf maxf clampf floorf ceilf roundf signf fmod lerpf. <=1024chars/256tokens/128 operations/depth16 per formula. No code/resources. Derived cannot use u; omit min/max unless known physical constraints; never clamp.
@@ -1453,7 +1459,9 @@ static func _animated_label_bounds_issues(checked: Dictionary) -> Array:
 			var bounds: Rect2=(pose.transform as Transform2D)*(player.visual_bounds(item) as Rect2)
 			if bounds.has_area() and not stage.encloses(bounds):
 				failed[item.id]=true
-				issues.append({"category":"visual","field":str(item.id),"message":"Moving label or connection clips outside the readable artwork at %.3fs. Reposition the anchor or reserve room along the full trajectory."%at})
+				var label: bool=item.type=="text"
+				var subject: String="label" if label else "connection"
+				issues.append({"category":"visual","field":str(item.id),"code":"moving_label_clipping" if label else "moving_connection_clipping","time":at,"message":"Moving %s clips outside the readable artwork at %.3fs. Reposition the anchor or reserve room along the full trajectory."%[subject,at]})
 	return issues
 
 static func _static_bounds_issues(checked: Dictionary) -> Array:

@@ -13,7 +13,7 @@ const Authoring=preload("res://scripts/procedural_animation/authoring_normalizat
 const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
-const VERSION:=15
+const VERSION:=16
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -187,6 +187,8 @@ static func _resolve_records(raw_objects: Array) -> Dictionary:
 				var extent:=_extent(raw,size,deg_to_rad(float(raw.get("rotation",0.))))
 				var target_angle:=deg_to_rad(float(target.get("world_angle",0.))) if relation not in ["inside","around","attach"] else 0.
 				var half: Vector2=(_extent(target.raw,target.size,target_angle)+extent)*.5
+				if relation in ["beside","above","below","left","right"]:
+					half=(_placement_extent(target.raw,target.size,target_angle)+_placement_extent(raw,size,deg_to_rad(float(raw.get("rotation",0.)))))*.5
 				var gap:=float(raw.get("clearance",0. if relation=="attach" else .12))*UNIT
 				match side:
 					"left":delta.x=-half.x-gap
@@ -217,6 +219,22 @@ static func _extent(raw: Dictionary,size: Vector2,angle: float) -> Vector2:
 	if raw.shape in ["sphere","gear","pulley","atom"]:return size
 	if raw.shape=="ellipse":return Vector2(Vector2(cos(angle)*size.x,sin(angle)*size.y).length(),Vector2(sin(angle)*size.x,cos(angle)*size.y).length())
 	return Vector2(absf(cos(angle))*size.x+absf(sin(angle))*size.y,absf(sin(angle))*size.x+absf(cos(angle))*size.y)
+
+## Relative placement must reserve the whole repeated silhouette, not
+## just one glyph at its center. Keep the exact per-part dimensions for
+## containment, sockets, physical attachment and animation transforms.
+static func _placement_extent(raw: Dictionary,size: Vector2,angle: float) -> Vector2:
+	var base:=_extent(raw,size,angle)
+	var count:=int(raw.get("count",1))
+	if count<=1 or raw.shape=="particles" or raw.has("around"):return base
+	var span:=Vector2.ZERO
+	if raw.get("pattern","grid")=="radial":
+		span=Vector2.ONE*maxf(size.x,size.y)*float(count)*.38
+	else:
+		var columns:=count if raw.get("pattern","grid")=="row" else ceili(sqrt(float(count)))
+		var rows:=ceili(float(count)/float(columns))
+		span=Vector2(float(columns-1)*(size.x+12.),float(rows-1)*(size.y+12.))
+	return base+Vector2(absf(cos(angle))*span.x+absf(sin(angle))*span.y,absf(sin(angle))*span.x+absf(cos(angle))*span.y)
 
 ## Presentation siblings on the same side use disjoint tangential slots.
 ## Their physical descendants move with them; no attachment is changed.

@@ -538,6 +538,32 @@ func test_live_authoring_contract() -> void:
 		var rows: Array=built.slide.elements[0].scene.objects.filter(func(row):return row.id==marker)
 		check(rows.size()==1 and absf(float(rows[0].width))<.001 and float(rows[0].height)>0.,"Explicit vertical line endpoints survive compilation")
 
+func test_clipping_diagnostics_and_repeat_layout() -> void:
+	var scene: Dictionary={"version":2,"title":"Brief clipping keyframe","duration":8.,"objects":[{"id":"body","type":"circle","x":450,"y":250,"radius":25},{"id":"label","type":"text","text":"Moving label","x":300,"y":250,"width":200,"font":24,"tracks":{"x":[[0.,300.],[.17,950.],[.35,300.],[8.,300.]]}}]}
+	var quality:=Document.quality_report(scene)
+	check(not quality.ok and quality.issues.any(func(issue):return issue.field=="label" and issue.get("code")=="moving_label_clipping" and "Moving label clips" in issue.message and absf(float(issue.get("time",-1.))-.17)<.001),"Brief authored label keyframe is rejected with the specific label diagnostic")
+	scene.objects[1].tracks.x[1][1]=650.
+	check(Document.quality_report(scene).ok,"A label staying inside the artwork passes")
+	var connection: Dictionary={"version":2,"title":"Brief connection clipping","duration":8.,"objects":[{"id":"body","type":"circle","x":250,"y":280,"radius":20},{"id":"first","type":"group","x":150,"y":240,"sockets":{"tip":[0,0]}},{"id":"last","type":"group","x":450,"y":260,"sockets":{"tip":[0,0]},"tracks":{"x":[[0.,450.],[.17,1000.],[.35,450.],[8.,450.]]}},{"id":"wire","type":"path","stroke":4.,"connection":{"from":{"object":"first","socket":"tip"},"to":{"object":"last","socket":"tip"},"route":"straight"}}]}
+	quality=Document.quality_report(connection)
+	check(not quality.ok and quality.issues.any(func(issue):return issue.field=="wire" and issue.get("code")=="moving_connection_clipping" and "Moving connection clips" in issue.message),"Moving connected geometry has its own clipping diagnostic")
+	connection.objects[2].tracks.x[1][1]=800.
+	check(Document.quality_report(connection).ok,"A connected path staying inside the artwork passes")
+	var source: Dictionary={"title":"A row of people between two landmarks","objects":[{"id":"sign","shape":"sign","size":[.7,1.5]},{"id":"crowd","shape":"human","count":3,"pattern":"row","size":[.6,1.4],"beside":"sign"},{"id":"building","shape":"building","size":[1.6,1.5],"beside":"crowd"}],"beats":[{"say":"The people stand between the bus stop sign and the building.","focus":["sign","crowd","building"],"intent":"inspect"}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false) and built.get("receipt",{}).get("layout_check",{}).get("ok",false),"Row layout reserves the entire repeated group: "+str(built.get("error",""))+" "+str(built.get("receipt",{}).get("layout_check",{}).get("issues",[])))
+	var graph:=resonance()
+	var old: Dictionary=graph.model.derived.current
+	graph.model.derived.erase("current")
+	graph.model.derived.wheel_turns_per_crank_turn=old
+	graph.objects[0].model="wheel_turns_per_crank_turn"
+	built=Semantic.compile(graph)
+	check(built.get("ok",false),"Descriptive shared model identifier is admitted without truncating formula references: "+str(built.get("error","")))
+	graph.objects[0].model="a".repeat(65)
+	graph.model.derived[graph.objects[0].model]=old
+	check(not Semantic.compile(graph).get("ok",false),"Shared identifier budget remains bounded")
+	check(not Document._object_id("a".repeat(25)) and not Document._id("a".repeat(25)),"Existing object and socket identity budgets are unchanged")
+
 func test_recorded_provider_plans() -> void:
 	var cases: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_live_semantic_plans.json"))
 	check(cases is Array and cases.size()==8,"All eight original provider plans are present")
@@ -664,7 +690,7 @@ func test_recognizable_geometry() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_route_motion_and_assembly();test_recognizable_geometry();test_recorded_provider_plans();test_benchmarks()
+	test_atom();test_mechanism();test_model();test_path_follow();test_spatial_semantics();test_beat_layout();test_scoped_repair();test_asset_and_layout();test_limits();test_directed_views_and_native_focus();test_mechanical_transmission();test_rigid_grasp();test_shared_plot_and_assets();test_particle_contract();test_annotation_contract();test_live_authoring_contract();test_clipping_diagnostics_and_repeat_layout();test_route_motion_and_assembly();test_recognizable_geometry();test_recorded_provider_plans();test_benchmarks()
 	await native_frames()
 	await native_recorded_frames()
 	print("SEMANTIC_PLAN "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
