@@ -46,6 +46,7 @@ class Classes extends Node:
 class School extends Node:
 	var phase := "lesson"
 	var activity: Dictionary = {}
+	var local_identity := "visual-failure-student"
 	var identities: Dictionary = {1:"visual-failure-student"}
 	var presentation: Dictionary = {}
 	func teaching_stage() -> Dictionary:return {"index":0,"title":"A moving diagram"}

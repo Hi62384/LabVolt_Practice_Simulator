@@ -7,6 +7,7 @@ const Plan=preload("res://scripts/campus/academics/educational_presentation_plan
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const Speech=preload("res://scripts/campus/academics/character_speech.gd")
 const MathSupport=preload("res://scripts/campus/academics/educational_math_support.gd")
+const LengthPolicy=preload("res://scripts/campus/academics/animation_length_policy.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -132,7 +133,21 @@ func run() -> void:
 		var item:={"concept_ids":[fact.id],"method":"explain"}
 		var review:=Slides.validate_education(document,{"trusted_facts":[fact]},item)
 		check(review.ok,"Educational review rejected "+str(fact.title)+" "+str(review.errors))
-		check(document.part_beats.size()==Speech.sentence_parts(document.narration).size(),"Speech mapping length differs")
+		# Presentation parts retain authored beat boundaries and can exceed the
+		# six-part limit for ordinary conversation. Verify actual delivery.
+		var parts: Array=document.presentation_parts
+		var mapping: Array=document.part_beats
+		check(mapping.size()==parts.size() and Speech.valid_presentation_parts(parts,document.narration),"Speech mapping length/content differs: "+str(fact.title))
+		check(mapping.all(func(owner):return owner is int and owner>=0 and owner<document.beats.size()),"Speech mapping references an invalid beat")
+		var prior_owner:=-1
+		for owner in mapping:
+			check(int(owner)>=prior_owner,"Speech parts must follow narration beat order")
+			prior_owner=int(owner)
+		for owner in document.beats.size():
+			var spoken: Array[String]=[]
+			for part_index in mini(parts.size(),mapping.size()):
+				if mapping[part_index]==owner:spoken.append(str(parts[part_index]))
+			check(" ".join(spoken)==str(document.beats[owner].narration),"Speech mapping crossed or omitted an authored beat: "+str(document.beats[owner].id))
 		for beat in range(document.beats.size()):
 			var state:=Slides.apply_beat(document,beat)
 			for ref in state.highlight_ids:check(state.visible_ids.has(document.references[ref].element_id),"Narration highlighted a hidden object")
@@ -178,6 +193,12 @@ func run() -> void:
 	check(not Plan._topology_supports(series,"series"),"Two resistors with a parallel bypass were accepted as one series path")
 	series.lesson_diagram="series"
 	check(not Plan._topology_supports(series,"series"),"A series label overrode the actual parallel topology")
+	# Reviewed reference sequences also feed the deterministic classroom HTTP
+	# fixture. Check the actual compiled spoken text, not just the raw source.
+	for title in ["Voltage and energy","Voltage and reference points","RMS meaning"]:
+		for teacher in ["mr_bro","dr_volts"]:
+			var brief:=Slides.compile(Content.authored({"id":"brief","title":title,"text":"Verified electrical concept."},teacher),0)
+			check(brief.get("ok",false) and LengthPolicy.accepts_narration(str(brief.get("narration","")),"brief"),"Reviewed sequence exceeds the brief animation contract: "+title+" / "+teacher)
 	var volt:=Content.authored({"id":"v","title":"Voltage and energy","text":"Energy transferred for each coulomb."})
 	var voltage_player:=Playback.new()
 	check(voltage_player.load_scene(volt.elements[0].scene),"Voltmeter demonstration was rejected")

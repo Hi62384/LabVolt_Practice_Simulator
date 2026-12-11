@@ -734,7 +734,7 @@ func exercise_visual_questions() -> bool:
 	# The parallel request and its immediate follow-up require two admissions.
 	# Wait for a genuinely completed lecture action between drawing scenarios,
 	# rather than spending all of one action's finite question allowance.
-	var previous_delivery:=int(state.get("lecture_metrics",{}).get("delivered_actions",0))-1
+	var previous_delivery:=int(state.get("lecture_metrics",{}).get("delivered_actions",0))
 	for shape in ["series","parallel"]:
 		if not await until(func():
 			var active: Dictionary=game.faculty.speech_player.active.get(ROOM,{})
@@ -744,6 +744,8 @@ func exercise_visual_questions() -> bool:
 		var history_before: int=state.get("lecture_question_visuals",[]).size()
 		var question:="Please draw a series circuit on the board and explain the single current path." if shape=="series" else "Please draw a parallel circuit on the board and explain its separate branches."
 		game.faculty._question_request(1,ROOM,question,teacher,class_id)
+		var admitted: bool=game.faculty.ai_busy.get(1,"")==ROOM or game.faculty.questions.any(func(entry):return int(entry.peer)==1 and str(entry.room)==ROOM and not entry.has("student")) or state.has("question_visual_transaction")
+		if not check(admitted,"Visual request was not admitted with a fresh lecture-action budget: "+shape):return false
 		if not await visual_until(func():return state.has("question_visual_transaction"),"accepted "+shape+" drawing"):return false
 		var transaction: Dictionary=state.question_visual_transaction
 		var checkpoint: Dictionary=transaction.presentation.duplicate(true)
