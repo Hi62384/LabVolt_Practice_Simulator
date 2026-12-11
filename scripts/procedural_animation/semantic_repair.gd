@@ -4,10 +4,11 @@ extends RefCounted
 ## again, and a reviewer must independently approve it.
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
 const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
+const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const MAX_PATCH_FIELDS:=8
-const OBJECT_FIELDS:=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","asset","pivot","drive","overlay","legend"]
+const OBJECT_FIELDS=Contract.OBJECT_FIELDS
 const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","pivot","skin","petals","wings"]
-const BEAT_FIELDS:=["focus","show","hide","actions","annotations","view","intent","observation_reason"]
+const BEAT_FIELDS=Contract.BEAT_FIELDS
 const LAYOUT_CODES:=["layout","overlap","unintended_overlap","geometry_clipping","clipping","label_overlap","label_ink_obstruction","annotation","readability","graph_plot_size","graph_annotation_overflow","rendered_text_size","label_clipping","visibility"]
 const CONTENT_CODES:=["physical_accuracy","wrong_formula","quantity_mismatch","motion_mismatch","missing_visual","incorrect_geometry","wrong_relationship","incorrect_motion","incorrect_quantity","scientific_error","model_mismatch","graph_mismatch","incorrect_connection"]
 
@@ -36,11 +37,11 @@ static func normalize(source: Dictionary) -> Dictionary:
 			var field: String="objects[%d]"%index
 			if object.has("appearance") and not object.has("material") and object.appearance is String:
 				object.material=object.appearance;object.erase("appearance");_record(changes,field+".material","appearance_alias")
-			if object.get("shape")=="circle":
+			if object.get("shape") is String and object.shape=="circle":
 				object.shape="sphere";_record(changes,field+".shape","centered_circle_alias")
-			if object.get("shape")=="particle":
+			if object.get("shape") is String and object.shape=="particle":
 				object.shape="sphere";_record(changes,field+".shape","single_particle_glyph")
-			if object.get("shape")=="particles":
+			if object.get("shape") is String and object.shape=="particles":
 				for property in ["carrier","motion"]:
 					if not object.has(property):continue
 					var before: Variant=object[property]
@@ -48,7 +49,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 					if canonical!=before:
 						object[property]=canonical
 						changes.append({"field":field+"."+property,"kind":"particle_vocabulary_alias","before":before,"after":canonical})
-			if object.get("align")=="center" and (object.has("inside") or object.has("around")):
+			if object.get("align") is String and object.align=="center" and (object.has("inside") or object.has("around")):
 				object.erase("align");_record(changes,field+".align","implicit_center_alignment")
 			if object.get("distribute") is String and str(object.distribute).begins_with("around ") and not object.has("around") and not ["inside","attach","beside","above","below","left","right"].any(func(name):return object.has(name)):
 				var target:=str(object.distribute).trim_prefix("around ").strip_edges()
@@ -80,13 +81,14 @@ static func normalize(source: Dictionary) -> Dictionary:
 				for action in beat.actions:
 					var target: Variant=null
 					if action is Dictionary and action.size()==1 and action.get("highlight") is String:target=action.highlight
-					elif action is Dictionary and action.size()==2 and action.get("op")=="highlight" and action.get("target") is String:target=action.target
+					elif action is Dictionary and action.size()==2 and action.get("op") is String and action.op=="highlight" and action.get("target") is String:target=action.target
 					if target!=null and beat.get("focus",[]) is Array:
 						var focus: Array=beat.get_or_add("focus",[])
 						if target not in focus:focus.append(target)
 						_record(changes,"beats[%d].focus"%index,"highlight_as_semantic_focus")
 					else:actions.append(action)
 				if actions.size()!=beat.actions.size():beat.actions=actions
+	Contract.normalize(result,changes)
 	return {"source":result,"changes":changes}
 
 static func _find(source: Dictionary,section: String,id: String) -> Dictionary:
@@ -115,6 +117,10 @@ static func _find(source: Dictionary,section: String,id: String) -> Dictionary:
 		var labels: Variant=beats[beat_index].get("annotations",[])
 		if not labels is Array or annotation_index>=labels.size() or not labels[annotation_index] is Dictionary:return {}
 		return labels[annotation_index]
+	elif section=="link" and id.begins_with("link") and id.substr(4).is_valid_int():
+		var index:=int(id.substr(4))-1
+		var links: Variant=source.get("links",[])
+		if links is Array and index>=0 and index<links.size() and links[index] is Dictionary:return links[index]
 	elif section=="derived":
 		var model: Variant=source.get("model",{})
 		if model is Dictionary and model.get("derived",{}) is Dictionary and model.get("derived",{}).get(id) is Dictionary:return model.derived[id]
@@ -133,6 +139,7 @@ static func _field_allowed(source: Dictionary,target: Dictionary,layout_only: bo
 		if field not in BEAT_FIELDS:return false
 		return not layout_only or field in ["focus","show","hide","annotations","view"]
 	if section=="annotation":return field in (["text","target"] if layout_only else ["quantity","unit","text","target"])
+	if section=="link":return not layout_only and field in ["route","from_socket","to_socket"]
 	if section=="derived":return not layout_only and field in ["expression","unit","min","max"] and row.has(field)
 	if section not in ["object","part"]:return false
 	if layout_only:
@@ -174,14 +181,17 @@ static func _compiler_field(allowed: Array,source: Dictionary,field: String,erro
 	var annotation:=_annotation_address(field)
 	if not annotation.is_empty():
 		_add(allowed,source,annotation,false,error);return
-	var matched:=RegEx.create_from_string("^(objects|beats)\\[([0-9]+)\\]\\.([A-Za-z_]+)$").search(field)
+	var matched:=RegEx.create_from_string("^(objects|beats|links)\\[([0-9]+)\\]\\.([A-Za-z_]+)$").search(field)
 	if matched==null:return
 	var section:=matched.get_string(1)
 	var rows: Variant=source.get(section,[])
 	var index:=int(matched.get_string(2))
 	if not rows is Array or index>=rows.size() or not rows[index] is Dictionary:return
-	var id:=str(rows[index].get("id","")) if section=="objects" else "beat"+str(index+1)
-	_add(allowed,source,{"section":"object" if section=="objects" else "beat","id":id,"field":matched.get_string(3)},false,error)
+	var kind: String={"objects":"object","beats":"beat","links":"link"}[section]
+	var id:=str(rows[index].get("id","")) if section=="objects" else kind+str(index+1)
+	var member:=matched.get_string(3)
+	if kind=="beat" and member in ["follow","move","approach","rotate","scale","draw","orbit","motion"]:member="actions"
+	_add(allowed,source,{"section":kind,"id":id,"field":member},false,error)
 
 static func compiler_scope(source: Dictionary,field: String,error: String,issues: Array=[]) -> Array:
 	var allowed: Array=[]
@@ -216,7 +226,7 @@ static func prompt(source: Dictionary,allowed: Array,exact_narration: String) ->
 	for object in source.get("objects",[]):
 		if object is Dictionary:names.append({"id":object.get("id"),"shape":object.get("shape")})
 	var context: Dictionary={"allowed":excerpts,"available_objects":names,"model":source.get("model",{}),"narration":exact_narration}
-	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1. Numeric annotations require exact declared model names. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+JSON.stringify(context)
+	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+JSON.stringify(context)
 	return result if result.length()<=18000 else ""
 
 static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionary:

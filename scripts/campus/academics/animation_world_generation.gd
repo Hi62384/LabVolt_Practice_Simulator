@@ -17,6 +17,8 @@ const Validation=preload("res://scripts/campus/academics/animation_validation.gd
 const Journal=preload("res://scripts/campus/academics/animation_world_journal.gd")
 const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
 const SemanticRepair=preload("res://scripts/procedural_animation/semantic_repair.gd")
+const SemanticContract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
+const SemanticRecovery=preload("res://scripts/procedural_animation/semantic_recovery.gd")
 const MAX_INPUT_CHARS:=4000
 const MAX_GENERATION_MS:=240000
 const MAX_COMPLEX_GENERATION_MS:=420000
@@ -533,11 +535,17 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 ## The production workbench composes a compact semantic story in one document
 ## request. Existing curriculum and manual V2 consumers retain their contract.
 static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
-	var prompt:="Return ONE compact JSON animation plan, no Markdown. Describe observable things, relationships and beat actions; the local compiler creates geometry, IDs, framing, styling, tracks, and time windows. No renderer coordinates or keyframes. Explain accurately, progressively, in short speech. Never invent facts or measurements.\n"
-	prompt+="Root: {title,objects:[{id,shape,...}],beats:[{say,focus:[id],intent,show:[id],hide:[id],actions:[...],annotations:[{target,text,quantity?,unit?}]}],links?:[{id?,from,to,from_socket?,to_socket?,route?}],model?:{parameters,derived,simulation},circuit?:bool}. Annotations: text needs no quantity. Unit definitions use {target,text,unit:\"C\"}; quantity is ONLY an exact declared numeric model name, never a unit name. Omit it instead of inventing numbers. Omit unnecessary fields. 1–24 objects, 1–12 beats, <=3 annotations per beat. Shapes: group,box,rectangle,sphere,ellipse,cylinder,gear,pulley,spring,polygon,path,arrow,line,component,particles,graph,spatial,custom. IDs are meaningful names. Optional size:[width,height] in relative design units .06–6, rotation in degrees, label (short), material (abstract,metal,copper,wood,glass,plastic,rubber,liquid,tissue,paper,fabric,ceramic,schematic). One placement: inside,around,attach,beside,above,below,left,right (value: another object's ID); relative_size instead of size; optional side:top/bottom/left/right/center and clearance. Attach/inside/around inherit transforms. pivot:top/bottom/left/right/center sets a hinge; drive:{source,ratio} synchronizes a declared dependent rotation. Declare overlap:[id] only for intentional contact/layering. Beat view:auto (default), overview, or closeup; the engine can isolate independent inspection views without changing physics. Around or count+pattern(grid,row,radial) repeats a primitive; 1–20 copies. Gear teeth, spring turns; polygon/path points are local design units. Component symbol is a standard electrical symbol; connect terminal_a/terminal_b via links. Two circular pulleys can use a link route:belt from driver to driven; the engine calculates tangents and no-slip ratio (fixed centers). Particles: count 1–48; motion:flow|oscillate|thermal; carrier:electron|packet|particle (actual electron / illustrative charge packet / generic marker). rate:cycles/sec, route:existing path ID (flow or oscillate, never thermal). Explicit show/hide only when needed; an object first shown in a later beat starts hidden. Focus identifies actual geometry, not a heading. Intents: introduce,name_parts,static_relationship,process,comparison,inspect,continuous,transform,result.\n"
-	prompt+="Actions: {op:'move',target,direction:'left'|'right'|'up'|'down',distance} or move to a fixed root object via to; follow {target,path,to:0..1} travels along a declared path and retains its progress between beats; rotate/hinge {target,by:degrees}; morph/bend {target,points:local outline}; expand/compress/scale {target,factor}; draw {target}; sweep {quantity,to}. Motion is aligned to the beat and holds its result. Shared model parameters:{name:[initial,min,max]}, derived:{name:{expression:'safe numeric formula',unit?,min?,max?}}; expressions use t,sim_t,pi,tau and named quantities. Graph {id,shape:'graph',model:quantityName,argument:parameterName,range:[min,max],x_label,y_label} computes graph and cursor from model; sweep the parameter instead of inventing samples. Use overlay:primaryGraphId for same-unit curves on shared axes; short legend names. One plot beside artwork or two plot-only panels. Use exact measured data points only when supplied. Safe primitive bindings and quantity encodings are supported as advanced options. Example objects: atom (sphere), nucleus (sphere,inside:atom,relative_size:.3), electrons (sphere,around:atom,count:6). For 3D use shape:spatial, geometry:{view:auto|isometric|front|side|top,parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}]}. Parts support box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring(turns,radius),tube(points,radius),lathe(profile),extrusion(outline),surface,mesh,vector,particles; reusable human (skin:light|medium|dark), pulley, vessel (wall), leaf, flower (petals:3–8), insect (wings:2|4), bottle. Flap(target:panel/insect,by:degrees) moves the wings. Human joints: panel/person.left_arm or .right_arm, .left_forearm/.right_forearm, .head, .left_leg/.right_leg, .left_shin/.right_shin. Wave {target:panel/person.right_arm} is an articulated gesture. Refer to panel/part in beat actions: rotate/hinge(axis,by), move/slide(direction,distance), scale/expand/compress(factor,axis?), flow/deform/section(to), grab(carrier:qualified part at established contact), release, explode(factor)/reassemble, surface_slide(surface,direction,distance). Qualified show/hide targets reveal exact 3D parts. Use actual defining profiles/attachments, not invented parts. For an unsupported specialized illustration use a custom V2 primitive (geometry) or explicit raw_scene (bounded existing V2 scene) with narration/focus beats, not an executable script. Do not use raw_scene for routine geometry.\n"
-	prompt+=Length.prompt_guidance(length_mode,mode=="segment",voice_speed)+Length.clarity_guidance()
-	if not feedback.is_empty():prompt+="Correct the following specific error in the next complete semantic plan: "+feedback.left(1600)+"\n"
+	var prompt:="Return ONE compact JSON animation plan, no Markdown. Describe observable objects, relationships and actions; the engine constructs geometry, placement, styles, tracks and timing. Use recognizable forms, introduce the whole then reveal parts, and demonstrate the mechanism. Never invent facts or measurements.\n"
+	prompt+="Root {title,objects:[{id,shape,...}],beats:[{say,focus:[id],intent,show:[id],hide:[id],actions:[...],annotations:[{target,text,quantity?,unit?}]}],links?:[{id?,from,to,from_socket?,to_socket?,route?}],model?:{parameters,derived,simulation},circuit?:bool}. 1–24 objects, 1–12 beats, <=3 short callouts/beat. Quantity must be a declared numeric model name, never a unit; omit quantity for descriptive unit captions. Unique meaningful IDs; focus actual objects and reveal each before mentioning it. Objects first shown in a later beat start hidden.\n"
+	prompt+="Objects: size:[w,h] (.06–6 design units), label, material, rotation degrees. One placement key inside/around/attach/beside/above/below/left/right: target ID (NOT nested placement); relative_size OR size; optional side:top/bottom/left/right/center, clearance. Attach/inside/around inherit motion. pivot:top/bottom/left/right/center; drive:{source,ratio} synchronizes rotation. overlap:[id] only for intended contact. Repeats count:1–20, pattern:grid/row/radial. Gear teeth, spring turns. Path/polygon points:local design-unit pairs. Component symbol: standard electrical symbol; use terminal_a/terminal_b. Links derive geometry; route:straight/horizontal_first/vertical_first/belt. A belt connects fixed-center gears/pulleys and computes no-slip ratio; compare gear sizes in distinct fixed configurations rather than scaling a running belt. Particles:count 1–48, motion:flow/oscillate/thermal, carrier:electron/packet/particle, rate:cycles/sec; route names an existing path or link for flow/oscillate. Do not translate a routed particle field; show/hide it to start/stop depicting flow. Beat view:auto/overview/closeup.\n"
+	prompt+="Actions {op,target,...}: move(direction:left/right/up/down,distance) or move(to:fixed root ID); approach(to:fixed root ID) stops beside a solid; follow(path,from?,to:0..1,orient?) for a physical assembly, retain progress; rotate/hinge(by:degrees); expand/compress/scale(factor); morph/bend(points); draw; sweep(quantity,to). Keep narration synchronized with actual visible movement. Shared model names lowercase, <=64 chars; parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}, safe numeric expressions using t,sim_t,pi,tau and declared names. Graph shape:graph, model:quantityName, argument:parameterName, range:[min,max], x_label,y_label; sweep its argument. Same-unit overlay:primary graph ID, legend. One plot beside art or two plot-only panels. No invented empirical points.\n"
+	prompt+="3D: shape:spatial, geometry:{view:auto/isometric/front/side/top,parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}]}. Parts: box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring(turns,radius),tube(points,radius),lathe(profile),extrusion(outline),surface,mesh,vector,particles,human(skin),pulley,vessel(wall),leaf,flower(petals),insect(wings),bottle. Use qualified panel/part targets for visibility and actions: rotate/hinge(axis,by), move/slide(direction,distance), scale/expand/compress(factor,axis?), flow/deform/section(to), grab(carrier), release, explode(factor), reassemble, surface_slide(surface,direction,distance). Human joints .left_arm/.right_arm/.left_forearm/.right_forearm/.head/.left_leg/.right_leg/.left_shin/.right_shin; wave(target), flap(target,by). Custom geometry: bounded V2 primitive or raw_scene, never code. For unusual objects, combine defining parts rather than using a meaningless colored block.\n"
+	prompt+=SemanticContract.prompt()+"\n"
+	var limits:=Length.profile(length_mode,voice_speed)
+	if mode=="segment":prompt+="Preserve every submitted narration word in order; the supplied script overrides the length preference.\n"
+	else:prompt+="Aim for %d–%d words, maximum %d words and %d characters. Cover cause, change and result without padding.\n"%[limits.target_words_min,limits.target_words_max,limits.max_words,limits.max_chars]
+	prompt+="Use correct technical names and plain explanations; identify the named visual by label, focus, location or meaningful color. A changing process requires actual movement. Keep every essential part readable and avoid irrelevant decoration.\n"
+	if not feedback.is_empty():prompt+="Correct this error while preserving valid objects and narration: "+feedback.left(1200)+"\n"
 	prompt+=JSON.stringify({"request":request,"mode":mode})
 	return prompt
 
@@ -555,6 +563,7 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	var compile_patch_base: Dictionary={}
 	var preview_candidate: Dictionary={}
 	var diagnostic_errors: Array=[]
+	var retained_sources: Array=[]
 	for attempt in 2:
 		var patch_prompt:=SemanticRepair.prompt(compile_patch_base,compile_patch_scope,exact) if not compile_patch_scope.is_empty() else ""
 		var prompt:=patch_prompt if not patch_prompt.is_empty() else semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
@@ -580,6 +589,7 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		if source is Dictionary and source.get("beats") is Array:
 			for beat in source.beats:
 				if beat is Dictionary and beat.get("say") is String:beat.say=normalized_narration(beat.say)
+		if source is Dictionary:retained_sources.append(source.duplicate(true))
 		capture.checkpoint("semantic_source",{"attempt":attempt+1,"source":source})
 		if progress.is_valid():progress.call("Building objects, connections and timing locally",{"phase":"semantic_compile"})
 		compiled=Semantic.compile(source,exact)
@@ -616,6 +626,9 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 			diagnostic_errors=["Undefined numerical readouts were omitted from this text-only diagnostic preview. Correct the missing model quantities before approval.",str(preview_candidate.original_error)]
 			capture.checkpoint("semantic_compile",compiled)
 	if not compiled.get("ok",false):
+		var recovered:=_recover_semantic_preview(retained_sources,exact,report,capture,mode,input_text,length_mode,voice_speed,valid)
+		if not recovered.is_empty():
+			return _finish_composition(result,report,{"generated":{"ok":false,"error":feedback},"generation_requests":capture.requests.duplicate(true)},capture,recovered.session,started,lease_valid,progress)
 		report.semantic_error=feedback
 		capture.checkpoint("run_finished",{"status":"failed","phase":"semantic_compile","error":feedback})
 		report.recovery_error=capture.journal.error
@@ -705,10 +718,64 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 			preview.id=str(entry.id)+"_preview";preview.scene_id=entry.id;preview.scene_index=1;preview.candidate_id=capture.best_candidate_id
 			session.preview_items[entry.id]=preview;entry.available=true;entry.selected_candidate_id=preview.candidate_id
 			entry.selected_validation={"phase":capture.best_phase,"request_index":capture.best_request_index,"candidate_id":capture.best_candidate_id,"errors":capture.best_errors.duplicate(true)}
+	if not outcome.get("ok",false) and session.preview_items.is_empty() and valid.call():
+		retained_sources.push_front(source)
+		var recovered:=_recover_semantic_preview(retained_sources,script,report,capture,mode,input_text,length_mode,voice_speed,valid)
+		if not recovered.is_empty():
+			return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,recovered.session,started,lease_valid,progress)
 	entry.last_request=capture.requests.size()
 	session.overall_review={"ok":Ledger.coverage(session.ledger).fully_approved,"kind":"single_scene_review" if diagnostic_errors.is_empty() else "unapproved_annotation_preview"}
 	capture.ledger_entry={}
 	return _finish_composition(result,report,{"generated":outcome,"generation_requests":capture.requests.duplicate(true)},capture,session,started,lease_valid,progress)
+
+## Never promote a projection to approved content. The same production
+## presentation compiler admits each recovered animation, and the ledger
+## explicitly identifies unavailable beats and any lost continuity.
+static func _recover_semantic_preview(sources: Array,exact: String,report: Dictionary,capture: RequestCapture,mode: String,input_text: String,length_mode: String,voice_speed: float,valid: Callable) -> Dictionary:
+	if not valid.call():return {}
+	var run_id: String=str(report.run_id)
+	var kind: String="generated_explanation" if mode=="topic" else "user_supplied_segment"
+	var accept:=func(built: Dictionary) -> Dictionary:
+		var stage:=stage_for_text(str(built.narration),run_id,kind)
+		return Storyboard.compile_draft({"id":"recovered_visual","purpose":"Unapproved visual recovery","narration":built.narration,"slide":built.slide},stage)
+	var best: Dictionary={}
+	for source in sources:
+		if not source is Dictionary or not valid.call():continue
+		var recovered:=SemanticRecovery.recover(source,exact,accept,valid)
+		if recovered.get("available",0)<=0:continue
+		if best.is_empty() or (recovered.complete and not best.complete) or (recovered.complete==best.complete and recovered.available>best.available):best=recovered
+		if recovered.complete:break
+	if best.is_empty():return {}
+	var session:=SessionState.new()
+	session.semantic_authoring=true;session.run_id=run_id;session.mode=mode;session.input_text=input_text;session.title=best.title;session.active=true
+	session.stage=stage_for_text(best.narration,run_id,kind)
+	session.stage.animation_length_mode=length_mode;session.stage.animation_voice_speed=voice_speed
+	session.stage.generation_deadline_ms=capture.deadline_ms
+	session.state={"presentation_session_id":run_id,"lecture_taught_facts":{}}
+	for section: Dictionary in best.scenes:
+		session.scenes.append({"goal":best.title,"narration":section.narration,"objectives":[best.title],"intent":"inspect"})
+	session.ledger=Ledger.create(session.scenes)
+	for index in best.scenes.size():
+		var section: Dictionary=best.scenes[index]
+		var entry: Dictionary=session.ledger[index]
+		entry.attempts=1;entry.first_request=1;entry.last_request=capture.requests.size()
+		if section.result.is_empty():
+			Ledger.update(entry,"structurally_invalid",section.notes);continue
+		var item: Dictionary=section.result.preview
+		item.id=str(entry.id)+"_preview";item.scene_id=entry.id;item.scene_index=index+1
+		item.preview_limitations=section.notes
+		item.prepared_slide.preview_limitations=section.notes
+		item.slide_document.preview_limitations=section.notes
+		capture.retain_candidate(item,"semantic_diagnostic_recovery")
+		item.candidate_id=capture.last_candidate_id
+		entry.available=true;entry.selected_candidate_id=item.candidate_id
+		session.preview_items[entry.id]=item
+		Ledger.update(entry,"structurally_valid",section.notes)
+	session.overall_review={"ok":false,"kind":"unapproved_semantic_recovery","errors":["Recovered artwork has not passed independent semantic review. Missing or altered visual relationships are not verified."]}
+	report.semantic_recovery={"kind":best.kind,"available":best.available,"planned":best.scenes.size(),"complete":best.complete,"elapsed_ms":best.get("elapsed_ms",0),"approval":"none","notes":best.scenes.map(func(section):return section.notes)}
+	capture.checkpoint("semantic_recovery",report.semantic_recovery)
+	capture.ledger_entry={}
+	return {"session":session}
 
 static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,state: Dictionary,compiled: Dictionary,title: String,script: String,valid: Callable,progress: Callable,diagnostic_errors: Array=[]) -> Dictionary:
 	capture.stage=stage
