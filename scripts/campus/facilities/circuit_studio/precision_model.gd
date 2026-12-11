@@ -5,6 +5,7 @@ extends RefCounted
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Deform=preload("res://scripts/campus/facilities/circuit_studio/precision_deformation.gd")
+const Collision=preload("res://scripts/campus/facilities/circuit_studio/precision_collision_geometry.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const VERSION:=2
@@ -103,7 +104,7 @@ static func tolerance(a: Dictionary,b: Dictionary) -> float:
 
 ## Shape descriptors are convex envelopes; split actuators into their
 ## casing and exposed shaft. Keep OBBs for rectangular and unknown packages.
-static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D.IDENTITY,use_transform: bool=false) -> Array:
+static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D.IDENTITY,use_transform: bool=false,detailed: bool=true) -> Array:
 	var t:=transform if use_transform else pose(part)
 	var d:=dimensions(part)
 	var p: Dictionary=part.get("parameters",{})
@@ -114,6 +115,12 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 			var segment: Transform3D=t*section.pose
 			result.append({"center":segment.origin,"basis":segment.basis,"half":section.half,"round":false})
 		return result
+	if detailed and Collision.has_detail(part):
+		for local in Collision.local_shapes(part):
+			var shape: Dictionary=local.duplicate(false)
+			shape.center=t*local.center;shape.basis=t.basis*local.basis
+			result.append(shape)
+		if not result.is_empty():return result
 	if kind in ["dc_motor","generator","servo"]:
 		var length:=float(p.length)
 		var shaft_length:=float(p.shaft_length)
@@ -129,21 +136,55 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 static func shape_support(shape: Dictionary,n: Vector3) -> float:
 	var basis: Basis=shape.basis
 	var h: Vector3=shape.half
+	if shape.has("vertices"):
+		var interval:=shape_interval(shape,n)
+		var center_projection: float=Vector3(shape.center).dot(n)
+		return maxf(absf(interval.x-center_projection),absf(interval.y-center_projection))
 	if not shape.round:return support(basis,h,n)
 	var axial:=clampf(absf(basis.y.dot(n)),0.0,1.0)
 	return h.y*axial+h.x*sqrt(maxf(0.0,1.0-axial*axial))
 
+static func shape_interval(shape: Dictionary,n: Vector3) -> Vector2:
+	var origin: float=Vector3(shape.center).dot(n)
+	if not shape.has("vertices"):
+		var extent:=shape_support(shape,n)
+		return Vector2(origin-extent,origin+extent)
+	var basis: Basis=shape.basis
+	var local:=basis.inverse()*n
+	var low:=INF;var high:=-INF
+	for vertex in shape.vertices:
+		var projection: float=vertex.dot(local)
+		low=minf(low,projection);high=maxf(high,projection)
+	return Vector2(origin+low,origin+high)
+
+static func shape_aabb(shape: Dictionary) -> AABB:
+	var half: Vector3=shape.half
+	return Transform3D(shape.basis,shape.center)*AABB(-half,half*2.0)
+
+static func _append_axis(result: Array[Vector3],direction: Vector3) -> void:
+	if direction.length_squared()<1e-14:return
+	var n:=direction.normalized()
+	for existing in result:
+		if absf(n.dot(existing))>1.0-1e-6:return
+	result.append(n)
+
 static func shape_axes(a: Dictionary,b: Dictionary) -> Array[Vector3]:
 	var ar: Basis=a.basis
 	var br: Basis=b.basis
-	var result: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
+	var result: Array[Vector3]=[]
+	var ae: Array[Vector3]=[]
+	var be: Array[Vector3]=[]
 	for i in 3:
-		for j in 3:
-			var cross:=ar[i].cross(br[j])
-			if cross.length_squared()>1e-12:result.append(cross.normalized())
+		_append_axis(result,ar[i]);_append_axis(result,br[i])
+		ae.append(ar[i]);be.append(br[i])
+	for n in a.get("normals",[]):_append_axis(result,ar*n)
+	for n in b.get("normals",[]):_append_axis(result,br*n)
+	for n in a.get("edges",[]):ae.append(ar*n)
+	for n in b.get("edges",[]):be.append(br*n)
+	for u in ae:
+		for v in be:_append_axis(result,u.cross(v))
 	var offset: Vector3=b.center-a.center
-	# Additional tangent planes remove square-corner false positives for
-	# cylindrical parts. All projections use analytic circular supports.
+	# Analytic circular projections with extra vertex/edge tangent planes.
 	for pair in [[a,b],[b,a]]:
 		var cylinder: Dictionary=pair[0]
 		var other: Dictionary=pair[1]
@@ -151,22 +192,25 @@ static func shape_axes(a: Dictionary,b: Dictionary) -> Array[Vector3]:
 		var axis: Vector3=cylinder.basis.y
 		var radial: Vector3=other.center-cylinder.center
 		radial-=axis*radial.dot(axis)
-		if radial.length_squared()>1e-14:result.append(radial.normalized())
+		_append_axis(result,radial)
 		if not other.round:
-			var h: Vector3=other.half
-			for corner in 8:
-				var local:=Vector3(h.x if corner&1 else -h.x,h.y if corner&2 else -h.y,h.z if corner&4 else -h.z)
-				var point: Vector3=other.center+other.basis*local-cylinder.center
+			var vertices: PackedVector3Array=other.get("vertices",PackedVector3Array())
+			if vertices.is_empty():
+				var h: Vector3=other.half
+				for corner in 8:vertices.append(Vector3(h.x if corner&1 else -h.x,h.y if corner&2 else -h.y,h.z if corner&4 else -h.z))
+			for vertex in vertices:
+				var point: Vector3=other.center+other.basis*vertex-cylinder.center
 				point-=axis*point.dot(axis)
-				if point.length_squared()>1e-14:result.append(point.normalized())
-	if offset.length_squared()>1e-14:result.append(offset.normalized())
+				_append_axis(result,point)
+	_append_axis(result,offset)
 	return result
 
 static func shape_depth(a: Dictionary,b: Dictionary) -> float:
 	var depth:=INF
-	var offset: Vector3=b.center-a.center
 	for axis in shape_axes(a,b):
-		depth=minf(depth,shape_support(a,axis)+shape_support(b,axis)-absf(offset.dot(axis)))
+		var av:=shape_interval(a,axis)
+		var bv:=shape_interval(b,axis)
+		depth=minf(depth,minf(av.y-bv.x,bv.y-av.x))
 		if depth<0.0:return depth
 	return depth
 
@@ -176,7 +220,7 @@ static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
 	if hole<=0.0:return false
 	if ring.type in ["shaft","hinge","dc_motor","servo","generator"]:return false
 	var axis:=orientation(ring).y
-	for shape in collision_shapes(other):
+	for shape in collision_shapes(other,Transform3D.IDENTITY,false,false):
 		var delta: Vector3=shape.center-center(ring)
 		delta-=axis*delta.dot(axis)
 		var radial:=0.0
@@ -191,25 +235,44 @@ static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
 		if radial>=hole-EPS:return false
 	return true
 
+static func _shape_pair_depth(a: Dictionary,b: Dictionary,eps: float,any_overlap: bool) -> float:
+	var depth:=-INF
+	var detailed:=Collision.has_detail(a) or Collision.has_detail(b)
+	if detailed:
+		var envelope_overlap:=false
+		for sa in collision_shapes(a,Transform3D.IDENTITY,false,false):
+			for sb in collision_shapes(b,Transform3D.IDENTITY,false,false):
+				if shape_depth(sa,sb)>=-eps:envelope_overlap=true;break
+			if envelope_overlap:break
+		if not envelope_overlap:return depth
+	var as_shapes:=collision_shapes(a)
+	var bs_shapes:=collision_shapes(b)
+	var indexed: Array=[]
+	for sb in bs_shapes:indexed.append({"shape":sb,"bounds":shape_aabb(sb).grow(eps)})
+	# Sorted convex piece bounds keep a 256-tooth rack from becoming an
+	# all-pairs tooth SAT operation when only a few teeth are nearby.
+	indexed.sort_custom(func(x,y):return x.bounds.position.x<y.bounds.position.x)
+	for sa in as_shapes:
+		var bounds:=shape_aabb(sa).grow(eps)
+		for item in indexed:
+			if item.bounds.position.x>bounds.end.x:break
+			if not bounds.intersects(item.bounds):continue
+			depth=maxf(depth,shape_depth(sa,item.shape))
+			if any_overlap and depth>eps:return depth
+	return depth
+
 static func relation(a: Dictionary,b: Dictionary) -> int:
 	var eps:=tolerance(a,b)
 	if not world_bounds(a).grow(eps).intersects(world_bounds(b).grow(eps)):return -1
 	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return -1
-	var touching:=false
-	for sa in collision_shapes(a):
-		for sb in collision_shapes(b):
-			var depth:=shape_depth(sa,sb)
-			if depth>eps:return 1
-			if depth>=-eps:touching=true
-	return 0 if touching else -1
+	var depth:=_shape_pair_depth(a,b,eps,true)
+	return 1 if depth>eps else 0 if depth>=-eps else -1
 
 static func overlap_depth(a: Dictionary,b: Dictionary) -> float:
 	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return 0.0
-	var depth:=0.0
-	for sa in collision_shapes(a):
-		for sb in collision_shapes(b):
-			depth=maxf(depth,shape_depth(sa,sb))
-	return depth if depth>tolerance(a,b) else 0.0
+	var eps:=tolerance(a,b)
+	var depth:=_shape_pair_depth(a,b,eps,false)
+	return depth if depth>eps else 0.0
 
 static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 	if relation(a,b)!=0:return {}
@@ -421,13 +484,38 @@ static func _ray_cylinder(origin: Vector3,direction: Vector3,half: Vector3) -> D
 				best=t;normal=Vector3.UP*float(sign_y)
 	return {} if not is_finite(best) else {"point":origin+direction*best,"normal":normal}
 
+static func _ray_convex(origin: Vector3,direction: Vector3,shape: Dictionary) -> Dictionary:
+	var enter:=0.0;var leave:=INF
+	var entering:=Vector3.ZERO;var leaving:=Vector3.ZERO
+	for axis in shape.normals:
+		var low:=INF;var high:=-INF
+		for vertex in shape.vertices:
+			var value: float=vertex.dot(axis)
+			low=minf(low,value);high=maxf(high,value)
+		var projection: float=origin.dot(axis)
+		var speed: float=direction.dot(axis)
+		if absf(speed)<1e-12:
+			if projection<low-EPS or projection>high+EPS:return {}
+			continue
+		var a: float=(low-projection)/speed
+		var b: float=(high-projection)/speed
+		var start:=minf(a,b);var end:=maxf(a,b)
+		if start>enter:enter=start;entering=-axis if speed>0.0 else axis
+		if end<leave:leave=end;leaving=axis if speed>0.0 else -axis
+		if enter>leave or leave<0.0:return {}
+	if entering.is_zero_approx():
+		if not is_finite(leave):return {}
+		return {"point":origin+direction*leave,"normal":leaving}
+	return {"point":origin+direction*enter,"normal":entering}
+
 static func ray_hit(origin: Vector3,direction: Vector3,parts: Array,excluded: Array=[]) -> Dictionary:
 	if not origin.is_finite() or not direction.is_finite() or direction.length_squared()<1e-16:return {}
 	var nearest:=INF
 	var result: Dictionary={}
 	for part in parts:
-		if part.id in excluded:continue
+		if part.id in excluded or world_bounds(part).grow(EPS).intersects_ray(origin,direction)==null:continue
 		for shape in collision_shapes(part):
+			if shape_aabb(shape).grow(EPS).intersects_ray(origin,direction)==null:continue
 			var t:=Transform3D(shape.basis,shape.center)
 			var inv:=t.affine_inverse()
 			var local_origin:=inv*origin
@@ -436,7 +524,13 @@ static func ray_hit(origin: Vector3,direction: Vector3,parts: Array,excluded: Ar
 			var hit: Variant
 			var local_normal:=Vector3.ZERO
 			var face:=0
-			if shape.round:
+			if shape.has("vertices"):
+				var convex:=_ray_convex(local_origin,local_direction,shape)
+				if convex.is_empty():continue
+				hit=convex.point;local_normal=convex.normal
+				for i in 3:
+					if absf(local_normal[i])>absf(local_normal[face]):face=i
+			elif shape.round:
 				var cylinder:=_ray_cylinder(local_origin,local_direction,half)
 				if cylinder.is_empty():continue
 				hit=cylinder.point
@@ -455,7 +549,11 @@ static func ray_hit(origin: Vector3,direction: Vector3,parts: Array,excluded: Ar
 			if distance>=nearest:continue
 			var normal:=t.basis*local_normal
 			var surface_basis:=t.basis
-			if shape.round and face==0:surface_basis=Basis(normal,t.basis.y,normal.cross(t.basis.y)).orthonormalized()
+			if absf(normal.dot(surface_basis[face]))<.999999:
+				var tangent: Vector3=t.basis[(face+1)%3]
+				tangent=(tangent-normal*tangent.dot(normal)).normalized()
+				if tangent.is_zero_approx():tangent=normal.cross(Vector3.UP if absf(normal.y)<.9 else Vector3.RIGHT).normalized()
+				surface_basis=Basis(normal,tangent,normal.cross(tangent)).orthonormalized();face=0
 			nearest=distance
 			result={"id":part.id,"point":world,"normal":normal,"basis":surface_basis,"axis":face}
 	return result

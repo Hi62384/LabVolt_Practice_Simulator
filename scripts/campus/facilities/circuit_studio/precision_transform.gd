@@ -14,27 +14,28 @@ static func _translated(part: Dictionary,delta: Vector3) -> Dictionary:
 ## is allowed; intersections are prevented before the end of a fast drag.
 static func _entry_contact(a: Dictionary,b: Dictionary,delta: Vector3) -> Dictionary:
 	var best: Dictionary={}
+	var targets:=P.collision_shapes(b)
 	for sa in P.collision_shapes(a):
-		for sb in P.collision_shapes(b):
+		var start_bounds:=P.shape_aabb(sa)
+		var swept:=start_bounds.merge(AABB(start_bounds.position+delta,start_bounds.size)).grow(P.tolerance(a,b))
+		for sb in targets:
+			if not swept.intersects(P.shape_aabb(sb).grow(P.tolerance(a,b))):continue
 			var hit:=_shape_entry(sa,sb,delta,P.tolerance(a,b))
 			if not hit.is_empty() and (best.is_empty() or float(hit.fraction)<float(best.fraction)):best=hit
 	return best
 
 static func _shape_entry(a: Dictionary,b: Dictionary,delta: Vector3,epsilon: float) -> Dictionary:
-	var offset: Vector3=a.center-b.center
 	var enter: float=-INF
 	var leave:=1.0
 	var normal:=Vector3.ZERO
 	for axis in P.shape_axes(a,b):
-		var extent:=P.shape_support(a,axis)+P.shape_support(b,axis)
-		var separation:=offset.dot(axis)
+		var av:=P.shape_interval(a,axis)
+		var bv:=P.shape_interval(b,axis)
 		var speed:=delta.dot(axis)
-		if absf(separation)>=extent-epsilon and separation*speed>=0.0:return {}
-		if absf(speed)<1e-12:
-			if absf(separation)>=extent-epsilon:return {}
-			continue
-		var lo:=(-extent-separation)/speed
-		var hi:=(extent-separation)/speed
+		if (av.y<=bv.x+epsilon and speed<=0.0) or (av.x>=bv.y-epsilon and speed>=0.0):return {}
+		if absf(speed)<1e-12:continue
+		var lo: float=(bv.x-av.y)/speed
+		var hi: float=(bv.y-av.x)/speed
 		var axis_enter:=minf(lo,hi)
 		if axis_enter>enter:
 			enter=axis_enter

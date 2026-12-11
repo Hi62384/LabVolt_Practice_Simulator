@@ -455,15 +455,18 @@ func _component_interval_clear(sweep: Dictionary,entry: Dictionary,obstacle: Dic
 	# Maximum point motion away from the midpoint, projected onto each
 	# separating axis. Along the rotation axis the margin is exactly zero.
 	var motion:=2.0*(pose.origin.distance_to(pivot)+ah.length())*sin((right-left)*.25)
+	var target_shapes:=P.collision_shapes(obstacle.part,b,true)
 	for sa in P.collision_shapes(entry.part,a,true):
-		for sb in P.collision_shapes(obstacle.part,b,true):
+		var broad:=P.shape_aabb(sa).grow(motion+CONTACT_EPS)
+		for sb in target_shapes:
+			if not broad.intersects(P.shape_aabb(sb)):continue
 			var separated:=false
 			for n in P.shape_axes(sa,sb):
-				var offset: Vector3=sb.center-sa.center
-				var separation:=absf(offset.dot(n))
-				var width:=P.shape_support(sa,n)+P.shape_support(sb,n)
+				var av:=P.shape_interval(sa,n)
+				var bv:=P.shape_interval(sb,n)
+				var separation:=maxf(bv.x-av.y,av.x-bv.y)
 				var margin:=motion*sqrt(maxf(0.0,1.0-pow(axis.dot(n),2.0)))
-				if separation>=width+margin-CONTACT_EPS*.1:separated=true;break
+				if separation>=margin-CONTACT_EPS*.1:separated=true;break
 			if not separated:return false
 	return true
 

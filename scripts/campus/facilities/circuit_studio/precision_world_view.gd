@@ -14,6 +14,9 @@ var blueprint: Dictionary={}
 var nodes: Dictionary={}
 var shapes: Dictionary={}
 var targets: Dictionary={}
+var moving_shapes: Dictionary={}
+static var _shape_cache: Dictionary={}
+static var _shape_order: Array=[]
 var routes: Dictionary={}
 var parts: Dictionary={}
 var solid: StaticBody3D
@@ -51,11 +54,25 @@ func build(key: String,item: Dictionary) -> void:
 		add_child(art);art.transform=P.pose(part);nodes[part.id]=art
 		if part.type=="structural_block":art.set_meta("rest_mesh",art.mesh)
 		if art.has_signal("input_requested"):art.connect("input_requested",_physical_command.bind(str(part.id)))
-		var box:=BoxShape3D.new();box.size=P.dimensions(part)
-		var shape:=CollisionShape3D.new();shape.shape=box;shape.transform=art.transform;solid.add_child(shape);shapes[part.id]=shape
-		var target:=CollisionShape3D.new();target.shape=box;target.transform=art.transform;add_child(target);targets[part.id]=target
+		var geometry: Shape3D
+		if part.type in ["structural_block","physical_input"]:
+			var box:=BoxShape3D.new();box.size=P.dimensions(part);geometry=box
+		else:geometry=_cached_collision(part,art,"base",blueprint.get("definitions",{}))
+		var shape:=CollisionShape3D.new();shape.shape=geometry;shape.transform=art.transform;solid.add_child(shape);shapes[part.id]=shape
+		var target:=CollisionShape3D.new();target.shape=geometry;target.transform=art.transform;add_child(target);targets[part.id]=target
 		if part.type=="physical_input":
 			art.hide();shape.disabled=true;target.disabled=true
+		else:
+			var movers: Array=[]
+			for child_name in ["Rotor","Plunger"]:
+				var mover:=art.get_node_or_null(child_name) as Node3D
+				if mover==null:continue
+				var local_shape:=_cached_collision(part,mover,child_name,blueprint.get("definitions",{}))
+				if local_shape==null:continue
+				var moving:=CollisionShape3D.new();moving.shape=local_shape;moving.transform=art.transform*mover.transform;solid.add_child(moving)
+				var moving_target:=CollisionShape3D.new();moving_target.shape=local_shape;moving_target.transform=moving.transform;add_child(moving_target)
+				movers.append({"node":mover,"solid":moving,"target":moving_target})
+			if not movers.is_empty():moving_shapes[part.id]=movers
 		parts[part.id]=part.duplicate(true)
 	for wire in blueprint.get("wires",[]):
 		var route:=Node3D.new();route.name="Wire";add_child(route);routes[wire.id]=route
@@ -65,6 +82,38 @@ func build(key: String,item: Dictionary) -> void:
 			segment.mesh=tube;segment.material_override=material;route.add_child(segment)
 	_update_wires()
 	update_state(item.get("precision_motion",{}))
+
+## Concave collision is appropriate here: the campus invention is a static
+## body moved by the authoritative custom physics solver. Reuse immutable
+## meshes per geometry; only child transforms change while a motor turns.
+static func _collect_faces(root: Node3D,transform: Transform3D,faces: PackedVector3Array,base: bool) -> void:
+	if root.name=="OpticalHalo":return
+	if root is MeshInstance3D and root.mesh!=null:
+		for vertex in root.mesh.get_faces():faces.append(transform*vertex)
+	for child in root.get_children():
+		if not child is Node3D:continue
+		if base and str(child.name) in ["Rotor","Plunger"]:continue
+		_collect_faces(child,transform*child.transform,faces,base)
+
+static func _cached_collision(part: Dictionary,art: Node3D,role: String,definitions: Dictionary) -> Shape3D:
+	var geometry: Dictionary={}
+	var parameters: Dictionary=part.get("parameters",{})
+	for key in ["catalog_id","teeth","module","face_width","height","radius","length","bore","pressure_angle","cone_angle","helix_angle","handedness","shaft_radius","shaft_length","pitch_diameter","starts","segments"]:
+		if parameters.has(key):geometry[key]=parameters[key]
+	var signature:=str([part.type,part.dimensions,geometry,part.has("submaterials"),role])
+	if str(parameters.get("catalog_id","")).begins_with("ic:"):signature+=str(hash(definitions))
+	if _shape_cache.has(signature):return _shape_cache[signature]
+	var faces:=PackedVector3Array()
+	_collect_faces(art,Transform3D.IDENTITY,faces,role=="base")
+	var result: Shape3D
+	if faces.size()>=3:
+		var concave:=ConcavePolygonShape3D.new()
+		concave.set_faces(faces)
+		concave.backface_collision=true
+		result=concave
+	_shape_cache[signature]=result;_shape_order.append(signature)
+	if _shape_order.size()>128:_shape_cache.erase(_shape_order.pop_front())
+	return result
 
 func update_state(state: Dictionary) -> void:
 	wire_points=state.get("wire_points",{})
@@ -101,6 +150,10 @@ func update_state(state: Dictionary) -> void:
 			if not plunger.has_meta("rest"):plunger.set_meta("rest",plunger.position)
 			plunger.position=plunger.get_meta("rest")+Vector3.UP*float(readings.get("displacement",0.0))
 		if part.type=="electrical":EArt.update_state(nodes[id],readings,state.get("inputs",{}).get(id,{}).get("state",{}))
+	for id in moving_shapes:
+		for entry in moving_shapes[id]:
+			var transform: Transform3D=nodes[id].transform*entry.node.transform
+			entry.solid.transform=transform;entry.target.transform=transform
 	var audio: Dictionary=state.get("audio",{})
 	if not audio.is_empty():
 		sound.update_circuit(audio.get("board",{}),audio.get("result",{}))
