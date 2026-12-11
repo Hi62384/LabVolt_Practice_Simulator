@@ -25,7 +25,7 @@ func write(path: String,value: String) -> void:
 	file.store_string(value);file.close()
 
 func pdf_stream(content: String) -> String:
-	return "<< /Length %d >>\nstream\n%sendstream"%(content.length(),content)
+	return "<< /Length %d >>\nstream\n%sendstream"%[content.length(),content]
 
 func make_pdf() -> String:
 	var objects: Array[String]=[
@@ -42,7 +42,7 @@ func make_pdf() -> String:
 		offsets.append(pdf.length())
 		pdf+="%d 0 obj\n%s\nendobj\n"%[i+1,objects[i]]
 	var xref := pdf.length()
-	pdf+="xref\n0 %d\n0000000000 65535 f \n"%(objects.size()+1)
+	pdf+="xref\n0 %d\n0000000000 65535 f \n"%[objects.size()+1]
 	for offset in offsets:pdf+="%010d 00000 n \n"%offset
 	pdf+="trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n"%[objects.size()+1,xref]
 	return pdf
@@ -119,7 +119,7 @@ func run() -> void:
 	check(textures==1,"rendered PDF is mounted in paper UI")
 	viewer.queue_free()
 	var text_uid := "b".repeat(32)
-	var text_path := output_root+"/notes.txt";write(text_path,"First section\fSecond section")
+	var text_path := output_root+"/notes.txt";write(text_path,"First section"+String.chr(12)+"Second section")
 	result=await render(text_path,text_uid)
 	check(result.get("error","")=="" and result.get("pages",0)==2,"text page breaks")
 	check(Store.commit(identity,text_uid,"notes.txt",2,"text"),"commit text archive")
