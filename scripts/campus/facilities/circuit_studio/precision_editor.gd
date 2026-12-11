@@ -1015,15 +1015,14 @@ func _show_material_details(id: String) -> void:
 	if float(magnetism.remanence)>0.0:_compact_stat(magnetic,"Remanence",_quantity(float(magnetism.remanence),"T"),"Permanent field aligned to local Y; rotate the block to reverse its poles.")
 	var reference:=M.representative_properties(id)
 	if reference.is_empty():return
-	var header:=_inspector_section(inspector,"Reference only","material.reference","other",false)
-	header.tooltip_text="Illustrative generic-grade strength and stiffness; not yet structural deformation inputs."
+	properties.tooltip_text="Representative generic-grade properties used by the reduced-order material simulation."
 	var help: Dictionary={"Stiffness":"Resistance to elastic bending or stretching.","Tensile strength":"Resistance to being pulled apart.","Crushing strength":"Resistance to compression.","Yield strength":"Stress at which permanent deformation starts.","Conductivity":"How easily current flows.","Resistivity":"How strongly the material resists current.","Heat conduction":"Heat transferred through the material.","Specific heat":"Energy needed to warm one kilogram by one degree.","Temperature limit":"Approximate limit for generic material grades."}
 	for category in ["mechanical","electrical","thermal"]:
-		var section:=_inspector_section(header if category=="mechanical" else properties,category.capitalize(),"material."+category,"structural",false)
+		var section:=_inspector_section(properties,category.capitalize(),"material."+category,"structural",false)
 		for name in reference:
 			var item: Dictionary=reference[name]
 			if item.category!=category:continue
-			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+("\nReference only; continuum deformation is not simulated." if category=="mechanical" else "\nApproximate bulk model. Wire opposite local X faces for current; heat transfers across attached surfaces in an active electrical simulation."))
+			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+("\nUsed for end-supported beam stress, elastic/plastic deformation and failure; multiply supported plate/continuum fracture is not simulated." if category=="mechanical" else "\nApproximate bulk model. Wire opposite local X faces for current; heat transfers across attached surfaces in an active electrical simulation."))
 
 func _quantity(value: float,unit: String) -> String:
 	if not is_finite(value):return "Unavailable"
@@ -1993,8 +1992,8 @@ func _update_readout() -> void:
 	var lines: PackedStringArray=[]
 	var source: Dictionary=last_snapshot.get("inputs",{}).get(selection[0],{}).get("state",{})
 	if source.has("source_voltage"):lines.append("Output setting: "+_quantity(float(source.source_voltage),"V"))
-	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","magnetic_force":"N","external_field":"T","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
-	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","magnetic_force":"Magnetic force","external_field":"External field","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
+	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","magnetic_force":"N","external_field":"T","stress_pa":"Pa","strain":"","deflection":"m","structural_health":"%","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
+	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","magnetic_force":"Magnetic force","external_field":"External field","stress_pa":"Structural stress","strain":"Axial strain","deflection":"Beam deflection","structural_health":"Structural condition","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
 	for key in units:
@@ -2009,12 +2008,14 @@ func _update_readout() -> void:
 			lines.append("Voltage: isolated terminals");continue
 		var value: Variant=values[key]
 		if value is float or value is int:
-			var display_value:=float(value)*100.0 if key in ["brightness","health"] else float(value)
+			var display_value:=float(value)*100.0 if key in ["brightness","health","structural_health"] else float(value)
 			lines.append(str(labels.get(key,str(key).capitalize()))+": "+_quantity(display_value,str(units[key])))
 	if values.has("brightness_output"):lines.append("Light output: "+_display_number(float(values.brightness_output))+" / "+_display_number(float(values.get("brightness_max",1.0)))+" lm")
 	if values.has("limit_detail"):
 		var detail: Dictionary=values.limit_detail
 		lines.append("Limit exceeded: "+_quantity(float(detail.actual),str(detail.unit))+" / "+_quantity(float(detail.limit),str(detail.unit)))
+	if bool(values.get("structural_failed",false)):lines.append("⚠ Structural connection fractured")
+	elif bool(values.get("yielded",false)):lines.append("⚠ Permanent material deformation")
 	if bool(values.get("locked",false)):lines.append("⚠ Mechanism is locked")
 	if not str(values.get("warning","")).is_empty():lines.append("⚠ "+str(values.warning))
 	readout.text="\n".join(lines) if not lines.is_empty() else "No active measurement for this component."

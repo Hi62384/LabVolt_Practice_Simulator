@@ -150,6 +150,7 @@ func set_input(id: String,values: Dictionary) -> bool:
 
 # A spring-damper applies bounded forces, never overwrites a physical pose.
 func _apply_grabs(dt: float) -> void:
+	_environment.grab_loads.clear()
 	if _grabs.is_empty():return
 	var poses: Dictionary=mechanical.poses()
 	for id in _grabs:
@@ -172,6 +173,7 @@ func _apply_grabs(dt: float) -> void:
 		if not params.allow_y:force.y=0.0
 		if not params.allow_z:force.z=0.0
 		force=(pose.basis*force).limit_length(float(params.max_force))
+		_environment.grab_loads[id]={"force":force,"torque":Vector3.ZERO}
 		if not owner.is_empty():mechanical.apply_impulse(owner,axis.dot((pose.origin-pivot).cross(force))*dt)
 		if not body.fixed:
 			body.velocity=(body.velocity+force*dt/float(body.mass)).limit_length(50.0)
@@ -192,6 +194,7 @@ func snapshot() -> Dictionary:
 		var body: Dictionary=_bodies[_body_for[part.id]]
 		part.position=P.encode(transform.origin)
 		part.rotation=P.encode(transform.basis.get_euler()*180.0/PI)
+		if _environment.structure.deformations.has(part.id):part.deformation=_environment.structure.deformations[part.id].duplicate(true)
 		visible.append(part)
 		if Mechanical.CATALOG.has(part.type):
 			if not measurements.has(part.id):measurements[part.id]={}
@@ -202,6 +205,11 @@ func snapshot() -> Dictionary:
 			measurements[part.id].merge(reading,true)
 			measurements[part.id].angle_degrees=rad_to_deg(float(reading.get("angle",0.0)))
 			measurements[part.id].mass=Mechanical.mass(part)
+	for id in _environment.structure.readings:
+		if not measurements.has(id):measurements[id]={}
+		var previous_warning:=str(measurements[id].get("warning",""))
+		measurements[id].merge(_environment.structure.readings[id],true)
+		if not previous_warning.is_empty() and not str(_environment.structure.readings[id].get("warning","")).is_empty():measurements[id].warning=previous_warning+" · "+str(_environment.structure.readings[id].warning)
 	for id in _environment.magnetics.readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.magnetics.readings[id],true)

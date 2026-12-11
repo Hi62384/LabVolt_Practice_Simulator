@@ -1302,7 +1302,7 @@ func poses() -> Dictionary:
 		for joint in remaining.duplicate():
 			if remaining.any(func(other):return joint.a in _payload_members.get(other.b,[other.b]) and not done.has(other.b)):continue
 			var source: Dictionary=parts[joint.a]
-			var original:=Transform3D(orientation(source),_v(source.position))
+			var original: Transform3D=_rest_poses[joint.a]
 			var turn:=float(_states[joint.a].angle)-deg_to_rad(float(source.parameters.get("initial_angle",0.0)))
 			var moved: Transform3D=result[joint.a]
 			if joint.kind=="slider":
@@ -1406,20 +1406,42 @@ func _restore_group_states(group: Dictionary) -> void:
 ## A separated gear retains its angular momentum; new meshing constraints use
 ## the inertia-weighted velocity compatible with the new ratios (inelastic
 ## engagement), never a reset-to-zero or a free energy increase.
-func update_spatial_parts(posed: Array) -> bool:
-	var next:=connections(posed,blueprint.get("joints",[]))
-	var same: bool=next.edges.size()==edges.size()
-	if same:
-		for edge in next.edges:
-			if not edges.any(func(old):return old.a==edge.a and old.b==edge.b and old.kind==edge.kind and is_equal_approx(float(old.ratio),float(edge.ratio))):same=false;break
-	if same:return false
+## Remove the failed support from the runtime topology. Preserve phase and
+## angular momentum when recompiling payload inertia and transmission groups.
+func fracture_attachment(a: String,b: String,detached: Array,posed: Dictionary) -> bool:
+	var previous_owners: Dictionary={}
+	for id in detached:previous_owners[id]=rotor_owner(id)
+	# A branch that itself contains an external rotor's moving mechanism
+	# requires a more general multibody constraint rebase. Do not silently
+	# detach a mechanism with an inconsistent local frame.
+	for id in detached:
+		var owner:=str(previous_owners[id])
+		if not owner.is_empty() and owner not in detached and parts[id].type not in ["structural_block","physical_input","electrical"]:return false
 	_sync_fast_states()
-	var rates:={}
+	var rates:=_capture_transmission_rates()
+	var cut:=func(edge):return (edge.a==a and edge.b==b) or (edge.a==b and edge.b==a)
+	blueprint.attachments=blueprint.attachments.filter(func(edge):return not cut.call(edge))
+	blueprint.joints=blueprint.get("joints",[]).filter(func(edge):return not cut.call(edge))
+	for id in detached:
+		var owner:=str(previous_owners[id])
+		if not owner.is_empty() and owner not in detached:_rest_poses[id]=posed[id]
+	_followers.clear();_payload_members.clear();_locked_rotors.clear()
+	for joint in blueprint.joints:
+		if joint.kind in ["rotor","hinge"]:_followers.append(joint.duplicate(true))
+		elif joint.kind=="magnetic" and parts[joint.b].type=="magnetic_core":_followers.append({"a":joint.a,"b":joint.b,"kind":"slider"})
+	_followers.append_array(inferred_attachments(blueprint))
+	_compile_payloads()
+	_rebuild_transmission_groups(rates)
+	return true
+
+func _capture_transmission_rates() -> Dictionary:
+	var rates: Dictionary={}
 	for id in _member_group:
 		_reference_angles[id]=float(_states[id].displacement) if parts[id].type=="rack" else float(_states[id].angle)
 		rates[id]=float(_states[id].velocity) if parts[id].type=="rack" else float(_states[id].omega)
-	edges=next.edges
-	diagnostics=next.diagnostics
+	return rates
+
+func _rebuild_transmission_groups(rates: Dictionary) -> void:
 	groups.clear()
 	_compile_groups()
 	for group in groups:
@@ -1431,6 +1453,19 @@ func update_spatial_parts(posed: Array) -> bool:
 		group.omega=0.0 if group.locked else momentum/float(group.inertia)
 		_restore_group_states(group)
 	if _kernel_ready and _kernel!=null:_configure_kernel()
+
+func update_spatial_parts(posed: Array) -> bool:
+	var next:=connections(posed,blueprint.get("joints",[]))
+	var same: bool=next.edges.size()==edges.size()
+	if same:
+		for edge in next.edges:
+			if not edges.any(func(old):return old.a==edge.a and old.b==edge.b and old.kind==edge.kind and is_equal_approx(float(old.ratio),float(edge.ratio))):same=false;break
+	if same:return false
+	_sync_fast_states()
+	var rates:=_capture_transmission_rates()
+	edges=next.edges
+	diagnostics=next.diagnostics
+	_rebuild_transmission_groups(rates)
 	return true
 
 func _step_core(id: String,dt: float,signals: Dictionary) -> void:

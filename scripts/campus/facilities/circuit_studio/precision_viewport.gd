@@ -2,6 +2,7 @@ extends Control
 ## One persistent camera, render target and scene per open editor. Geometry
 ## previews are transient; only a confirmed valid proposal changes a blueprint.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const Deform=preload("res://scripts/campus/facilities/circuit_studio/precision_deformation.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const ElectricalArt=preload("res://scripts/campus/facilities/circuit_studio/precision_component_art.gd")
@@ -207,6 +208,7 @@ func _sync_nodes(parts: Array) -> void:
 		if group.kind!="rigid":continue
 		var members:=P.leaves(blueprint,[group.id])
 		var bodies: Array=geometry_parts.filter(func(part):return part.id in members)
+		if workspace=="simulate" and members.any(func(id):return simulation_measurements.get(id,{}).has("deformation") or simulation_measurements.get(id,{}).get("structural_failed",false)):continue
 		for member in members:rigid[member]=bodies
 	for part in parts:
 		var id: String=part.id
@@ -236,7 +238,12 @@ func _sync_nodes(parts: Array) -> void:
 		if structural:
 			var solid:=node as MeshInstance3D
 			var dimensions:=P.dimensions(part)
-			if rigid.has(id):
+			var deformation: Dictionary=simulation_measurements.get(id,{}).get("deformation",{}) if workspace=="simulate" else {}
+			if not deformation.is_empty():
+				if node.get_meta("deform_signature",{})!=deformation:
+					solid.mesh=Deform.mesh(dimensions,deformation)
+					node.set_meta("deform_signature",deformation.duplicate(true));node.remove_meta("joined_signature")
+			elif rigid.has(id):
 				var bodies: Array=rigid[id]
 				var shape: Dictionary=part
 				for body in bodies:
@@ -247,6 +254,7 @@ func _sync_nodes(parts: Array) -> void:
 					node.set_meta("joined_signature",joined_signature.duplicate(true))
 			else:
 				if not solid.mesh is BoxMesh:solid.mesh=BoxMesh.new();node.remove_meta("joined_signature")
+				node.remove_meta("deform_signature")
 				var mesh:=solid.mesh as BoxMesh
 				if mesh.size!=dimensions:mesh.size=dimensions
 			solid.material_override=M.surface(str(part.material))

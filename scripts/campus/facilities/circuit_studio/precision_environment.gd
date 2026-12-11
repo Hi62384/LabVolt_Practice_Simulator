@@ -8,6 +8,7 @@ const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Magnetics=preload("res://scripts/campus/facilities/circuit_studio/precision_magnetics.gd")
+const Structure=preload("res://scripts/campus/facilities/circuit_studio/precision_structural.gd")
 const ROUND=["hinge","shaft","bearing","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","generator","coil","solenoid","magnet","magnetic_core","commutator"]
 const CONTACT_EPS:=0.00002
 # Suppress tiny settling impacts, not real material-dependent rebounds.
@@ -32,6 +33,8 @@ var _simple_awake:=true
 var magnetics:=Magnetics.new()
 var magnetic_loads: Dictionary={}
 var magnetic_signals: Dictionary={}
+var structure:=Structure.new()
+var grab_loads: Dictionary={}
 
 func release_native() -> void:
 	if is_instance_valid(_fast_kernel):_fast_kernel.call("Release")
@@ -47,7 +50,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	blueprint=design
 	mechanism=runtime
 	magnetics.configure(design)
-	magnetic_loads.clear();magnetic_signals.clear()
+	magnetic_loads.clear();magnetic_signals.clear();grab_loads.clear()
 	parts.clear();bodies.clear();body_for.clear();_previous_angles.clear();_owners.clear();_joint_sources.clear();_simple_bodies.clear();_complex_bodies.clear()
 	_spatial_component_count=0
 	_simple_awake=true
@@ -91,10 +94,11 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		_owners[id]=mechanism.rotor_owner(id)
 		if not str(_owners[id]).is_empty() and str(_owners[id]) not in _joint_sources:_joint_sources.append(str(_owners[id]))
 	var poses: Dictionary=mechanism.poses()
+	structure.configure(design,bodies,parts,edges)
 	var config:=PackedFloat64Array()
 	var state:=PackedFloat64Array()
 	for body in bodies:
-		var simple: bool=body.members.all(func(id):return str(_owners[id]).is_empty() and parts[id].type not in ["rack","magnetic_core"])
+		var simple: bool=not structure.active_bodies.has(body_for[body.members[0]]) and body.members.all(func(id):return str(_owners[id]).is_empty() and parts[id].type not in ["rack","magnetic_core"])
 		body.simple=simple;body.sleeping=false
 		if not simple:_complex_bodies.append(body);continue
 		var bounds:=_bounds(body,poses)
@@ -147,7 +151,7 @@ func body_transform(body: Dictionary) -> Transform3D:
 	return Transform3D(basis,body.center+body.offset-basis*body.center)
 
 func world_pose(id: String,local: Transform3D) -> Transform3D:
-	return body_transform(bodies[body_for[id]])*local
+	return body_transform(bodies[body_for[id]])*structure.adjustments.get(id,Transform3D.IDENTITY)*local
 
 func capture_before_advance() -> void:
 	_previous_angles.clear()
@@ -157,6 +161,14 @@ static func friction(part: Dictionary) -> float:
 	return preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd").friction(str(part.get("material","steel")))
 
 static func support_point(part: Dictionary,pose: Transform3D,direction: Vector3) -> Vector3:
+	if part.has("deformation"):
+		var best:=Vector3.ZERO;var highest:=-INF
+		for shape in P.collision_shapes(part,pose,true):
+			var point: Vector3=shape.center
+			var basis: Basis=shape.basis
+			for i in 3:point+=basis[i]*signf(direction.dot(basis[i]))*float(shape.half[i])
+			if point.dot(direction)>highest:best=point;highest=point.dot(direction)
+		return best
 	var size:=P.dimensions(part)
 	if str(part.type) in ROUND:
 		var shaft:=pose.basis.y
@@ -167,6 +179,13 @@ static func support_point(part: Dictionary,pose: Transform3D,direction: Vector3)
 	return result
 
 static func shape_bounds(part: Dictionary,pose: Transform3D) -> AABB:
+	if part.has("deformation"):
+		var result:=AABB();var first:=true
+		for shape in P.collision_shapes(part,pose,true):
+			var half: Vector3=shape.half
+			var bounds:=Transform3D(shape.basis,shape.center)*AABB(-half,half*2.0)
+			result=bounds if first else result.merge(bounds);first=false
+		return result
 	var size:=P.dimensions(part)
 	if str(part.type) not in ROUND:return pose*AABB(-size*0.5,size)
 	var extent:=Vector3.ZERO
@@ -181,9 +200,9 @@ func _bounds(body: Dictionary,poses: Dictionary) -> AABB:
 	var result:=AABB()
 	var transform:=body_transform(body)
 	for id in body.members:
-		var piece: Dictionary=parts[id]
+		var piece: Dictionary=structure.piece(parts[id])
 		if piece.type=="physical_input" and body.members.size()>1:continue
-		var box:=shape_bounds(piece,transform*poses[id])
+		var box:=shape_bounds(piece,transform*structure.adjustments.get(id,Transform3D.IDENTITY)*poses[id])
 		result=box if first else result.merge(box)
 		first=false
 	return result
@@ -203,6 +222,8 @@ func advance(delta: float) -> void:
 	while remaining>1e-9:
 		var dt:=minf(remaining,MAX_CONTACT_STEP)
 		_apply_magnetic_forces(poses,dt)
+		structure.advance(self,poses,dt)
+		if not structure.records.is_empty():poses=mechanism.poses()
 		var substep_changed:=_step_simple_bodies(dt)
 		for body in _complex_bodies:
 			var before: Vector3=body.offset
@@ -227,6 +248,52 @@ func advance(delta: float) -> void:
 			piece.position=P.encode(pose.origin);piece.rotation=P.encode(pose.basis.get_euler()*180.0/PI)
 			actual.append(piece)
 		mechanism.update_spatial_parts(actual)
+
+# Sever one bridge at a failed support. Both resulting assemblies retain
+# their current position, linear/angular velocity and mechanical state.
+# Only complex structural bodies use this path; the native simple-body
+# batch keeps its original indices and storage.
+func fracture_branch(record: Dictionary,members: Array,poses: Dictionary) -> bool:
+	var index: int=body_for[record.id]
+	var body: Dictionary=bodies[index]
+	var detached: Array=members.filter(func(id):return id in body.members)
+	var remaining: Array=body.members.filter(func(id):return id not in detached)
+	if detached.is_empty() or remaining.is_empty() or body.get("simple",false):return false
+	if not mechanism.fracture_attachment(str(record.parent),str(record.id),detached,poses):return false
+	var original:=body.duplicate(true)
+	var transform:=body_transform(original)
+	_recenter_body(body,remaining,original,transform)
+	var separated:=original.duplicate(true)
+	separated.fixed=false;separated.simple=false;separated.sleeping=false
+	_recenter_body(separated,detached,original,transform)
+	var next_index:=bodies.size()
+	bodies.append(separated);_complex_bodies.append(separated)
+	for id in detached:body_for[id]=next_index
+	_owners.clear();_joint_sources.clear()
+	for id in parts:
+		_owners[id]=mechanism.rotor_owner(id)
+		if not str(_owners[id]).is_empty() and str(_owners[id]) not in _joint_sources:_joint_sources.append(str(_owners[id]))
+	if has_meta("swept_owner_members"):remove_meta("swept_owner_members")
+	warnings.append("Structural attachment fractured: "+str(parts[record.id].name))
+	return true
+
+func _recenter_body(body: Dictionary,members: Array,original: Dictionary,transform: Transform3D) -> void:
+	var total:=0.0
+	var center:=Vector3.ZERO
+	for id in members:
+		var mass:=M.mass(parts[id]);total+=mass;center+=P.center(parts[id])*mass
+	total=maxf(total,.00001);center/=total
+	var inertia:=0.0
+	for id in members:
+		var size:=P.dimensions(parts[id])
+		var delta:=P.center(parts[id])-center
+		inertia+=M.mass(parts[id])*((size.x*size.x+size.z*size.z)/12.0+delta.x*delta.x+delta.z*delta.z)
+	var moved_center:=transform*center
+	var old_center: Vector3=original.center+original.offset
+	body.members=members;body.mass=total;body.center=center
+	body.yaw_inertia=maxf(1e-10,inertia);body.offset=moved_center-center
+	body.velocity=original.velocity+Vector3.UP.cross(moved_center-old_center)*float(original.yaw_velocity)
+	body.yaw=original.yaw;body.yaw_velocity=original.yaw_velocity
 
 func _apply_magnetic_forces(poses: Dictionary,dt: float) -> void:
 	if magnetics.sources.is_empty():return
@@ -522,7 +589,7 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 	for id in body.members:
 		if parts[id].type=="physical_input":continue
 		var pose:=world_pose(id,poses[id])
-		var point:=support_point(parts[id],pose,Vector3.DOWN)
+		var point:=support_point(structure.piece(parts[id]),pose,Vector3.DOWN)
 		if point.y<lowest:lowest=point.y
 		contacts.append({"id":id,"point":point,"pose":pose})
 	if lowest>floor_height+CONTACT_EPS:return
@@ -648,10 +715,10 @@ func _resolve_body_contacts(poses: Dictionary) -> bool:
 		var overlap:=AABB()
 		var found:=false
 		for aid in a.members:
-			var ap: Dictionary=parts[aid].duplicate(true)
+			var ap: Dictionary=structure.piece(parts[aid]).duplicate(true)
 			var at:=world_pose(aid,poses[aid]);ap.position=P.encode(at.origin);ap.rotation=P.encode(at.basis.get_euler()*180.0/PI)
 			for bid in b.members:
-				var bp: Dictionary=parts[bid].duplicate(true)
+				var bp: Dictionary=structure.piece(parts[bid]).duplicate(true)
 				var bt:=world_pose(bid,poses[bid]);bp.position=P.encode(bt.origin);bp.rotation=P.encode(bt.basis.get_euler()*180.0/PI)
 				if M.allowed_overlap(ap,bp) or P.relation(ap,bp)!=1:continue
 				overlap=P.world_bounds(ap).intersection(P.world_bounds(bp));found=true;break

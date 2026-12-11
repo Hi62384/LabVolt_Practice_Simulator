@@ -4,6 +4,7 @@ extends RefCounted
 ## The legacy model remains a separate contract until each consumer is migrated.
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const Deform=preload("res://scripts/campus/facilities/circuit_studio/precision_deformation.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const VERSION:=2
@@ -80,6 +81,13 @@ static func part_error(part: Variant,definitions: Dictionary={}) -> String:
 	return ""
 
 static func world_bounds(part: Dictionary) -> AABB:
+	if part.has("deformation"):
+		var result:=AABB();var first:=true
+		for shape in collision_shapes(part):
+			var half: Vector3=shape.half
+			var bounds:=Transform3D(shape.basis,shape.center)*AABB(-half,half*2.0)
+			result=bounds if first else result.merge(bounds);first=false
+		return result
 	return pose(part)*AABB(-dimensions(part)*.5,dimensions(part))
 
 static func support(basis: Basis,half: Vector3,normal: Vector3) -> float:
@@ -101,6 +109,11 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 	var p: Dictionary=part.get("parameters",{})
 	var kind:=str(part.type)
 	var result: Array=[]
+	if part.has("deformation") and kind=="structural_block":
+		for section in Deform.sections(d,part.deformation):
+			var segment: Transform3D=t*section.pose
+			result.append({"center":segment.origin,"basis":segment.basis,"half":section.half,"round":false})
+		return result
 	if kind in ["dc_motor","generator","servo"]:
 		var length:=float(p.length)
 		var shaft_length:=float(p.shaft_length)

@@ -77,6 +77,33 @@ func run() -> void:
 	runtime.advance(.008)
 	var total_velocity: Vector3=runtime._bodies[0].velocity+runtime._bodies[1].velocity
 	check(total_velocity.length()<.000001,"Magnetic pair conserves linear momentum")
+	# A true loaded cantilever: the mounted beam bends and its attached
+	# payload follows the deformed end. Strength changes actual outcomes.
+	var bend_fixture:=P.empty("Cantilever material comparison")
+	var anchor:=P.block("steel",Vector3(0,.1,0),Vector3(.1,.2,.2))
+	var beam:=P.block("nylon",Vector3(.15,.1,0),Vector3(.2,.01,.02))
+	var payload:=P.block("steel",Vector3(.26,.1,0),Vector3(.02,.05,.05))
+	bend_fixture.parts=[anchor,beam,payload];bend_fixture.simulation={"fixed":true,"gravity":9.81};bend_fixture=P.with_contacts(bend_fixture)
+	check(runtime.configure(bend_fixture).is_empty(),"Configure loaded cantilever")
+	runtime.advance(.008)
+	var bent:=runtime.snapshot()
+	check(float(bent.measurements.get(beam.id,{}).get("stress_pa",0.0))>100000.0,"Real payload weight produces bending stress")
+	check(float(bent.measurements.get(beam.id,{}).get("deflection",0.0))>.0001 and bent.parts[1].has("deformation"),"Nylon beam has actual deformed geometry")
+	check(P.center(bent.parts[2]).y<P.center(payload).y-.0001,"Connected payload moves with the beam tip")
+	var nylon_deflection:=float(bent.measurements[beam.id].deflection)
+	bend_fixture.parts[1].material="steel"
+	check(runtime.configure(bend_fixture).is_empty(),"Configure the same steel beam")
+	runtime.advance(.008)
+	check(float(runtime.snapshot().measurements[beam.id].deflection)<nylon_deflection*.1,"Stiff steel deflects less than nylon")
+	bend_fixture.parts[1].material="foam"
+	check(runtime.configure(bend_fixture).is_empty(),"Configure weak foam beam under same load")
+	runtime.advance(.008)
+	check(bool(runtime.snapshot().measurements[beam.id].get("structural_failed",false)) and runtime._bodies.size()==2,"Exceeding material strength physically separates the unsupported branch")
+	for step in 10:runtime.advance(.01)
+	check(P.center(runtime.snapshot().parts[2]).y<P.center(payload).y-.005,"Broken beam and payload fall as a separate body")
+	check(not bend_fixture.parts[1].has("deformation"),"Material simulation never mutates the saved design")
+	runtime.reset()
+	check(runtime._bodies.size()==1,"Reset restores the fractured attachment")
 	var pinion:=M.component("spur_gear",Vector3(0,.2,0));pinion.parameters.teeth=12;pinion=M.normalize(pinion)
 	var gear:=M.component("spur_gear",Vector3(.036,.2,0))
 	var draft:=P.empty("Loose gear")

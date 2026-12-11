@@ -118,13 +118,15 @@ func _refresh() -> void:
 	for part in visible:
 		var pose: Array=state.get("poses",{}).get(part.id,[])
 		if pose.size()==2:part.position=pose[0];part.rotation=pose[1]
+		var deformation: Dictionary=state.get("measurements",{}).get(part.id,{}).get("deformation",{})
+		if not deformation.is_empty():part.deformation=deformation
 	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{})})
 	var text:="Host simulation · %.3f s\n"%float(state.get("time",0.0))
 	var reading: Dictionary=state.get("measurements",{}).get(selected,{})
 	if reading.is_empty():text+="Select a component to inspect its measurements."
 	else:
-		for field in ["voltage","current","power","rpm","torque","angle_degrees","displacement","force","magnetic_force","external_field"]:
-			if reading.has(field):text+="%s: %s %s\n"%[field.capitalize(),String.num(float(reading[field]),5),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T"}[field]]
+		for field in ["voltage","current","power","rpm","torque","angle_degrees","displacement","force","magnetic_force","external_field","stress_pa","strain","deflection"]:
+			if reading.has(field):text+="%s: %s %s\n"%[field.capitalize(),String.num(float(reading[field]),5),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T","stress_pa":"Pa","strain":"","deflection":"m"}[field]]
 	for warning in state.get("warnings",[]):text+="\n"+str(warning)
 	measurements.text=text
 

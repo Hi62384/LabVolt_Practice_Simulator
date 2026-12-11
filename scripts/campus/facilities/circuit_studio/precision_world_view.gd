@@ -2,6 +2,7 @@ extends StaticBody3D
 ## Host and clients share the same persistent rendering objects. Simulation
 ## messages update poses and observations, never rebuild the invention scene.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const Deform=preload("res://scripts/campus/facilities/circuit_studio/precision_deformation.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const EArt=preload("res://scripts/campus/facilities/circuit_studio/precision_component_art.gd")
@@ -48,6 +49,7 @@ func build(key: String,item: Dictionary) -> void:
 		elif part.type=="electrical":art=EArt.create(part,blueprint.get("definitions",{}))
 		else:art=Art.build(part)
 		add_child(art);art.transform=P.pose(part);nodes[part.id]=art
+		if part.type=="structural_block":art.set_meta("rest_mesh",art.mesh)
 		if art.has_signal("input_requested"):art.connect("input_requested",_physical_command.bind(str(part.id)))
 		var box:=BoxShape3D.new();box.size=P.dimensions(part)
 		var shape:=CollisionShape3D.new();shape.shape=box;shape.transform=art.transform;solid.add_child(shape);shapes[part.id]=shape
@@ -77,6 +79,21 @@ func update_state(state: Dictionary) -> void:
 		if not nodes.has(id):continue
 		var part: Dictionary=parts[id]
 		var readings: Dictionary=state.measurements[id]
+		if part.type=="structural_block":
+			var mesh_node:=nodes[id] as MeshInstance3D
+			var deformation: Dictionary=readings.get("deformation",{})
+			if mesh_node.get_meta("deform_signature",{})!=deformation:
+				mesh_node.set_meta("deform_signature",deformation.duplicate(true))
+				if deformation.is_empty():
+					mesh_node.mesh=mesh_node.get_meta("rest_mesh")
+					var box:=BoxShape3D.new();box.size=P.dimensions(part)
+					shapes[id].shape=box;targets[id].shape=box
+					part.erase("deformation")
+				else:
+					mesh_node.mesh=Deform.mesh(P.dimensions(part),deformation)
+					var collision:=mesh_node.mesh.create_trimesh_shape()
+					shapes[id].shape=collision;targets[id].shape=collision
+					part.deformation=deformation.duplicate(true)
 		var rotor:=nodes[id].get_node_or_null("Rotor") as Node3D
 		if rotor!=null and part.type in ["dc_motor","servo","hinge","bearing","commutator","generator"]:rotor.rotation.y=float(readings.get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0)))
 		var plunger:=nodes[id].get_node_or_null("Plunger") as Node3D
