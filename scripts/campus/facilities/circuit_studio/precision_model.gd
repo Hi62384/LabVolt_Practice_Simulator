@@ -84,12 +84,14 @@ static func part_error(part: Variant,definitions: Dictionary={}) -> String:
 static func world_bounds(part: Dictionary) -> AABB:
 	if part.has("deformation"):
 		var result:=AABB();var first:=true
-		for shape in collision_shapes(part):
+		for shape in collision_shapes(part,Transform3D.IDENTITY,false,false):
 			var half: Vector3=shape.half
 			var bounds:=Transform3D(shape.basis,shape.center)*AABB(-half,half*2.0)
 			result=bounds if first else result.merge(bounds);first=false
 		return result
-	return pose(part)*AABB(-dimensions(part)*.5,dimensions(part))
+	var nominal:=pose(part)*AABB(-dimensions(part)*.5,dimensions(part))
+	if part.has("actuator_displacement"):return nominal.merge(physical_bounds(part,pose(part)))
+	return nominal
 
 static func support(basis: Basis,half: Vector3,normal: Vector3) -> float:
 	return absf(basis.x.dot(normal))*half.x+absf(basis.y.dot(normal))*half.y+absf(basis.z.dot(normal))*half.z
@@ -132,10 +134,11 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 			var segment: Transform3D=t*section.pose
 			result.append({"center":segment.origin,"basis":segment.basis,"half":section.half,"round":false})
 		return result
-	if detailed and Collision.has_detail(part):
+	if (detailed or kind=="solenoid") and Collision.has_detail(part):
 		for local in Collision.local_shapes(part):
 			var shape: Dictionary=local.duplicate(false)
-			shape.center=t*local.center;shape.basis=t.basis*local.basis
+			var offset:=Vector3.UP*float(part.get("actuator_displacement",0.0)) if local.get("motion","")=="slider" else Vector3.ZERO
+			shape.center=t*(Vector3(local.center)+offset);shape.basis=t.basis*local.basis
 			result.append(shape)
 		if not result.is_empty():return result
 	if kind in ["dc_motor","generator","servo"]:
@@ -161,6 +164,7 @@ static func shape_support(shape: Dictionary,n: Vector3) -> float:
 		var interval:=shape_interval(shape,n)
 		var center_projection: float=Vector3(shape.center).dot(n)
 		return maxf(absf(interval.x-center_projection),absf(interval.y-center_projection))
+	if shape.get("sphere",false):return (basis.inverse()*n*h).length()
 	if not shape.round:return support(basis,h,n)
 	var axial:=clampf(absf(basis.y.dot(n)),0.0,1.0)
 	return h.y*axial+h.x*sqrt(maxf(0.0,1.0-axial*axial))
@@ -193,6 +197,10 @@ static func shape_point(shape: Dictionary,n: Vector3) -> Vector3:
 			var value:=point.dot(n)
 			if value>highest:best=point;highest=value
 		return center_pos+best
+	if shape.get("sphere",false):
+		var local:=basis.inverse()*n
+		var scaled:=local*half
+		return center_pos+basis*(scaled.normalized()*half) if scaled.length_squared()>1e-20 else center_pos
 	if shape.round:
 		var axis:=basis.y
 		var radial:=n-axis*n.dot(axis)
@@ -252,6 +260,14 @@ static func shape_axes(a: Dictionary,b: Dictionary) -> Array[Vector3]:
 				var point: Vector3=other.center+other.basis*vertex-cylinder.center
 				point-=axis*point.dot(axis)
 				_append_axis(result,point)
+	for pair in [[a,b],[b,a]]:
+		if not pair[0].get("sphere",false):continue
+		var other: Dictionary=pair[1]
+		if other.round or other.has("vertices"):continue
+		var basis: Basis=other.basis
+		var h: Vector3=other.half
+		var local:=basis.inverse()*(Vector3(pair[0].center)-Vector3(other.center))
+		_append_axis(result,basis*(local-local.clamp(-h,h)))
 	_append_axis(result,offset)
 	return result
 
@@ -325,7 +341,11 @@ static func overlap_depth(a: Dictionary,b: Dictionary) -> float:
 	return depth if depth>eps else 0.0
 
 static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
-	if relation(a,b)!=0:return {}
+	var state:=relation(a,b)
+	if state>0:return {}
+	# Preserve the existing flush mounting-plane contract for packaged
+	# electrical components. Collision still uses their actual solid art.
+	if state<0 and a.type!="electrical" and b.type!="electrical":return {}
 	var eps:=tolerance(a,b)
 	var ar:=orientation(a)
 	var br:=orientation(b)
@@ -341,7 +361,10 @@ static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 				if k!=i and support(ar,ah,ar[k])+support(br,bh,ar[k])-absf(offset.dot(ar[k]))<=eps:area=false
 				if k!=j and support(ar,ah,br[k])+support(br,bh,br[k])-absf(offset.dot(br[k]))<=eps:area=false
 			if area:
-				return {"a":a.id,"b":b.id,"a_face":2*i+(1 if offset.dot(ar[i])>0 else 0),"b_face":2*j+(1 if offset.dot(br[j])<0 else 0)}
+				var af:=2*i+(1 if offset.dot(ar[i])>0 else 0)
+				var bf:=2*j+(1 if offset.dot(br[j])<0 else 0)
+				if state<0 and not ((a.type=="electrical" and af==2) or (b.type=="electrical" and bf==2)):continue
+				return {"a":a.id,"b":b.id,"a_face":af,"b_face":bf}
 	return {}
 
 static func contacts(parts: Array) -> Array:
@@ -534,6 +557,20 @@ static func _ray_cylinder(origin: Vector3,direction: Vector3,half: Vector3) -> D
 				best=t;normal=Vector3.UP*float(sign_y)
 	return {} if not is_finite(best) else {"point":origin+direction*best,"normal":normal}
 
+static func _ray_ellipsoid(origin: Vector3,direction: Vector3,half: Vector3) -> Dictionary:
+	var a:=origin/half
+	var d:=direction/half
+	var aa:=d.length_squared()
+	if aa<1e-18:return {}
+	var bb:=a.dot(d)
+	var discriminant:=bb*bb-aa*(a.length_squared()-1.0)
+	if discriminant<0.0:return {}
+	var t:=(-bb-sqrt(discriminant))/aa
+	if t<0.0:t=(-bb+sqrt(discriminant))/aa
+	if t<0.0:return {}
+	var point:=origin+direction*t
+	return {"point":point,"normal":(point/(half*half)).normalized()}
+
 static func _ray_convex(origin: Vector3,direction: Vector3,shape: Dictionary) -> Dictionary:
 	var enter:=0.0;var leave:=INF
 	var entering:=Vector3.ZERO;var leaving:=Vector3.ZERO
@@ -578,6 +615,12 @@ static func ray_hit(origin: Vector3,direction: Vector3,parts: Array,excluded: Ar
 				var convex:=_ray_convex(local_origin,local_direction,shape)
 				if convex.is_empty():continue
 				hit=convex.point;local_normal=convex.normal
+				for i in 3:
+					if absf(local_normal[i])>absf(local_normal[face]):face=i
+			elif shape.get("sphere",false):
+				var sphere:=_ray_ellipsoid(local_origin,local_direction,half)
+				if sphere.is_empty():continue
+				hit=sphere.point;local_normal=sphere.normal
 				for i in 3:
 					if absf(local_normal[i])>absf(local_normal[face]):face=i
 			elif shape.round:

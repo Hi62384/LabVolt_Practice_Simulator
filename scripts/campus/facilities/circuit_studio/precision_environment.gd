@@ -98,7 +98,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	var config:=PackedFloat64Array()
 	var state:=PackedFloat64Array()
 	for body in bodies:
-		var simple: bool=not structure.active_bodies.has(body_for[body.members[0]]) and body.members.all(func(id):return str(_owners[id]).is_empty() and parts[id].type not in ["rack","magnetic_core"])
+		var simple: bool=not structure.active_bodies.has(body_for[body.members[0]]) and body.members.all(func(id):return str(_owners[id]).is_empty() and parts[id].type not in ["rack","magnetic_core","solenoid","servo"])
 		body.simple=simple;body.sleeping=false
 		if not simple:_complex_bodies.append(body);continue
 		var bounds:=_bounds(body,poses)
@@ -170,13 +170,23 @@ static func support_point(part: Dictionary,pose: Transform3D,direction: Vector3)
 static func shape_bounds(part: Dictionary,pose: Transform3D) -> AABB:
 	return P.physical_bounds(part,pose)
 
+func motion_piece(id: String) -> Dictionary:
+	var part: Dictionary=structure.piece(parts[id])
+	if part.type=="servo":
+		part=part.duplicate(false)
+		part.actuator_angle=mechanism.angular_position(id)-deg_to_rad(float(part.parameters.initial_angle))
+	elif part.type=="solenoid":
+		part=part.duplicate(false)
+		part.actuator_displacement=float(mechanism.states[id].displacement)
+	return part
+
 func _bounds(body: Dictionary,poses: Dictionary) -> AABB:
 	if body.get("simple",false) and body.has("bounds"):return body.bounds
 	var first:=true
 	var result:=AABB()
 	var transform:=body_transform(body)
 	for id in body.members:
-		var piece: Dictionary=structure.piece(parts[id])
+		var piece:=motion_piece(id)
 		if piece.type=="physical_input" and body.members.size()>1:continue
 		var box:=shape_bounds(piece,transform*structure.adjustments.get(id,Transform3D.IDENTITY)*poses[id])
 		result=box if first else result.merge(box)
@@ -570,7 +580,7 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 	for id in body.members:
 		if parts[id].type=="physical_input":continue
 		var pose:=world_pose(id,poses[id])
-		var point:=support_point(structure.piece(parts[id]),pose,Vector3.DOWN)
+		var point:=support_point(motion_piece(id),pose,Vector3.DOWN)
 		if point.y<lowest:lowest=point.y
 		contacts.append({"id":id,"point":point,"pose":pose})
 	if lowest>floor_height+CONTACT_EPS:return
@@ -696,10 +706,10 @@ func _resolve_body_contacts(poses: Dictionary) -> bool:
 		var overlap:=AABB()
 		var found:=false
 		for aid in a.members:
-			var ap: Dictionary=structure.piece(parts[aid]).duplicate(true)
+			var ap: Dictionary=motion_piece(aid).duplicate(true)
 			var at:=world_pose(aid,poses[aid]);ap.position=P.encode(at.origin);ap.rotation=P.encode(at.basis.get_euler()*180.0/PI)
 			for bid in b.members:
-				var bp: Dictionary=structure.piece(parts[bid]).duplicate(true)
+				var bp: Dictionary=motion_piece(bid).duplicate(true)
 				var bt:=world_pose(bid,poses[bid]);bp.position=P.encode(bt.origin);bp.rotation=P.encode(bt.basis.get_euler()*180.0/PI)
 				if M.allowed_overlap(ap,bp) or P.relation(ap,bp)!=1:continue
 				overlap=P.world_bounds(ap).intersection(P.world_bounds(bp));found=true;break

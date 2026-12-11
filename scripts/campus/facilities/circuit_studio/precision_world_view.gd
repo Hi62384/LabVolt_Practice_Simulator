@@ -129,6 +129,8 @@ func update_state(state: Dictionary) -> void:
 		if not nodes.has(id):continue
 		var part: Dictionary=parts[id]
 		var readings: Dictionary=state.measurements[id]
+		if part.type=="servo":part.actuator_angle=float(readings.get("angle",0.0))-deg_to_rad(float(part.parameters.initial_angle))
+		elif part.type=="solenoid":part.actuator_displacement=float(readings.get("displacement",0.0))
 		if part.type=="structural_block":
 			var mesh_node:=nodes[id] as MeshInstance3D
 			var deformation: Dictionary=readings.get("deformation",{})

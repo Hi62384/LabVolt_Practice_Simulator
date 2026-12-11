@@ -4,7 +4,10 @@ extends RefCounted
 ## shape-changing parameters; no meshes/physics nodes allocated on mouse move.
 const Art=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanical_geometry.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
-const MAX_CACHE:=48
+const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const ElectricalArt=preload("res://scripts/campus/facilities/circuit_studio/precision_component_art.gd")
+const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
+const MAX_CACHE:=128
 static var _cache: Dictionary={}
 static var _order: Array=[]
 
@@ -101,23 +104,40 @@ static func _extrude(out: Array,profile: Array[Vector2],low: float,high: float,t
 static func _polar(radius: float,angle: float) -> Vector2:
 	return Vector2(cos(angle),sin(angle))*radius
 
+static func _box(size: Vector3,at: Vector3=Vector3.ZERO,basis: Basis=Basis.IDENTITY) -> Dictionary:
+	return {"center":at,"basis":basis,"half":size*.5,"round":false}
+
+static func _cylinder(radius: float,height: float,at: Vector3=Vector3.ZERO,basis: Basis=Basis.IDENTITY) -> Dictionary:
+	return {"center":at,"basis":basis,"half":Vector3(radius,height*.5,radius),"round":true}
+
+static func _transformed(shape: Dictionary,transform: Transform3D) -> Dictionary:
+	var result:=shape.duplicate(false)
+	result.center=transform*Vector3(shape.center);result.basis=transform.basis*Basis(shape.basis)
+	return result
+
+static func _repeat_radial(out: Array,template: Array,count: int) -> void:
+	for i in count:
+		var turn:=Transform3D(Basis(Vector3.UP,-TAU*float(i)/float(count)),Vector3.ZERO)
+		for shape in template:out.append(_transformed(shape,turn))
+
 static func _ring(out: Array,outer: float,bore: float,low: float,high: float,taper: float=1.0,segments: int=64) -> void:
 	if outer<=bore or high<=low:return
 	if bore<=0.0 and is_equal_approx(taper,1.0):
-		out.append({"center":Vector3(0,(low+high)*.5,0),"basis":Basis.IDENTITY,"half":Vector3(outer,(high-low)*.5,outer),"round":true})
+		out.append(_cylinder(outer,high-low,Vector3(0,(low+high)*.5,0)))
 		return
-	for i in segments:
-		var a:=TAU*float(i)/segments;var b:=TAU*float(i+1)/segments
-		if is_equal_approx(taper,1.0):
-			out.append(_prism(PackedVector2Array([_polar(outer,a),_polar(outer,b),_polar(bore,b),_polar(bore,a)]),low,high,1))
-			continue
+	# Every sector is identical up to rotation. Compute its supporting
+	# planes once rather than solving a fresh convex hull 64 times.
+	var angle:=TAU/float(segments)
+	var sector: Dictionary
+	if is_equal_approx(taper,1.0):
+		sector=_prism(PackedVector2Array([_polar(outer,0),_polar(outer,angle),_polar(bore,angle),_polar(bore,0)]),low,high,1)
+	else:
 		var points: Array[Vector3]=[]
 		for y in [low,high]:
-			var radius:=outer if y==low else outer*taper
-			for point in [_polar(radius,a),_polar(radius,b),_polar(bore,b),_polar(bore,a)]:
-				points.append(Vector3(point.x,float(y),point.y))
-		var hull:=_hull(points)
-		if not hull.is_empty():out.append(hull)
+			var radius:=outer if y==low else maxf(bore,outer*taper)
+			for point in [_polar(radius,0),_polar(radius,angle),_polar(bore,angle),_polar(bore,0)]:points.append(Vector3(point.x,float(y),point.y))
+		sector=_hull(points)
+	if not sector.is_empty():_repeat_radial(out,[sector],segments)
 
 static func _rack(part: Dictionary,out: Array) -> void:
 	var p: Dictionary=part.parameters
@@ -144,15 +164,12 @@ static func _gear(part: Dictionary,out: Array) -> void:
 		var inner:=maxf(bore+module*.1,radius-module*1.5)
 		var root_y:=half-module
 		_ring(out,outer,bore,-half-module,root_y)
-		for tooth in count:
-			var angle:=TAU*float(tooth)/count
-			var w:=PI/count
-			var points: Array[Vector3]=[]
-			for layer in [Vector2(root_y,w*.66),Vector2(half+module,w*.32)]:
-				for point in [_polar(inner,angle-layer.y),_polar(outer,angle-layer.y),_polar(outer,angle+layer.y),_polar(inner,angle+layer.y)]:
-					points.append(Vector3(point.x,layer.x,point.y))
-			var hull:=_hull(points)
-			if not hull.is_empty():out.append(hull)
+		var w:=PI/count
+		var points: Array[Vector3]=[]
+		for layer in [Vector2(root_y,w*.66),Vector2(half+module,w*.32)]:
+			for point in [_polar(inner,-layer.y),_polar(outer,-layer.y),_polar(outer,layer.y),_polar(inner,layer.y)]:points.append(Vector3(point.x,layer.x,point.y))
+		var hull:=_hull(points)
+		if not hull.is_empty():_repeat_radial(out,[hull],count)
 		return
 	var internal: bool=part.type=="internal_gear"
 	var root:=radius+1.25*module if internal else maxf(bore+module*.2,radius-1.25*module)
@@ -163,26 +180,125 @@ static func _gear(part: Dictionary,out: Array) -> void:
 	_ring(out,radius+2.5*module if internal else root,root if internal else bore,-half,half,taper)
 	var profile:=Art._profile(part)
 	var stride:=int(profile.size()/count)
-	for tooth in count:
-		var polygon: Array[Vector2]=[]
-		for j in range(1,stride):
-			var point: Vector2=profile[tooth*stride+j]
-			polygon.append(_polar(point.x,point.y))
-		_extrude(out,polygon,-half,half,taper,twist)
+	var polygon: Array[Vector2]=[]
+	for j in range(1,stride):
+		var point: Vector2=profile[j]
+		polygon.append(_polar(point.x,point.y))
+	var template: Array=[]
+	_extrude(template,polygon,-half,half,taper,twist)
+	_repeat_radial(out,template,count)
+
+static func _worm(part: Dictionary,out: Array) -> void:
+	var p: Dictionary=part.parameters
+	var radius:=float(p.pitch_diameter)*.5
+	var module:=float(p.module)
+	var root:=maxf(float(p.bore)+module*.1,radius-module)
+	var tip:=radius+module
+	var half:=float(p.length)*.5
+	var turns:=float(p.length)/(PI*module*float(p.starts))
+	var steps:=clampi(ceili(turns*32.0),32,mini(512,1024/maxi(1,int(p.starts))))
+	var flank:=PI*module*.23
+	_ring(out,root,float(p.bore),-half,half)
+	# Each short helical tooth segment is a triangular swept prism using
+	# the same radial/axial profile as the displayed worm thread.
+	var template: Array=[]
+	for i in steps:
+		var points: Array[Vector3]=[]
+		for fraction in [float(i)/steps,float(i+1)/steps]:
+			var angle: float=TAU*turns*float(fraction)*float(p.handedness)
+			var y:=lerpf(-half,half,float(fraction))
+			for sample in [Vector2(root,maxf(-half,y-flank)),Vector2(tip,y),Vector2(root,minf(half,y+flank))]:
+				var at:=_polar(sample.x,angle)
+				points.append(Vector3(at.x,sample.y,at.y))
+		var hull:=_hull(points)
+		if not hull.is_empty():template.append(hull)
+	_repeat_radial(out,template,int(p.starts))
+
+static func _mechanical(part: Dictionary,out: Array) -> void:
+	var p: Dictionary=part.parameters
+	var kind:=str(part.type)
+	var radius:=float(p.radius);var length:=float(p.length)
+	match kind:
+		"hinge":
+			_ring(out,radius,radius*.55,-length*.5,-length*.25)
+			_ring(out,radius,radius*.55,length*.25,length*.5)
+			_ring(out,radius,radius*.55,-length*.23,length*.23)
+			out.append(_cylinder(radius*.55,length))
+		"contact":
+			out.append(_box(Vector3(radius*2.0,length*.4,radius),Vector3(0,-length*.3,0)))
+			out.append(_box(Vector3(radius*1.8,length*.1,radius*.5),Vector3(0,length*.2,0)))
+		"solenoid":
+			var c:=-length*.15
+			_ring(out,radius,float(p.get("bore",radius*.4)),c-length*.35,c+length*.35)
+			var plunger:=_cylinder(radius*.35,length*.9,Vector3(0,length*.05,0));plunger.motion="slider";out.append(plunger)
+		"coil","bearing","commutator","shaft","rotor":
+			_ring(out,radius,float(p.get("bore",0.0)),-length*.5,length*.5)
+
+## Exact analytic primitive descriptors taken from the same generated
+## component art. Visual decorations and lighting are not solid geometry.
+static func _electrical_meshes(node: Node3D,transform: Transform3D,out: Array) -> void:
+	if str(node.name)=="OpticalHalo":return
+	if node is MeshInstance3D and node.mesh!=null:
+		var mesh: Mesh=node.mesh
+		var local: Array=[]
+		if mesh is BoxMesh:local.append(_box(mesh.size))
+		elif mesh is CylinderMesh:
+			# Circular cylinders remain analytical. A tapered cylinder is
+			# bounded by an inexpensive 16-sided convex frustum.
+			var top: float=mesh.top_radius;var bottom: float=mesh.bottom_radius
+			if is_equal_approx(top,bottom):local.append(_cylinder(top,mesh.height))
+			else:
+				var vertices:=PackedVector3Array()
+				var normals: Array[Vector3]=[Vector3.UP]
+				var edges: Array[Vector3]=[]
+				var half:=Vector3(maxf(top,bottom),mesh.height*.5,maxf(top,bottom))
+				for i in 16:
+					var angle:=TAU*float(i)/16.0;var next:=TAU*float(i+1)/16.0
+					var low:=_polar(bottom,angle);var high:=_polar(top,angle);var next_low:=_polar(bottom,next)
+					vertices.append(Vector3(low.x,-half.y,low.y));vertices.append(Vector3(high.x,half.y,high.y))
+					var along:=Vector3(next_low.x-low.x,0,next_low.y-low.y)
+					var slope:=Vector3(high.x-low.x,2.0*half.y,high.y-low.y)
+					_unique(edges,along);_unique(edges,slope);_unique(normals,along.cross(slope))
+				local.append({"center":Vector3.ZERO,"basis":Basis.IDENTITY,"half":half,"round":false,"vertices":vertices,"normals":normals,"edges":edges})
+		elif mesh is SphereMesh:local.append({"center":Vector3.ZERO,"basis":Basis.IDENTITY,"half":Vector3(mesh.radius,mesh.height*.5,mesh.radius),"round":false,"sphere":true})
+		elif mesh is TorusMesh:
+			# Hollow winding envelope, rather than filling its central hole.
+			var tube: float=(mesh.outer_radius-mesh.inner_radius)*.5
+			_ring(local,mesh.outer_radius,mesh.inner_radius,-tube,tube,1.0,16)
+		elif mesh is ArrayMesh:
+			var bounds:=mesh.get_aabb()
+			if bounds.size.length_squared()>1e-12:local.append(_box(bounds.size,bounds.get_center()))
+		for shape in local:out.append(_transformed(shape,transform))
+	for child in node.get_children():
+		if child is Node3D and not child is Label3D:_electrical_meshes(child,transform*child.transform,out)
+
+static func _electrical(part: Dictionary,out: Array) -> void:
+	var art:=ElectricalArt.create(part,{})
+	_electrical_meshes(art,Transform3D.IDENTITY,out)
+	art.free()
+	var model:=Electrical.entry(part)
+	var kind:=str(model.get("kind",""))
+	var family:=str(model.get("worker_model",kind)) if kind=="worker_model" else kind
+	if family in ["spi_display","seven_segment","io_graphic","hd44780","hd44780_20x4","ssd1306","ili9341","xpt2046","ws2812","io_pixels","io_bar","io_matrix","io_keypad"]:
+		var size:=Electrical._vector(part.dimensions)
+		out.append(_box(size*Vector3(.84,.10,.78),Vector3(0,size.y*.34,0)))
 
 static func has_detail(part: Dictionary) -> bool:
-	return part.type in ["rack","spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear","face_gear"] or (part.type in ["shaft","rotor","bearing","coil","commutator"] and float(part.get("parameters",{}).get("bore",0.0))>0.0)
+	return part.type in ["rack","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","face_gear","hinge","solenoid","contact"] or (part.type=="electrical" and not str(part.get("parameters",{}).get("catalog_id","")).begins_with("ic:")) or (part.type in ["shaft","rotor","bearing","coil","commutator"] and float(part.get("parameters",{}).get("bore",0.0))>0.0)
 
 static func local_shapes(part: Dictionary) -> Array:
 	var p: Dictionary=part.get("parameters",{})
 	var key:=str(part.type)
-	for field in ["height","module","teeth","face_width","pressure_angle","helix_angle","handedness","cone_angle","bore","radius","length"]:
+	if part.type=="electrical":key+="|"+str(p.get("catalog_id",""))+"|"+str(part.dimensions)
+	for field in ["height","module","teeth","face_width","pressure_angle","helix_angle","handedness","cone_angle","bore","radius","length","pitch_diameter","starts"]:
 		if p.has(field):key+="|"+str(p[field])
 	if _cache.has(key):return _cache[key]
 	var out: Array=[]
 	if part.type=="rack":_rack(part,out)
 	elif part.type in ["spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear","face_gear"]:_gear(part,out)
-	elif has_detail(part):_ring(out,float(p.radius),float(p.bore),-float(p.length)*.5,float(p.length)*.5)
+	elif part.type=="worm":_worm(part,out)
+	elif part.type=="electrical" and has_detail(part):_electrical(part,out)
+	elif has_detail(part):_mechanical(part,out)
 	_cache[key]=out;_order.append(key)
 	if _order.size()>MAX_CACHE:_cache.erase(_order.pop_front())
 	return out

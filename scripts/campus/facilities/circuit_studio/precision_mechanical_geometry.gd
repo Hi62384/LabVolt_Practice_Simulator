@@ -332,7 +332,7 @@ static func build(part: Dictionary) -> Node3D:
 			_add(root,_box(Vector3(float(p.radius)*2.0,float(p.length)*0.4,float(p.radius))),dark,Vector3(0,-float(p.length)*0.3,0))
 			_add(root,_box(Vector3(float(p.radius)*1.8,float(p.length)*0.1,float(p.radius)*0.5)),copper,Vector3(0,float(p.length)*0.2,0),"ContactLeaf")
 		"worm":
-			_add(root,_cylinder(float(p.pitch_diameter)*0.5-float(p.module),float(p.length)),metal)
+			_add(root,_ring_mesh(maxf(float(p.bore)+float(p.module)*.1,float(p.pitch_diameter)*.5-float(p.module)),float(p.bore),float(p.length)),metal)
 			_add(root,mesh(part),metal,Vector3.ZERO,"Thread")
 		_:_add(root,mesh(part),metal)
 	return root

@@ -195,6 +195,8 @@ func snapshot() -> Dictionary:
 		part.position=P.encode(transform.origin)
 		part.rotation=P.encode(transform.basis.get_euler()*180.0/PI)
 		if _environment.structure.deformations.has(part.id):part.deformation=_environment.structure.deformations[part.id].duplicate(true)
+		if part.type=="servo":part.actuator_angle=mechanical.angular_position(part.id)-deg_to_rad(float(part.parameters.initial_angle))
+		elif part.type=="solenoid":part.actuator_displacement=float(mechanical.states[part.id].displacement)
 		visible.append(part)
 		if Mechanical.CATALOG.has(part.type):
 			if not measurements.has(part.id):measurements[part.id]={}
