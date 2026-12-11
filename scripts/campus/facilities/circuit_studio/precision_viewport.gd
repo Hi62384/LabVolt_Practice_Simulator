@@ -1007,6 +1007,10 @@ func _duplicate_preview(at: Vector2) -> void:
 	if low<0.0:
 		offset.y-=low
 		for part in copies.parts:part.position=P.encode(P.center(part)-Vector3.UP*low)
+	if obstruct_enabled:
+		var correction:=P.constrained_group_offset(copies.parts,blueprint.parts,normal)
+		offset+=correction
+		for part in copies.parts:part.position=P.encode(P.center(part)+correction)
 	for wire in copies.wires:wire.points=wire.get("points",[]).map(func(p):return P.encode(P.vector(p)+offset))
 	var candidate:=blueprint.duplicate(true)
 	candidate.parts.append_array(copies.parts)

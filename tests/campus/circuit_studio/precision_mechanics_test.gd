@@ -202,6 +202,22 @@ func _run() -> void:
 	_check(float(snapshot.parts[pinion.id].omega)>0.0,"Passive gear responds to torque")
 	_check(is_equal_approx(float(snapshot.parts[driven.id].omega),-float(snapshot.parts[pinion.id].omega)*0.5),"Constraint graph enforces speed ratio")
 	_check(absf(float(snapshot.parts[driven.id].available_torque))>absf(float(snapshot.parts[pinion.id].available_torque))*1.8,"Reduction increases supported output torque")
+	# Offset gears bonded to a parent face must be real torque outputs, not
+	# independent stationary rotors whose rendering merely follows the parent.
+	var stack_parent:=_part("spur_gear",Vector3(0,.2,0),{"teeth":32})
+	var stack_child:=_part("spur_gear",Vector3(.009,.212,0),{"teeth":12})
+	var stack_design:=P.with_contacts(_design([stack_parent,stack_child]))
+	_check(not M.inferred_attachments(stack_design).is_empty(),"Offset stacked gears form an inferred rotating attachment")
+	_check(runtime.configure(stack_design).is_empty(),"Configure offset stacked transmission")
+	runtime.apply_input(stack_child.id,{"torque":.01})
+	for step in 40:runtime.advance(.001,{})
+	_check(absf(runtime.angular_velocity(stack_parent.id))>.01 and is_equal_approx(runtime.angular_velocity(stack_parent.id),runtime.angular_velocity(stack_child.id)),"Torque applied to offset gear drives its parent with equal angular speed")
+	_check(absf(runtime.poses()[stack_child.id].origin.z)>.000001,"Offset stacked gear centre orbits with parent")
+	runtime.update_spatial_parts(runtime.posed_parts())
+	_check(runtime._same_shaft(stack_parent.id,stack_child.id),"Rigid transmission survives spatial recompilation")
+	runtime.configure(_design([pinion,driven]))
+	runtime.apply_input(pinion.id,{"torque":.001})
+	runtime.advance(.001,{})
 	var saved_time:=runtime.time
 	runtime.paused=true
 	runtime.advance(0.02,{})

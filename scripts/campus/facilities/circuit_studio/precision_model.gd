@@ -684,6 +684,53 @@ static func constrained_placement(part: Dictionary,parts: Array,normal: Vector3,
 		best=trial;best_distance=offset.length_squared()
 	return best if not best.is_empty() else candidate
 
+## Translate a copied assembly as one body. Never solve members separately:
+## doing so changes rigid offsets and invalidates wires or mechanical mounts.
+## Search only a bounded set of tangent offsets and keep the nearest clear one.
+static func constrained_group_offset(members: Array,obstacles: Array,normal: Vector3) -> Vector3:
+	if members.is_empty() or normal.length_squared()<1e-12:return Vector3.ZERO
+	var n:=normal.normalized()
+	var u:=Vector3.UP-n*n.y
+	if u.length_squared()<1e-10:u=Vector3.RIGHT-n*n.x
+	u=u.normalized()
+	var v:=n.cross(u).normalized()
+	var bounds:=world_bounds(members[0])
+	var offsets: Array[Vector3]=[Vector3.ZERO]
+	for part in members:bounds=bounds.merge(world_bounds(part))
+	var floor_offset:=Vector3.ZERO
+	if bounds.position.y<-EPS:
+		var upward:=Vector3.UP-n*n.y
+		if upward.y>1e-7:floor_offset=upward*(-bounds.position.y)/upward.y
+		elif n.y>0.0:floor_offset=n*(-bounds.position.y)/n.y
+		else:return Vector3.ZERO
+	var span:=maxf(.001,bounds.size.length()*.5)
+	# Resolve obstructing faces with candidate tangent translations. Limit
+	# both the neighbourhood and the number of probes for very large models.
+	for part in members:
+		if offsets.size()>=65:break
+		var candidate: Dictionary=part.duplicate(false)
+		candidate.position=encode(center(part)+floor_offset)
+		for obstacle in obstacles:
+			if offsets.size()>=65:break
+			if not world_bounds(candidate).intersects(world_bounds(obstacle)) or Mechanics.allowed_overlap(candidate,obstacle) or relation(candidate,obstacle)!=1:continue
+			for direction in [u,-u,v,-v]:
+				var extent:=support(orientation(candidate),dimensions(candidate)*.5,direction)+support(orientation(obstacle),dimensions(obstacle)*.5,direction)
+				var shift:=extent-(center(candidate)-center(obstacle)).dot(direction)
+				if shift>=0.0 and shift<=span*2.0:offsets.append(direction*(shift+EPS))
+	for i in 8:
+		var angle:=TAU*float(i)/8.0
+		for factor in [.25,.5,1.0,2.0]:offsets.append((u*cos(angle)+v*sin(angle))*span*factor)
+	offsets.sort_custom(func(a,b):return a.length_squared()<b.length_squared())
+	for offset in offsets:
+		var clear:=true
+		var shift:=floor_offset+offset
+		for part in members:
+			var trial: Dictionary=part.duplicate(false)
+			trial.position=encode(center(part)+shift)
+			if not _placement_clear(trial,obstacles):clear=false;break
+		if clear:return shift
+	return floor_offset
+
 static func _placement_clear(part: Dictionary,obstacles: Array) -> bool:
 	if world_bounds(part).position.y < -EPS:return false
 	for obstacle in obstacles:

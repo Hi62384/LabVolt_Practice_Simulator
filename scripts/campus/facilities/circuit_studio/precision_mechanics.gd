@@ -824,6 +824,7 @@ func configure(design: Dictionary) -> String:
 			"rotor","hinge":_followers.append(joint.duplicate(true))
 	_followers.append_array(inferred_attachments(design))
 	_compile_payloads()
+	_append_payload_transmissions(edges)
 	_compile_groups()
 	if ClassDB.class_exists("CSharpScript"):
 		var script: Variant=load("res://scripts/electronics/PrecisionMechanicalKernel.cs")
@@ -963,6 +964,20 @@ func _compile_payloads() -> void:
 		_locked_rotors[a.id]=true
 		diagnostics.append("Invalid bearing mount: center "+str(a.name)+" on a compatible shaft through the bearing.")
 
+## A face-bonded, parallel-axis rotary payload has its own transmission
+## output, not merely an animated mesh. Preserve this edge when spatial
+## gear engagements are rebuilt as its centre orbits the parent.
+func _append_payload_transmissions(graph: Array) -> void:
+	for joint in _followers:
+		if joint.kind=="slider" or not parts.has(joint.a) or not parts.has(joint.b):continue
+		var parent: Dictionary=parts[joint.a]
+		var child: Dictionary=parts[joint.b]
+		if parent.type not in ROTARY or child.type not in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:continue
+		var alignment:=axis(parent).dot(axis(child))
+		if absf(alignment)<.99999:continue
+		if graph.any(func(e):return e.kind=="shaft" and ((e.a==joint.a and e.b==joint.b) or (e.a==joint.b and e.b==joint.a))):continue
+		graph.append(_edge(parent,child,"rigid_rotor",signf(alignment)))
+
 func _payload_inertia(rotor_id: String) -> float:
 	var total:=0.0
 	var rotor: Dictionary=parts[rotor_id]
@@ -976,6 +991,9 @@ func _payload_inertia(rotor_id: String) -> float:
 			var about_center:=m*((size.y*size.y+size.z*size.z)*n.x*n.x+(size.x*size.x+size.z*size.z)*n.y*n.y+(size.x*size.x+size.y*size.y)*n.z*n.z)/12.0
 			var offset:=_v(body.position)-_v(rotor.position)
 			var radial:=offset-axis(rotor)*offset.dot(axis(rotor))
+			# The linked gear already contributes its central inertia in the
+			# graph. Its additional orbital inertia still belongs to the parent.
+			if id==joint.b and edges.any(func(e):return e.kind in ["rigid_rotor","shaft"] and ((e.a==rotor_id and e.b==id) or (e.b==rotor_id and e.a==id))):about_center=0.0
 			total+=about_center+m*radial.length_squared()
 	return total
 
@@ -1213,7 +1231,7 @@ func _same_shaft(a: String,b: String) -> bool:
 	while cursor<queue.size():
 		var id: String=queue[cursor];cursor+=1
 		for edge in edges:
-			if edge.kind!="shaft":continue
+			if edge.kind not in ["shaft","rigid_rotor"]:continue
 			var next:=str(edge.b) if edge.a==id else str(edge.a) if edge.b==id else ""
 			if next==b:return true
 			if not next.is_empty() and not visited.has(next):visited[next]=true;queue.append(next)
@@ -1428,9 +1446,10 @@ func fracture_attachment(a: String,b: String,detached: Array,posed: Dictionary) 
 	_followers.clear();_payload_members.clear();_locked_rotors.clear()
 	for joint in blueprint.joints:
 		if joint.kind in ["rotor","hinge"]:_followers.append(joint.duplicate(true))
-		elif joint.kind=="magnetic" and parts[joint.b].type=="magnetic_core":_followers.append({"a":joint.a,"b":joint.b,"kind":"slider"})
 	_followers.append_array(inferred_attachments(blueprint))
+	edges=edges.filter(func(edge):return edge.kind!="rigid_rotor" and not cut.call(edge))
 	_compile_payloads()
+	_append_payload_transmissions(edges)
 	_rebuild_transmission_groups(rates)
 	return true
 
@@ -1456,6 +1475,7 @@ func _rebuild_transmission_groups(rates: Dictionary) -> void:
 
 func update_spatial_parts(posed: Array) -> bool:
 	var next:=connections(posed,blueprint.get("joints",[]))
+	_append_payload_transmissions(next.edges)
 	var same: bool=next.edges.size()==edges.size()
 	if same:
 		for edge in next.edges:

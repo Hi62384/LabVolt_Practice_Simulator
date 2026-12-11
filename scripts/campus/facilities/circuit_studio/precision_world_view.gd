@@ -23,6 +23,7 @@ var solid: StaticBody3D
 var sound: Node3D
 var wire_points: Dictionary={}
 var pointer_active:=false
+var physical_grab: Dictionary={}
 var active_surface: Node3D
 var active_surface_point:=Vector3.ZERO
 var held_commands: Dictionary={}
@@ -188,6 +189,14 @@ func begin_input(origin: Vector3,direction: Vector3) -> bool:
 	if direction.length_squared()<1e-12:return false
 	var hit:=P.ray_hit(to_local(origin),global_basis.inverse()*direction,parts.values())
 	if hit.is_empty():return false
+	if parts[hit.id].type=="physical_input":
+		var normal: Vector3=(global_basis.inverse()*direction).normalized()
+		var point: Vector3=hit.point
+		var center:=P.center(parts[hit.id])
+		physical_grab={"id":hit.id,"plane":Plane(normal,normal.dot(point)),"offset":center-point}
+		pointer_active=true
+		_publish_input(hit.id,{"grab_target":P.encode(center)})
+		return true
 	var art: Node3D=nodes.get(hit.id)
 	if not is_instance_valid(art):return false
 	var control:=EArt.hit_input(art,origin,direction)
@@ -209,7 +218,13 @@ func begin_input(origin: Vector3,direction: Vector3) -> bool:
 	return true
 
 func pointer_motion(origin: Vector3,direction: Vector3) -> void:
-	if not pointer_active or not is_instance_valid(active_surface):return
+	if not pointer_active:return
+	if not physical_grab.is_empty():
+		var plane: Plane=physical_grab.plane
+		var point: Variant=plane.intersects_ray(to_local(origin),global_basis.inverse()*direction)
+		if point!=null:_publish_input(physical_grab.id,{"grab_target":P.encode(Vector3(point)+Vector3(physical_grab.offset))})
+		return
+	if not is_instance_valid(active_surface):return
 	var plane:=Plane(active_surface.global_basis.y,active_surface.global_basis.y.dot(active_surface.global_position))
 	var point: Variant=plane.intersects_ray(origin,direction)
 	if point==null:return
@@ -219,6 +234,7 @@ func pointer_motion(origin: Vector3,direction: Vector3) -> void:
 func end_input() -> void:
 	var releasing:=held_commands.values().duplicate(true)
 	pointer_active=false
+	physical_grab.clear()
 	if is_instance_valid(active_surface) and active_surface.is_inside_tree():
 		active_surface.pointer_event(active_surface_point,false)
 		active_surface.release_capture()
@@ -231,7 +247,8 @@ func end_input() -> void:
 	active_surface=null
 	for hold in releasing:
 		var release: Dictionary=hold["values"].duplicate(true)
-		if release.get("op","") in ["touch","press"]:release={"op":"release"}
+		if release.has("grab_target"):release={"grab_release":true}
+		elif release.get("op","") in ["touch","press"]:release={"op":"release"}
 		else:release.pressed=false
 		input_requested.emit(hold.id,release)
 	held_commands.clear()
@@ -252,7 +269,7 @@ func _publish_input(id: String,values: Dictionary) -> void:
 	if values.get("op","")=="release":
 		for previous in held_commands.keys():
 			if held_commands[previous].id==id:held_commands.erase(previous)
-	elif values.get("pressed",false)==true:held_commands[token]={"id":id,"values":values.duplicate(true)}
+	elif values.get("pressed",false)==true or values.has("grab_target"):held_commands[token]={"id":id,"values":values.duplicate(true)}
 	else:held_commands.erase(token)
 	input_requested.emit(id,values)
 

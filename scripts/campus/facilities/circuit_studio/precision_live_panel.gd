@@ -80,7 +80,7 @@ func _submit(id: String,values: Dictionary) -> void:
 	if command.get("op","")=="release":
 		for previous in held.keys():
 			if str(held[previous].id)==id:held.erase(previous)
-	elif command.get("pressed",false)==true or (command.has("torque") and float(command.torque)!=0.0) or (kind=="io_joystick" and command.get("op","")=="move"):
+	elif command.has("grab_target") or command.get("pressed",false)==true or (command.has("torque") and float(command.torque)!=0.0) or (kind=="io_joystick" and command.get("op","")=="move"):
 		held[token]={"id":id,"values":command}
 	else:held.erase(token)
 
@@ -92,7 +92,8 @@ func _release() -> void:
 	var inputs: Dictionary=world.placed[key].get("precision_motion",{}).get("inputs",{})
 	for hold in releasing:
 		var release: Dictionary=hold["values"].duplicate(true)
-		if release.has("torque"):release.torque=0.0
+		if release.has("grab_target"):release={"grab_release":true}
+		elif release.has("torque"):release.torque=0.0
 		elif release.get("op","") in ["touch","press"] or str(inputs.get(hold.id,{}).get("kind",""))=="io_joystick":release={"op":"release"}
 		else:release.pressed=false
 		release.erase("revision")
