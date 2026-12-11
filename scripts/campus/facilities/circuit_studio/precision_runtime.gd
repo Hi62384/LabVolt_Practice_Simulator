@@ -130,6 +130,7 @@ func advance(delta: float) -> void:
 	_last_snapshot.clear()
 
 func _gravity(delta: float) -> void:
+	_environment.magnetic_signals=_latest_signals
 	_environment.advance(delta)
 
 func set_input(id: String,values: Dictionary) -> bool:
@@ -201,6 +202,9 @@ func snapshot() -> Dictionary:
 			measurements[part.id].merge(reading,true)
 			measurements[part.id].angle_degrees=rad_to_deg(float(reading.get("angle",0.0)))
 			measurements[part.id].mass=Mechanical.mass(part)
+	for id in _environment.magnetics.readings:
+		if not measurements.has(id):measurements[id]={}
+		measurements[id].merge(_environment.magnetics.readings[id],true)
 	var wire_points: Dictionary={}
 	var wires: Array=blueprint.get("wires",[]).duplicate(true)
 	for wire in wires:

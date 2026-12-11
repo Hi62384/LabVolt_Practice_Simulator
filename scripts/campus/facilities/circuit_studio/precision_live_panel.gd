@@ -123,8 +123,8 @@ func _refresh() -> void:
 	var reading: Dictionary=state.get("measurements",{}).get(selected,{})
 	if reading.is_empty():text+="Select a component to inspect its measurements."
 	else:
-		for field in ["voltage","current","power","rpm","torque","angle_degrees","displacement","force"]:
-			if reading.has(field):text+="%s: %s %s\n"%[field.capitalize(),String.num(float(reading[field]),5),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N"}[field]]
+		for field in ["voltage","current","power","rpm","torque","angle_degrees","displacement","force","magnetic_force","external_field"]:
+			if reading.has(field):text+="%s: %s %s\n"%[field.capitalize(),String.num(float(reading[field]),5),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T"}[field]]
 	for warning in state.get("warnings",[]):text+="\n"+str(warning)
 	measurements.text=text
 

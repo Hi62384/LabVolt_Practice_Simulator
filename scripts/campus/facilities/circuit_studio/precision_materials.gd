@@ -125,6 +125,18 @@ static func restitution(id: String) -> float:
 		"softwood","hardwood","plywood","bamboo":return .12
 		_:return .10
 
+## Generic isotropic magnetic materials. Low-field permeability is bounded
+## by demagnetization and saturation in the external magnetic solver.
+static func magnetic_profile(id: String) -> Dictionary:
+	match id:
+		"steel":return {"permeability":200.0,"saturation":1.6,"remanence":0.0}
+		"iron":return {"permeability":1000.0,"saturation":2.1,"remanence":0.0}
+		"cast_iron":return {"permeability":60.0,"saturation":1.2,"remanence":0.0}
+		"nickel":return {"permeability":100.0,"saturation":.6,"remanence":0.0}
+		"ferrite":return {"permeability":500.0,"saturation":.4,"remanence":0.0}
+		"permanent_magnet":return {"permeability":1.05,"saturation":1.3,"remanence":1.2}
+		_:return {"permeability":1.0,"saturation":0.0,"remanence":0.0}
+
 static func engineering_reference(id: String) -> Dictionary:
 	var row: Array=REFERENCE.get(id,[])
 	if row.is_empty():return {}

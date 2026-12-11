@@ -1008,6 +1008,11 @@ func _show_material_details(id: String) -> void:
 	_compact_stat(properties,"Cost","$"+str(info.cost_per_m3)+"/m³","Workshop material price per cubic metre.")
 	_compact_stat(properties,"Friction",_display_number(M.friction(id)),"Coefficient of friction; higher means more resistance to sliding.")
 	_compact_stat(properties,"Rebound",_display_number(M.restitution(id)),"Approximate fraction of impact speed retained after a hard floor impact.")
+	var magnetism:=M.magnetic_profile(id)
+	var magnetic:=_inspector_section(properties,"Magnetism","material.magnetic","structural",false)
+	_compact_stat(magnetic,"Rel. permeability",_display_number(float(magnetism.permeability)),"Representative low-field permeability; determines induced dipole attraction.")
+	if float(magnetism.saturation)>0.0:_compact_stat(magnetic,"Saturation",_quantity(float(magnetism.saturation),"T"),"Limits the induced magnetic moment.")
+	if float(magnetism.remanence)>0.0:_compact_stat(magnetic,"Remanence",_quantity(float(magnetism.remanence),"T"),"Permanent field aligned to local Y; rotate the block to reverse its poles.")
 	var reference:=M.representative_properties(id)
 	if reference.is_empty():return
 	var header:=_inspector_section(inspector,"Reference only","material.reference","other",false)
@@ -1023,7 +1028,7 @@ func _show_material_details(id: String) -> void:
 func _quantity(value: float,unit: String) -> String:
 	if not is_finite(value):return "Unavailable"
 	if value==0.0:return "0"+(" "+unit if not unit.is_empty() else "")
-	if unit in ["A","V","W","F","H","Ω","g","m","N","N·m","Pa","S/m","Ω·m","J/kg·K","W/m·K","Hz"]:
+	if unit in ["A","V","W","F","H","Ω","g","m","N","N·m","Pa","S/m","Ω·m","J/kg·K","W/m·K","Hz","T"]:
 		for pair in [["T",1e12],["G",1e9],["M",1e6],["k",1e3],["",1.0],["m",1e-3],["µ",1e-6],["n",1e-9],["p",1e-12],["f",1e-15],["a",1e-18]]:
 			if absf(value)>=float(pair[1]):
 				return _display_number(value/float(pair[1]))+" "+str(pair[0])+unit
@@ -1988,8 +1993,8 @@ func _update_readout() -> void:
 	var lines: PackedStringArray=[]
 	var source: Dictionary=last_snapshot.get("inputs",{}).get(selection[0],{}).get("state",{})
 	if source.has("source_voltage"):lines.append("Output setting: "+_quantity(float(source.source_voltage),"V"))
-	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
-	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
+	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","magnetic_force":"N","external_field":"T","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
+	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","magnetic_force":"Magnetic force","external_field":"External field","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
 	for key in units:

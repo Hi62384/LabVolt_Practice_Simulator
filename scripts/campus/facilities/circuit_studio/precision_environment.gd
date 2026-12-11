@@ -7,6 +7,7 @@ extends RefCounted
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+const Magnetics=preload("res://scripts/campus/facilities/circuit_studio/precision_magnetics.gd")
 const ROUND=["hinge","shaft","bearing","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","generator","coil","solenoid","magnet","magnetic_core","commutator"]
 const CONTACT_EPS:=0.00002
 # Suppress tiny settling impacts, not real material-dependent rebounds.
@@ -28,6 +29,9 @@ var _complex_bodies: Array=[]
 var _fast_kernel: RefCounted
 var _spatial_component_count:=0
 var _simple_awake:=true
+var magnetics:=Magnetics.new()
+var magnetic_loads: Dictionary={}
+var magnetic_signals: Dictionary={}
 
 func release_native() -> void:
 	if is_instance_valid(_fast_kernel):_fast_kernel.call("Release")
@@ -42,6 +46,8 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	release_native()
 	blueprint=design
 	mechanism=runtime
+	magnetics.configure(design)
+	magnetic_loads.clear();magnetic_signals.clear()
 	parts.clear();bodies.clear();body_for.clear();_previous_angles.clear();_owners.clear();_joint_sources.clear();_simple_bodies.clear();_complex_bodies.clear()
 	_spatial_component_count=0
 	_simple_awake=true
@@ -196,6 +202,7 @@ func advance(delta: float) -> void:
 	var remaining:=minf(delta,0.1)
 	while remaining>1e-9:
 		var dt:=minf(remaining,MAX_CONTACT_STEP)
+		_apply_magnetic_forces(poses,dt)
 		var substep_changed:=_step_simple_bodies(dt)
 		for body in _complex_bodies:
 			var before: Vector3=body.offset
@@ -220,6 +227,34 @@ func advance(delta: float) -> void:
 			piece.position=P.encode(pose.origin);piece.rotation=P.encode(pose.basis.get_euler()*180.0/PI)
 			actual.append(piece)
 		mechanism.update_spatial_parts(actual)
+
+func _apply_magnetic_forces(poses: Dictionary,dt: float) -> void:
+	if magnetics.sources.is_empty():return
+	var actual: Dictionary={}
+	for target in magnetics.targets:
+		actual[target.id]=world_pose(target.id,poses[target.id])
+	magnetic_loads=magnetics.forces(actual,magnetic_signals,body_for,_owners)
+	var touched: Dictionary={}
+	for id in magnetic_loads:
+		var body_index: int=body_for[id]
+		var body: Dictionary=bodies[body_index]
+		var force: Vector3=magnetic_loads[id].force
+		var torque: Vector3=magnetic_loads[id].torque
+		var point: Vector3=actual[id].origin
+		var owner:=str(_owners.get(id,""))
+		if not owner.is_empty():
+			var rotor: Transform3D=world_pose(owner,poses[owner])
+			mechanism.apply_impulse(owner,rotor.basis.y.dot((point-rotor.origin).cross(force)+torque)*dt)
+		if body.fixed:continue
+		body.velocity+=force*dt/float(body.mass)
+		body.yaw_velocity+=((point-(body.center+body.offset)).cross(force)+torque).y*dt/float(body.yaw_inertia)
+		touched[body_index]=true
+	for index in touched:
+		var body: Dictionary=bodies[index]
+		var velocity: Vector3=body.velocity
+		body.velocity=velocity.limit_length(50.0)
+		body.yaw_velocity=clampf(float(body.yaw_velocity),-40.0,40.0)
+		_sync_simple_body(body)
 
 func _step_simple_bodies(dt: float) -> bool:
 	if _simple_bodies.is_empty() or not _simple_awake:return false

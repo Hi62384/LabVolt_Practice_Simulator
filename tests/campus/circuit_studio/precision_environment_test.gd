@@ -51,6 +51,32 @@ func run() -> void:
 		for step in 25:runtime.advance(.01)
 		check(P.center(runtime.snapshot().parts[0]).x>.005,"Grab applies force to attached free body")
 		check(runtime.set_input(input.id,{"grab_release":true}),"Release physical grab")
+	# Actual external forces, not just the magnetism label.
+	var magnetic_fixture:=P.empty("Bulk magnet attraction")
+	var permanent:=P.block("permanent_magnet",Vector3(0,.2,0),Vector3(.02,.02,.02))
+	var attracted:=P.block("iron",Vector3(0,.25,0),Vector3(.02,.02,.02))
+	magnetic_fixture.parts=[permanent,attracted];magnetic_fixture.simulation={"fixed":true,"gravity":0.0};magnetic_fixture=P.with_contacts(magnetic_fixture)
+	check(runtime.configure(magnetic_fixture).is_empty(),"Configure general magnetic material fixture")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)<0.0 and float(runtime.snapshot().measurements[attracted.id].magnetic_force)>0.0,"Permanent magnet attracts iron through the body solver")
+	magnetic_fixture.parts[1].material="hardwood"
+	check(runtime.configure(magnetic_fixture).is_empty(),"Replace magnetic material with wood")
+	runtime.advance(.008)
+	check(runtime._bodies[1].velocity==Vector3.ZERO,"Nonmagnetic wood is not pulled by a permanent magnet")
+	magnetic_fixture.parts[1].material="permanent_magnet"
+	check(runtime.configure(magnetic_fixture).is_empty(),"Configure two aligned permanent magnets")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)<0.0,"Opposite facing poles attract")
+	magnetic_fixture.parts[1].rotation=[180,0,0]
+	check(runtime.configure(magnetic_fixture).is_empty(),"Reverse one permanent magnet")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)>0.0,"Like facing poles repel")
+	magnetic_fixture.parts[1].rotation=[0,0,0]
+	magnetic_fixture.simulation.fixed=false
+	check(runtime.configure(magnetic_fixture).is_empty(),"Both magnets free")
+	runtime.advance(.008)
+	var total_velocity: Vector3=runtime._bodies[0].velocity+runtime._bodies[1].velocity
+	check(total_velocity.length()<.000001,"Magnetic pair conserves linear momentum")
 	var pinion:=M.component("spur_gear",Vector3(0,.2,0));pinion.parameters.teeth=12;pinion=M.normalize(pinion)
 	var gear:=M.component("spur_gear",Vector3(.036,.2,0))
 	var draft:=P.empty("Loose gear")
