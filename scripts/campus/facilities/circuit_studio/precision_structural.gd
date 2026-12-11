@@ -301,7 +301,10 @@ func _advance_solid(record: Dictionary,env: RefCounted,poses: Dictionary,members
 
 func _store_solid(record: Dictionary,offsets: PackedVector3Array) -> bool:
 	if offsets.size()!=Solid.NODES:return false
-	if not offsets.any(func(v):return v.length()>=MIN_VISIBLE):return false
+	var visible:=false
+	for offset in offsets:
+		if offset.length()>=MIN_VISIBLE:visible=true;break
+	if not visible:return false
 	var values: Array=[]
 	# Compact JSON arrays; quantize only the public geometry, never stress.
 	for offset in offsets:values.append(P.encode(offset.snapped(Vector3.ONE*.0000001)))
