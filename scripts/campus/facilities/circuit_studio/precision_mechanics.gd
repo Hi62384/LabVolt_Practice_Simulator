@@ -1426,7 +1426,7 @@ func _restore_group_states(group: Dictionary) -> void:
 ## engagement), never a reset-to-zero or a free energy increase.
 ## Remove the failed support from the runtime topology. Preserve phase and
 ## angular momentum when recompiling payload inertia and transmission groups.
-func fracture_attachment(a: String,b: String,detached: Array,posed: Dictionary) -> bool:
+func fracture_attachment(a: String,b: String,detached: Array,posed: Dictionary,supports: Array=[]) -> bool:
 	var previous_owners: Dictionary={}
 	for id in detached:previous_owners[id]=rotor_owner(id)
 	# A branch that itself contains an external rotor's moving mechanism
@@ -1437,7 +1437,8 @@ func fracture_attachment(a: String,b: String,detached: Array,posed: Dictionary) 
 		if not owner.is_empty() and owner not in detached and parts[id].type not in ["structural_block","physical_input","electrical"]:return false
 	_sync_fast_states()
 	var rates:=_capture_transmission_rates()
-	var cut:=func(edge):return (edge.a==a and edge.b==b) or (edge.a==b and edge.b==a)
+	var mounting:=supports if not supports.is_empty() else [a]
+	var cut:=func(edge):return (edge.a in mounting and edge.b==b) or (edge.a==b and edge.b in mounting)
 	blueprint.attachments=blueprint.attachments.filter(func(edge):return not cut.call(edge))
 	blueprint.joints=blueprint.get("joints",[]).filter(func(edge):return not cut.call(edge))
 	for id in detached:

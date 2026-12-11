@@ -137,6 +137,16 @@ static func magnetic_profile(id: String) -> Dictionary:
 		"permanent_magnet":return {"permeability":1.05,"saturation":1.3,"remanence":1.2}
 		_:return {"permeability":1.0,"saturation":0.0,"remanence":0.0}
 
+## Approximate isotropic Poisson ratio used by the tetrahedral solid solver.
+static func poisson_ratio(id: String) -> float:
+	match id:
+		"rubber","silicone":return .45
+		"foam","cork":return .15
+		"glass","concrete","ceramic","ferrite":return .22
+		"softwood","hardwood","plywood","mdf","particleboard","bamboo":return .3
+		"abs","pvc","acrylic","polycarbonate","nylon","polyethylene","polypropylene","ptfe":return .37
+		_:return .3
+
 static func engineering_reference(id: String) -> Dictionary:
 	var row: Array=REFERENCE.get(id,[])
 	if row.is_empty():return {}

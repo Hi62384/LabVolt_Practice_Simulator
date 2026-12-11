@@ -3,6 +3,7 @@ extends RefCounted
 ## its centerline follows a cubic cantilever curve, and axial extension
 ## follows the same strain used by the material solver.
 const SEGMENTS:=12
+const Solid=preload("res://scripts/campus/facilities/circuit_studio/precision_solid_fem.gd")
 
 static func direction(data: Dictionary) -> Vector3:
 	var n:=Vector3.ZERO
@@ -38,7 +39,48 @@ static func sections(size: Vector3,data: Dictionary) -> Array:
 		out.append({"pose":Transform3D(basis,(a.origin+b.origin)*.5),"half":d*.5})
 	return out
 
+static func solid_points(size: Vector3,data: Dictionary) -> PackedVector3Array:
+	var points:=Solid.grid_points(size)
+	var offsets: Array=data.get("nodes",[])
+	if offsets.size()!=points.size():return points
+	for i in points.size():
+		var u: Array=offsets[i]
+		points[i]+=Vector3(float(u[0]),float(u[1]),float(u[2]))
+	return points
+
+static func solid_offset(size: Vector3,data: Dictionary,point: Vector3) -> Vector3:
+	var t: Vector3=((point/size+Vector3.ONE*.5)*float(Solid.CELLS)).clamp(Vector3.ZERO,Vector3.ONE*float(Solid.CELLS))
+	var cell:=Vector3i(mini(Solid.CELLS-1,floori(t.x)),mini(Solid.CELLS-1,floori(t.y)),mini(Solid.CELLS-1,floori(t.z)))
+	t-=Vector3(cell)
+	var out:=Vector3.ZERO
+	for bit in 8:
+		var id:=Solid.index(cell.x+(bit&1),cell.y+((bit>>1)&1),cell.z+((bit>>2)&1))
+		var raw: Array=data.nodes[id]
+		var weight: float=(t.x if bit&1 else 1.0-t.x)*(t.y if bit&2 else 1.0-t.y)*(t.z if bit&4 else 1.0-t.z)
+		out+=Vector3(float(raw[0]),float(raw[1]),float(raw[2]))*weight
+	return out
+
+static func _solid_mesh(size: Vector3,data: Dictionary) -> ArrayMesh:
+	var points:=solid_points(size,data)
+	var surface:=SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_smooth_group(-1)
+	for axis in 3:
+		var u:=(axis+1)%3;var v:=(axis+2)%3
+		for side in [0,Solid.CELLS]:
+			for i in Solid.CELLS:
+				for j in Solid.CELLS:
+					var face:=PackedVector3Array()
+					for corner in [[0,0],[1,0],[1,1],[0,1]]:
+						var grid:=Vector3i.ZERO;grid[axis]=side;grid[u]=i+corner[0];grid[v]=j+corner[1]
+						face.append(points[Solid.index(grid.x,grid.y,grid.z)])
+					# Godot front faces wind clockwise viewed from outside.
+					_quad(surface,face[0],face[1],face[2],face[3],side!=0)
+	surface.generate_normals()
+	return surface.commit()
+
 static func mesh(size: Vector3,data: Dictionary) -> ArrayMesh:
+	if data.get("mode","")=="solid":return _solid_mesh(size,data)
 	var axis:=int(data.axis)
 	var u:=(axis+1)%3
 	var v:=(axis+2)%3

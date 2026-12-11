@@ -1013,6 +1013,7 @@ func _show_material_details(id: String) -> void:
 	_compact_stat(magnetic,"Rel. permeability",_display_number(float(magnetism.permeability)),"Representative low-field permeability; determines induced dipole attraction.")
 	if float(magnetism.saturation)>0.0:_compact_stat(magnetic,"Saturation",_quantity(float(magnetism.saturation),"T"),"Limits the induced magnetic moment.")
 	if float(magnetism.remanence)>0.0:_compact_stat(magnetic,"Remanence",_quantity(float(magnetism.remanence),"T"),"Permanent field aligned to local Y; rotate the block to reverse its poles.")
+	_compact_stat(properties,"Poisson ratio",_display_number(M.poisson_ratio(id)),"Approximate lateral strain response used by the solid-element stiffness matrix.")
 	var reference:=M.representative_properties(id)
 	if reference.is_empty():return
 	properties.tooltip_text="Representative generic-grade properties used by the reduced-order material simulation."
@@ -1022,7 +1023,7 @@ func _show_material_details(id: String) -> void:
 		for name in reference:
 			var item: Dictionary=reference[name]
 			if item.category!=category:continue
-			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+("\nUsed for end-supported beam stress, elastic/plastic deformation and failure; multiply supported plate/continuum fracture is not simulated." if category=="mechanical" else "\nApproximate bulk model. Wire opposite local X faces for current; heat transfers across attached surfaces in an active electrical simulation."))
+			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+("\nUsed by the beam and 3D solid-element stress, deformation and support-failure models. Generic isotropic small-strain properties." if category=="mechanical" else "\nApproximate bulk model. Wire opposite local X faces for current; heat transfers across attached surfaces in an active electrical simulation."))
 
 func _quantity(value: float,unit: String) -> String:
 	if not is_finite(value):return "Unavailable"

@@ -8,6 +8,9 @@ const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechan
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Deform=preload("res://scripts/campus/facilities/circuit_studio/precision_deformation.gd")
 const MIN_VISIBLE:=.000005
+const Solid=preload("res://scripts/campus/facilities/circuit_studio/precision_solid_fem.gd")
+const SOLID_INTERVAL:=.033333333333
+const MAX_SOLVES_PER_STEP:=4
 var records: Array=[]
 var active_bodies: Dictionary={}
 var adjustments: Dictionary={}
@@ -52,34 +55,53 @@ func configure(design: Dictionary,bodies: Array,parts: Dictionary,edges: Array) 
 			var parent:=str(parents[id])
 			if parent.is_empty() or part.type!="structural_block":continue
 			var size:=P.dimensions(part)
-			var edge: Dictionary=links[pair_key(id,parent)]
-			if not edge.has("a_face"):
-				edge=P.face_contact(part,parts[parent])
+			# Removing the member separates true downstream loads from all
+			# alternate support paths. In a loop, every neighbor still
+			# reachable from the anchored root is an independent support.
+			var reachable: Dictionary={root:true}
+			var queue: Array=[root]
+			var cursor_reach:=0
+			while cursor_reach<queue.size():
+				var current: String=queue[cursor_reach];cursor_reach+=1
+				for other in neighbors[current]:
+					if other==id or reachable.has(other):continue
+					reachable[other]=true;queue.append(other)
+			var support_ids: Array=[]
+			var support_faces: Array=[]
+			var supported: Dictionary={}
+			for other in neighbors[id]:
+				if not reachable.has(other):continue
+				var edge: Dictionary=links[pair_key(id,other)]
+				if not edge.has("a_face"):edge=P.face_contact(part,parts[other])
 				if edge.is_empty():continue
-			var face:=int(edge.a_face if edge.a==id else edge.b_face)
+				var face:=int(edge.a_face if edge.a==id else edge.b_face)
+				support_ids.append(other);supported[other]=true
+				var local:=P.pose(part).affine_inverse()*P.pose(parts[other])
+				var bounds: AABB=local*AABB(-P.dimensions(parts[other])*.5,P.dimensions(parts[other]))
+				support_faces.append({"face":face,"low":bounds.position,"high":bounds.end})
+			if support_ids.is_empty():continue
+			# Only one support with a genuine slender span needs the faster
+			# closed-form beam. All other supported solid shapes use 3D FEM.
+			var face:=int(support_faces[0].face)
 			var axis:=int(face/2)
-			# Only a clear end mounting qualifies as a cantilever. Plates
-			# supported on several sides need a plate/FE solver instead.
-			if size[axis]<1.5*maxf(size[(axis+1)%3],size[(axis+2)%3]):continue
+			var beam:=support_ids.size()==1 and size[axis]>=1.5*maxf(size[(axis+1)%3],size[(axis+2)%3])
 			var branch: Array=[id]
 			var visited: Dictionary={id:true}
 			var at:=0
-			var redundant:=false
 			while at<branch.size():
 				var member: String=branch[at];at+=1
 				for other in neighbors[member]:
-					if member==id and other==parent:continue
-					if other==parent:redundant=true;break
-					if not visited.has(other):visited[other]=true;branch.append(other)
-				if redundant:break
-			if redundant:continue
+					if reachable.has(other) or visited.has(other):continue
+					visited[other]=true;branch.append(other)
+			# A free block already supported directly on the floor needs no
+			# cantilever solver merely because a neighbouring foot exists.
 			var material:=str(part.material)
 			var modulus:=Materials.property_value(material,"Stiffness")
 			var tension:=Materials.property_value(material,"Tensile strength")
 			if modulus<=0.0 or tension<=0.0:continue
 			var yield_strength:=Materials.property_value(material,"Yield strength")
 			var compression:=Materials.property_value(material,"Crushing strength",yield_strength if yield_strength>0.0 else tension)
-			records.append({"id":id,"parent":parent,"branch":branch,"axis":axis,"sign":-1.0 if face%2==1 else 1.0,"size":size,"modulus":modulus,"tension":tension,"compression":compression,"yield_strength":yield_strength,"plastic":Vector3.ZERO,"plastic_extension":0.0,"failed":false})
+			records.append({"id":id,"parent":support_ids[0],"supports":support_ids,"support_faces":support_faces,"branch":branch,"axis":axis,"sign":-1.0 if face%2==1 else 1.0,"size":size,"modulus":modulus,"tension":tension,"compression":compression,"yield_strength":yield_strength,"poisson":Materials.poisson_ratio(material),"mode":"beam" if beam else "solid","plastic":Vector3.ZERO,"plastic_extension":0.0,"solid_plastic":PackedVector3Array(),"solid_solver":null,"solid_result":{},"solid_elapsed":SOLID_INTERVAL,"failed":false})
 			active_bodies[index]=true
 
 ## Loads use local coordinates from the fixed end, with their actual lever arm.
@@ -131,10 +153,12 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 	if records.is_empty():return
 	var gravity:=float(env.blueprint.get("simulation",{}).get("gravity",9.81))
 	var grounded: Dictionary={}
+	var solve_budget:=MAX_SOLVES_PER_STEP
 	for record in records:
 		var id: String=record.id
 		if record.failed:
-			_store_shape(record,record.plastic,float(record.plastic_extension))
+			if record.mode=="solid":_store_solid(record,record.solid_plastic)
+			else:_store_shape(record,record.plastic,float(record.plastic_extension))
 			continue
 		var index: int=env.body_for[id]
 		if env.body_for[record.parent]!=index:continue
@@ -166,6 +190,19 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 				torque+=source[member].get("torque",Vector3.ZERO)
 			if f.length_squared()<1e-20 and torque.length_squared()<1e-20:continue
 			loads.append({"force":inverse*f,"arm":inverse*(member_pose.origin-root),"torque":inverse*torque})
+		if record.mode=="solid":
+			var gravity_density: Vector3=inverse*(Vector3.DOWN*gravity*float(Materials.info(str(env.parts[id].material)).density)) if grounded[index] and not supported_elsewhere else Vector3.ZERO
+			var solid_loads: Array=[]
+			for member in members:
+				var local_pose: Transform3D=beam_pose.affine_inverse()*env.world_pose(member,poses[member])
+				var f:=Vector3.DOWN*(M.mass(env.parts[member])*gravity if member!=id and grounded[index] and not supported_elsewhere else 0.0)
+				var torque:=Vector3.ZERO
+				for source in [env.grab_loads,env.magnetic_loads]:
+					if source.has(member):f+=source[member].force;torque+=source[member].get("torque",Vector3.ZERO)
+				if f.length_squared()>1e-20 or torque.length_squared()>1e-20:solid_loads.append({"point":local_pose.origin,"force":inverse*f,"torque":inverse*torque})
+			var computed:=_advance_solid(record,env,poses,members,beam_pose,body,gravity_density,solid_loads,dt,solve_budget>0)
+			if computed:solve_budget-=1
+			continue
 		var result:=response(size,int(record.axis),float(record.sign),float(record.modulus),loads)
 		var stress:=float(result.equivalent)
 		var ultimate:=maxf(float(result.tension)/float(record.tension),float(result.compression)/float(record.compression))
@@ -204,6 +241,73 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 			var after:=Deform.frame(size,data,t)
 			var delta:=beam_pose*after*before.affine_inverse()*beam_pose.affine_inverse()
 			adjustments[member]=bt.affine_inverse()*delta*bt*adjustments.get(member,Transform3D.IDENTITY)
+
+func _advance_solid(record: Dictionary,env: RefCounted,poses: Dictionary,members: Array,beam_pose: Transform3D,body: Dictionary,gravity_density: Vector3,loads: Array,dt: float,budget: bool) -> bool:
+	var solved:=false
+	record.solid_elapsed=float(record.solid_elapsed)+dt
+	var id: String=record.id
+	var size: Vector3=record.size
+	var zero_load:=gravity_density.length_squared()<1e-20 and loads.is_empty()
+	if zero_load:
+		var empty:=PackedVector3Array();empty.resize(Solid.NODES)
+		record.solid_result={"displacements":empty,"equivalent":0.0,"tension":0.0,"compression":0.0,"shear":0.0,"strain":0.0}
+	elif budget and float(record.solid_elapsed)>=SOLID_INTERVAL:
+		record.solid_elapsed=0.0
+		if record.solid_solver==null:
+			var solver:=Solid.new()
+			if not solver.configure(size,float(record.poisson),record.support_faces):return false
+			record.solid_solver=solver
+		record.solid_result=record.solid_solver.solve(float(record.modulus),gravity_density,loads)
+		solved=true
+	var result: Dictionary=record.solid_result
+	if result.is_empty():return solved
+	var stress:=float(result.equivalent)
+	var ultimate:=maxf(float(result.tension)/float(record.tension),float(result.compression)/float(record.compression))
+	ultimate=maxf(ultimate,float(result.shear)/maxf(1.0,minf(float(record.tension),float(record.compression))*.58))
+	var yield_strength:=float(record.yield_strength)
+	var yielded:=yield_strength>0.0 and stress>yield_strength
+	var plastic: PackedVector3Array=record.solid_plastic
+	if plastic.size()!=Solid.NODES:plastic.resize(Solid.NODES)
+	var offsets:=PackedVector3Array()
+	var limit:=maxf(.00001,minf(size.x,minf(size.y,size.z))*.2)
+	var deflection:=0.0
+	for i in Solid.NODES:
+		var elastic: Vector3=result.displacements[i]
+		if yielded and ultimate<1.0:
+			plastic[i]=(plastic[i]+elastic*clampf((stress/yield_strength-1.0)*dt*4.0,0.0,.2)).limit_length(limit)
+		var displacement: Vector3=(elastic+plastic[i]).limit_length(limit)
+		offsets.append(displacement);deflection=maxf(deflection,displacement.length())
+	record.solid_plastic=plastic
+	readings[id]={"stress_pa":stress,"strain":float(result.strain),"deflection":deflection,"structural_health":clampf(1.0-maxf(0.0,ultimate-.75)*4.0,0.0,1.0),"yielded":yielded,"structural_failed":false,"structural_model":"solid"}
+	if ultimate>=1.0:
+		if env.fracture_branch(record,members,poses):
+			record.failed=true
+			readings[id].structural_failed=true;readings[id].structural_health=0.0
+			readings[id].warning="Structural failure · solid strength exceeded"
+			_store_solid(record,plastic)
+			return solved
+		readings[id].warning="Structural limit exceeded; constrained branch cannot separate"
+	elif yielded:readings[id].warning="Yield strength exceeded · permanent set"
+	if not _store_solid(record,offsets):return solved
+	var data: Dictionary=deformations[id]
+	var bt: Transform3D=env.body_transform(body)
+	for member in members:
+		if member==id:continue
+		var local: Vector3=beam_pose.affine_inverse()*env.world_pose(member,poses[member]).origin
+		var shift:=beam_pose.basis*Deform.solid_offset(size,data,local)
+		adjustments[member]=Transform3D(Basis.IDENTITY,bt.basis.inverse()*shift)*adjustments.get(member,Transform3D.IDENTITY)
+	return solved
+
+func _store_solid(record: Dictionary,offsets: PackedVector3Array) -> bool:
+	if offsets.size()!=Solid.NODES:return false
+	if not offsets.any(func(v):return v.length()>=MIN_VISIBLE):return false
+	var values: Array=[]
+	# Compact JSON arrays; quantize only the public geometry, never stress.
+	for offset in offsets:values.append(P.encode(offset.snapped(Vector3.ONE*.0000001)))
+	var data: Dictionary={"mode":"solid","nodes":values}
+	deformations[record.id]=data
+	if readings.has(record.id):readings[record.id].deformation=data
+	return true
 
 func _store_shape(record: Dictionary,bend: Vector3,extension: float) -> bool:
 	if bend.length()<MIN_VISIBLE and absf(extension)<MIN_VISIBLE:return false

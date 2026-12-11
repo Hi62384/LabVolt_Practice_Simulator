@@ -111,6 +111,23 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 	var kind:=str(part.type)
 	var result: Array=[]
 	if part.has("deformation") and kind=="structural_block":
+		if part.deformation.get("mode","")=="solid":
+			var points:=Deform.solid_points(d,part.deformation)
+			if not detailed:
+				var low:=Vector3(INF,INF,INF);var high:=-low
+				for point in points:low=low.min(point);high=high.max(point)
+				result.append({"center":t*((low+high)*.5),"basis":t.basis,"half":(high-low)*.5,"round":false})
+				return result
+			for z in Deform.Solid.CELLS:
+				for y in Deform.Solid.CELLS:
+					for x in Deform.Solid.CELLS:
+						var vertices: Array[Vector3]=[]
+						for i in Deform.Solid.cell_indices(x,y,z):vertices.append(points[i])
+						var hull:=Collision._hull(vertices)
+						if hull.is_empty():continue
+						hull.center=t*hull.center;hull.basis=t.basis
+						result.append(hull)
+			return result
 		for section in Deform.sections(d,part.deformation):
 			var segment: Transform3D=t*section.pose
 			result.append({"center":segment.origin,"basis":segment.basis,"half":section.half,"round":false})

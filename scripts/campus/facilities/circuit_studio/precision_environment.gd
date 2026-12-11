@@ -235,7 +235,7 @@ func fracture_branch(record: Dictionary,members: Array,poses: Dictionary) -> boo
 	var detached: Array=members.filter(func(id):return id in body.members)
 	var remaining: Array=body.members.filter(func(id):return id not in detached)
 	if detached.is_empty() or remaining.is_empty() or body.get("simple",false):return false
-	if not mechanism.fracture_attachment(str(record.parent),str(record.id),detached,poses):return false
+	if not mechanism.fracture_attachment(str(record.parent),str(record.id),detached,poses,record.get("supports",[])):return false
 	var original:=body.duplicate(true)
 	var transform:=body_transform(original)
 	_recenter_body(body,remaining,original,transform)
