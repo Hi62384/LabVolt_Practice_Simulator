@@ -288,7 +288,7 @@ func _apply(peer: int,action: Dictionary) -> void:
 		if not precision_simulators[key].set_input(input_id,values):return
 		var momentary: bool=kind in ["button","io_keypad","xpt2046","io_joystick"] and values.get("pressed",false)==true
 		momentary=momentary or (kind=="io_joystick" and values.get("op","")=="move")
-		if momentary or (values.has("torque") and float(values.torque)!=0.0):
+		if values.has("grab_target") or momentary or (values.has("torque") and float(values.torque)!=0.0):
 			values.erase("revision")
 			precision_holders[hold_id]={"key":key,"id":input_id,"values":values,"expiry":Time.get_ticks_msec()+650}
 		elif values.get("op","")=="release":
@@ -911,7 +911,8 @@ func _physics_process(delta: float) -> void:
 		if now>int(hold.expiry):
 			if precision_simulators.has(hold.key):
 				var release: Dictionary=hold["values"].duplicate(true)
-				if release.has("torque"):release.torque=0.0
+				if release.has("grab_target"):release={"grab_release":true}
+				elif release.has("torque"):release.torque=0.0
 				elif release.get("op","") in ["touch","press","move"]:release={"op":"release"}
 				else:release.pressed=false
 				precision_simulators[hold.key].set_input(hold.id,release)

@@ -12,7 +12,8 @@ public partial class PrecisionEnvironmentKernel : RefCounted
     // runtime is still alive, not from the CLR finalizer after shutdown.
     public void Release() => Dispose();
 
-    private const int ConfigStride = 12;
+    private const int ConfigStride = 13;
+    private const double ReboundThreshold = 0.4;
     private const int StateStride = 15;
     private double[] _config = System.Array.Empty<double>();
     private double[] _state = System.Array.Empty<double>();
@@ -20,7 +21,7 @@ public partial class PrecisionEnvironmentKernel : RefCounted
     private readonly System.Collections.Generic.List<int> _pairs = new();
 
     // Config: fixed, friction, rest bottom, mass center X/Z, bounds center XYZ,
-    // bounds half extent XYZ, yaw friction acceleration per gravity.
+    // bounds half extent XYZ, yaw friction acceleration per gravity, restitution.
     // State: offset XYZ, velocity XYZ, yaw, yaw speed, sleeping, AABB XYZ/size.
     public void Configure(double[] config, double[] state)
     {
@@ -58,8 +59,12 @@ public partial class PrecisionEnvironmentKernel : RefCounted
                 if (_state[s + 1] + _config[c + 2] <= floor)
                 {
                     _state[s + 1] = floor - _config[c + 2];
-                    double normalSpeed = System.Math.Max(gravity * dt, -_state[s + 4]);
-                    _state[s + 4] = 0;
+                    double incoming = System.Math.Max(0.0, -_state[s + 4]);
+                    double outgoing = incoming > ReboundThreshold ? incoming * _config[c + 12] : 0.0;
+                    // The friction budget is proportional to the whole normal
+                    // impulse, including the rebound contribution.
+                    double normalSpeed = System.Math.Max(gravity * dt, incoming + outgoing);
+                    _state[s + 4] = outgoing;
                     double vx = _state[s + 3], vz = _state[s + 5];
                     double speed = System.Math.Sqrt(vx * vx + vz * vz);
                     double deceleration = _config[c + 1] * normalSpeed;
@@ -71,7 +76,7 @@ public partial class PrecisionEnvironmentKernel : RefCounted
                     }
                     double yawDrag = _config[c + 11] * normalSpeed;
                     _state[s + 7] = System.Math.CopySign(System.Math.Max(0.0, System.Math.Abs(_state[s + 7]) - yawDrag), _state[s + 7]);
-                    _state[s + 8] = System.Math.Abs(_state[s + 3]) + System.Math.Abs(_state[s + 5]) + System.Math.Abs(_state[s + 7]) < 1e-9 ? 1.0 : 0.0;
+                    _state[s + 8] = System.Math.Abs(_state[s + 3]) + System.Math.Abs(_state[s + 4]) + System.Math.Abs(_state[s + 5]) + System.Math.Abs(_state[s + 7]) < 1e-9 ? 1.0 : 0.0;
                 }
                 else _state[s + 8] = 0;
             }

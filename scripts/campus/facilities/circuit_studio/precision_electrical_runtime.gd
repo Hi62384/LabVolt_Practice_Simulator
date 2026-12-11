@@ -28,6 +28,12 @@ var _integrated_signals: Dictionary={}
 const Damage=preload("res://scripts/campus/facilities/circuit_studio/precision_damage.gd")
 var damage: Dictionary={}
 var _damage_models: Dictionary={}
+const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
+var _wired_ids: Dictionary={}
+var _electrical_damage_ids: Array=[]
+var _idle_thermal_ids: Array=[]
+var _thermal_contacts: Array=[]
+var _thermal_clock:=0.0
 var _nested_damage: Dictionary={}
 const Flow=preload("res://scripts/campus/facilities/circuit_studio/precision_wire_flow.gd")
 var wire_flow:=Flow.new()
@@ -53,12 +59,16 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	station.portable_slot=true
 	station.board=Electrical.to_board(design,definitions)
 	station.board_epoch=1
+	_wired_ids=Electrical.wired_ids(design)
 	for part in design.get("parts",[]):
 		var model:=Electrical.entry(part,definitions)
 		var rating:=Damage.limits(part,model)
 		if not rating.is_empty():
 			damage[part.id]=Damage.initial()
 			_damage_models[part.id]=rating
+			if part.type=="structural_block" and not _wired_ids.has(part.id):_idle_thermal_ids.append(part.id)
+			else:_electrical_damage_ids.append(part.id)
+	_configure_thermal()
 	_configure_wires()
 	for device in Board.devices(station.board):
 		var relative:=str(device.id).trim_prefix("board/")
@@ -70,6 +80,7 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 		var rating:=Damage.limits(proxy,model)
 		if not rating.is_empty():
 			damage[relative]=Damage.initial();_damage_models[relative]=rating;_nested_damage[relative]=true
+			_electrical_damage_ids.append(relative)
 	var expanded:=Board.expand(station.board)
 	_has_native=expanded.parts.any(func(p):return p.kind=="native_controller")
 	_audio_board={"parts":[],"definitions":{}}
@@ -100,6 +111,7 @@ func close() -> void:
 	_audio_board.clear();_audio_owners.clear()
 	_integrated_signals.clear()
 	damage.clear();_damage_models.clear();_nested_damage.clear()
+	_wired_ids.clear();_electrical_damage_ids.clear();_idle_thermal_ids.clear();_thermal_contacts.clear();_thermal_clock=0.0
 	wire_damage.clear();_wire_ratings.clear();_wire_pairs.clear();_wire_links.clear();_wire_topology.clear()
 	wire_flow=Flow.new()
 
@@ -153,6 +165,10 @@ func has_pending_step() -> bool:
 func _on_committed(dt: float) -> void:
 	_update_wire_damage(dt)
 	_update_damage(dt)
+	_thermal_clock+=dt
+	if _thermal_clock>=.02:
+		_advance_thermal(_thermal_clock)
+		_thermal_clock=0.0
 	_update_signals(dt)
 	for id in signals:
 		if not _integrated_signals.has(id):_integrated_signals[id]={"current":0.0,"voltage":0.0}
@@ -197,6 +213,22 @@ func set_input(id: String,command: Dictionary) -> bool:
 			if not control is Dictionary:return false
 			var issue: String=native_transfer.apply(0,0,{"op":"native_control","id":wanted,"board_epoch":int(station.board_epoch),"controls":control},station)
 			if not issue.is_empty():error=issue;return false
+			return true
+		if command.has("source_voltage"):
+			if kind!="portable_source":return false
+			var source=preload("res://scripts/electronics/portable_sources.gd")
+			if not source._adjustable(model):return false
+			var requested: Variant=command.source_voltage
+			if not (requested is float or requested is int) or not is_finite(float(requested)):return false
+			var low: float=source._minimum(model)
+			var high: float=source._maximum(model)
+			var increment: float=(high-low)/maxf(1.0,float(model.get("steps",60)))
+			var accepted:=clampf(float(requested),low,high)
+			if increment>0.0:accepted=clampf(low+snappedf(accepted-low,increment),low,high)
+			var controls: Dictionary=station.board.controls.get(wanted,{}).duplicate(true)
+			controls.source_voltage=accepted
+			station.board.controls[wanted]=controls
+			station.revision+=1
 			return true
 		if command.has("setting"):
 			if kind not in ["pot","variable_resistor","variable_cap","variable_inductor","photoresistor","photodiode","solar_panel"]:return false
@@ -258,6 +290,7 @@ func input_states() -> Dictionary:
 		if kind in ["button","toggle"] and not state.has("pressed"):state.pressed=false
 		if manual in ["pot10k","photodiode","photoresistor","solar_panel"] and not state.has("setting"):state.setting=.5 if manual=="pot10k" else .65
 		if kind in ["variable_resistor","variable_cap","variable_inductor"] and not state.has("setting"):state.setting=preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(model)
+		if kind=="portable_source" and not state.has("source_voltage"):state.source_voltage=preload("res://scripts/electronics/portable_sources.gd")._peak(model,state)
 		out[str(device.id).trim_prefix("board/")]={"name":str(model.get("name",part.type)),"kind":kind,"state":state,"schema":Electrical.input_schema({"type":"electrical","parameters":{"catalog_id":str(part.type)}})}
 	return out
 
@@ -300,6 +333,55 @@ func _update_wire_damage(dt: float) -> void:
 		wire_damage[id].current=current;wire_damage[id].current_valid=valid
 		if wire_damage[id].failed:station.failed_wire_pairs[_wire_pairs[id]]=true
 
+## Lumped thermal conduction through verified face attachments. Only links
+## involving a structural block are added; no implicit electrical short.
+## Two half-thickness resistances and the overlapping face area are used.
+func _configure_thermal() -> void:
+	var parts: Dictionary={}
+	for part in design.get("parts",[]):parts[part.id]=part
+	for edge in design.get("attachments",[]):
+		var a: Dictionary=parts.get(edge.a,{})
+		var b: Dictionary=parts.get(edge.b,{})
+		if a.is_empty() or b.is_empty() or not damage.has(edge.a) or not damage.has(edge.b):continue
+		if a.type!="structural_block" and b.type!="structural_block":continue
+		var ka:=Materials.property_value(str(a.material),"Heat conduction")
+		var kb:=Materials.property_value(str(b.material),"Heat conduction")
+		if ka<=0.0 or kb<=0.0:continue
+		var ax:=clampi(int(edge.a_face)/2,0,2)
+		var bx:=clampi(int(edge.b_face)/2,0,2)
+		var da:=Electrical._vector(a.dimensions)
+		var db:=Electrical._vector(b.dimensions)
+		var ba:=Basis.from_euler(Electrical._vector(a.rotation)*PI/180.0)
+		var bb:=Basis.from_euler(Electrical._vector(b.rotation)*PI/180.0)
+		var offset:=Electrical._vector(b.position)-Electrical._vector(a.position)
+		var area:=1.0
+		for j in 3:
+			if j==ax:continue
+			var half:=0.0
+			for k in 3:half+=absf(ba[j].dot(bb[k]))*db[k]*.5
+			var mid:=offset.dot(ba[j])
+			area*=maxf(0.0,minf(da[j]*.5,mid+half)-maxf(-da[j]*.5,mid-half))
+		if area<=0.0:continue
+		var conductance:=area/maxf(1e-12,da[ax]*.5/ka+db[bx]*.5/kb)
+		_thermal_contacts.append({"a":edge.a,"b":edge.b,"conductance":conductance})
+
+func _advance_thermal(dt: float) -> void:
+	for id in _idle_thermal_ids:
+		if float(damage[id].temperature)>20.000001:
+			damage[id]=Damage.advance(damage[id],_damage_models[id],0.0,0.0,dt)
+	# Pairwise exact exponential exchange conserves energy and avoids
+	# unstable explicit integration for tiny high-conductivity parts.
+	for link in _thermal_contacts:
+		var a: Dictionary=damage[link.a]
+		var b: Dictionary=damage[link.b]
+		var ca:=maxf(.00001,float(_damage_models[link.a].thermal_capacity))
+		var cb:=maxf(.00001,float(_damage_models[link.b].thermal_capacity))
+		var ta:=float(a.temperature)
+		var tb:=float(b.temperature)
+		var energy: float=(ta-tb)*(1.0-exp(-float(link.conductance)*dt*(1.0/ca+1.0/cb)))/(1.0/ca+1.0/cb)
+		a.temperature=ta-energy/ca
+		b.temperature=tb+energy/cb
+
 func _update_damage(dt: float) -> void:
 	if damage.is_empty() or not station.result.get("ok",false):return
 	var currents: Dictionary=station.result.get("i",{})
@@ -308,7 +390,7 @@ func _update_damage(dt: float) -> void:
 	var primitive_by_id: Dictionary={}
 	if not _nested_damage.is_empty():
 		for primitive in station.solved_parts:primitive_by_id[str(primitive.id)]=primitive
-	for id in damage:
+	for id in _electrical_damage_ids:
 		var prefix: String="board/"+str(id)
 		var a:=prefix+"/p0"
 		var b:=prefix+"/p1"
@@ -318,7 +400,7 @@ func _update_damage(dt: float) -> void:
 			a=str(primitive.a);b=str(primitive.b)
 		var valid: bool=voltages.has(a) and voltages.has(b) and islands.get(a,"a")==islands.get(b,"b")
 		var voltage:=float(voltages.get(a,0.0))-float(voltages.get(b,0.0)) if valid else 0.0
-		var current:=float(wire_flow.terminal_current.get(a,currents.get(prefix,0.0))) if not _nested_damage.has(id) else float(currents.get(prefix,0.0))
+		var current:=float(currents.get(prefix,wire_flow.terminal_current.get(a,0.0))) if not _nested_damage.has(id) else float(currents.get(prefix,0.0))
 		damage[id]=Damage.advance(damage[id],_damage_models[id],voltage,current,dt)
 		if float(damage[id].health)<.999:station.component_health[id]=damage[id]
 		if damage[id].failed:station.failed_components[id]=true
@@ -349,7 +431,7 @@ func _measurement(part: Dictionary,expanded: Array,device_states: Dictionary) ->
 	# Pin identity, not the collapsed node, is authoritative for a short.
 	if has_direct:current=direct_current
 	elif wire_flow.terminal_current.has(a):current=float(wire_flow.terminal_current[a])
-	var model:=Electrical.entry(part,definitions)
+	var model:=Electrical.material_model(part) if part.type=="structural_block" else Electrical.entry(part,definitions)
 	var result: Dictionary={"voltage":drop,"current":current,"power":drop*current,"voltage_valid":valid,"brightness":0.0,"kind":str(model.get("kind","")),"rating":str(model.get("rating",""))}
 	if damage.has(part.id):result.merge(damage[part.id],true)
 	if model.get("kind","")=="LED":
@@ -377,7 +459,10 @@ func snapshot() -> Dictionary:
 	var device_states: Dictionary=station.public_device_states()
 	var inputs:=input_states()
 	for part in design.get("parts",[]):
-		if Electrical.is_electrical(part):readings[part.id]=_measurement(part,expanded,device_states)
+		if Electrical.is_electrical(part) or (part.type=="structural_block" and _wired_ids.has(part.id)):
+			readings[part.id]=_measurement(part,expanded,device_states)
+		elif part.type=="structural_block" and damage.has(part.id):
+			readings[part.id]=damage[part.id].duplicate(true)
 	# Visible devices on a custom package retain their full relative identity.
 	# The same public states drive nested 3D displays and direct surface input.
 	for device in Board.devices(station.board):

@@ -207,7 +207,7 @@ static func fields(entry: Dictionary) -> Dictionary:
 		return {"minimum":{"label":"Minimum resistance","unit":"Ω","minimum":0.0,"maximum":1e9,"default":entry.get("minimum",0.0)},"value":{"label":"Maximum resistance","unit":"Ω","minimum":0.01,"maximum":1e9,"default":entry.get("value",10000.0)},"steps":{"label":"Number of steps","unit":"","minimum":1.0,"maximum":100.0,"default":entry.get("steps",20)}}
 	if kind=="LED" and entry.get("led_color_option",false):
 		out.max_voltage={"label":"Maximum voltage","unit":"V","minimum":1.0,"maximum":100.0,"default":entry.get("max_voltage",5.0)}
-		out.brightness={"label":"Maximum light output","unit":"lm","minimum":1.0,"maximum":100.0,"default":entry.get("brightness",1.0)}
+		out.brightness={"label":"Maximum light output","unit":"lm","minimum":1.0,"maximum":10000.0,"default":entry.get("brightness",1.0)}
 		out.rated_current={"label":"Current at full brightness","unit":"A","minimum":.0001,"maximum":100.0,"default":entry.get("rated_current",.02)}
 		out.max_current={"label":"Maximum current","unit":"A","minimum":.0001,"maximum":100.0,"default":entry.get("max_current",.03)}
 		out.power_rating_w={"label":"Maximum power","unit":"W","minimum":.001,"maximum":1000.0,"default":entry.get("power_rating_w",.054)}

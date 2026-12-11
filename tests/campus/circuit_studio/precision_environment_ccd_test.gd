@@ -98,6 +98,27 @@ func run() -> void:
 		reading=runtime.snapshot().measurements[design.parts[0].id]
 		check(float(reading.omega)>100 and float(reading.angle)>TAU,"Clear rotational sweeps preserve real angular velocity and multiple revolutions")
 		runtime.close()
+	# Deterministically sweep a fast moving plunger across a thin obstacle.
+	for reference in [false,true]:
+		var slider_design:=P.empty("Solenoid travel obstruction")
+		var actuator:=M.component("solenoid",Vector3(0,.1,0))
+		var stop:=P.block("steel",Vector3(0,.1255,0),Vector3(.009,.001,.009))
+		slider_design.parts=[actuator,stop];slider_design.simulation={"fixed":true,"gravity":0.0};slider_design=P.with_contacts(slider_design)
+		var slider_runtime:=prepare(slider_design,reference)
+		slider_runtime._environment.capture_before_advance()
+		slider_runtime.mechanical._states[actuator.id].displacement=.012
+		slider_runtime.mechanical._states[actuator.id].velocity=5.0
+		slider_runtime._environment.advance(.008)
+		var state: Dictionary=slider_runtime.snapshot()
+		var extension:=float(state.measurements[actuator.id].displacement)
+		check(extension>.0049 and extension<.0051,"Fast solenoid plunger stops at first thin obstacle: "+str(extension))
+		check(absf(float(state.measurements[actuator.id].velocity))<1e-8,"Stalled actuator loses penetrating velocity")
+		slider_runtime._last_snapshot.clear()
+		slider_runtime._environment.capture_before_advance()
+		slider_runtime.mechanical._states[actuator.id].displacement=0.0
+		slider_runtime._environment.advance(.008)
+		check(absf(slider_runtime.mechanical.linear_position(actuator.id))<1e-8,"Retraction releases a linear contact")
+		slider_runtime.close()
 	print("PRECISION_ENVIRONMENT_CCD_WALL_MS ",Time.get_ticks_msec()-start)
 	if errors.is_empty():print("PRECISION_ENVIRONMENT_CCD_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_CCD_FAIL ",checks," ",errors)

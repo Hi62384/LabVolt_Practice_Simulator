@@ -63,7 +63,12 @@ func _run() -> void:
 	for value in [0.0,0.0000003,0.000000000001,0.031234567]:
 		var formatted: String=editor._rounded(value)
 		check(formatted.is_valid_float() and (value==0.0 or float(formatted)>0.0),"small physical value remains numeric and nonzero: "+formatted)
-	check(absf(float(editor._rounded(0.0000003))-0.0000003)<1e-12,"scientific display preserves miniature component volume")
+	check(absf(float(editor._rounded(0.0000003))-0.0000003)<1e-12,"decimal display preserves miniature component volume")
+	check(editor._quantity(.0004193,"A")=="419.3 µA","tiny currents use SI microamperes")
+	check(editor._quantity(1e-9,"m³")=="1 mm³","volume uses cubed SI prefix")
+	check(editor._quantity(.000001,"m²")=="1 mm²","surface uses squared SI prefix")
+	check(editor._quantity(.00042,"kg")=="420 mg","small masses use SI milligrams")
+	check(editor._quantity(-.0000000001776,"A")=="-177.6 pA","negative small readings preserve sign and resolution")
 	for i in 3:await process_frame
 	check(editor.placement_bar.size.y<64.0 and editor.view.size.y>=120.0 and editor.view.viewport.get_instance_id()==persistent_viewport,"placement scale remains a compact row without consuming the viewport")
 	# Placement material details used to pin the inspector at its minimum.
@@ -134,10 +139,13 @@ func _run() -> void:
 	var inspector_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
 	check(inspector_scroll!=null and inspector_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"inspector never requires horizontal scrolling")
 	editor._numeric_text("dimensions",1,"200")
-	check(P.dimensions(editor.blueprint.parts[1]).y<.1001,"obstructed inspector resize stays at contact")
+	check(absf(P.dimensions(editor.blueprint.parts[1]).y-.2)<.0001,"height edit grows away from supporting surface")
 	check(absf(float(editor.numeric_fields["dimensions1"].control.text)-P.dimensions(editor.blueprint.parts[1]).y*1000.0)<.01,"numeric display matches applied geometry")
 	check(editor.invalid_fields.is_empty(),"clamped geometry is not a stale invalid text field")
 	check(editor.view.nodes[base.id].get_instance_id()==first_id,"unaffected render node persists")
+	var tabs:=editor.inspector.find_child("ComponentInspectorTabs",true,false) as TabContainer
+	check(tabs!=null,"Selected component inspector uses separate tabs")
+	if tabs!=null:tabs.current_tab=1;await process_frame
 	var picker_button:=_find_button(editor.inspector,"Change material…")
 	check(is_instance_valid(picker_button),"material picker is visible in actual inspector")
 	if is_instance_valid(picker_button):
@@ -210,6 +218,19 @@ func _run() -> void:
 	cancel.position=motion.position
 	v._gui_input(cancel)
 	check(editor.blueprint==before and not v.dragging,"right click cancels preview without mutation")
+	# Exercise modifier release at the exact same pointer. The last valid
+	# surface-snapped pose is deliberately separated from the original pose.
+	v.start=editor.blueprint.duplicate(true)
+	v.move_reference=v.start.duplicate(true)
+	v.move_mode=1
+	v.move_pointer=Vector2(100,100)
+	v.drag_camera_basis=v.camera.global_basis
+	v.handle={}
+	v.proposed=v._moved(Vector3(0,.05,0),v.start)
+	var held_center:=P.center(v._part(second.id,v.proposed))
+	v._drag_proposal(Vector2(100,100),false,false)
+	check(P.center(v._part(second.id,v.proposed)).distance_to(held_center)<.000001,"Releasing Shift preserves the last surface-snapped pose")
+	v.cancel_action()
 	editor.queue_free()
 	await process_frame
 	if failures.is_empty():print("PRECISION_UI_SMOKE PASS ",checks);quit(0)

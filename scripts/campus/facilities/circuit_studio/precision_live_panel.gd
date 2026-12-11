@@ -1,6 +1,7 @@
 extends Window
 ## A view of the host's running invention. Clients send physical input requests;
 ## they never run a competing electrical or mechanical simulation here.
+const Units=preload("res://scripts/campus/facilities/circuit_studio/precision_units.gd")
 const View=preload("res://scripts/campus/facilities/circuit_studio/precision_viewport.gd")
 const Inputs=preload("res://scripts/campus/facilities/circuit_studio/precision_input_controls.gd")
 const ThemeFactory=preload("res://scripts/ui/design_system/theme.gd")
@@ -80,7 +81,7 @@ func _submit(id: String,values: Dictionary) -> void:
 	if command.get("op","")=="release":
 		for previous in held.keys():
 			if str(held[previous].id)==id:held.erase(previous)
-	elif command.get("pressed",false)==true or (command.has("torque") and float(command.torque)!=0.0) or (kind=="io_joystick" and command.get("op","")=="move"):
+	elif command.has("grab_target") or command.get("pressed",false)==true or (command.has("torque") and float(command.torque)!=0.0) or (kind=="io_joystick" and command.get("op","")=="move"):
 		held[token]={"id":id,"values":command}
 	else:held.erase(token)
 
@@ -92,7 +93,8 @@ func _release() -> void:
 	var inputs: Dictionary=world.placed[key].get("precision_motion",{}).get("inputs",{})
 	for hold in releasing:
 		var release: Dictionary=hold["values"].duplicate(true)
-		if release.has("torque"):release.torque=0.0
+		if release.has("grab_target"):release={"grab_release":true}
+		elif release.has("torque"):release.torque=0.0
 		elif release.get("op","") in ["touch","press"] or str(inputs.get(hold.id,{}).get("kind",""))=="io_joystick":release={"op":"release"}
 		else:release.pressed=false
 		release.erase("revision")
@@ -118,13 +120,18 @@ func _refresh() -> void:
 	for part in visible:
 		var pose: Array=state.get("poses",{}).get(part.id,[])
 		if pose.size()==2:part.position=pose[0];part.rotation=pose[1]
+		var reading: Dictionary=state.get("measurements",{}).get(part.id,{})
+		if part.type=="servo":part.actuator_angle=float(reading.get("angle",0.0))-deg_to_rad(float(part.parameters.initial_angle))
+		elif part.type=="solenoid":part.actuator_displacement=float(reading.get("displacement",0.0))
+		var deformation: Dictionary=state.get("measurements",{}).get(part.id,{}).get("deformation",{})
+		if not deformation.is_empty():part.deformation=deformation
 	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{})})
 	var text:="Host simulation · %.3f s\n"%float(state.get("time",0.0))
 	var reading: Dictionary=state.get("measurements",{}).get(selected,{})
 	if reading.is_empty():text+="Select a component to inspect its measurements."
 	else:
-		for field in ["voltage","current","power","rpm","torque","angle_degrees","displacement","force"]:
-			if reading.has(field):text+="%s: %s %s\n"%[field.capitalize(),String.num(float(reading[field]),5),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N"}[field]]
+		for field in ["voltage","current","power","rpm","torque","angle_degrees","displacement","force","magnetic_force","external_field","stress_pa","strain","deflection"]:
+			if reading.has(field):text+="%s: %s\n"%[field.capitalize(),Units.quantity(float(reading[field]),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T","stress_pa":"Pa","strain":"","deflection":"m"}[field])]
 	for warning in state.get("warnings",[]):text+="\n"+str(warning)
 	measurements.text=text
 

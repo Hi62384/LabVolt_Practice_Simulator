@@ -118,6 +118,11 @@ func _run() -> void:
 	_check(not M.engagement(helical_a,helical_b).is_empty(),"Opposite handed helical gears engage")
 	helical_b.parameters.helix_angle=30.0
 	_check(M.engagement(helical_a,helical_b).is_empty(),"Reject mismatched helix angles")
+	var face:=_part("face_gear",Vector3(0,.2,0),{"teeth":48})
+	var face_pinion:=_part("spur_gear",Vector3(.05,.23,0),{"teeth":12})
+	face_pinion=M.snap_to(face_pinion,face)
+	_check(not M.engagement(face,face_pinion).is_empty(),"Perpendicular face gear and spur pinion engage")
+	_check(Art.mesh(face).get_surface_count()>0,"Face gear has generated axial teeth")
 	var ring:=_part("internal_gear",Vector3(0,0.2,0),{"teeth":48})
 	var inner:=_part("spur_gear",Vector3(0.036,0.2,0),{"teeth":12})
 	edge=M.engagement(ring,inner)
@@ -135,6 +140,16 @@ func _run() -> void:
 	edge=M.engagement(worm,wheel)
 	_check(not edge.is_empty() and is_equal_approx(absf(float(edge.ratio)),0.05),"Two-start worm to forty-tooth wheel reduction")
 	var rack:=_part("rack")
+	_check(M.engagement(rack,_part("rack")).is_empty(),"rack versus rack terminates without recursive engagement")
+	var rack_mesh:=Art.mesh(rack)
+	for n in 40:
+		var other:=rack.duplicate(true);other.parameters.mass=.1+float(n)*.01
+		_check(Art.mesh(other)==rack_mesh,"Rack geometry cache ignores nongeometry properties")
+	var rack_many: Array=[]
+	for n in 40:rack_many.append(_part("rack",Vector3(float(n)*.04,.2,0)))
+	var rack_started:=Time.get_ticks_msec()
+	var rack_connections:=M.connections(rack_many)
+	_check(rack_connections.edges.is_empty() and Time.get_ticks_msec()-rack_started<3000,"Forty nearby racks never recursively mesh")
 	var rack_pinion:=_part("spur_gear",Vector3(0,0.216,0),{"teeth":12})
 	rack_pinion.rotation=[90,0,0]
 	edge=M.engagement(rack_pinion,rack)
@@ -187,6 +202,22 @@ func _run() -> void:
 	_check(float(snapshot.parts[pinion.id].omega)>0.0,"Passive gear responds to torque")
 	_check(is_equal_approx(float(snapshot.parts[driven.id].omega),-float(snapshot.parts[pinion.id].omega)*0.5),"Constraint graph enforces speed ratio")
 	_check(absf(float(snapshot.parts[driven.id].available_torque))>absf(float(snapshot.parts[pinion.id].available_torque))*1.8,"Reduction increases supported output torque")
+	# Offset gears bonded to a parent face must be real torque outputs, not
+	# independent stationary rotors whose rendering merely follows the parent.
+	var stack_parent:=_part("spur_gear",Vector3(0,.2,0),{"teeth":32})
+	var stack_child:=_part("spur_gear",Vector3(.009,.212,0),{"teeth":12})
+	var stack_design:=P.with_contacts(_design([stack_parent,stack_child]))
+	_check(not M.inferred_attachments(stack_design).is_empty(),"Offset stacked gears form an inferred rotating attachment")
+	_check(runtime.configure(stack_design).is_empty(),"Configure offset stacked transmission")
+	runtime.apply_input(stack_child.id,{"torque":.01})
+	for step in 40:runtime.advance(.001,{})
+	_check(absf(runtime.angular_velocity(stack_parent.id))>.01 and is_equal_approx(runtime.angular_velocity(stack_parent.id),runtime.angular_velocity(stack_child.id)),"Torque applied to offset gear drives its parent with equal angular speed")
+	_check(absf(runtime.poses()[stack_child.id].origin.z)>.000001,"Offset stacked gear centre orbits with parent")
+	runtime.update_spatial_parts(runtime.posed_parts())
+	_check(runtime._same_shaft(stack_parent.id,stack_child.id),"Rigid transmission survives spatial recompilation")
+	runtime.configure(_design([pinion,driven]))
+	runtime.apply_input(pinion.id,{"torque":.001})
+	runtime.advance(.001,{})
 	var saved_time:=runtime.time
 	runtime.paused=true
 	runtime.advance(0.02,{})

@@ -10,6 +10,17 @@ static func limits(part: Dictionary,model: Dictionary) -> Dictionary:
 	var size: Array=part.get("dimensions",[.02,.02,.02])
 	var volume:=float(size[0])*float(size[1])*float(size[2])
 	var capacity:=maxf(.005,volume*1.0e6)
+	if part.get("type","")=="structural_block":
+		var material:=str(part.material)
+		var cp:=Materials.property_value(material,"Specific heat")
+		if cp<=0.0:return {}
+		var dimensions:=Vector3(float(size[0]),float(size[1]),float(size[2]))
+		capacity=maxf(.00001,Materials.mass(material,dimensions)*cp)
+		var area:=2.0*(dimensions.x*dimensions.y+dimensions.y*dimensions.z+dimensions.z*dimensions.x)
+		rating={"thermal_capacity":capacity,"cooling_time":maxf(.01,capacity/maxf(.00001,10.0*area)),"seconds":3.0,"structural_thermal":true}
+		var limit:=Materials.property_value(material,"Temperature limit")
+		if limit>20.0:rating.max_temperature=limit
+		return rating
 	match kind:
 		"LED":
 			var nominal:=maxf(.0001,float(model.get("rated_current",.02)))
@@ -30,7 +41,7 @@ static func limits(part: Dictionary,model: Dictionary) -> Dictionary:
 				var winding_mass:=0.0
 				for spec in Subparts.specs(part):
 					if spec.role=="windings":winding_mass+=Subparts.volume(spec)*float(Materials.info(material).get("density",8960.0))
-				if winding_mass>0.0:capacity=maxf(.005,winding_mass*float(HEAT_CAPACITY.get(material,385.0)))
+				if winding_mass>0.0:capacity=maxf(.005,winding_mass*float(Materials.representative_properties(material).get("Specific heat",{}).get("value",HEAT_CAPACITY.get(material,385.0))))
 			rating={"current":float(p.get("max_current",maxf(.5,float(p.get("voltage",5.0))/maxf(resistance,.001)*2.0))),"seconds":3.0,"max_temperature":130.0,"heat_resistance":resistance,"cooling_time":18.0}
 		_:return {}
 	if not rating.has("thermal_capacity"):rating.thermal_capacity=capacity
@@ -66,9 +77,10 @@ static func advance(previous: Dictionary,rating: Dictionary,voltage: float,curre
 	if rating.has("heat_resistance"):heat=current*current*float(rating.heat_resistance)
 	if rating.has("dielectric_loss"):heat+=float(rating.dielectric_loss)*pow(maxf(0.0,maxf(float(checks.get("Overvoltage",0.0)),float(checks.get("Reverse voltage",0.0)))-1.0),2.0)
 	var cooling:=maxf(.01,float(rating.get("cooling_time",6.0)))
-	var target:=20.0+minf(800.0,heat*cooling/maxf(.00001,float(rating.get("thermal_capacity",.1))))
+	var target:=20.0+minf(5000.0 if rating.get("structural_thermal",false) else 800.0,heat*cooling/maxf(.00001,float(rating.get("thermal_capacity",.1))))
 	state.temperature=lerpf(float(state.temperature),target,1.0-exp(-dt/cooling))
-	checks["Overheating"]=maxf(0.0,float(state.temperature)-20.0)/maxf(1.0,float(rating.get("max_temperature",125.0))-20.0)
+	if not rating.get("structural_thermal",false) or rating.has("max_temperature"):
+		checks["Overheating"]=maxf(0.0,float(state.temperature)-20.0)/maxf(1.0,float(rating.get("max_temperature",125.0))-20.0)
 	for key in checks:
 		if float(checks[key])>stress:stress=float(checks[key]);reason=str(key)
 	stress=minf(stress,10000.0)

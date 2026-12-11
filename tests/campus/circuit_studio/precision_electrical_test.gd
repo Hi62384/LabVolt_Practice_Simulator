@@ -1,6 +1,7 @@
 extends SceneTree
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Runtime=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical_runtime.gd")
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const Solver=preload("res://scripts/electronics_solver.gd")
 var checks:=0
 var failures: Array=[]
@@ -104,6 +105,8 @@ func run() -> void:
 	var custom_led:=E.make_part("led")
 	var rated:=E.configure_property(custom_led,"max_current",.2)
 	check(rated.ok and is_equal_approx(float(E.entry(rated.part).max_current),.2),"LED current rating is configurable")
+	var bright:=E.configure_property(custom_led,"brightness",1000.0)
+	check(bright.ok,"high-output LED setting can exceed 100 lm")
 	var terminal_contract:=true
 	for id in all:
 		var p:=E.make_part(str(id))
@@ -123,6 +126,35 @@ func run() -> void:
 	check(not E.wire_error(damaged).is_empty(),"duplicate wire identity rejected")
 	var baseline:=JSON.stringify(design)
 	var runtime:=Runtime.new()
+	if configured.ok:
+		var supply: Dictionary=configured.part
+		var load:=E.make_part("r1000")
+		var controlled: Dictionary={"parts":[supply,load],"wires":[wire(supply,0,load,0),wire(load,1,supply,1)]}
+		check(runtime.configure(controlled),"configure adjustable battery with load")
+		check(runtime.set_input(supply.id,{"source_voltage":8.0}),"direct numeric voltage control is accepted")
+		runtime.step(.001)
+		var supply_state: Dictionary=runtime.snapshot().inputs[supply.id].state
+		check(absf(float(supply_state.source_voltage)-8.0)<.2,"voltage setpoint survives the simulation step")
+		check(float(runtime.snapshot().measurements[load.id].current)>.006,"adjusted battery supplies increased load current")
+		check(runtime.set_input(supply.id,{"source_voltage":1000.0}),"out of range voltage clamps")
+		check(float(runtime.input_states()[supply.id].state.source_voltage)<=12.0,"direct voltage respects configured upper limit")
+	# Explicitly wired material faces use the same circuit solver as components.
+	var bulk_battery:=E.make_part("battery")
+	var bulk_load:=E.make_part("r1000")
+	var copper:=P.block("copper",Vector3(0,.1,0),Vector3(.1,.1,.1))
+	var wood:=P.block("softwood",Vector3(.1,.1,0),Vector3(.1,.1,.1))
+	var bulk: Dictionary={"parts":[bulk_battery,bulk_load,copper,wood],"wires":[wire(bulk_battery,0,copper,0),wire(copper,1,bulk_load,0),wire(bulk_load,1,bulk_battery,1)],"attachments":[{"a":copper.id,"b":wood.id,"a_face":1,"b_face":0}]}
+	check(runtime.configure(bulk),"wired structural copper configures")
+	runtime.step(.001)
+	var copper_current:=absf(float(runtime.snapshot().measurements[bulk_load.id].current))
+	check(copper_current>.001,"copper conducts through its explicit bulk terminals")
+	runtime.damage[copper.id].temperature=80.0
+	runtime._advance_thermal(.1)
+	check(float(runtime.damage[wood.id].temperature)>20.0 and float(runtime.damage[copper.id].temperature)<80.0,"heat transfers between touching materials")
+	bulk.parts[2].material="softwood"
+	check(runtime.configure(bulk),"wired structural wood configures")
+	runtime.step(.001)
+	check(absf(float(runtime.snapshot().measurements[bulk_load.id].current))<copper_current*.001,"dry wood bulk resistance strongly reduces current")
 	check(runtime.configure(design),"configure actual circuit station")
 	check(runtime.step(.001).ok,"open circuit solves")
 	near(float(runtime.snapshot().measurements[resistor.id].current),0,1e-8,"open switch blocks resistor current")
@@ -200,6 +232,10 @@ func run() -> void:
 	var open_wire: Dictionary=runtime.snapshot().wire_measurements[wire_overload.wires[0].id]
 	check(open_wire.failed and absf(float(runtime.snapshot().measurements[small_load.id].current))<1e-7,"overheated wire opens the actual circuit")
 	var thermal=preload("res://scripts/campus/facilities/circuit_studio/precision_damage.gd")
+	var overloaded_led:=E.make_part("led")
+	var led_limits: Dictionary=thermal.limits(overloaded_led,E.entry(overloaded_led))
+	var extreme: Dictionary=thermal.advance(thermal.initial(),led_limits,524.0,1.0,.001)
+	check(extreme.failed and extreme.health==0.0 and float(extreme.temperature)>20.0,"524 W exceeds normal LED ratings and causes immediate electrical failure")
 	var cap_model:=E.make_part("passive_supercap_10e-1")
 	var cap_limits: Dictionary=thermal.limits(cap_model,E.entry(cap_model))
 	var cap_state: Dictionary=thermal.advance(thermal.initial(),cap_limits,5.0,0.0,.5)

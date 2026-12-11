@@ -109,6 +109,8 @@ func run() -> void:
 	check(view.nodes.size()==design.parts.size() and view.routes.size()==design.wires.size(),"deployed 3D art includes components and real wire routes")
 	var instance: int=view.nodes[motor_id].get_instance_id()
 	view.update_state(client.placed[key].precision_motion)
+	check(view.shapes[motor_id].shape is ConcavePolygonShape3D,"Deployed motor uses actual casing collision rather than a full rectangular box")
+	check(view.moving_shapes.has(motor_id),"Exposed rotating shaft has a separate physical collision shape")
 	check(view.nodes[motor_id].get_instance_id()==instance,"world state changes preserve render resources")
 	view.queue_free()
 	var panel:=preload("res://scripts/campus/facilities/circuit_studio/precision_live_panel.gd").new()

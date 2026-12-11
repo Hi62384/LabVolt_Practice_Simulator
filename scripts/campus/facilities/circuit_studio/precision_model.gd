@@ -4,6 +4,8 @@ extends RefCounted
 ## The legacy model remains a separate contract until each consumer is migrated.
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const Deform=preload("res://scripts/campus/facilities/circuit_studio/precision_deformation.gd")
+const Collision=preload("res://scripts/campus/facilities/circuit_studio/precision_collision_geometry.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const VERSION:=2
@@ -80,7 +82,16 @@ static func part_error(part: Variant,definitions: Dictionary={}) -> String:
 	return ""
 
 static func world_bounds(part: Dictionary) -> AABB:
-	return pose(part)*AABB(-dimensions(part)*.5,dimensions(part))
+	if part.has("deformation"):
+		var result:=AABB();var first:=true
+		for shape in collision_shapes(part,Transform3D.IDENTITY,false,false):
+			var half: Vector3=shape.half
+			var bounds:=Transform3D(shape.basis,shape.center)*AABB(-half,half*2.0)
+			result=bounds if first else result.merge(bounds);first=false
+		return result
+	var nominal:=pose(part)*AABB(-dimensions(part)*.5,dimensions(part))
+	if part.has("actuator_displacement"):return nominal.merge(physical_bounds(part,pose(part)))
+	return nominal
 
 static func support(basis: Basis,half: Vector3,normal: Vector3) -> float:
 	return absf(basis.x.dot(normal))*half.x+absf(basis.y.dot(normal))*half.y+absf(basis.z.dot(normal))*half.z
@@ -93,50 +104,276 @@ static func tolerance(a: Dictionary,b: Dictionary) -> float:
 	var magnitude:=center(a).abs().max(center(b).abs())
 	return maxf(EPS,maxf(magnitude.x,maxf(magnitude.y,magnitude.z))*0.0000002)
 
-static func relation(a: Dictionary,b: Dictionary) -> int:
-	var eps:=tolerance(a,b)
-	var ab:=world_bounds(a).grow(eps)
-	if not ab.intersects(world_bounds(b).grow(eps)):return -1
-	var ar:=orientation(a)
-	var br:=orientation(b)
-	var ah:=dimensions(a)*.5
-	var bh:=dimensions(b)*.5
-	var offset:=center(b)-center(a)
-	var axes: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
-	for i in 3:
-		for j in 3:
-			var cross:=ar[i].cross(br[j])
-			if cross.length_squared()>1e-12:axes.append(cross.normalized())
-	var touching:=false
-	for n in axes:
-		var overlap:=support(ar,ah,n)+support(br,bh,n)-absf(offset.dot(n))
-		if overlap < -eps:return -1
-		if overlap<=eps:touching=true
-	return 0 if touching else 1
+## Shape descriptors are convex envelopes; split actuators into their
+## casing and exposed shaft. Keep OBBs for rectangular and unknown packages.
+static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D.IDENTITY,use_transform: bool=false,detailed: bool=true) -> Array:
+	var t:=transform if use_transform else pose(part)
+	var d:=dimensions(part)
+	var p: Dictionary=part.get("parameters",{})
+	var kind:=str(part.type)
+	var result: Array=[]
+	if part.has("deformation") and kind=="structural_block":
+		if part.deformation.get("mode","")=="solid":
+			var points:=Deform.solid_points(d,part.deformation)
+			if not detailed:
+				var low:=Vector3(INF,INF,INF);var high:=-low
+				for point in points:low=low.min(point);high=high.max(point)
+				result.append({"center":t*((low+high)*.5),"basis":t.basis,"half":(high-low)*.5,"round":false})
+				return result
+			for z in Deform.Solid.CELLS:
+				for y in Deform.Solid.CELLS:
+					for x in Deform.Solid.CELLS:
+						var vertices: Array[Vector3]=[]
+						for i in Deform.Solid.cell_indices(x,y,z):vertices.append(points[i])
+						var hull:=Collision._hull(vertices)
+						if hull.is_empty():continue
+						hull.center=t*hull.center;hull.basis=t.basis
+						result.append(hull)
+			return result
+		for section in Deform.sections(d,part.deformation):
+			var segment: Transform3D=t*section.pose
+			result.append({"center":segment.origin,"basis":segment.basis,"half":section.half,"round":false})
+		return result
+	if (detailed or kind=="solenoid") and Collision.has_detail(part):
+		for local in Collision.local_shapes(part):
+			var shape: Dictionary=local.duplicate(false)
+			var offset:=Vector3.UP*float(part.get("actuator_displacement",0.0)) if local.get("motion","")=="slider" else Vector3.ZERO
+			shape.center=t*(Vector3(local.center)+offset);shape.basis=t.basis*local.basis
+			result.append(shape)
+		if not result.is_empty():return result
+	if kind in ["dc_motor","generator","servo"]:
+		var length:=float(p.length)
+		var shaft_length:=float(p.shaft_length)
+		var radius:=float(p.radius)
+		var casing_depth:=radius*.75 if kind=="servo" and not part.has("submaterials") else radius
+		result.append({"center":t*Vector3(0,-shaft_length*.5,0),"basis":t.basis,"half":Vector3(radius,length*.5,casing_depth),"round":kind!="servo"})
+		var shaft:=float(p.shaft_radius)
+		result.append({"center":t*Vector3(0,length*.5,0),"basis":t.basis,"half":Vector3(shaft,shaft_length*.5,shaft),"round":true})
+		if kind=="servo":
+			var horn_basis:=t.basis*Basis(Vector3.UP,float(part.get("actuator_angle",0.0)))
+			result.append({"center":t*Vector3(0,length*.5,0),"basis":horn_basis,"half":Vector3(radius*.9,shaft_length*.125,radius*.15),"round":false})
+	else:
+		var round_shape: bool=kind in Mechanics.ROTARY or kind in ["bearing","solenoid","magnet","magnetic_core","commutator"]
+		result.append({"center":t.origin,"basis":t.basis,"half":d*.5,"round":round_shape})
+	return result
 
-## Face contacts must have positive area; an isolated edge or corner does not
-## anchor two blocks. The two parallel outward faces are stored in local axes.
-## Face numbers are 2*axis + (1 for positive, 0 for negative).
-## Minimum penetration of the two oriented bounds, zero for separation or contact.
-static func overlap_depth(a: Dictionary,b: Dictionary) -> float:
-	var ar:=orientation(a)
-	var br:=orientation(b)
-	var ah:=dimensions(a)*.5
-	var bh:=dimensions(b)*.5
-	var offset:=center(b)-center(a)
-	var axes: Array[Vector3]=[ar.x,ar.y,ar.z,br.x,br.y,br.z]
+static func shape_support(shape: Dictionary,n: Vector3) -> float:
+	var basis: Basis=shape.basis
+	var h: Vector3=shape.half
+	if shape.has("vertices"):
+		var interval:=shape_interval(shape,n)
+		var center_projection: float=Vector3(shape.center).dot(n)
+		return maxf(absf(interval.x-center_projection),absf(interval.y-center_projection))
+	if shape.get("sphere",false):return (basis.inverse()*n*h).length()
+	if not shape.round:return support(basis,h,n)
+	var axial:=clampf(absf(basis.y.dot(n)),0.0,1.0)
+	return h.y*axial+h.x*sqrt(maxf(0.0,1.0-axial*axial))
+
+static func shape_interval(shape: Dictionary,n: Vector3) -> Vector2:
+	var origin: float=Vector3(shape.center).dot(n)
+	if not shape.has("vertices"):
+		var extent:=shape_support(shape,n)
+		return Vector2(origin-extent,origin+extent)
+	var basis: Basis=shape.basis
+	var local:=basis.inverse()*n
+	var low:=INF;var high:=-INF
+	for vertex in shape.vertices:
+		var projection: float=vertex.dot(local)
+		low=minf(low,projection);high=maxf(high,projection)
+	return Vector2(origin+low,origin+high)
+
+static func shape_aabb(shape: Dictionary) -> AABB:
+	var half: Vector3=shape.half
+	return Transform3D(shape.basis,shape.center)*AABB(-half,half*2.0)
+
+static func shape_point(shape: Dictionary,n: Vector3) -> Vector3:
+	var basis: Basis=shape.basis
+	var center_pos: Vector3=shape.center
+	var half: Vector3=shape.half
+	if shape.has("vertices"):
+		var best:=Vector3.ZERO;var highest:=-INF
+		for vertex in shape.vertices:
+			var point: Vector3=basis*vertex
+			var value:=point.dot(n)
+			if value>highest:best=point;highest=value
+		return center_pos+best
+	if shape.get("sphere",false):
+		var local:=basis.inverse()*n
+		var scaled:=local*half
+		return center_pos+basis*(scaled.normalized()*half) if scaled.length_squared()>1e-20 else center_pos
+	if shape.round:
+		var axis:=basis.y
+		var radial:=n-axis*n.dot(axis)
+		return center_pos+axis*signf(n.dot(axis))*half.y+(radial.normalized()*half.x if radial.length_squared()>1e-14 else Vector3.ZERO)
+	for i in 3:center_pos+=basis[i]*signf(n.dot(basis[i]))*half[i]
+	return center_pos
+
+## Broad phase still uses the declared envelope, but physics support can
+## use actual casing/shaft shapes instead of an imaginary full cylinder.
+static func physical_bounds(part: Dictionary,transform: Transform3D) -> AABB:
+	var shapes:=collision_shapes(part,transform,true,false)
+	var low:=Vector3(INF,INF,INF);var high:=-low
+	for shape in shapes:
+		for axis in 3:
+			var interval:=shape_interval(shape,AXES[axis])
+			low[axis]=minf(low[axis],interval.x);high[axis]=maxf(high[axis],interval.y)
+	return AABB(low,high-low)
+
+static func _append_axis(result: Array[Vector3],direction: Vector3) -> void:
+	if direction.length_squared()<1e-14:return
+	var n:=direction.normalized()
+	for existing in result:
+		if absf(n.dot(existing))>1.0-1e-6:return
+	result.append(n)
+
+static func shape_axes(a: Dictionary,b: Dictionary) -> Array[Vector3]:
+	var ar: Basis=a.basis
+	var br: Basis=b.basis
+	var result: Array[Vector3]=[]
+	var ae: Array[Vector3]=[]
+	var be: Array[Vector3]=[]
 	for i in 3:
-		for j in 3:
-			var cross:=ar[i].cross(br[j])
-			if cross.length_squared()>1e-12:axes.append(cross.normalized())
+		_append_axis(result,ar[i]);_append_axis(result,br[i])
+		ae.append(ar[i]);be.append(br[i])
+	for n in a.get("normals",[]):_append_axis(result,ar*n)
+	for n in b.get("normals",[]):_append_axis(result,br*n)
+	for n in a.get("edges",[]):ae.append(ar*n)
+	for n in b.get("edges",[]):be.append(br*n)
+	for u in ae:
+		for v in be:_append_axis(result,u.cross(v))
+	var offset: Vector3=b.center-a.center
+	# Analytic circular projections with extra vertex/edge tangent planes.
+	for pair in [[a,b],[b,a]]:
+		var cylinder: Dictionary=pair[0]
+		var other: Dictionary=pair[1]
+		if not cylinder.round:continue
+		var axis: Vector3=cylinder.basis.y
+		var radial: Vector3=other.center-cylinder.center
+		radial-=axis*radial.dot(axis)
+		_append_axis(result,radial)
+		if not other.round:
+			var vertices: PackedVector3Array=other.get("vertices",PackedVector3Array())
+			if vertices.is_empty():
+				var h: Vector3=other.half
+				for corner in 8:vertices.append(Vector3(h.x if corner&1 else -h.x,h.y if corner&2 else -h.y,h.z if corner&4 else -h.z))
+			for vertex in vertices:
+				var point: Vector3=other.center+other.basis*vertex-cylinder.center
+				point-=axis*point.dot(axis)
+				_append_axis(result,point)
+	for pair in [[a,b],[b,a]]:
+		if not pair[0].get("sphere",false):continue
+		var other: Dictionary=pair[1]
+		if other.round or other.has("vertices"):continue
+		var basis: Basis=other.basis
+		var h: Vector3=other.half
+		var local:=basis.inverse()*(Vector3(pair[0].center)-Vector3(other.center))
+		_append_axis(result,basis*(local-local.clamp(-h,h)))
+	_append_axis(result,offset)
+	return result
+
+## Minimum translation normal points from B towards A.
+static func shape_contact(a: Dictionary,b: Dictionary,epsilon: float=EPS) -> Dictionary:
+	var depth:=INF;var normal:=Vector3.ZERO
+	for axis in shape_axes(a,b):
+		var av:=shape_interval(a,axis);var bv:=shape_interval(b,axis)
+		var negative:=av.y-bv.x;var positive:=bv.y-av.x
+		var penetration:=minf(negative,positive)
+		if penetration<=epsilon:return {}
+		if penetration<depth:
+			depth=penetration;normal=axis if positive<negative else -axis
+	if not is_finite(depth) or normal.is_zero_approx():return {}
+	return {"depth":depth,"normal":normal,"point":(shape_point(a,-normal)+shape_point(b,normal))*.5}
+
+static func contact_info(a: Dictionary,b: Dictionary) -> Dictionary:
+	var epsilon:=tolerance(a,b)
+	if not world_bounds(a).grow(epsilon).intersects(world_bounds(b).grow(epsilon)):return {}
+	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return {}
+	var result: Dictionary={}
+	var targets:=collision_shapes(b)
+	for sa in collision_shapes(a):
+		var broad:=shape_aabb(sa).grow(epsilon)
+		for sb in targets:
+			if not broad.intersects(shape_aabb(sb).grow(epsilon)):continue
+			var hit:=shape_contact(sa,sb,epsilon)
+			if hit.is_empty():continue
+			if result.is_empty() or float(hit.depth)>float(result.depth):result=hit
+	return result
+
+static func shape_depth(a: Dictionary,b: Dictionary) -> float:
 	var depth:=INF
-	for n in axes:
-		depth=minf(depth,support(ar,ah,n)+support(br,bh,n)-absf(offset.dot(n)))
-		if depth<=tolerance(a,b):return 0.0
+	for axis in shape_axes(a,b):
+		var av:=shape_interval(a,axis)
+		var bv:=shape_interval(b,axis)
+		depth=minf(depth,minf(av.y-bv.x,bv.y-av.x))
+		if depth<0.0:return depth
 	return depth
 
+static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
+	var hole:=float(ring.get("parameters",{}).get("bore",0.0))
+	if ring.type=="internal_gear":hole=Mechanics.pitch_radius(ring)-float(ring.parameters.module)
+	if hole<=0.0:return false
+	if ring.type in ["shaft","hinge","dc_motor","servo","generator"]:return false
+	var axis:=orientation(ring).y
+	for shape in collision_shapes(other,Transform3D.IDENTITY,false,false):
+		var delta: Vector3=shape.center-center(ring)
+		delta-=axis*delta.dot(axis)
+		var radial:=0.0
+		if shape.round and absf(Vector3(shape.basis.y).dot(axis))>.999999:
+			radial=delta.length()+float(shape.half.x)
+		else:
+			var h: Vector3=shape.half
+			for corner in 8:
+				var point: Vector3=delta+shape.basis*Vector3(h.x if corner&1 else -h.x,h.y if corner&2 else -h.y,h.z if corner&4 else -h.z)
+				point-=axis*point.dot(axis)
+				radial=maxf(radial,point.length())
+		if radial>=hole-EPS:return false
+	return true
+
+static func _shape_pair_depth(a: Dictionary,b: Dictionary,eps: float,any_overlap: bool) -> float:
+	var depth:=-INF
+	var detailed:=Collision.has_detail(a) or Collision.has_detail(b)
+	if detailed:
+		var envelope_overlap:=false
+		for sa in collision_shapes(a,Transform3D.IDENTITY,false,false):
+			for sb in collision_shapes(b,Transform3D.IDENTITY,false,false):
+				if shape_depth(sa,sb)>=-eps:envelope_overlap=true;break
+			if envelope_overlap:break
+		if not envelope_overlap:return depth
+	var as_shapes:=collision_shapes(a)
+	var bs_shapes:=collision_shapes(b)
+	var indexed: Array=[]
+	for sb in bs_shapes:indexed.append({"shape":sb,"bounds":shape_aabb(sb).grow(eps)})
+	# Sorted convex piece bounds keep a 256-tooth rack from becoming an
+	# all-pairs tooth SAT operation when only a few teeth are nearby.
+	indexed.sort_custom(func(x,y):return x.bounds.position.x<y.bounds.position.x)
+	for sa in as_shapes:
+		var bounds:=shape_aabb(sa).grow(eps)
+		for item in indexed:
+			if item.bounds.position.x>bounds.end.x:break
+			if not bounds.intersects(item.bounds):continue
+			depth=maxf(depth,shape_depth(sa,item.shape))
+			if any_overlap and depth>eps:return depth
+	return depth
+
+static func relation(a: Dictionary,b: Dictionary) -> int:
+	var eps:=tolerance(a,b)
+	if not world_bounds(a).grow(eps).intersects(world_bounds(b).grow(eps)):return -1
+	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return -1
+	var depth:=_shape_pair_depth(a,b,eps,true)
+	return 1 if depth>eps else 0 if depth>=-eps else -1
+
+static func overlap_depth(a: Dictionary,b: Dictionary) -> float:
+	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return 0.0
+	var eps:=tolerance(a,b)
+	var depth:=_shape_pair_depth(a,b,eps,false)
+	return depth if depth>eps else 0.0
+
 static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
-	if relation(a,b)!=0:return {}
+	var state:=relation(a,b)
+	if state>0:return {}
+	# Preserve the existing flush mounting-plane contract for packaged
+	# electrical components. Collision still uses their actual solid art.
+	if state<0 and a.type!="electrical" and b.type!="electrical":return {}
 	var eps:=tolerance(a,b)
 	var ar:=orientation(a)
 	var br:=orientation(b)
@@ -152,7 +389,10 @@ static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 				if k!=i and support(ar,ah,ar[k])+support(br,bh,ar[k])-absf(offset.dot(ar[k]))<=eps:area=false
 				if k!=j and support(ar,ah,br[k])+support(br,bh,br[k])-absf(offset.dot(br[k]))<=eps:area=false
 			if area:
-				return {"a":a.id,"b":b.id,"a_face":2*i+(1 if offset.dot(ar[i])>0 else 0),"b_face":2*j+(1 if offset.dot(br[j])<0 else 0)}
+				var af:=2*i+(1 if offset.dot(ar[i])>0 else 0)
+				var bf:=2*j+(1 if offset.dot(br[j])<0 else 0)
+				if state<0 and not ((a.type=="electrical" and af==2) or (b.type=="electrical" and bf==2)):continue
+				return {"a":a.id,"b":b.id,"a_face":af,"b_face":bf}
 	return {}
 
 static func contacts(parts: Array) -> Array:
@@ -324,30 +564,119 @@ static func price(design: Dictionary) -> int:
 
 ## Hit exact oriented boxes in local coordinates, not their broad-phase AABBs.
 ## Return the visible face normal and component identity. Ignore moved parts.
+static func _ray_cylinder(origin: Vector3,direction: Vector3,half: Vector3) -> Dictionary:
+	var best:=INF
+	var normal:=Vector3.ZERO
+	var aa:=direction.x*direction.x+direction.z*direction.z
+	if aa>1e-18:
+		var bb:=2.0*(origin.x*direction.x+origin.z*direction.z)
+		var cc:=origin.x*origin.x+origin.z*origin.z-half.x*half.x
+		var discriminant:=bb*bb-4.0*aa*cc
+		if discriminant>=0.0:
+			for t in [(-bb-sqrt(discriminant))/(2.0*aa),(-bb+sqrt(discriminant))/(2.0*aa)]:
+				var point:=origin+direction*float(t)
+				if t>=0.0 and t<best and absf(point.y)<=half.y+EPS:
+					best=t;normal=Vector3(point.x,0,point.z).normalized()
+	if absf(direction.y)>1e-12:
+		for sign_y in [-1.0,1.0]:
+			var t: float=(half.y*float(sign_y)-origin.y)/direction.y
+			var point:=origin+direction*t
+			if t>=0.0 and t<best and point.x*point.x+point.z*point.z<=half.x*half.x+EPS*EPS:
+				best=t;normal=Vector3.UP*float(sign_y)
+	return {} if not is_finite(best) else {"point":origin+direction*best,"normal":normal}
+
+static func _ray_ellipsoid(origin: Vector3,direction: Vector3,half: Vector3) -> Dictionary:
+	var a:=origin/half
+	var d:=direction/half
+	var aa:=d.length_squared()
+	if aa<1e-18:return {}
+	var bb:=a.dot(d)
+	var discriminant:=bb*bb-aa*(a.length_squared()-1.0)
+	if discriminant<0.0:return {}
+	var t:=(-bb-sqrt(discriminant))/aa
+	if t<0.0:t=(-bb+sqrt(discriminant))/aa
+	if t<0.0:return {}
+	var point:=origin+direction*t
+	return {"point":point,"normal":(point/(half*half)).normalized()}
+
+static func _ray_convex(origin: Vector3,direction: Vector3,shape: Dictionary) -> Dictionary:
+	var enter:=0.0;var leave:=INF
+	var entering:=Vector3.ZERO;var leaving:=Vector3.ZERO
+	for axis in shape.normals:
+		var low:=INF;var high:=-INF
+		for vertex in shape.vertices:
+			var value: float=vertex.dot(axis)
+			low=minf(low,value);high=maxf(high,value)
+		var projection: float=origin.dot(axis)
+		var speed: float=direction.dot(axis)
+		if absf(speed)<1e-12:
+			if projection<low-EPS or projection>high+EPS:return {}
+			continue
+		var a: float=(low-projection)/speed
+		var b: float=(high-projection)/speed
+		var start:=minf(a,b);var end:=maxf(a,b)
+		if start>enter:enter=start;entering=-axis if speed>0.0 else axis
+		if end<leave:leave=end;leaving=axis if speed>0.0 else -axis
+		if enter>leave or leave<0.0:return {}
+	if entering.is_zero_approx():
+		if not is_finite(leave):return {}
+		return {"point":origin+direction*leave,"normal":leaving}
+	return {"point":origin+direction*enter,"normal":entering}
+
 static func ray_hit(origin: Vector3,direction: Vector3,parts: Array,excluded: Array=[]) -> Dictionary:
 	if not origin.is_finite() or not direction.is_finite() or direction.length_squared()<1e-16:return {}
 	var nearest:=INF
 	var result: Dictionary={}
 	for part in parts:
-		if part.id in excluded:continue
-		var t:=pose(part)
-		var inv:=t.affine_inverse()
-		var local_origin:=inv*origin
-		var local_direction:=inv.basis*direction
-		var half:=dimensions(part)*.5
-		var hit: Variant=AABB(-half,half*2.0).intersects_ray(local_origin,local_direction)
-		if hit==null:continue
-		var world: Vector3=t*hit
-		var distance:=origin.distance_squared_to(world)
-		if distance>=nearest:continue
-		var face:=0
-		var gap:=INF
-		for i in 3:
-			var candidate:=absf(absf(hit[i])-half[i])
-			if candidate<gap:face=i;gap=candidate
-		var normal:=t.basis[face]*(1.0 if hit[face]>=0.0 else -1.0)
-		nearest=distance
-		result={"id":part.id,"point":world,"normal":normal,"basis":t.basis,"axis":face}
+		if part.id in excluded or world_bounds(part).grow(EPS).intersects_ray(origin,direction)==null:continue
+		for shape in collision_shapes(part):
+			if shape_aabb(shape).grow(EPS).intersects_ray(origin,direction)==null:continue
+			var t:=Transform3D(shape.basis,shape.center)
+			var inv:=t.affine_inverse()
+			var local_origin:=inv*origin
+			var local_direction:=inv.basis*direction
+			var half: Vector3=shape.half
+			var hit: Variant
+			var local_normal:=Vector3.ZERO
+			var face:=0
+			if shape.has("vertices"):
+				var convex:=_ray_convex(local_origin,local_direction,shape)
+				if convex.is_empty():continue
+				hit=convex.point;local_normal=convex.normal
+				for i in 3:
+					if absf(local_normal[i])>absf(local_normal[face]):face=i
+			elif shape.get("sphere",false):
+				var sphere:=_ray_ellipsoid(local_origin,local_direction,half)
+				if sphere.is_empty():continue
+				hit=sphere.point;local_normal=sphere.normal
+				for i in 3:
+					if absf(local_normal[i])>absf(local_normal[face]):face=i
+			elif shape.round:
+				var cylinder:=_ray_cylinder(local_origin,local_direction,half)
+				if cylinder.is_empty():continue
+				hit=cylinder.point
+				local_normal=cylinder.normal
+				face=1 if absf(local_normal.y)>.5 else 0
+			else:
+				hit=AABB(-half,half*2.0).intersects_ray(local_origin,local_direction)
+				if hit==null:continue
+				var gap:=INF
+				for i in 3:
+					var candidate:=absf(absf(hit[i])-half[i])
+					if candidate<gap:face=i;gap=candidate
+				local_normal[face]=1.0 if hit[face]>=0.0 else -1.0
+			var world: Vector3=t*hit
+			var distance:=origin.distance_squared_to(world)
+			if distance>=nearest:continue
+			var normal:=t.basis*local_normal
+			var surface_basis:=t.basis
+			if absf(normal.dot(surface_basis[face]))<.999999:
+				var tangent: Vector3=t.basis[(face+1)%3]
+				tangent=(tangent-normal*tangent.dot(normal)).normalized()
+				if tangent.is_zero_approx():tangent=normal.cross(Vector3.UP if absf(normal.y)<.9 else Vector3.RIGHT).normalized()
+				surface_basis=Basis(normal,tangent,normal.cross(tangent)).orthonormalized();face=0
+			nearest=distance
+			result={"id":part.id,"point":world,"normal":normal,"basis":surface_basis,"axis":face}
 	return result
 
 static func snap_point(point: Vector3,increment: float) -> Vector3:
@@ -365,7 +694,7 @@ static func snap_on_surface(point: Vector3,basis: Basis,face_axis: int,origin: V
 
 ## New blocks can align their local Y to the exposed face; the surface's
 ## normal coordinate is never quantized.
-static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true,_obstruct: bool=false,center_surface: bool=false) -> Dictionary:
+static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,parts: Array,increment: float,excluded: Array=[],align_surface: bool=true,obstruct: bool=false,center_surface: bool=false) -> Dictionary:
 	var candidate:=prototype.duplicate(true)
 	var hit:=ray_hit(origin,direction,parts,excluded)
 	var floor_hit: Variant=Plane(Vector3.UP,0.0).intersects_ray(origin,direction)
@@ -398,9 +727,104 @@ static func placement(origin: Vector3,direction: Vector3,prototype: Dictionary,p
 			candidate.rotation=encode(basis.get_euler()*180.0/PI)
 	# Never snap the resulting normal coordinate, even at coarse increments.
 	candidate.position=encode(point+n*support(basis,dimensions(candidate)*.5,n))
-	# Keep the exact targeted face. The caller validates this pose and blocks
-	# invalid placement instead of lifting it onto a neighboring obstacle.
+	if obstruct:return constrained_placement(candidate,parts,n,excluded)
 	return candidate
+
+## Resolve floor penetration along the surface tangent first. Search nearby
+## tangent positions, never silently switch to another supporting face.
+static func constrained_placement(part: Dictionary,parts: Array,normal: Vector3,excluded: Array=[]) -> Dictionary:
+	var candidate:=part.duplicate(true)
+	var n:=normal.normalized()
+	var tangent_up:=Vector3.UP-n*n.y
+	var deficit:=maxf(0.0,-world_bounds(candidate).position.y)
+	if deficit>EPS:
+		if tangent_up.y>1e-7:
+			candidate.position=encode(center(candidate)+tangent_up*deficit/tangent_up.y)
+		elif n.y>0.0:
+			candidate.position=encode(center(candidate)+n*deficit/n.y)
+		else:return candidate
+	var obstacles: Array=parts.filter(func(other):return other.id not in excluded and other.id!=candidate.id)
+	if _placement_clear(candidate,obstacles):return candidate
+	var best: Dictionary={}
+	var best_distance:=INF
+	var u:=tangent_up.normalized()
+	if u.is_zero_approx():u=Vector3.RIGHT-n*n.x
+	u=u.normalized()
+	var v:=n.cross(u).normalized()
+	var span:=maxf(.001,dimensions(candidate).length()*.5)
+	# Candidate displacements are based on actual obstacle extents, not grid
+	# steps. A short bounded search covers the adjacent face edges.
+	var offsets: Array=[Vector3.ZERO]
+	for obstacle in obstacles:
+		if relation(candidate,obstacle)!=1 or Mechanics.allowed_overlap(candidate,obstacle):continue
+		for direction in [u,-u,v,-v]:
+			var extent:=support(orientation(candidate),dimensions(candidate)*.5,direction)+support(orientation(obstacle),dimensions(obstacle)*.5,direction)
+			var shift:=extent-(center(candidate)-center(obstacle)).dot(direction)
+			if shift>=0.0 and shift<=span*2.0:offsets.append(direction*(shift+EPS))
+	for i in 8:
+		var angle:=TAU*float(i)/8.0
+		for factor in [.25,.5,1.0]:
+			offsets.append((u*cos(angle)+v*sin(angle))*span*factor)
+	for offset in offsets:
+		var trial:=candidate.duplicate(true)
+		trial.position=encode(center(candidate)+offset)
+		if offset.length_squared()>=best_distance or not _placement_clear(trial,obstacles):continue
+		best=trial;best_distance=offset.length_squared()
+	return best if not best.is_empty() else candidate
+
+## Translate a copied assembly as one body. Never solve members separately:
+## doing so changes rigid offsets and invalidates wires or mechanical mounts.
+## Search only a bounded set of tangent offsets and keep the nearest clear one.
+static func constrained_group_offset(members: Array,obstacles: Array,normal: Vector3) -> Vector3:
+	if members.is_empty() or normal.length_squared()<1e-12:return Vector3.ZERO
+	var n:=normal.normalized()
+	var u:=Vector3.UP-n*n.y
+	if u.length_squared()<1e-10:u=Vector3.RIGHT-n*n.x
+	u=u.normalized()
+	var v:=n.cross(u).normalized()
+	var bounds:=world_bounds(members[0])
+	var offsets: Array[Vector3]=[Vector3.ZERO]
+	for part in members:bounds=bounds.merge(world_bounds(part))
+	var floor_offset:=Vector3.ZERO
+	if bounds.position.y<-EPS:
+		var upward:=Vector3.UP-n*n.y
+		if upward.y>1e-7:floor_offset=upward*(-bounds.position.y)/upward.y
+		elif n.y>0.0:floor_offset=n*(-bounds.position.y)/n.y
+		else:return Vector3.ZERO
+	var span:=maxf(.001,bounds.size.length()*.5)
+	# Resolve obstructing faces with candidate tangent translations. Limit
+	# both the neighbourhood and the number of probes for very large models.
+	for part in members:
+		if offsets.size()>=65:break
+		var candidate: Dictionary=part.duplicate(false)
+		candidate.position=encode(center(part)+floor_offset)
+		for obstacle in obstacles:
+			if offsets.size()>=65:break
+			if not world_bounds(candidate).intersects(world_bounds(obstacle)) or Mechanics.allowed_overlap(candidate,obstacle) or relation(candidate,obstacle)!=1:continue
+			for direction in [u,-u,v,-v]:
+				var extent:=support(orientation(candidate),dimensions(candidate)*.5,direction)+support(orientation(obstacle),dimensions(obstacle)*.5,direction)
+				var shift:=extent-(center(candidate)-center(obstacle)).dot(direction)
+				if shift>=0.0 and shift<=span*2.0:offsets.append(direction*(shift+EPS))
+	for i in 8:
+		var angle:=TAU*float(i)/8.0
+		for factor in [.25,.5,1.0,2.0]:offsets.append((u*cos(angle)+v*sin(angle))*span*factor)
+	offsets.sort_custom(func(a,b):return a.length_squared()<b.length_squared())
+	for offset in offsets:
+		var clear:=true
+		var shift:=floor_offset+offset
+		for part in members:
+			var trial: Dictionary=part.duplicate(false)
+			trial.position=encode(center(part)+shift)
+			if not _placement_clear(trial,obstacles):clear=false;break
+		if clear:return shift
+	return floor_offset
+
+static func _placement_clear(part: Dictionary,obstacles: Array) -> bool:
+	if world_bounds(part).position.y < -EPS:return false
+	for obstacle in obstacles:
+		if Mechanics.allowed_overlap(part,obstacle):continue
+		if relation(part,obstacle)==1:return false
+	return true
 
 ## Keep the snapped tangent coordinates, moving only along the hit surface
 ## normal until every intersecting oriented box has been cleared.
@@ -511,6 +935,17 @@ static func leaves(design: Dictionary,ids: Array) -> Array:
 		if map.has(id):queue.append_array(map[id].members)
 		else:result.append(id)
 	result.sort()
+	return result
+
+static func assembly_root(design: Dictionary,id: String) -> String:
+	var owner:=parents(design)
+	var groups:=group_map(design)
+	var result:=id
+	var visited: Dictionary={}
+	while owner.has(id) and not visited.has(id):
+		visited[id]=true
+		id=str(owner[id])
+		if groups.has(id) and groups[id].kind in ["assembly","rigid"]:result=id
 	return result
 
 static func expand_rigid(design: Dictionary,ids: Array) -> Array:

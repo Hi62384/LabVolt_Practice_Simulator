@@ -4,6 +4,7 @@ const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechan
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const R=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
 const Contact=preload("res://scripts/campus/facilities/circuit_studio/precision_environment.gd")
+const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 var checks:=0
 var errors: Array=[]
 
@@ -38,6 +39,71 @@ func _init() -> void:call_deferred("run")
 
 func run() -> void:
 	var runtime:=R.new()
+	var manual:=P.empty("Manual force")
+	var block:=P.block("softwood",Vector3(0,.1,0),Vector3(.1,.1,.1))
+	var input:=M.component("physical_input",Vector3(0,.17,0))
+	manual.parts=[block,input];manual.joints=[{"a":block.id,"b":input.id,"kind":"fixed"}];manual.simulation={"fixed":false,"gravity":0.0};manual=P.with_contacts(manual)
+	var manual_error:=runtime.configure(manual)
+	check(manual_error.is_empty(),"Configure invisible physical input: "+manual_error)
+	if manual_error.is_empty():
+		check(not runtime.set_input(input.id,{"grab_target":[NAN,0,0]}),"Reject nonfinite grab target")
+		check(runtime.set_input(input.id,{"grab_target":[.2,.17,0.0]}),"Accept a bounded manual grab")
+		for step in 25:runtime.advance(.01)
+		check(P.center(runtime.snapshot().parts[0]).x>.005,"Grab applies force to attached free body")
+		check(runtime.set_input(input.id,{"grab_release":true}),"Release physical grab")
+	# Actual external forces, not just the magnetism label.
+	var magnetic_fixture:=P.empty("Bulk magnet attraction")
+	var permanent:=P.block("permanent_magnet",Vector3(0,.2,0),Vector3(.02,.02,.02))
+	var attracted:=P.block("iron",Vector3(0,.25,0),Vector3(.02,.02,.02))
+	magnetic_fixture.parts=[permanent,attracted];magnetic_fixture.simulation={"fixed":true,"gravity":0.0};magnetic_fixture=P.with_contacts(magnetic_fixture)
+	check(runtime.configure(magnetic_fixture).is_empty(),"Configure general magnetic material fixture")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)<0.0 and float(runtime.snapshot().measurements[attracted.id].magnetic_force)>0.0,"Permanent magnet attracts iron through the body solver")
+	magnetic_fixture.parts[1].material="hardwood"
+	check(runtime.configure(magnetic_fixture).is_empty(),"Replace magnetic material with wood")
+	runtime.advance(.008)
+	check(runtime._bodies[1].velocity==Vector3.ZERO,"Nonmagnetic wood is not pulled by a permanent magnet")
+	magnetic_fixture.parts[1].material="permanent_magnet"
+	check(runtime.configure(magnetic_fixture).is_empty(),"Configure two aligned permanent magnets")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)<0.0,"Opposite facing poles attract")
+	magnetic_fixture.parts[1].rotation=[180,0,0]
+	check(runtime.configure(magnetic_fixture).is_empty(),"Reverse one permanent magnet")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)>0.0,"Like facing poles repel")
+	magnetic_fixture.parts[1].rotation=[0,0,0]
+	magnetic_fixture.simulation.fixed=false
+	check(runtime.configure(magnetic_fixture).is_empty(),"Both magnets free")
+	runtime.advance(.008)
+	var total_velocity: Vector3=runtime._bodies[0].velocity+runtime._bodies[1].velocity
+	check(total_velocity.length()<.000001,"Magnetic pair conserves linear momentum")
+	# A true loaded cantilever: the mounted beam bends and its attached
+	# payload follows the deformed end. Strength changes actual outcomes.
+	var bend_fixture:=P.empty("Cantilever material comparison")
+	var anchor:=P.block("steel",Vector3(0,.1,0),Vector3(.1,.2,.2))
+	var beam:=P.block("nylon",Vector3(.15,.1,0),Vector3(.2,.01,.02))
+	var payload:=P.block("steel",Vector3(.26,.1,0),Vector3(.02,.05,.05))
+	bend_fixture.parts=[anchor,beam,payload];bend_fixture.simulation={"fixed":true,"gravity":9.81};bend_fixture=P.with_contacts(bend_fixture)
+	check(runtime.configure(bend_fixture).is_empty(),"Configure loaded cantilever")
+	runtime.advance(.008)
+	var bent:=runtime.snapshot()
+	check(float(bent.measurements.get(beam.id,{}).get("stress_pa",0.0))>100000.0,"Real payload weight produces bending stress")
+	check(float(bent.measurements.get(beam.id,{}).get("deflection",0.0))>.0001 and bent.parts[1].has("deformation"),"Nylon beam has actual deformed geometry")
+	check(P.center(bent.parts[2]).y<P.center(payload).y-.0001,"Connected payload moves with the beam tip")
+	var nylon_deflection:=float(bent.measurements[beam.id].deflection)
+	bend_fixture.parts[1].material="steel"
+	check(runtime.configure(bend_fixture).is_empty(),"Configure the same steel beam")
+	runtime.advance(.008)
+	check(float(runtime.snapshot().measurements[beam.id].deflection)<nylon_deflection*.1,"Stiff steel deflects less than nylon")
+	bend_fixture.parts[1].material="foam"
+	check(runtime.configure(bend_fixture).is_empty(),"Configure weak foam beam under same load")
+	runtime.advance(.008)
+	check(bool(runtime.snapshot().measurements[beam.id].get("structural_failed",false)) and runtime._bodies.size()==2,"Exceeding material strength physically separates the unsupported branch")
+	for step in 10:runtime.advance(.01)
+	check(P.center(runtime.snapshot().parts[2]).y<P.center(payload).y-.005,"Broken beam and payload fall as a separate body")
+	check(not bend_fixture.parts[1].has("deformation"),"Material simulation never mutates the saved design")
+	runtime.reset()
+	check(runtime._bodies.size()==1,"Reset restores the fractured attachment")
 	var pinion:=M.component("spur_gear",Vector3(0,.2,0));pinion.parameters.teeth=12;pinion=M.normalize(pinion)
 	var gear:=M.component("spur_gear",Vector3(.036,.2,0))
 	var draft:=P.empty("Loose gear")
@@ -134,8 +200,10 @@ func run() -> void:
 			if with_shaft:feet.parts.append(M.component("shaft",Vector3(0,.11,0)))
 			if reversed_order:feet.parts.reverse()
 			feet.simulation={"fixed":false,"gravity":9.81};feet=P.with_contacts(feet)
-			check(runtime.configure(feet).is_empty() and runtime._bodies.size()==1,"Connected two-foot fixture validates with shaft="+str(with_shaft)+" reversed="+str(reversed_order))
+			# Restore the test floor before compiling each independent fixture.
+			# The previous fixture deliberately raised its floor.
 			runtime.configure_environment(0.0)
+			check(runtime.configure(feet).is_empty() and runtime._bodies.size()==1,"Connected two-foot fixture validates with shaft="+str(with_shaft)+" reversed="+str(reversed_order))
 			runtime._bodies[0].velocity=Vector3(1,0,0)
 			runtime._environment._sync_simple_body(runtime._bodies[0])
 			runtime.advance(.008)
@@ -145,7 +213,20 @@ func run() -> void:
 			runtime._environment._sync_simple_body(runtime._bodies[0])
 			runtime.advance(.008)
 			var impact_deceleration:=1.0-float(runtime._bodies[0].velocity.x)
-			check(absf(impact_deceleration-.08*(1.0+9.81*.008))<.000002,"Impact normal reactions increase friction without double counting weight, with or without a passive shaft: "+str(impact_deceleration))
+			var incoming:=1.0+9.81*.008
+			var restitution:=Materials.restitution("ptfe")
+			var expected_rebound:=incoming*restitution
+			var expected_friction:=.08*(incoming+expected_rebound)
+			check(absf(impact_deceleration-expected_friction)<.000002,"Impact friction includes the complete normal impulse, with or without a passive shaft: "+str(impact_deceleration))
+			check(absf(float(runtime._bodies[0].velocity.y)-expected_rebound)<.000002,"Foot material sets rebound independently of contact order and passive shafts")
+			# Floor reconfiguration is not an impact, even at a speed that
+			# would otherwise cause restitution.
+			runtime._bodies[0].velocity=Vector3(0,-1,0)
+			runtime._environment._sync_simple_body(runtime._bodies[0])
+			runtime.configure_environment(.02)
+			check(absf(runtime._environment._bounds(runtime._bodies[0],runtime.mechanical.poses()).position.y-.02)<.000001 and absf(float(runtime._bodies[0].velocity.y))<.000001,"Raised floor projects rigid/articulated bodies without an artificial bounce")
+			runtime.advance(.008)
+			check(absf(float(runtime._bodies[0].velocity.y))<.000001,"Corrected floor support remains stable on the next physics step")
 	runtime.close()
 	if errors.is_empty():print("PRECISION_ENVIRONMENT_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_FAIL ",checks," ",errors)

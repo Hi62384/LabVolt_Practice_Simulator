@@ -1,7 +1,8 @@
 extends RefCounted
 ## Structural materials. Density is kg/m³; price is fictional workshop credits/m³.
-## Mechanical strength, magnetic field and electrical conductivity are NOT
-## simulated by structural blocks. Do not present these as electrical devices.
+## Representative bulk properties feed structural, thermal, magnetic and electrical models.
+## These are generic engineering estimates, not certified material specifications.
+const Units=preload("res://scripts/campus/facilities/circuit_studio/precision_units.gd")
 const DATA={
 	"softwood":["Softwood","Wood","ad8359",480,300],
 	"hardwood":["Hardwood","Wood","8d6243",750,600],
@@ -57,7 +58,7 @@ static func price(id: String,dimensions: Vector3) -> int:
 
 ## Illustrative room-temperature ranges for generic, unspecified grades.
 ## Rounded educational approximations, not material certificates or solver
-## strength, fracture, heat or electromagnetic inputs. Wood and composites
+## grade certification. The bulk electrical/thermal solver uses representative values. Wood and composites
 ## are directional; elastomers, moisture, grades and resin vary widely.
 const REFERENCE={
 	"softwood":["6–14","25–100 along grain","25–55 along grain","—","10⁻¹¹–10⁻⁷ dry","0.09–0.17","1400–2000","Degrades ~150–250"],
@@ -102,6 +103,8 @@ const REFERENCE={
 static var _textures: Dictionary={}
 static var _swatches: Dictionary={}
 static var _surfaces: Dictionary={}
+static var _normals: Dictionary={}
+static var _properties: Dictionary={}
 
 static func friction(id: String) -> float:
 	match id:
@@ -111,6 +114,43 @@ static func friction(id: String) -> float:
 		"glass","ceramic":return 0.25
 		_:return 0.4
 
+## Approximate coefficients for the material impacting a hard workshop floor.
+## Small impacts settle instead of bouncing forever.
+static func restitution(id: String) -> float:
+	match id:
+		"rubber":return .68
+		"silicone":return .52
+		"foam","lead","cork":return .05
+		"glass","ceramic":return .28
+		"steel","stainless_steel","iron","titanium":return .17
+		"softwood","hardwood","plywood","bamboo":return .12
+		_:return .10
+
+## Generic isotropic magnetic materials. Low-field permeability is bounded
+## by demagnetization and saturation in the external magnetic solver.
+static func magnetic_profile(id: String) -> Dictionary:
+	match id:
+		"steel":return {"permeability":200.0,"saturation":1.6,"remanence":0.0}
+		"iron":return {"permeability":1000.0,"saturation":2.1,"remanence":0.0}
+		"cast_iron":return {"permeability":60.0,"saturation":1.2,"remanence":0.0}
+		"nickel":return {"permeability":100.0,"saturation":.6,"remanence":0.0}
+		"ferrite":return {"permeability":500.0,"saturation":.4,"remanence":0.0}
+		"permanent_magnet":return {"permeability":1.05,"saturation":1.3,"remanence":1.2}
+		"aluminum":return {"permeability":1.000022,"saturation":0.0,"remanence":0.0}
+		"copper":return {"permeability":.9999904,"saturation":0.0,"remanence":0.0}
+		"lead":return {"permeability":.999982,"saturation":0.0,"remanence":0.0}
+		_:return {"permeability":1.0,"saturation":0.0,"remanence":0.0}
+
+## Approximate isotropic Poisson ratio used by the tetrahedral solid solver.
+static func poisson_ratio(id: String) -> float:
+	match id:
+		"rubber","silicone":return .45
+		"foam","cork":return .15
+		"glass","concrete","ceramic","ferrite":return .22
+		"softwood","hardwood","plywood","mdf","particleboard","bamboo":return .3
+		"abs","pvc","acrylic","polycarbonate","nylon","polyethylene","polypropylene","ptfe":return .37
+		_:return .3
+
 static func engineering_reference(id: String) -> Dictionary:
 	var row: Array=REFERENCE.get(id,[])
 	if row.is_empty():return {}
@@ -119,7 +159,7 @@ static func engineering_reference(id: String) -> Dictionary:
 	elif id=="stainless_steel":magnetic="Grade dependent"
 	elif id=="ferrite":magnetic="Ferrimagnetic; grade dependent permeability"
 	elif id=="permanent_magnet":magnetic="Hard magnetic; typical NdFeB remanence ~1–1.4 T"
-	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":_resistivity(str(row[4])),"Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":"Not characterized; floor model does not simulate rebound"}
+	return {"Young's modulus (GPa)":row[0],"Tensile strength (MPa)":row[1],"Compressive strength (MPa)":row[2],"Yield strength (MPa)":row[3],"Electrical conductivity (S/m)":row[4],"Electrical resistivity (Ω·m)":_resistivity(str(row[4])),"Thermal conductivity (W/m·K)":row[5],"Specific heat (J/kg·K)":row[6],"Temperature limit (°C)":row[7],"Magnetic properties":magnetic,"Restitution":String.num(restitution(id),2)+" · approximate floor rebound"}
 
 static func _conductivity_number(raw: String) -> float:
 	var exponent:=""
@@ -131,11 +171,7 @@ static func _conductivity_number(raw: String) -> float:
 	return float(raw) if raw.is_valid_float() else 0.0
 
 static func _reference_number(value: float) -> String:
-	if value>=.001 and value<10000.0:
-		var s:=String.num(value,3)
-		return s.rstrip("0").trim_suffix(".") if "." in s else s
-	var exponent:=floori(log(value)/log(10.0))
-	return String.num(value/pow(10.0,exponent),3)+"e"+str(exponent)
+	return Units.quantity(value)
 
 static func _resistivity(conductivity: String) -> String:
 	var compact:=conductivity.replace(" × ","×").split(" ")[0]
@@ -151,6 +187,43 @@ static func _resistivity(conductivity: String) -> String:
 	var result:=_reference_number(1.0/upper)
 	if lower!=upper:result+="–"+_reference_number(1.0/lower)
 	return (">" if less else "~" if approx else "")+result
+
+## Representative values for the simplified inspector. Retain the original
+## grade/condition text for the hover help, never pass it off as measured data.
+static func representative(raw: String,conductivity: bool=false) -> float:
+	var compact:=raw.replace(" × ","×").trim_prefix("<").trim_prefix("~")
+	var regex:=RegEx.new()
+	regex.compile("[0-9]+(?:\\.[0-9]+)?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?(?:–[0-9]+(?:\\.[0-9]+)?(?:[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?)?(?:×10[⁰¹²³⁴⁵⁶⁷⁸⁹⁻]+)?")
+	var found:=regex.search(compact)
+	if found==null:return NAN
+	var parts:=found.get_string().split("×")
+	var scale:=_conductivity_number(parts[1]) if parts.size()==2 else 1.0
+	var endpoints:=parts[0].split("–")
+	var lo:=_conductivity_number(endpoints[0])*scale
+	var hi:=_conductivity_number(endpoints[-1])*scale
+	if conductivity and lo>0.0 and hi>0.0:return sqrt(lo*hi)*(.5 if raw.begins_with("<") else 1.0)
+	return (lo+hi)*.5
+
+static func representative_properties(id: String) -> Dictionary:
+	if _properties.has(id):return _properties[id].duplicate(true)
+	var row: Array=REFERENCE.get(id,[])
+	if row.is_empty():return {}
+	var out: Dictionary={}
+	var spec: Array=[["Stiffness","Pa",1e9,"mechanical"],["Tensile strength","Pa",1e6,"mechanical"],["Crushing strength","Pa",1e6,"mechanical"],["Yield strength","Pa",1e6,"mechanical"],["Conductivity","S/m",1.0,"electrical"],["Heat conduction","W/m·K",1.0,"thermal"],["Specific heat","J/kg·K",1.0,"thermal"],["Temperature limit","°C",1.0,"thermal"]]
+	for i in spec.size():
+		var value:=representative(str(row[i]),i==4)
+		if not is_finite(value):continue
+		var entry: Array=spec[i]
+		out[entry[0]]={"value":value*float(entry[2]),"unit":entry[1],"category":entry[3],"source":str(row[i])}
+	if out.has("Conductivity") and float(out.Conductivity.value)>0.0:
+		out.Resistivity={"value":1.0/float(out.Conductivity.value),"unit":"Ω·m","category":"electrical","source":"Reciprocal of representative conductivity; "+str(row[4])}
+	_properties[id]=out.duplicate(true)
+	return out
+
+## Access a single cached physical property without copying the inspector table.
+static func property_value(id: String,name: String,fallback: float=0.0) -> float:
+	if not _properties.has(id):representative_properties(id)
+	return float(_properties.get(id,{}).get(name,{}).get("value",fallback))
 
 ## Cached, material-specific seamless texture assets; no runtime noise generation.
 static func source_image(id: String) -> Image:
@@ -190,6 +263,17 @@ static func texture(id: String) -> Texture2D:
 	_textures[id]=result
 	return result
 
+static func normal_texture(id: String) -> Texture2D:
+	if _normals.has(id):return _normals[id]
+	var image:=source_image(id)
+	if image==null or image.is_empty():return null
+	image.convert(Image.FORMAT_RGBA8)
+	image.bump_map_to_normal_map(1.2)
+	image.generate_mipmaps()
+	var result:=ImageTexture.create_from_image(image)
+	_normals[id]=result
+	return result
+
 static func surface(id: String) -> StandardMaterial3D:
 	if _surfaces.has(id):return _surfaces[id]
 	var data:=info(id)
@@ -197,7 +281,7 @@ static func surface(id: String) -> StandardMaterial3D:
 	if data.is_empty():return result
 	result.albedo_texture=texture(id)
 	result.uv1_triplanar=true
-	var repetitions: float=6.0 if str(data.category)=="Wood" else 18.0
+	var repetitions: float=6.0 if str(data.category)=="Wood" else 9.0
 	if id in ["carbon_fiber","fiberglass","concrete","cork"]:repetitions=10.0
 	result.uv1_scale=Vector3.ONE*repetitions
 	result.roughness=0.82
@@ -208,6 +292,13 @@ static func surface(id: String) -> StandardMaterial3D:
 		"Glass & ceramics":result.roughness=0.34 if id=="ceramic" else 0.15
 		"Composites":result.roughness=0.61
 		"Magnetic materials":result.metallic=0.26;result.roughness=0.68
+	var finishes: Dictionary={"steel":[.88,.36],"stainless_steel":[.92,.2],"aluminum":[.86,.48],"iron":[.68,.69],"cast_iron":[.42,.88],"copper":[.82,.32],"brass":[.77,.27],"bronze":[.65,.55],"titanium":[.85,.38],"zinc":[.63,.67],"tin":[.83,.25],"nickel":[.93,.18],"lead":[.5,.76],"abs":[0.0,.67],"pvc":[0.0,.48],"acrylic":[0.0,.18],"polycarbonate":[0.0,.3],"nylon":[0.0,.78],"polyethylene":[0.0,.52],"polypropylene":[0.0,.42],"ptfe":[0.0,.65],"silicone":[0.0,.79],"rubber":[0.0,.96]}
+	if finishes.has(id):
+		result.metallic=float(finishes[id][0]);result.roughness=float(finishes[id][1])
+	if id not in ["glass","acrylic","polycarbonate","ptfe","nickel","tin"]:
+		result.normal_texture=normal_texture(id)
+		result.normal_enabled=result.normal_texture!=null
+		result.normal_scale=.18 if str(data.category)=="Metals" else .38
 	if id=="glass":
 		result.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		result.albedo_color=Color(1,1,1,0.36)

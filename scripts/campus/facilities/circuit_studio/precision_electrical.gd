@@ -1,4 +1,5 @@
 extends RefCounted
+const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 ## Alternative physical frontend for the authoritative electronics catalogue.
 ## Pin identifiers are package ordinals, never renderer nodes or route vertices.
@@ -192,8 +193,25 @@ static func axial_center(model: Dictionary,size: Vector3) -> float:
 	if family=="L":return -size.y*.5+maxf(size.y*.3,radial*.37)
 	return 0.0
 
+## A structural block can be wired across its two marked local X faces.
+## This is a bulk-resistance approximation; touching blocks do not implicitly
+## connect circuits. Solver bounds keep extremely good insulators/conductors stable.
+static func material_model(part: Dictionary) -> Dictionary:
+	if part.get("type","")!="structural_block":return {}
+	var conductivity:=Materials.property_value(str(part.get("material","")),"Conductivity")
+	if conductivity<=0.0 or not is_finite(conductivity):return {}
+	var dimensions:=_vector(part.get("dimensions",[.1,.1,.1]))
+	var resistance:=clampf(dimensions.x/maxf(1e-30,conductivity*dimensions.y*dimensions.z),.000001,1e9)
+	return {"kind":"material_resistor","pins":["Bulk −X","Bulk +X"],"resistance":resistance,"rating":"Approximate bulk resistance between opposite X faces"}
+
+static func wired_ids(design: Dictionary) -> Dictionary:
+	var ids: Dictionary={}
+	for wire in design.get("wires",[]):
+		ids[str(wire.a.part)]=true;ids[str(wire.b.part)]=true
+	return ids
+
 static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
-	var model:=entry(part,definitions)
+	var model:=material_model(part) if part.get("type","")=="structural_block" else entry(part,definitions)
 	if model.is_empty():return []
 	var size:=_vector(part.get("dimensions",[.04,.02,.03]))
 	var names: Array=model.get("pins",[]);var out: Array=[]
@@ -298,8 +316,9 @@ static func to_board(design: Dictionary,definitions: Dictionary={}) -> Dictionar
 		var id:=str(part.get("parameters",{}).get("catalog_id",""))
 		if id.begins_with("ic:"):used.merge(capture_definitions(id,defs),true)
 	var board: Dictionary={"version":1,"rows":60,"parts":[],"wires":[],"ports":["P1","N1","A1","F1"],"precision_network":true,"precision_components":[],"definitions":used,"controls":{},"io_controls":{},"precision_feedback":{}}
+	var wired:=wired_ids(design)
 	for part in design.get("parts",[]):
-		if not is_electrical(part):continue
+		if not is_electrical(part) and not (wired.has(part.id) and not material_model(part).is_empty()):continue
 		board.precision_components.append(part.duplicate(true))
 		if str(part.type)!="electrical":continue
 		var state: Dictionary=part.parameters.duplicate(true)
@@ -336,7 +355,11 @@ static func expand_board(board: Dictionary,prefix: String,voltages: Dictionary={
 		if str(part.type)=="electrical":continue
 		var id:=prefix+str(part.id)
 		var nodes: Array=terminals(part).map(func(t):return id+"/"+str(t.id))
-		parts.append_array(_actuator_parts(part,id,nodes,board.get("precision_feedback",{}).get(part.id,{})))
+		if part.type=="structural_block":
+			var model:=material_model(part)
+			if nodes.size()==2 and not model.is_empty():
+				parts.append({"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":float(model.resistance)})
+		else:parts.append_array(_actuator_parts(part,id,nodes,board.get("precision_feedback",{}).get(part.id,{})))
 	for wire in board.wires:wires.append([prefix+str(wire[0]),prefix+str(wire[1])])
 	return {"parts":parts,"wires":wires}
 
@@ -378,7 +401,14 @@ static func input_schema(part: Dictionary,definitions: Dictionary={}) -> Diction
 	if kind=="portable_source":
 		var mode:=str(model.get("source_mode",""))
 		var options: Array=["voltage"] if mode=="battery_adjustable" else ["wave"] if mode=="battery_generator" else ["voltage","frequency","wave"] if mode=="battery_generator_adjustable" else []
-		return {} if options.is_empty() else {"kind":mode,"source_adjust":{"label":"Adjust source","type":"action","options":options}}
+		if options.is_empty():return {}
+		var result: Dictionary={"kind":mode,"source_adjust":{"label":"Adjust source","type":"action","options":options}}
+		if "voltage" in options:
+			var source=preload("res://scripts/electronics/portable_sources.gd")
+			var low: float=source._minimum(model)
+			var high: float=source._maximum(model)
+			result.voltage={"minimum":low,"maximum":high,"steps":maxi(1,int(model.get("steps",60))),"initial":source._peak(model,{})}
+		return result
 	var defaults:=IO.defaults(kind)
 	if not defaults.is_empty():return {"kind":kind,"state":defaults}
 	return {}
