@@ -213,6 +213,19 @@ func _run() -> void:
 	cancel.position=motion.position
 	v._gui_input(cancel)
 	check(editor.blueprint==before and not v.dragging,"right click cancels preview without mutation")
+	# Exercise modifier release at the exact same pointer. The last valid
+	# surface-snapped pose is deliberately separated from the original pose.
+	v.start=editor.blueprint.duplicate(true)
+	v.move_reference=v.start.duplicate(true)
+	v.move_mode=1
+	v.move_pointer=Vector2(100,100)
+	v.drag_camera_basis=v.camera.global_basis
+	v.handle={}
+	v.proposed=v._moved(Vector3(0,.05,0),v.start)
+	var held_center:=P.center(v._part(second.id,v.proposed))
+	v._drag_proposal(Vector2(100,100),false,false)
+	check(P.center(v._part(second.id,v.proposed)).distance_to(held_center)<.000001,"Releasing Shift preserves the last surface-snapped pose")
+	v.cancel_action()
 	editor.queue_free()
 	await process_frame
 	if failures.is_empty():print("PRECISION_UI_SMOKE PASS ",checks);quit(0)

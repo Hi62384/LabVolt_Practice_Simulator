@@ -95,6 +95,10 @@ var dragging:=false
 var press_at:=Vector2.ZERO
 var drag_requested_delta:=Vector3.ZERO
 var drag_unsnapped: Dictionary={}
+var move_reference: Dictionary={}
+var move_pointer:=Vector2.ZERO
+var move_mode:=-1
+var move_surface_offset:=Vector3.ZERO
 var scale_reference: Dictionary={}
 var scale_pointer:=Vector2.ZERO
 var scale_shift:=false
@@ -737,10 +741,11 @@ func _support_normal() -> Vector3:
 			return P.orientation(part)[int(contact.b_face)/2]
 	return camera.basis.z
 
-func _moved(delta: Vector3) -> Dictionary:
-	var candidate:=start.duplicate(true)
+func _moved(delta: Vector3,source: Dictionary={}) -> Dictionary:
+	var reference:=start if source.is_empty() else source
+	var candidate:=reference.duplicate(true)
 	for id in selection:
-		var part: Dictionary=_part(id,start).duplicate(true)
+		var part: Dictionary=_part(id,reference).duplicate(true)
 		part.position=P.encode(P.center(part)+delta)
 		_replace(candidate,part)
 	return candidate
@@ -881,7 +886,25 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			var swept:=TransformTools.sweep(start,selection,make,absf(angle)*_ring_radius(),_definitions())
 			candidate=swept.design;transform_warning=swept.warning
 	else:
-		var basis:=_axes(start)
+		var reference:=start
+		var pointer:=press_at
+		var changed_mode:=false
+		if kind=="move":
+			var next_mode:=2 if ctrl else 1 if shift else 0
+			if move_reference.is_empty():
+				move_reference=start.duplicate(true);move_pointer=press_at;move_mode=next_mode
+				move_surface_offset=_surface_grab_offset(move_pointer,move_reference)
+			elif move_mode!=next_mode:
+				# Rebase at the accepted pose, not mouse-down. Releasing Ctrl
+				# or Shift must never return a part to its old free-drag plane.
+				var accepted:=proposed if not proposed.is_empty() and proposal_error.is_empty() else start
+				move_reference=accepted.duplicate(true);move_pointer=at;move_mode=next_mode
+				move_surface_offset=_surface_grab_offset(at,move_reference)
+				drag_requested_delta=Vector3.ZERO;drag_unsnapped=move_reference.duplicate(true)
+				changed_mode=true
+			reference=move_reference;pointer=move_pointer
+		var motion_pivot:=_pivot(reference)
+		var basis:=_axes(reference)
 		var delta:=Vector3.ZERO
 		var unquantized:=Vector3.ZERO
 		var motion_plane:=Vector3.ZERO
@@ -892,7 +915,7 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 		else:
 			var normal:=basis[axis] if kind=="plane_move" else drag_camera_basis.z
 			motion_plane=normal
-			delta=_plane_delta(at,pivot,normal)
+			delta=_plane_delta(at,motion_pivot,normal,pointer)
 			unquantized=delta
 			if snap_enabled:
 				var local:=basis.inverse()*delta
@@ -900,10 +923,10 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 				delta=basis*local
 				delta-=normal*delta.dot(normal)
 		if obstruct_enabled:
-			var working: Dictionary=drag_unsnapped if not drag_unsnapped.is_empty() else start
+			var working: Dictionary=drag_unsnapped if not drag_unsnapped.is_empty() else reference
 			var incremental:=delta-drag_requested_delta
 			if selection.size()==1 and kind!="axis_move":
-				var original: Dictionary=_part(selection[0],start)
+				var original: Dictionary=_part(selection[0],reference)
 				if original.get("type","") in Mechanics.GEARS:
 					var previous: Dictionary=_part(selection[0],working)
 					incremental=P.center(original)+delta-P.center(previous)
@@ -913,18 +936,17 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			candidate.parts=slide.parts
 			drag_unsnapped=candidate.duplicate(true)
 			if not str(slide.warning).is_empty():transform_warning="Obstructed by "+str(slide.warning)
-		else:candidate=_moved(delta)
-		if selection.size()==1 and kind!="axis_move":
-			var raw:=_moved(delta)
-			if (shift or ctrl) and kind=="move":
-				var centered:=_center_move_snap(at,raw,ctrl)
-				if centered!=raw:candidate=centered
-			elif snap_enabled:
-				# Evaluate attraction from the mouse's requested pose, not from
-				# the previous snapped or obstruction-constrained pose.
-				var unsnapped_pose:=_moved(unquantized)
-				var aligned:=_mechanical_move_snap(unsnapped_pose)
-				if aligned!=unsnapped_pose:candidate=aligned;transform_warning="Mechanical engagement"
+		else:candidate=_moved(delta,reference)
+		if (shift or ctrl) and kind=="move":
+			var raw:=_moved(delta,reference)
+			var centered:=_center_move_snap(at,raw,ctrl)
+			if centered!=raw:candidate=centered
+		elif selection.size()==1 and kind!="axis_move" and snap_enabled and not changed_mode:
+			# Evaluate attraction from the mouse's requested pose, not from
+			# the previous snapped or obstruction-constrained pose.
+			var unsnapped_pose:=_moved(unquantized,reference)
+			var aligned:=_mechanical_move_snap(unsnapped_pose)
+			if aligned!=unsnapped_pose:candidate=aligned;transform_warning="Mechanical engagement"
 	proposal_error=P.transition_error(start.parts,candidate.parts,selection,_definitions()) if obstruct_enabled else P.geometry_error(candidate.parts,selection,_definitions(),true)
 	proposed=candidate
 	proposal_dirty=proposed!=start
@@ -939,20 +961,43 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 	feedback.emit(("Release to confirm · "+("Right click to cancel" if warning.is_empty() else warning)) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
 
+func _surface_grab_offset(at: Vector2,reference: Dictionary) -> Vector3:
+	var ray:=_ray(at)
+	var hit:=P.ray_hit(ray[0],ray[1],reference.parts,selection)
+	var point: Variant=hit.get("point") if not hit.is_empty() else Plane(Vector3.UP,0.0).intersects_ray(ray[0],ray[1])
+	if point==null:return Vector3.ZERO
+	return _pivot(reference)-Vector3(point)
+
 func _center_move_snap(at: Vector2,candidate: Dictionary,centered: bool=true) -> Dictionary:
-	var moved: Dictionary=_part(selection[0],candidate)
 	var ray:=_ray(at)
 	var hit:=P.ray_hit(ray[0],ray[1],candidate.parts,selection)
-	if hit.is_empty() or moved.is_empty():return candidate
-	var target: Dictionary=_part(hit.id,candidate)
-	if target.is_empty():return candidate
-	var n: Vector3=hit.normal
-	var point: Vector3=P.center(target)+n*(Vector3(hit.point)-P.center(target)).dot(n) if centered else hit.point
-	var aligned:=moved.duplicate(true)
-	aligned.position=P.encode(point+n*P.support(P.orientation(moved),P.dimensions(moved)*.5,n))
-	if obstruct_enabled:aligned=P.constrained_placement(aligned,candidate.parts,n,selection)
+	var point: Variant=hit.get("point") if not hit.is_empty() else Plane(Vector3.UP,0.0).intersects_ray(ray[0],ray[1])
+	if point==null:return candidate
+	var n: Vector3=hit.get("normal",Vector3.UP)
+	var contact: Vector3=point
+	if centered and not hit.is_empty():
+		var target: Dictionary=_part(hit.id,candidate)
+		contact=P.center(target)+n*(contact-P.center(target)).dot(n)
+	elif not centered:
+		contact+=move_surface_offset-n*move_surface_offset.dot(n)
+	var pivot:=_pivot(candidate)
+	var extent: float=-INF
+	for id in selection:
+		var part: Dictionary=_part(id,candidate)
+		extent=maxf(extent,(pivot-P.center(part)).dot(n)+P.support(P.orientation(part),P.dimensions(part)*.5,n))
 	var trial:=candidate.duplicate(true)
-	_replace(trial,aligned)
+	var offset:=contact+n*extent-pivot
+	var members: Array=[]
+	for id in selection:
+		var part: Dictionary=_part(id,trial).duplicate(true)
+		part.position=P.encode(P.center(part)+offset)
+		_replace(trial,part);members.append(part)
+	if obstruct_enabled:
+		var obstacles: Array=candidate.parts.filter(func(part):return part.id not in selection)
+		var correction:=P.constrained_group_offset(members,obstacles,n)
+		for part in members:
+			part.position=P.encode(P.center(part)+correction)
+			_replace(trial,part)
 	if not P.geometry_error(trial.parts,selection,_definitions(),not obstruct_enabled).is_empty():return candidate
 	return trial
 
@@ -1044,7 +1089,7 @@ func cancel_action() -> bool:
 	dragging=false
 	proposal_dirty=false
 	start.clear()
-	scale_reference.clear()
+	scale_reference.clear();move_reference.clear();move_mode=-1
 	proposed.clear()
 	drag_unsnapped.clear()
 	handle.clear()
@@ -1159,7 +1204,7 @@ func _gui_input(event: InputEvent) -> void:
 					press_at=event.position
 					start=blueprint.duplicate(true)
 					drag_requested_delta=Vector3.ZERO
-					drag_unsnapped.clear()
+					drag_unsnapped.clear();move_reference.clear();move_mode=-1
 					scale_reference.clear();scale_pointer=press_at;scale_shift=event.shift_pressed
 					drag_camera_basis=camera.global_basis
 					drag_trackball_center=camera.unproject_position(_pivot(start))
