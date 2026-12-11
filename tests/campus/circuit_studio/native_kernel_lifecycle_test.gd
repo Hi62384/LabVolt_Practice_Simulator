@@ -3,6 +3,7 @@ extends SceneTree
 ## No explicit GC, crash filtering or engine-error allowlist in this fixture.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const Runtime=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
+const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Solver=preload("res://scripts/electronics_solver.gd")
 const Station=preload("res://scripts/dc_station.gd")
 const DCLab=preload("res://scripts/dc_lab.gd")
@@ -48,18 +49,45 @@ func _run() -> void:
 	ui.free()
 	check(preview.solver.linear_kernel==null,"Editor exit releases its preview solver")
 	var runtime:=Runtime.new()
-	var design: Dictionary=P.demonstration()
+	# The visual demo is now an active structural assembly. Complex FEM bodies
+	# deliberately bypass the rigid-body batch, so that demo cannot guarantee
+	# allocation of the contact kernel. Exercise both real native backends with
+	# an explicit rotary group and an independent, freely falling rigid block.
+	var design:=P.empty("Native kernel lifecycle")
+	var shaft:=Mechanics.component("shaft",Vector3(0,.15,0))
+	var free_block:=P.block("abs",Vector3(.3,.2,0),Vector3(.02,.02,.02))
+	design.parts=[shaft,free_block]
+	design.simulation={"fixed":true,"gravity":9.81}
+	design=P.with_contacts(design)
 	for i in 4:
 		var issue: String=runtime.configure(design)
-		check(issue.is_empty(),"Configure precision simulation "+str(i))
+		check(issue.is_empty(),"Configure precision simulation "+str(i)+": "+issue)
 		if not issue.is_empty():break
 		var mechanical: RefCounted=runtime.mechanical
 		var environment: RefCounted=runtime._environment
-		check(is_instance_valid(mechanical._kernel) and is_instance_valid(environment._fast_kernel),"Real Mono mechanical and contact kernels allocated")
+		check(mechanical._fast_indices.has(shaft.id),"Fixture has a native rotary group")
+		check(environment._simple_bodies.size()==1 and free_block.id in environment._simple_bodies[0].members,"Fixture has a simple free contact body")
+		check(is_instance_valid(mechanical._kernel) and mechanical._kernel_ready,"Real Mono mechanical kernel allocated and configured")
+		check(is_instance_valid(environment._fast_kernel),"Real Mono contact kernel allocated")
+		check(runtime.set_input(shaft.id,{"torque":.0001}),"Accept physical shaft torque")
 		runtime.advance(.01)
+		check(mechanical.angular_velocity(shaft.id)>0.0,"Mechanical kernel advances a driven shaft")
+		check(float(runtime._bodies[runtime._body_for[free_block.id]].velocity.y)<0.0,"Contact kernel advances a falling rigid body")
 		runtime.close()
 		runtime.close()
 		check(mechanical._kernel==null and environment._fast_kernel==null,"Repeated close releases both retained kernel owners")
+	# Structural-only bodies must not force a redundant rigid-contact kernel.
+	var demo_issue: String=runtime.configure(P.demonstration())
+	check(demo_issue.is_empty(),"Configure structural demonstration: "+demo_issue)
+	if demo_issue.is_empty():
+		var mechanical: RefCounted=runtime.mechanical
+		var environment: RefCounted=runtime._environment
+		check(is_instance_valid(mechanical._kernel),"Real mechanical kernel allocated for structural demonstration")
+		check(not environment.structure.active_bodies.is_empty(),"Demonstration exercises structural solver")
+		check(is_instance_valid(environment._fast_kernel)==(not environment._simple_bodies.is_empty()),"Contact kernel allocated exactly when eligible rigid bodies exist")
+		runtime.advance(.01)
+		runtime.close()
+		check(mechanical._kernel==null and environment._fast_kernel==null,"Structural demonstration releases all allocated kernels")
 	runtime.close()
 	print("NATIVE_KERNEL_LIFECYCLE ", "PASS" if failures==0 else "FAIL ",failures)
 	quit(failures)
