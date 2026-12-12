@@ -79,11 +79,11 @@ Rotating payloads move with their connected shafts; housings stay stationary. Pa
 
 ### Environment
 
-The environment uses a bounded, upright planar rigid-body model: translation, gravity and yaw, with supported rotor/ground traction. Wheel contact uses friction-limited reaction impulses and reflected shaft inertia; it does not move an assembly by an unrelated A/B drive flag. Gear engagement between independent bodies is re-evaluated from their current geometry. A falling gear cannot remain connected to the original meshing location.
+The default environment uses a bounded, upright planar rigid-body model: translation, gravity and yaw, with supported rotor/ground traction. In the Simulation environment inspector, **Full 3D body rotation** enables spatial angular inertia, pitch, roll and angular momentum on free assemblies. The optional spatial path uses compound inertia, point impulses and bounded contact iteration instead of the native upright kernel. Wheel contact uses friction-limited reaction impulses and reflected shaft inertia; it does not move an assembly by an unrelated A/B drive flag. Gear engagement between independent bodies is re-evaluated from their current geometry. A falling gear cannot remain connected to the original meshing location.
 
 Swept bounds stop fast rotating payloads at their first floor or wall contact, including cases where a complete revolution would finish at an apparently clear pose. Translated body sweeps prevent crossing thin obstacles. Contact normal impulses are shared once across supporting contacts, so standing and landing friction do not change when feet are reordered or a passive shaft is added. Floor and body contacts stop supported penetrations. Deployed inventions additionally query campus obstruction geometry through an explicit runtime callback and use the actual placement floor height. Interaction distance, interest management and placement bounds follow the moving invention rather than its original construction center.
 
-This is an educational lumped engineering model. It includes supported structural failure/deformation, material interactions, guided tension links, pressure/temperature and seal behavior, not general-purpose continuum simulation. It does **not** implement unrestricted six-degree-of-freedom tumbling, exact tooth elasticity/wear, arbitrary three-dimensional rope entanglement, full computational fluid dynamics, detailed combustion chemistry, or finite-element magnetic fields. Transmission torque and loss reports use the solved generalized-coordinate balance and a deterministic transmission tree; redundant closed loops do not have a uniquely resolved per-tooth force distribution. Geometry, force and material limits are approximations and remain explicit. Headless interaction timings measure CPU work, not guaranteed FPS on a player’s GPU.
+This is an educational lumped engineering model. It includes supported structural failure/deformation, material interactions, guided tension links, pressure/temperature and seal behavior, not general-purpose continuum simulation. It does **not** implement a general-purpose 3D continuous collision/manifold solver, exact tooth elasticity/wear, arbitrary three-dimensional rope entanglement, full computational fluid dynamics, detailed combustion chemistry, or finite-element magnetic fields. Spatial motion remains subject to the workshop bounds, velocity caps, and existing simplified joint constraints. Transmission torque and loss reports use the solved generalized-coordinate balance and a deterministic transmission tree; redundant closed loops do not have a uniquely resolved per-tooth force distribution. Geometry, force and material limits are approximations and remain explicit. Headless interaction timings measure CPU work, not guaranteed FPS on a player’s GPU.
 
 ### Persistence and multiplayer
 
@@ -105,7 +105,7 @@ Structures transfer on placement or interest changes. Subsequent 10 Hz updates c
 | Mechanical joints | 1,024 |
 | Electrical wires | 512 |
 | Intermediate bends per wire | 32 |
-| Expanded electrical solver primitives | 96 |
+| Expanded electrical solver primitives | 192 without native firmware; 96 with native firmware (384 matrix unknowns maximum) |
 | Simultaneously deployed live circuit/precision inventions | 8 combined |
 | One reassembled precision transfer | 2 MiB |
 | Transfer chunks | 64 × 32 KiB |
@@ -195,3 +195,13 @@ python tests/menu_startup/run_menu_routes.py \
 ```
 
 For native startup verification, add `--native --script tests/menu_startup/render_gameplay_startup.gd --expected-pass 'MENU_STARTUP_RENDER PASS'`. The local runner supports `--xorg-display` for a configured Linux dummy display. Tests must report their pass marker and exit successfully without unexpected errors; a visible menu alone is not a pass.
+
+### Simulation scalability development checkpoint
+
+Additional opt-in modes in the environment inspector preserve existing designs by default:
+
+- **Physical electrical cables:** uses installed route length plus 2% slack, a lumped elastic and damping constraint between different bodies, and an approximate effective stranded conductor area and strength. A mechanical break opens the actual solved electrical connection; reset restores the original blueprint. This is not a segmented cable collision, wrapping, or entanglement model. Cables on the same rigid body retain their original behavior. The slack arc is render-only.
+- **Compressible / orifice flow:** changes nominal conductance into an effective passage area, models sonic choking and conservative gas enthalpy transport, and bounds liquid flow using pressure-dependent orifice loss. Existing thermodynamic, timing, leak, and combustion approximations remain. Existing inventions use the original flow calibration unless explicitly switched.
+- **Work budgets:** interactive editor aims for 5 ms CPU per simulation advance; deployed inventions share a nominal 6 ms simulation budget with a per-invention 0.5 ms minimum. These are soft deadlines checked between committed steps, not hard frame-rate guarantees. Contact work, an expensive individual solve, snapshots, geometry/rendering and other campus systems may exceed the nominal budget. Physical elapsed time is deferred rather than lengthening the solver timestep; excess wall-clock backlog beyond 250 ms is tracked separately. Static DC netlists can reuse exact previous solutions, and circuits without an electrical network skip redundant empty electrical iterations. Finite-element solves use fair bounded scheduling; magnetic broadphase and wire render updates reuse unchanged calculations.
+
+New regression coverage: spatial off-center impulses and floor support, cable tension and open-circuit failure, compressed-gas choking and conservation, larger DC circuits, and bounded clock accounting. Earlier verification results above refer to the prior implementation; this checkpoint requires new CI results and real hardware profiling. Do not treat historical 512-body benchmarks as a measurement of the new spatial path.

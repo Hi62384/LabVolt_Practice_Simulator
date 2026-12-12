@@ -290,7 +290,7 @@ func _spatial_body_fixture() -> void:
 func _cable_fixture() -> void:
 	var runtime:=R.new()
 	var source:=E.make_part("battery",Vector3(0,.4,0))
-	var load:=E.make_part("resistor",Vector3(.25,.4,0))
+	var load:=E.make_part("r1000",Vector3(.25,.4,0))
 	var design:=P.empty("Physical cable")
 	design.parts=[source,load]
 	var wire:=E.new_wire({"part":source.id,"pin":"p0"},{"part":load.id,"pin":"p0"},[],"49cdb8",.001)

@@ -198,9 +198,11 @@ func _cable_inverse(id: String,point: Vector3,axis: Vector3,poses: Dictionary) -
 
 func _apply_cables(poses: Dictionary,dt: float) -> void:
 	cable_readings.clear()
+	var touched: Dictionary={}
 	for cable in cable_links:
 		var id: String=cable.id
-		if bool(disabled_cables.get(id,false)):cable.broken=true
+		var electrical_failed:=bool(disabled_cables.get(id,false))
+		var was_broken:=bool(cable.broken)
 		if body_for[cable.a]==body_for[cable.b]:continue
 		var a:=world_pose(cable.a,poses[cable.a])*Vector3(cable.local_a)
 		var b:=world_pose(cable.b,poses[cable.b])*Vector3(cable.local_b)
@@ -209,7 +211,7 @@ func _apply_cables(poses: Dictionary,dt: float) -> void:
 		var extension:=maxf(0.0,length-float(cable.rest))
 		var strain:=extension/float(cable.rest)
 		var force:=0.0
-		if not cable.broken and length>1e-8 and extension>0.0:
+		if not electrical_failed and not cable.broken and length>1e-8 and extension>0.0:
 			var direction:=span/length
 			var inverse:=_cable_inverse(cable.a,a,direction,poses)+_cable_inverse(cable.b,b,direction,poses)
 			var k:=float(cable.stiffness)
@@ -219,11 +221,16 @@ func _apply_cables(poses: Dictionary,dt: float) -> void:
 			if strain>.12 or force>float(cable.breaking):
 				cable.broken=true;force=0.0
 			else:
-				_apply_link_force(cable.a,a,direction*force,poses,dt)
-				_apply_link_force(cable.b,b,-direction*force,poses,dt)
+				_apply_link_force(cable.a,a,direction*force,poses,dt,false)
+				_apply_link_force(cable.b,b,-direction*force,poses,dt,false)
+				touched[body_for[cable.a]]=true;touched[body_for[cable.b]]=true
 		cable_readings[id]={"tension":force,"strain":strain,"length":length,"rest_length":cable.rest,"mechanically_broken":bool(cable.broken)}
-		if cable.broken and not bool(disabled_cables.get(id,false)):
+		if cable.broken and not was_broken:
 			warnings.append("Electrical cable pulled apart: "+id.right(4))
+	# Upload each changed body once rather than once per connected cable.
+	for index in touched:
+		var body: Dictionary=bodies[index]
+		if not body.fixed:_sync_simple_body(body)
 
 ## Cheap render-only slack arc; physical reaction comes from the constraint,
 ## not from visual mesh nodes. Preserve original bends until endpoints move.
@@ -356,16 +363,19 @@ func advance(delta: float) -> void:
 			if spatial:
 				var next_basis: Basis=body.rotation3d
 				angle=previous_basis.get_rotation_quaternion().angle_to(next_basis.get_rotation_quaternion())
-			var next_bounds:=_bounds(body,poses) if is_clear.is_valid() else AABB()
-			var swept:=_body_sweep_bounds(before_bounds,next_bounds,angle)
-			if spatial and is_clear.is_valid():
-				# Rotation can enlarge all three dimensions, not just X/Z.
-				var grow:=maxf(before_bounds.size.length(),next_bounds.size.length())*(1.0-cos(minf(absf(angle),PI)*.5))
-				swept=before_bounds.merge(next_bounds).grow(grow)
-			if is_clear.is_valid() and not bool(is_clear.call(swept)):
-				body.offset=before;body.yaw=before_yaw;body.velocity=Vector3.ZERO;body.yaw_velocity=0.0
-				if spatial:body.rotation3d=previous_basis;body.omega3d=Vector3.ZERO;body.sleeping=false
-				if "An assembly has reached a workshop obstacle." not in warnings:warnings.append("An assembly has reached a workshop obstacle.")
+			if is_clear.is_valid():
+				var next_bounds:=_bounds(body,poses)
+				var swept:=_body_sweep_bounds(before_bounds,next_bounds,angle)
+				if spatial:
+					# Include the offset from the compound center in the arc bound.
+					var pivot: Vector3=body.center+body.offset
+					var radius:=maxf(before_bounds.get_center().distance_to(pivot)+before_bounds.size.length()*.5,next_bounds.get_center().distance_to(pivot)+next_bounds.size.length()*.5)
+					var grow:=radius*(1.0-cos(minf(absf(angle),PI)*.5))
+					swept=before_bounds.merge(next_bounds).grow(grow)
+				if not bool(is_clear.call(swept)):
+					body.offset=before;body.yaw=before_yaw;body.velocity=Vector3.ZERO;body.yaw_velocity=0.0
+					if spatial:body.rotation3d=previous_basis;body.omega3d=Vector3.ZERO;body.sleeping=false
+					if "An assembly has reached a workshop obstacle." not in warnings:warnings.append("An assembly has reached a workshop obstacle.")
 			if not before.is_equal_approx(body.offset) or absf(angle)>1e-8:substep_changed=true
 		if substep_changed or not mechanism._followers.is_empty():
 			if _resolve_body_contacts(poses,dt):substep_changed=true
@@ -447,7 +457,7 @@ func _link_velocity(id: String,point: Vector3,poses: Dictionary) -> Vector3:
 		velocity+=pivot.basis.y.cross(point-pivot.origin)*mechanism.angular_velocity(owner)
 	return velocity
 
-func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionary,dt: float) -> void:
+func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionary,dt: float,sync_now: bool=true) -> void:
 	var body: Dictionary=bodies[body_for[id]]
 	var owner:=str(mechanism.rotor_owner(id))
 	if not owner.is_empty():
@@ -455,7 +465,7 @@ func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionar
 		mechanism.apply_impulse(owner,rotor.basis.y.dot((point-rotor.origin).cross(force))*dt)
 	if body.fixed:return
 	Rigid.impulse(body,point,force*dt)
-	_sync_simple_body(body)
+	if sync_now:_sync_simple_body(body)
 
 ## Tension-only rope; bilateral spring and viscous damper. Implicit axial
 ## force limits prevent high-stiffness tiny-mass impulses from diverging.
@@ -1098,14 +1108,22 @@ func _resolve_body_contacts(poses: Dictionary,dt: float=MAX_CONTACT_STEP) -> boo
 		var a: Dictionary=pair[0];var b: Dictionary=pair[1]
 		var contact: Dictionary={}
 		var hit_a: Dictionary={};var hit_b: Dictionary={}
+		# Construct each target pose just once per body pair. A conservative
+		# part AABB rejects most compound-member combinations before SAT.
+		var targets: Array=[]
+		for bid in b.members:
+			if parts[bid].type=="physical_input":continue
+			var bp: Dictionary=motion_piece(bid).duplicate(false)
+			var bt:=world_pose(bid,poses[bid]);bp.position=P.encode(bt.origin);bp.rotation=P.encode(bt.basis.get_euler()*180.0/PI)
+			targets.append({"part":bp,"bounds":P.physical_bounds(bp,bt).grow(CONTACT_EPS)})
 		for aid in a.members:
 			if parts[aid].type=="physical_input":continue
-			var ap: Dictionary=motion_piece(aid).duplicate(true)
+			var ap: Dictionary=motion_piece(aid).duplicate(false)
 			var at:=world_pose(aid,poses[aid]);ap.position=P.encode(at.origin);ap.rotation=P.encode(at.basis.get_euler()*180.0/PI)
-			for bid in b.members:
-				if parts[bid].type=="physical_input":continue
-				var bp: Dictionary=motion_piece(bid).duplicate(true)
-				var bt:=world_pose(bid,poses[bid]);bp.position=P.encode(bt.origin);bp.rotation=P.encode(bt.basis.get_euler()*180.0/PI)
+			var bounds:=P.physical_bounds(ap,at).grow(CONTACT_EPS)
+			for target in targets:
+				if not bounds.intersects(target.bounds):continue
+				var bp: Dictionary=target.part
 				if M.allowed_overlap(ap,bp):continue
 				var info:=P.contact_info(ap,bp)
 				if info.is_empty():continue

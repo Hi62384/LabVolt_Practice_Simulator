@@ -113,7 +113,6 @@ func advance(delta: float,work_budget_usec: int=0) -> void:
 	dropped_time+=maxf(0.0,delta-.25)+maxf(0.0,_clock-.25)
 	_clock=minf(.25,_clock)
 	_slow=false
-	var advanced:=0.0
 	var contact_elapsed:=0.0
 	var submitted_steps:=0
 	for _iteration in MAX_STEPS:
@@ -164,7 +163,6 @@ func advance(delta: float,work_budget_usec: int=0) -> void:
 			mechanical.advance(_mechanical_clock,average)
 			_mechanical_clock=0.0;_integrated_signals.clear()
 		time+=elapsed
-		advanced+=elapsed
 		contact_elapsed+=elapsed
 		if work_budget_usec>0 and contact_elapsed>=BUDGET_CHUNK-1e-10:
 			_gravity(contact_elapsed)
