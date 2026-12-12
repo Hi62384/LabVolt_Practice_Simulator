@@ -30,7 +30,7 @@ static func _track(object: Dictionary,channel: String,at: float,v: float) -> voi
 	var rows: Array=object.get_or_add("tracks",{}).get_or_add(channel,[])
 	if not rows.is_empty() and is_equal_approx(float(rows[-1][0]),at):rows[-1]=[at,v]
 	else:rows.append([at,v])
-static func _set(object: Dictionary,channel: String,at: float,v: float) -> void:
+static func _set_channel(object: Dictionary,channel: String,at: float,v: float) -> void:
 	var old: float=float(object.get(channel,1. if channel in ["alpha","scale"] else 0.))
 	var keys: Array=object.get("tracks",{}).get(channel,[])
 	if not keys.is_empty():old=float(keys[-1][1])
@@ -39,7 +39,7 @@ static func _set(object: Dictionary,channel: String,at: float,v: float) -> void:
 	if keys.is_empty():_track(object,channel,0.,old)
 	_track(object,channel,maxf(0.,at-.002),old);_track(object,channel,at,v)
 static func _show(index: Dictionary,id: String,at: float,visible: bool) -> void:
-	if index.has(id):_set(index[id],"alpha",at,1. if visible else 0.)
+	if index.has(id):_set_channel(index[id],"alpha",at,1. if visible else 0.)
 static func _animate(object: Dictionary,channel: String,at: float,finish: float,v: float) -> void:
 	var old: float=float(object.get(channel,1. if channel in ["alpha","scale"] else 0.))
 	var keys: Array=object.get("tracks",{}).get(channel,[])
@@ -138,12 +138,12 @@ static func compile(source: Dictionary) -> Dictionary:
 		for name in recipes:
 			var group: Dictionary=index[recipes[name].root]
 			var slot: int=visible.find(name)
-			_set(group,"alpha",at,0. if slot<0 else 1.)
+			_set_channel(group,"alpha",at,0. if slot<0 else 1.)
 			if slot>=0:
 				var split: bool=visible.size()==2
-				_set(group,"scale",at,.52 if split else 1.)
-				_set(group,"x",at,24.+float(slot)*468. if split else 60.)
-				_set(group,"y",at,170. if split else 98.)
+				_set_channel(group,"scale",at,.52 if split else 1.)
+				_set_channel(group,"x",at,24.+float(slot)*468. if split else 60.)
+				_set_channel(group,"y",at,170. if split else 98.)
 		for action in beat.get("actions",[]):
 			if not action is Dictionary or not action.get("op") is String:return _fail("beats[%d].actions"%i,"Use a named operation.")
 			var op: String=action.op
