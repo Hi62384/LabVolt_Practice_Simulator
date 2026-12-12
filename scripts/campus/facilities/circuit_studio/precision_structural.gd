@@ -16,6 +16,8 @@ var active_bodies: Dictionary={}
 var adjustments: Dictionary={}
 var deformations: Dictionary={}
 var readings: Dictionary={}
+var _solid_cursor:=0
+var deferred_solids:=0
 
 ## Rebuild load paths after a support breaks without discarding plastic set.
 func rebuild(design: Dictionary,bodies: Array,parts: Dictionary,edges: Array) -> void:
@@ -41,6 +43,7 @@ static func pair_key(a: String,b: String) -> String:
 
 func configure(design: Dictionary,bodies: Array,parts: Dictionary,edges: Array) -> void:
 	records.clear();active_bodies.clear();adjustments.clear();deformations.clear();readings.clear()
+	_solid_cursor=0;deferred_solids=0
 	if not design.parts.any(func(part):return part.type=="structural_block" and P.dimensions(part).length_squared()>0.0):return
 	var neighbors: Dictionary={}
 	var links: Dictionary={}
@@ -172,7 +175,20 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 	if records.is_empty():return
 	var gravity:=float(env.blueprint.get("simulation",{}).get("gravity",9.81))
 	var grounded: Dictionary={}
-	var solve_budget:=MAX_SOLVES_PER_STEP
+	# Reserve a round-robin slice of due solid solves. Traverse the original
+	# structural order below so parent transforms still precede descendants.
+	var scheduled: Dictionary={}
+	deferred_solids=0
+	var next_cursor:=_solid_cursor
+	for offset in records.size():
+		var at:=(_solid_cursor+offset)%records.size()
+		var candidate: Dictionary=records[at]
+		if candidate.failed or candidate.mode!="solid" or float(candidate.solid_elapsed)+dt<SOLID_INTERVAL:continue
+		if scheduled.size()<MAX_SOLVES_PER_STEP:
+			scheduled[candidate.id]=true
+			next_cursor=(at+1)%records.size()
+		else:deferred_solids+=1
+	_solid_cursor=next_cursor
 	for record in records:
 		var id: String=record.id
 		if record.failed:
@@ -219,8 +235,7 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 				for source in [env.grab_loads,env.magnetic_loads,env.contact_loads]:
 					if source.has(member):f+=source[member].force;torque+=source[member].get("torque",Vector3.ZERO)
 				if f.length_squared()>1e-20 or torque.length_squared()>1e-20:solid_loads.append({"point":local_pose.origin,"force":inverse*f,"torque":inverse*torque})
-			var computed:=_advance_solid(record,env,poses,members,beam_pose,body,gravity_density,solid_loads,dt,solve_budget>0)
-			if computed:solve_budget-=1
+			_advance_solid(record,env,poses,members,beam_pose,body,gravity_density,solid_loads,dt,scheduled.has(id))
 			continue
 		var result:=response(size,int(record.axis),float(record.sign),float(record.modulus),loads)
 		var stress:=float(result.equivalent)

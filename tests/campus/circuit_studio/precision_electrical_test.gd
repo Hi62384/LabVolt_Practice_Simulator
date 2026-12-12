@@ -93,6 +93,7 @@ func _rating_family(model: Dictionary) -> String:
 	return ""
 
 func run() -> void:
+	_large_precision_network()
 	var all:=E.catalog()
 	_check_construction_catalogue(all)
 	var adjustable:=E.make_part("battery_adjustable")
@@ -278,3 +279,34 @@ func run() -> void:
 	check(not runtime.step(.001).ok,"closed runtime cannot restart a CPU or simulation")
 	if failures.is_empty():print("PRECISION_ELECTRICAL_PASS ",checks);quit(0)
 	else:print("PRECISION_ELECTRICAL_FAIL ",failures);quit(1)
+
+func _large_precision_network() -> void:
+	var direct:=Solver.new()
+	var parts: Array=[{"id":"s","kind":"V","a":"p","b":"n","value":5.0,"resistance":1.0}]
+	for i in 120:parts.append({"id":"load"+str(i),"kind":"R","a":"p","b":"n","value":1200.0})
+	check(not direct.solve(parts,[],.0005).ok,"Lab solver retains existing 96-primitive budget")
+	direct.primitive_limit=192;direct.reuse_exact_dc=true
+	var result:=direct.solve(parts,[],.0005)
+	check(result.ok,"Precision solver accepts 121 actual devices")
+	if result.ok:
+		near(float(result.i.load0),5.0/1320.0,1e-9,"Larger parallel load uses actual source resistance")
+		var next:=direct.solve(parts,[],.0005)
+		check(next.ok and is_equal_approx(float(next.time),.001),"Unchanged DC circuit advances actual committed time")
+		parts[0].value=10.0
+		next=direct.solve(parts,[],.0005)
+		check(next.ok,"Changed source invalidates exact solution")
+		if next.ok:near(float(next.i.load0),10.0/1320.0,1e-9,"Cache does not return stale current")
+	direct.release_native()
+	var runtime:=Runtime.new()
+	var battery:=E.make_part("battery")
+	var design: Dictionary={"parts":[battery],"wires":[]}
+	for i in 120:
+		var load:=E.make_part("r1000")
+		design.parts.append(load)
+		design.wires.append(wire(battery,0,load,0))
+		design.wires.append(wire(load,1,battery,1))
+	check(runtime.configure(design),"Actual precision station accepts more than 96 expanded primitives")
+	if runtime.station!=null:
+		var solved:=runtime.step(.001)
+		check(solved.ok,"Large precision station executes the real circuit solver")
+	runtime.close()

@@ -959,7 +959,7 @@ func _physics_process(delta: float) -> void:
 		var changed:=false
 		if precision_simulators.has(key):
 			var runtime: RefCounted=precision_simulators[key]
-			runtime.advance(delta)
+			runtime.advance(delta,maxi(500,6000/maxi(1,precision_simulators.size())))
 			var snapshot: Dictionary=runtime.snapshot()
 			item.precision_motion=_precision_motion(snapshot)
 			item.bounds=_bounds(snapshot.parts)

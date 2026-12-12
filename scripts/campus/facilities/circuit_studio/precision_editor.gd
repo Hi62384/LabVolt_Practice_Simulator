@@ -1648,7 +1648,7 @@ func _process(delta: float) -> void:
 			hint="Hold Shift: snap to surface · Hold Ctrl: center on surface"+active
 		if hint_label.text!=hint:hint_label.text=hint
 	if workspace!="simulate" or simulation==null:return
-	if running:simulation.advance(minf(delta,.1)*simulation_speed)
+	if running:simulation.advance(minf(delta,.1)*simulation_speed,5000)
 	simulation_clock+=delta
 	if simulation_clock<.033:return
 	simulation_clock=0.0

@@ -17,7 +17,7 @@ static func inertia(members: Array,parts: Dictionary,center: Vector3) -> Basis:
 		for i in 3:
 			var col:=Vector3.ZERO
 			col[i]=r.length_squared()
-			tensor[i]+=local[i]+(col-r*r[i])*mass
+			tensor[i]=tensor[i]+local[i]+(col-r*r[i])*mass
 	# Normalize before inversion: small legitimate precision parts have
 	# determinants below the engine's absolute epsilon in SI units.
 	for i in 3:
@@ -81,6 +81,7 @@ static func integrate(body: Dictionary,gravity: float,dt: float) -> void:
 	if speed<1e-9:return
 	var orientation: Basis=body.rotation3d
 	# Preserve angular momentum as the principal axes rotate.
-	var momentum:=orientation*body.inertia3d*orientation.transposed()*omega
+	var inertia_local: Basis=body.inertia3d
+	var momentum: Vector3=orientation*inertia_local*orientation.transposed()*omega
 	body.rotation3d=(Basis(omega/speed,speed*dt)*orientation).orthonormalized()
 	body.omega3d=(inverse_world(body)*momentum).limit_length(40.0)

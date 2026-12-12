@@ -252,7 +252,7 @@ func run() -> void:
 	quit(0 if errors.is_empty() else 1)
 
 func _spatial_body_fixture() -> void:
-	var runtime:=Runtime.new()
+	var runtime:=R.new()
 	var part:=P.block("steel",Vector3(0,.5,0),Vector3(.08,.16,.12))
 	var design:=P.empty("Spatial inertia")
 	design.parts=[part]

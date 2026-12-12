@@ -55,6 +55,8 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	if not error.is_empty():return false
 	design=blueprint.duplicate(true)
 	station=Station.new()
+	station.solver.primitive_limit=192
+	station.solver.reuse_exact_dc=true
 	station.committed=_on_committed
 	station.portable_slot=true
 	station.board=Electrical.to_board(design,definitions)
@@ -92,8 +94,10 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 		_audio_owners[device.id]=relative.split("/")[0]
 		if _audio_owners.size()>=8:break
 	var count: int=expanded.parts.filter(func(p):return p.kind not in ["controller","native_controller","stateful","io_device"]).size()
-	if count>96:
-		error="Invention expands to %d electrical primitives; the shared circuit solver supports 96. Reduce the active circuit size."%count
+	var primitive_limit:=96 if _has_native else 192
+	station.solver.primitive_limit=primitive_limit
+	if count>primitive_limit:
+		error="Invention expands to %d electrical primitives; this simulation supports %d. Reduce the active circuit size."%[count,primitive_limit]
 		close()
 		return false
 	_closed=false

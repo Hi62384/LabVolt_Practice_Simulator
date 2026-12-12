@@ -61,6 +61,7 @@ func benchmark(design: Dictionary,reference: bool) -> Dictionary:
 	return {"falling_ms":falling_ms,"settled_ms":settled_ms}
 
 func run() -> void:
+	_budget_fixture()
 	var design:=blocks(16,.2)
 	var native:=R.new()
 	var reference:=R.new()
@@ -164,3 +165,20 @@ func run() -> void:
 	if failures.is_empty():print("PRECISION_ENVIRONMENT_PERFORMANCE_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_PERFORMANCE_FAIL ",checks," ",failures)
 	quit(0 if failures.is_empty() else 1)
+
+func _budget_fixture() -> void:
+	var runtime: RefCounted=R.new()
+	var design:=blocks(16)
+	check(runtime.configure(design).is_empty(),"Configure workload budget regression")
+	var previous:=float(runtime.time)
+	runtime.advance(.025,1)
+	check(float(runtime.time)>previous and float(runtime.time)<.025,"Tiny CPU budget retains unfinished physical time")
+	var remaining: float=runtime._clock
+	check(absf(remaining+float(runtime.time)-.025)<1e-8,"Deferred time is conserved")
+	check(runtime.last_budget_usec==1 and runtime.last_work_usec>=0,"Interactive workload metrics are populated")
+	var guard:=0
+	while float(runtime._clock)>.0005 and guard<10:
+		runtime.advance(.0005)
+		guard+=1
+	check(float(runtime.time)>previous and float(runtime._clock)<.001,"Unbudgeted verification drains queued time")
+	runtime.close()

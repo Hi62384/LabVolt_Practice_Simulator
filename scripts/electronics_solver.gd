@@ -16,6 +16,15 @@ var last_native_matrix: Array = []
 var last_native_rhs := PackedFloat64Array()
 var last_native_solution := PackedFloat64Array()
 var use_csharp:=true
+const DEFAULT_PRIMITIVE_LIMIT:=96
+const PRECISION_PRIMITIVE_LIMIT:=192
+const MAX_UNKNOWNS:=384
+var primitive_limit:=DEFAULT_PRIMITIVE_LIMIT
+var reuse_exact_dc:=false
+var _flat_parts: Array=[]
+var _flat_wires: Array=[]
+var _flat_batteries: Array=[]
+var _flat_valid:=false
 
 static func _create_linear_kernel():
 	var kernel_script: Script = LinearKernel
@@ -42,6 +51,7 @@ func _notification(what: int) -> void:
 func reset() -> void:
 	if is_instance_valid(network_solver):network_solver.release_native()
 	memory.clear();battery_discharge.clear();time=0;last={};network_solver=null;factor_cache.clear()
+	_flat_parts.clear();_flat_wires.clear();_flat_batteries.clear();_flat_valid=false
 	last_native_matrix.clear()
 	last_native_rhs.clear()
 	last_native_solution.clear()
@@ -80,7 +90,14 @@ static func _component_error(part: Dictionary) -> String:
 
 func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) -> Dictionary:
 	if not is_finite(dt) or dt<0.0:return {"ok":false,"error":"Circuit timestep must be finite and non-negative."}
-	if parts.size()>96:return {"ok":false,"error":"Circuit exceeds 96-device solver limit."}
+	var limit:=clampi(primitive_limit,DEFAULT_PRIMITIVE_LIMIT,PRECISION_PRIMITIVE_LIMIT)
+	if parts.size()>limit:return {"ok":false,"error":"Circuit exceeds %d-device solver limit."%limit}
+	# A DC netlist that is exactly unchanged can reuse its previous voltages
+	# and currents. Battery inventory still advances; any topology, rating,
+	# source, damage, switch or feedback change invalidates by equality.
+	if reuse_exact_dc and _flat_valid and dt>0.0 and not hold_transients and parts==_flat_parts and wires==_flat_wires and reuse_flat_solution(_flat_batteries,dt):
+		return last
+	_flat_valid=false
 	var devices := {};var nonlinear_parts: Array=[];var battery_parts: Array=[]
 	for part in parts:
 		if not part is Dictionary or not part.has("id") or not part.has("kind"):
@@ -108,6 +125,7 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 		if islands[str(part.high)] != islands[str(part.b)]:
 			return {"ok":false,"error":"Controlled source %s has a floating upper supply rail." % part.id}
 	var count: int=layout.idx.size()+branches.size()
+	if count>MAX_UNKNOWNS:return {"ok":false,"error":"Circuit exceeds %d matrix unknowns; split the active electrical network."%MAX_UNKNOWNS}
 	var modes := {};var diode_on := {}
 	var tried_regions: Array = []
 	var solution := PackedFloat64Array()
@@ -270,6 +288,8 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 		states[part.id]="DEPLETED" if remaining==0.0 else "BATTERY"
 	if dt>0:time+=dt
 	last={"ok":true,"v":voltages,"i":currents,"winding_currents":winding_currents,"drop":drops,"mode":states,"charge":charge,"islands":islands.duplicate(),"time":time}
+	if reuse_exact_dc and dt>0.0 and parts.all(func(p):return p.kind not in ["C","L"]):
+		_flat_parts=parts.duplicate(true);_flat_wires=wires.duplicate(true);_flat_batteries=battery_parts.duplicate(true);_flat_valid=true
 	return last
 
 # A 0 F capacitor, 0 A ideal source or zero-gain current output is
@@ -320,9 +340,11 @@ func _layout(parts: Array, wires: Array, transient: bool) -> Dictionary:
 			groups[root(groups,net[str(p.cp)])]=root(groups,net[str(p.cn)])
 	var refs := {}
 	for n in groups:refs[root(groups,n)]=n
+	var reference_nodes: Dictionary={}
+	for n in refs.values():reference_nodes[n]=true
 	var idx := {}
 	for n in groups:
-		if n not in refs.values():idx[n]=idx.size()
+		if not reference_nodes.has(n):idx[n]=idx.size()
 	var branches := {}
 	for p in parts:
 		if p.kind in ["V","L","supply","current_source","E","T"]:branches[str(p.id)]=idx.size()+branches.size()

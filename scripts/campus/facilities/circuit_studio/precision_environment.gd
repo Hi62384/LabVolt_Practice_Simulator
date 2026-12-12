@@ -254,6 +254,7 @@ func advance(delta: float) -> void:
 			structure.rebuild(blueprint,bodies,parts,_structural_edges)
 			_topology_dirty=false
 		structure.advance(self,poses,dt)
+		if structure.deferred_solids>0 and not "Structural detail queued to preserve simulation performance." in warnings:warnings.append("Structural detail queued to preserve simulation performance.")
 		contact_loads.clear()
 		if not structure.records.is_empty():poses=mechanism.poses()
 		var substep_changed:=_step_simple_bodies(dt)
@@ -835,9 +836,9 @@ func _step_spatial_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 			var owner: String=row.owner
 			var axis: Vector3=row.axis
 			var arm: Vector3=row.arm
-			var rotor_inverse:=0.0 if owner.is_empty() else mechanism.inverse_inertia(owner)
+			var rotor_inverse: float=0.0 if owner.is_empty() else mechanism.inverse_inertia(owner)
 			var lever:=axis.dot(arm.cross(Vector3.UP))
-			var omega:=0.0 if owner.is_empty() else mechanism.angular_velocity(owner)
+			var omega: float=0.0 if owner.is_empty() else mechanism.angular_velocity(owner)
 			var speed:=Rigid.velocity_at(body,point).y+omega*lever
 			var denom:=Rigid.effective_mass(body,point,Vector3.UP)+lever*lever*rotor_inverse
 			if speed>=0.0 or denom<=1e-12:continue
@@ -859,7 +860,7 @@ func _step_spatial_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 		if slip.length_squared()>1e-14:
 			var direction: Vector3=-slip.normalized()
 			var lever:=axis.dot(arm.cross(direction))
-			var rotor_inverse:=0.0 if owner.is_empty() else mechanism.inverse_inertia(owner)
+			var rotor_inverse: float=0.0 if owner.is_empty() else mechanism.inverse_inertia(owner)
 			var denom:=Rigid.effective_mass(body,point,direction)+lever*lever*rotor_inverse
 			if denom>1e-12:
 				var amount:=minf(slip.length()/denom,friction(parts[row.id])*normal_impulse)

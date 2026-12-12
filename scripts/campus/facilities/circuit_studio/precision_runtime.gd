@@ -12,6 +12,9 @@ const Circuit=preload("res://scripts/campus/facilities/circuit_studio/precision_
 const STEP:=0.0005
 const MECHANICAL_STEP:=0.002
 const MAX_STEPS:=80
+const EDITOR_WORK_USEC:=5000
+const WORLD_WORK_USEC:=6000
+const BUDGET_CHUNK:=0.008
 var blueprint: Dictionary={}
 var library: Dictionary={}
 var mechanical: RefCounted
@@ -27,6 +30,9 @@ var _bodies: Array=[]
 var _body_for: Dictionary={}
 var _last_snapshot: Dictionary={}
 var _slow:=false
+var last_work_usec:=0
+var last_budget_usec:=0
+var dropped_time:=0.0
 var _disconnected: Array=[]
 var _mechanical_clock:=0.0
 var _integrated_signals: Dictionary={}
@@ -65,6 +71,7 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 	_compile_bodies()
 	_disconnected=P.unanchored(blueprint)
 	time=0.0;_clock=0.0;_mechanical_clock=0.0;_integrated_signals.clear();_latest_signals.clear();_slow=false;paused=false;_closed=false
+	last_work_usec=0;last_budget_usec=0;dropped_time=0.0
 	_last_snapshot.clear()
 	return ""
 
@@ -91,18 +98,38 @@ func _compile_bodies() -> void:
 	_bodies=_environment.bodies
 	_body_for=_environment.body_for
 
-func advance(delta: float) -> void:
+## Work budgets are soft deadlines: finish the currently committed solver
+## interval and its contact response, never drop an electrical barrier or
+## secretly enlarge physical dt. Headless callers can request exact stepping.
+func advance(delta: float,work_budget_usec: int=0) -> void:
 	if _closed or paused or not is_finite(delta) or delta<=0.0:return
+	var started:=Time.get_ticks_usec()
+	last_budget_usec=maxi(0,work_budget_usec)
 	_environment.capture_before_advance()
 	_clock+=minf(delta,0.25)
-	if _clock>0.25:_clock=0.25;_slow=true
+	dropped_time+=maxf(0.0,delta-.25)+maxf(0.0,_clock-.25)
+	_clock=minf(.25,_clock)
+	_slow=false
 	var advanced:=0.0
+	var contact_elapsed:=0.0
+	var submitted_steps:=0
 	for _iteration in MAX_STEPS:
+		if work_budget_usec>0 and _iteration>0 and Time.get_ticks_usec()-started>=work_budget_usec:
+			_slow=true
+			break
 		var pending: bool=_has_circuit and electrical.has_pending_step()
-		if not pending and _clock<STEP-1e-10:break
+		if not pending and (_clock<STEP-1e-10 or submitted_steps>=MAX_STEPS):break
 		var submitted:=0.0 if pending else STEP
-		if submitted>0.0:_clock=maxf(0.0,_clock-submitted)
-		var elapsed:=STEP
+		if not _has_circuit:
+			# No electrical solver or native CPU barrier exists. Coalesce empty
+			# 0.5ms samples up to the next exact mechanical boundary.
+			var available:=mini(floori((_clock+1e-10)/STEP),MAX_STEPS-submitted_steps)
+			var to_boundary:=maxi(1,roundi((MECHANICAL_STEP-_mechanical_clock)/STEP))
+			submitted=float(mini(available,to_boundary))*STEP
+		if submitted>0.0:
+			_clock=maxf(0.0,_clock-submitted)
+			submitted_steps+=roundi(submitted/STEP)
+		var elapsed:=submitted
 		var signals: Dictionary={}
 		if _has_circuit:
 			var result: Dictionary=electrical.step(submitted,mechanical.electrical_feedback())
@@ -135,7 +162,14 @@ func advance(delta: float) -> void:
 			_mechanical_clock=0.0;_integrated_signals.clear()
 		time+=elapsed
 		advanced+=elapsed
-	if advanced>0.0:_gravity(advanced)
+		contact_elapsed+=elapsed
+		if work_budget_usec>0 and contact_elapsed>=BUDGET_CHUNK-1e-10:
+			_gravity(contact_elapsed)
+			contact_elapsed=0.0
+			_environment.capture_before_advance()
+	if contact_elapsed>0.0:_gravity(contact_elapsed)
+	last_work_usec=Time.get_ticks_usec()-started
+	if _clock>=maxf(delta,MECHANICAL_STEP) or (work_budget_usec>0 and last_work_usec>work_budget_usec):_slow=true
 	_last_snapshot.clear()
 
 func _gravity(delta: float) -> void:
@@ -277,11 +311,11 @@ func snapshot() -> Dictionary:
 		var reading: Dictionary=measurements[id]
 		if not str(reading.get("warning","")).is_empty():warnings.append("Component "+str(id).right(4)+" · "+str(reading.warning))
 	if not error.is_empty():warnings.append(error)
-	if _slow:warnings.append("The simulation is running below the requested speed; physical time remains bounded.")
+	if _slow:warnings.append("Simulation workload limited · %.1f ms CPU · %.1f ms queued. Physical timestep unchanged."%[float(last_work_usec)/1000.0,_clock*1000.0])
 	if not _disconnected.is_empty():warnings.append("%d loose components are free to fall onto the floor."%_disconnected.size())
 	var inputs: Dictionary=electrical_state.get("inputs",{}).duplicate(true)
 	inputs.merge(fluid.input_records(),true)
-	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":inputs,"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections}
+	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":inputs,"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections,"performance":{"work_usec":last_work_usec,"budget_usec":last_budget_usec,"queued_seconds":_clock,"dropped_seconds":dropped_time,"limited":_slow}}
 	return _last_snapshot.duplicate(true)
 
 func fluid_inventory() -> Dictionary:
