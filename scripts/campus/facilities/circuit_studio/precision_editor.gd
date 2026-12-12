@@ -103,10 +103,10 @@ func _ready() -> void:
 	save_button=_button(top,"Save blueprint",_request_save)
 	save_button.theme_type_variation="PrimaryButton"
 	var workspaces:=ButtonGroup.new()
-	for entry in [["build","▧ Build"],["wire","⌁ Wire"],["simulate","▶ Simulate"]]:
+	for entry in [["build","▧ Build"],["wire","⌁ Wire"],["fluid","Fluid & Gas"],["simulate","▶ Simulate"]]:
 		var button:=_button(top,entry[1],_workspace.bind(entry[0]))
 		button.toggle_mode=true;button.button_group=workspaces;button.button_pressed=entry[0]=="build"
-		button.tooltip_text={"build":"Place, resize and connect components","wire":"Connect electrical terminals with routed cables","simulate":"Run, interact and measure the invention"}[entry[0]]
+		button.tooltip_text={"build":"Place, resize and connect components","wire":"Connect electrical terminals with routed cables","fluid":"Build fluid circuits, pressure actuators and fuel connections","simulate":"Run, interact and measure the invention"}[entry[0]]
 		workspace_buttons[entry[0]]=button
 	var split:=HSplitContainer.new()
 	split.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -552,6 +552,7 @@ func _fill_library() -> void:
 	var needle:=search_text.strip_edges().to_lower()
 	for entry in entries:
 		catalogue[entry.id]=entry
+		if workspace=="fluid" and entry.id not in Mechanics.FLUID_TYPES:continue
 		var is_material:=str(entry.id).begins_with("material:")
 		if library_filter=="Materials" and not is_material:continue
 		if library_filter=="Components" and is_material:continue
@@ -567,12 +568,12 @@ func _fill_library() -> void:
 	for category in grouped:
 		var count:=0
 		for subcategory in grouped[category]:count+=grouped[category][subcategory].size()
-		var expanded: bool=bool(open_categories.get(category,category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"]
+		var expanded: bool=bool(open_categories.get(category,category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"] or workspace=="fluid"
 		var heading:=_tree_folder(library,root,str(category)+" · "+str(count),category,expanded,str(category).to_lower() if str(category).to_lower() in ["structural","mechanical","electrical"] else "folder")
 		var first:=true
 		for subcategory in grouped[category]:
 			var key:=str(category)+"/"+str(subcategory)
-			var sub:=_tree_folder(library,heading,str(subcategory)+" · "+str(grouped[category][subcategory].size()),key,bool(open_categories.get(key,first and category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"])
+			var sub:=_tree_folder(library,heading,str(subcategory)+" · "+str(grouped[category][subcategory].size()),key,bool(open_categories.get(key,first and category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"] or workspace=="fluid")
 			for entry in grouped[category][subcategory]:
 				var item:=_tree_leaf(library,sub,entry)
 				if entry.id==library_selected:item.select(0)
@@ -646,7 +647,7 @@ func _choose_catalogue(id: String) -> void:
 		if component.is_empty():component=Mechanics.component(id)
 	if component.is_empty():status.text="Component is unavailable";return
 	view.prototype=Subparts.enable(component)
-	_workspace("build")
+	_workspace("fluid" if workspace=="fluid" and component.type in Mechanics.FLUID_TYPES else "build")
 	_tool("place")
 	_update_placement_metrics()
 	_refresh_inspector()
@@ -668,7 +669,7 @@ func _tool(kind: String) -> void:
 	var was_placing: bool=view.tool=="place"
 	view.set_tool(kind)
 	if active_buttons.has(kind):active_buttons[kind].button_pressed=true
-	placement_bar.visible=workspace=="build" and kind=="place"
+	placement_bar.visible=workspace in ["build","fluid"] and kind=="place"
 	if kind=="place":_update_placement_metrics()
 	if was_placing!=(kind=="place"):_refresh_inspector()
 	_status()
@@ -784,7 +785,7 @@ func _tree_action(id: int) -> void:
 		6:view.fit_view(true)
 		7:
 			inspector_panel.show()
-			if workspace=="build":_tool("select")
+			if workspace in ["build","fluid"]:_tool("select")
 			_refresh_inspector()
 
 func _add_leaf(id: String,parent: TreeItem) -> void:
@@ -816,7 +817,7 @@ func _refresh_inspector() -> void:
 	_clear(inspector)
 	if not selected_wire.is_empty():_wire_inspector();return
 	if workspace=="simulate":_simulation_inspector();return
-	if workspace=="build" and view.tool=="place":
+	if workspace in ["build","fluid"] and view.tool=="place":
 		placement_inspector=true
 		_label(inspector,"PLACEMENT · before construction")
 		placement_metrics=VBoxContainer.new()
@@ -857,8 +858,8 @@ func _refresh_inspector() -> void:
 			var joints:=OptionButton.new()
 			joints.fit_to_longest_item=false
 			joints.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			for kind in ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper"]:joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
-			joints.tooltip_text="Mount two hooks, then select them for rope, spring or damper. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets."
+			for kind in (["fluid","fuel_feed","slider","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper","fluid","fuel_feed","slider"]):joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
+			joints.tooltip_text="Mount two hooks, then select them for rope, spring or damper. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets. Fluid connects equal media; fuel feed connects injector to combustion chamber. Slider attaches a cylinder payload."
 			inspector.add_child(joints)
 			_button(inspector,"Connect selected parts",func():_connect_joint(str(joints.get_item_metadata(joints.selected))))
 		if blueprint.parts.filter(func(part):return part.id in selection and part.get("type")=="structural_block").size()==selection.size():_material_selector()
@@ -1599,24 +1600,26 @@ func _workspace(kind: String) -> void:
 		probe_points.clear();view.probe_points.clear()
 		probe_button.button_pressed=false
 		probe_label.text=""
+	var was_fluid:=workspace=="fluid"
 	workspace=kind
-	view.set_workspace(kind)
+	view.set_workspace("build" if kind=="fluid" else kind)
 	view.set_tool("wire" if kind=="wire" else "select")
-	if kind=="build":active_buttons[view.tool].button_pressed=true
+	if kind in ["build","fluid"]:active_buttons[view.tool].button_pressed=true
 	workspace_buttons[kind].button_pressed=true
 	# Wiring is an editing workspace too: keep history, fit, projection and
 	# routing snap controls reachable without switching back to Build.
 	# Hide transform-specific controls rather than the whole toolbar.
 	construction_bar.visible=kind!="simulate"
-	for control in build_only_controls:control.visible=kind=="build"
+	for control in build_only_controls:control.visible=kind in ["build","fluid"]
 	placement_bar.hide()
 	palette_panel.visible=kind!="simulate"
-	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
+	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","fluid":"Select two fluid parts and connect Fluid or Fuel feed · Pump outlet is first · Select to configure pressure and medium","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
 	simulation_bar.visible=kind=="simulate"
 	title_field.editable=kind!="simulate"
 	save_button.disabled=kind=="simulate"
 	selected_wire="";view.selected_wire=""
 	if kind=="simulate":view.set_simulation(last_snapshot)
+	if was_fluid or kind=="fluid":_fill_library()
 	_refresh_inspector()
 	_status()
 
@@ -1990,7 +1993,8 @@ func _simulation_inspector() -> void:
 	readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_update_readout()
 	var schema:=Electrical.input_schema(part,_definitions())
-	_input_controls(inspector,part.id,schema,last_snapshot.get("inputs",{}).get(part.id,{}))
+	var record: Dictionary=last_snapshot.get("inputs",{}).get(part.id,{})
+	_input_controls(inspector,part.id,record.get("schema",schema),record)
 	if str(part.get("type","")) in Mechanics.ROTARY:
 		preload("res://scripts/campus/facilities/circuit_studio/precision_input_controls.gd").rotary(inspector,part.id,_simulation_input)
 	var entry:=Electrical.entry(part,_definitions())
@@ -2024,19 +2028,22 @@ func _update_readout() -> void:
 	var labels: Dictionary={"rpm":"Speed","torque":"Local drive torque","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","magnetic_force":"Magnetic force","external_field":"External field","external_emf":"Induced voltage","stress_pa":"Structural stress","strain":"Axial strain","deflection":"Beam deflection","structural_health":"Structural condition","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
+	if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
+	if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
 	if str(part.get("type","")) in Mechanics.ROTARY:
-		if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
-		if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
 		if values.has("available_torque"):lines.append("Estimated available torque: "+_quantity(absf(float(values.available_torque)),"N·m"))
 		if values.has("load"):
 			lines.append("Resisting torque: "+_quantity(float(values.load),"N·m"))
 			lines.append("Resisting-load power: "+_quantity(absf(float(values.load)*float(values.get("omega",0.0))),"W"))
 		if values.has("torque"):lines.append("Local drive power: "+_quantity(float(values.torque)*float(values.get("omega",0.0)),"W"))
+	if part.type in Mechanics.FLUID_TYPES:
+		for field in [["fluid_pressure","Pressure (absolute)","Pa"],["fluid_temperature","Gas / liquid temperature","K"],["fluid_flow","Net volumetric flow","m³/s"],["fluid_volume","Chamber volume","m³"],["fuel_mass","Fuel remaining","kg"],["fuel_burned","Fuel consumed","kg"],["pump_power","External pump power","W"],["fluid_force","Pressure force","N"]]:
+			if values.has(field[0]):lines.append(str(field[1])+": "+_quantity(float(values[field[0]]),str(field[2])))
 	for key in units:
 		if not values.has(key):continue
 		if key=="angle" and values.has("angle_degrees"):continue
 		if key=="brightness" and str(values.get("kind","")) not in ["LED","io_rgb"]:continue
-		if key in ["displacement","force"] and str(part.get("type","")) not in ["solenoid","rack","magnetic_core"]:continue
+		if key in ["displacement","force"] and str(part.get("type","")) not in ["solenoid","rack","magnetic_core"]+Mechanics.CYLINDERS:continue
 		if key=="field_tesla" and str(part.get("type","")) not in ["coil","magnet","magnetic_core","solenoid"]:continue
 		if key=="mass" and not str(part.get("type",""))=="structural_block":continue
 		if key in ["rpm","torque","angle","angle_degrees","emf","ratio"] and not mechanical:continue

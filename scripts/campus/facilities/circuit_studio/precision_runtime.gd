@@ -6,6 +6,7 @@ const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.
 const Mechanical=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const ContactEnvironment=preload("res://scripts/campus/facilities/circuit_studio/precision_environment.gd")
+const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
 const Circuit=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical_runtime.gd")
 const STEP:=0.0005
 const MECHANICAL_STEP:=0.002
@@ -13,6 +14,7 @@ const MAX_STEPS:=80
 var blueprint: Dictionary={}
 var library: Dictionary={}
 var mechanical: RefCounted
+var fluid: RefCounted
 var electrical: RefCounted
 var error:=""
 var time:=0.0
@@ -58,6 +60,7 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 			error=electrical.error
 			close()
 			return error
+	fluid=Fluid.new();fluid.configure(blueprint)
 	_compile_bodies()
 	_disconnected=P.unanchored(blueprint)
 	time=0.0;_clock=0.0;_mechanical_clock=0.0;_integrated_signals.clear();_latest_signals.clear();_slow=false;paused=false;_closed=false
@@ -71,7 +74,7 @@ func close() -> void:
 	if is_instance_valid(electrical):electrical.close()
 	if is_instance_valid(_environment):_environment.release_native()
 	if is_instance_valid(mechanical):mechanical.release_native()
-	electrical=null;mechanical=null;_environment=null
+	electrical=null;mechanical=null;_environment=null;fluid=null
 	_bodies.clear();_body_for.clear();_last_snapshot.clear()
 	_clock=0.0;_closed=true
 
@@ -123,6 +126,9 @@ func advance(delta: float) -> void:
 				for field in ["current","voltage"]:average[id][field]=_integrated_signals[id][field]/_mechanical_clock
 			_apply_payload_gravity()
 			_apply_grabs(_mechanical_clock)
+			fluid.advance(_mechanical_clock,mechanical)
+			mechanical.fluid_forces=fluid.cylinder_forces
+			mechanical.fluid_stiffness=fluid.cylinder_stiffness
 			mechanical.advance(_mechanical_clock,average)
 			_mechanical_clock=0.0;_integrated_signals.clear()
 		time+=elapsed
@@ -143,8 +149,8 @@ func set_input(id: String,values: Dictionary) -> bool:
 		if not _body_for.has(id) or _bodies[_body_for[id]].members.size()<2:return false
 		_grabs[id]=P.vector(values.grab_target)
 		return true
-	var accepted:=false
-	if _has_circuit:accepted=electrical.set_input(id,values)
+	var accepted: bool=fluid.set_input(id,values)
+	if not accepted and _has_circuit:accepted=electrical.set_input(id,values)
 	if not accepted and mechanical.has_method("apply_input"):accepted=mechanical.apply_input(id,values)
 	if accepted:_last_snapshot.clear()
 	return accepted
@@ -229,7 +235,7 @@ func snapshot() -> Dictionary:
 		part.rotation=P.encode(transform.basis.get_euler()*180.0/PI)
 		if _environment.structure.deformations.has(part.id):part.deformation=_environment.structure.deformations[part.id].duplicate(true)
 		if part.type=="servo":part.actuator_angle=mechanical.angular_position(part.id)-deg_to_rad(float(part.parameters.initial_angle))
-		elif part.type=="solenoid":part.actuator_displacement=float(mechanical.states[part.id].displacement)
+		elif part.type=="solenoid" or part.type in Mechanical.CYLINDERS:part.actuator_displacement=float(mechanical.states[part.id].displacement)
 		visible.append(part)
 		if Mechanical.CATALOG.has(part.type):
 			if not measurements.has(part.id):measurements[part.id]={}
@@ -240,6 +246,9 @@ func snapshot() -> Dictionary:
 			measurements[part.id].merge(reading,true)
 			measurements[part.id].angle_degrees=rad_to_deg(float(reading.get("angle",0.0)))
 			measurements[part.id].mass=Mechanical.mass(part)
+	for id in fluid.readings:
+		if not measurements.has(id):measurements[id]={}
+		measurements[id].merge(fluid.readings[id],true)
 	for id in _environment.flexible_readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.flexible_readings[id],true)
@@ -269,7 +278,9 @@ func snapshot() -> Dictionary:
 	if not error.is_empty():warnings.append(error)
 	if _slow:warnings.append("The simulation is running below the requested speed; physical time remains bounded.")
 	if not _disconnected.is_empty():warnings.append("%d loose components are free to fall onto the floor."%_disconnected.size())
-	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":electrical_state.get("inputs",{}),"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections}
+	var inputs: Dictionary=electrical_state.get("inputs",{}).duplicate(true)
+	inputs.merge(fluid.input_records(),true)
+	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":inputs,"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections}
 	return _last_snapshot.duplicate(true)
 
 func probe(a: Dictionary,b: Dictionary) -> Dictionary:

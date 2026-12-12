@@ -4,7 +4,13 @@ extends RefCounted
 static func build(parent: Control,id: String,schema: Dictionary,record: Dictionary,submit: Callable) -> void:
 	var kind:=str(schema.get("kind",record.get("kind","")))
 	var state: Dictionary=record.get("state",record)
-	if kind in ["controller","native_controller"]:
+	if kind=="fluid":
+		if schema.get("opening",false):
+			_label(parent,"Valve / pump opening")
+			var slider:=HSlider.new();slider.min_value=0.0;slider.max_value=1.0;slider.step=.01;slider.value=float(state.get("fluid_opening",1.0));parent.add_child(slider)
+			slider.value_changed.connect(func(value):submit.call(id,{"fluid_opening":value}))
+		if schema.get("ignition",false):_button(parent,"Ignite chamber",submit.bind(id,{"ignite":true}))
+	elif kind in ["controller","native_controller"]:
 		var row:=HFlowContainer.new();parent.add_child(row)
 		for item in [["Run",{"run":true}],["Stop",{"run":false}],["Reset",{"reset":true}]]:
 			_button(row,item[0],submit.bind(id,{"native_control":item[1]} if kind=="native_controller" else item[1]))

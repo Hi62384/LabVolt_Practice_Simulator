@@ -13,7 +13,24 @@ const ROTARY=["hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","f
 const WHEELS=["pulley","sprocket"]
 const GEARS=["spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]
 const DRIVE_TYPES=["dc_motor","servo","generator","coil","solenoid"]
+const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
+const FLUID_TYPES=Fluid.TYPES
+const CYLINDERS=Fluid.CYLINDERS
 const CATALOG={
+	"fluid_tank":["Liquid reservoir","Mechanical","Fluid & Gas",12],
+	"air_reservoir":["Compressed gas reservoir","Mechanical","Fluid & Gas",14],
+	"fuel_tank":["Fuel tank","Mechanical","Fluid & Gas",14],
+	"fluid_chamber":["Pressure chamber","Mechanical","Fluid & Gas",12],
+	"combustion_chamber":["Combustion chamber","Mechanical","Fluid & Gas",20],
+	"piston":["Single-acting piston","Mechanical","Fluid & Gas",16],
+	"hydraulic_cylinder":["Hydraulic cylinder","Mechanical","Fluid & Gas",20],
+	"pneumatic_cylinder":["Pneumatic cylinder","Mechanical","Fluid & Gas",18],
+	"fluid_pipe":["Fluid pipe","Mechanical","Fluid & Gas",4],
+	"fluid_hose":["Fluid hose","Mechanical","Fluid & Gas",4],
+	"fluid_valve":["Flow control valve","Mechanical","Fluid & Gas",8],
+	"fluid_pump":["Externally powered pump","Mechanical","Fluid & Gas",18],
+	"fluid_vent":["Atmospheric intake / exhaust","Mechanical","Fluid & Gas",5],
+	"fuel_injector":["Fuel injector","Mechanical","Fluid & Gas",12],
 	"physical_input":["Physical input box","Mechanical","Manual controls",1],
 	"attachment_hook":["Universal attachment hook","Mechanical","Flexible drives",3],
 	"pulley":["Grooved pulley","Mechanical","Flexible drives",10],
@@ -49,6 +66,7 @@ static func catalogue() -> Array:
 	return out
 
 static func defaults(kind: String) -> Dictionary:
+	if kind in FLUID_TYPES:return Fluid.defaults(kind)
 	var p: Dictionary={"friction":0.00001,"damping":0.00001,"inertia":0.0,"load_torque":0.0,"initial_angle":0.0}
 	match kind:
 		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
@@ -176,6 +194,13 @@ static func schema(part: Dictionary) -> Array:
 	var p:=defaults(str(part.get("type","")))
 	var out: Array=[]
 	var definitions:={
+		"medium":["Medium (0 gas / 1 water / 2 oil / 3 fuel)",0,3,1,"",true],
+		"initial_pressure":["Initial absolute pressure",0.0,10000000.0,1000.0,"Pa"],
+		"initial_temperature":["Initial temperature",150.0,1000.0,1.0,"K"],
+		"conductance":["Flow conductance",1e-12,.001,1e-9,"m³/s/kPa"],
+		"fuel_fraction":["Initial fuel vapor mole fraction",0.0,.1,.001,""],
+		"opening":["Initial valve / pump opening",0.0,1.0,.01,""],
+		"pump_head":["Pump pressure head",0.0,10000000.0,1000.0,"Pa"],
 		"link_length":["Link rest length (0 = initial distance)",0.0,20.0,.001,"m"],
 		"width":["Width",0.0001,10.0,0.001,"m"],"depth":["Depth",0.0001,10.0,0.001,"m"],
 		"max_force":["Maximum grab force",0.01,10000.0,0.1,"N"],"grab_stiffness":["Grab stiffness",0.1,100000.0,1.0,"N/m"],"grab_damping":["Grab damping",0.0,10000.0,0.1,"N·s/m"],
@@ -243,6 +268,9 @@ static func part_error(part: Dictionary) -> String:
 	if kind in GEARS and kind not in ["rack","worm"]:outer=pitch_radius(part)-1.25*float(p.module)
 	if p.has("bore") and float(p.bore)>=outer:return "Bore must fit inside the component root diameter"
 	if p.has("shaft_radius") and float(p.shaft_radius)>=float(p.radius):return "Output shaft must fit inside its housing"
+	if kind in FLUID_TYPES:
+		var fluid_error:=Fluid.parameter_error(kind,p)
+		if not fluid_error.is_empty():return fluid_error
 	if kind=="bevel_gear" and float(p.face_width)>pitch_radius(part)/sin(deg_to_rad(float(p.cone_angle)))*0.45:return "Bevel face width exceeds its pitch cone"
 	return Subparts.error(part)
 
@@ -610,6 +638,14 @@ static func joint_error(design: Dictionary) -> String:
 			if a.type=="attachment_hook" or hook_mounts.has(b.id):return "A hook needs a single physical mounting component"
 			hook_mounts[b.id]=a.id
 		match str(joint.kind):
+			"fluid","fuel_feed":
+				var fluid_error:=Fluid.connection_error(a,b,str(joint.kind))
+				if not fluid_error.is_empty():return fluid_error
+				if joint.kind=="fluid" and used.has("fluid:"+str(joint.b)+":"+str(joint.a)):return "Duplicate fluid connection"
+			"slider":
+				if a.type not in CYLINDERS or not _touching(a,b):return "Select a pressure cylinder and its touching moving payload"
+				if follower_parent.has(joint.b):return "A moving component cannot have two parents"
+				follower_parent[joint.b]=joint.a
 			"rope","spring","damper":
 				if a.type!="attachment_hook" or b.type!="attachment_hook":return "Select two universal attachment hooks"
 				if _v(a.position).distance_to(_v(b.position))<.0001:return "Flexible endpoints must be separated"
@@ -728,7 +764,7 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 		if face==3 and payload.type!="rack" and kind!="rack" and _cap_intersects(source,payload,_v(source.dimensions).x*.5):return "rotor"
 		return ""
 	if kind in ["dc_motor","generator","servo"] and face==3 and _cap_intersects(source,payload,_shaft_radius(source)):return "rotor"
-	if kind=="solenoid" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*0.35):return "slider"
+	if (kind=="solenoid" or kind in CYLINDERS) and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*0.35):return "slider"
 	# Positive spindle end rotates, while the negative mounting end and collars stay fixed.
 	if kind=="hinge" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*.55):return "hinge"
 	if kind=="hinge" and face not in [2,3]:
@@ -751,7 +787,7 @@ static func inferred_attachments(design: Dictionary) -> Array:
 	var explicit: Array=design.get("joints",[])
 	for edge in design.get("attachments",[]):
 		if not edge.has("a_face") or not edge.has("b_face") or not by_id.has(edge.a) or not by_id.has(edge.b):continue
-		if explicit.any(func(j):return j.kind in ["rotor","hinge","shaft"] and ((j.a==edge.a and j.b==edge.b) or (j.b==edge.a and j.a==edge.b))):continue
+		if explicit.any(func(j):return j.kind in ["rotor","hinge","shaft","slider"] and ((j.a==edge.a and j.b==edge.b) or (j.b==edge.a and j.a==edge.b))):continue
 		var a: Dictionary=by_id[edge.a]
 		var b: Dictionary=by_id[edge.b]
 		var ab:=_moving_contact(a,b,int(edge.a_face))
@@ -765,8 +801,8 @@ static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	var kinds:={}
 	for part in parts:kinds[part.id]=part.type
 	for joint in joints:
-		if joint.get("kind") not in ["magnetic","belt","chain","rope","spring","damper"]:result.append(joint.duplicate(true))
-		elif kinds.get(joint.b,"")=="magnetic_core":result.append({"a":joint.a,"b":joint.b,"kind":"slider"})
+		if joint.get("kind") not in ["magnetic","belt","chain","rope","spring","damper","fluid","fuel_feed"]:result.append(joint.duplicate(true))
+		elif joint.kind=="magnetic" and kinds.get(joint.b,"")=="magnetic_core":result.append({"a":joint.a,"b":joint.b,"kind":"slider"})
 	return result
 
 static func mass(part: Dictionary) -> float:
@@ -811,6 +847,8 @@ var _locked_rotors: Dictionary={}
 var _last_signals: Dictionary={}
 var _manual_torque: Dictionary={}
 var external_torques: Dictionary={}
+var fluid_forces: Dictionary={}
+var fluid_stiffness: Dictionary={}
 var external_emfs: Dictionary={}
 var _fast_ids: Array=[]
 var _fast_input:=PackedFloat64Array()
@@ -840,7 +878,7 @@ func _notification(what: int) -> void:
 func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
-	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear()
+	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_stiffness.clear()
 	time=0.0
 	paused=false
 	_kernel_ready=false
@@ -861,7 +899,7 @@ func configure(design: Dictionary) -> String:
 		var p: Dictionary=part.get("parameters",{})
 		_reference_angles[str(part.id)]=deg_to_rad(float(p.get("initial_angle",0.0)))
 		_states[str(part.id)]={"angle":deg_to_rad(float(p.get("initial_angle",0.0))),"omega":0.0,"rpm":0.0,"torque":0.0,"load":0.0,"displacement":0.0,"velocity":0.0,"force":0.0,"emf":0.0,"current":0.0,"power":0.0,"locked":false,"ratio":1.0,"field_tesla":0.0}
-		if str(part.type) in ["coil","solenoid","magnetic_core"]:_auxiliary_ids.append(str(part.id))
+		if str(part.type) in ["coil","solenoid","magnetic_core"]+CYLINDERS:_auxiliary_ids.append(str(part.id))
 	var compiled:=connections(design.parts,design.get("joints",[]))
 	edges=compiled.edges
 	diagnostics=compiled.diagnostics
@@ -875,7 +913,7 @@ func configure(design: Dictionary) -> String:
 					if not _magnetic.has(joint.a):_magnetic[joint.a]=[]
 					_magnetic[joint.a].append(joint.b)
 			"commutator":_cams[joint.b]=joint.a
-			"rotor","hinge":_followers.append(joint.duplicate(true))
+			"rotor","hinge","slider":_followers.append(joint.duplicate(true))
 	_followers.append_array(inferred_attachments(design))
 	_compile_payloads()
 	_append_payload_transmissions(edges)
@@ -938,6 +976,7 @@ func _step_fast(dt: float,signals: Dictionary) -> void:
 	_state_dirty=true
 	for id in _auxiliary_ids:
 		if parts[id].type=="solenoid":_step_solenoid(id,dt,signals.get(id,{}))
+		elif parts[id].type in CYLINDERS:_step_fluid_cylinder(id,dt)
 		elif parts[id].type=="coil":
 			var index: int=_fast_indices.get(id,-1)
 			if index>=0:_states[id].emf=_magnetic_constant(id)*_fast_output[index*12+1]
@@ -1273,6 +1312,7 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 	for id in parts:
 		var part: Dictionary=parts[id]
 		if part.type=="solenoid":_step_solenoid(id,dt,signals.get(id,{}))
+		elif part.type in CYLINDERS:_step_fluid_cylinder(id,dt)
 		if part.type in ["dc_motor","generator"]:_states[id].emf=float(part.parameters.ke)*float(_states[id].omega)
 		elif part.type=="coil":_states[id].emf=_magnetic_constant(id)*float(_states[id].omega)
 	for id in _core_drivers:_step_core(id,dt,signals)
@@ -1290,6 +1330,24 @@ func _same_shaft(a: String,b: String) -> bool:
 			if next==b:return true
 			if not next.is_empty() and not visited.has(next):visited[next]=true;queue.append(next)
 	return false
+
+func _step_fluid_cylinder(id: String,dt: float) -> void:
+	var part: Dictionary=parts[id]
+	var p: Dictionary=part.parameters
+	var state: Dictionary=_states[id]
+	var force:=float(fluid_forces.get(id,0.0))
+	var moving_mass:=float(p.mass)
+	for joint in _followers:
+		if joint.kind=="slider" and joint.a==id:
+			for payload in _payload_members.get(joint.b,[joint.b]):moving_mass+=mass(parts[payload])
+	var displacement:=float(state.displacement)
+	var net:=force-float(p.spring)*displacement-float(p.load_force)
+	var damping:=float(p.damping)+dt*(float(p.spring)+float(fluid_stiffness.get(id,0.0)))
+	var next:=integrate_scalar(displacement,float(state.velocity),moving_mass,damping,net,0.0,dt)
+	state.locked=_locked_rotors.has(id)
+	state.displacement=0.0 if state.locked else clampf(next.x,0.0,float(p.stroke))
+	state.velocity=next.y if not state.locked and next.x>0.0 and next.x<float(p.stroke) else 0.0
+	state.force=force
 
 func _step_solenoid(id: String,dt: float,electrical: Dictionary) -> void:
 	var part: Dictionary=parts[id]
@@ -1457,7 +1515,7 @@ func stop_at_displacement(id: String,value: float) -> void:
 	if not is_finite(value) or not parts.has(id):return
 	if parts[id].type=="rack":
 		stop_at_angle(id,value)
-	elif parts[id].type in ["solenoid","magnetic_core"]:
+	elif parts[id].type in ["solenoid","magnetic_core"]+CYLINDERS:
 		var state: Dictionary=_states[id]
 		state.displacement=clampf(value,0.0,float(parts[id].parameters.stroke))
 		state.velocity=0.0;state.locked=true

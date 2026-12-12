@@ -134,7 +134,7 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 			var segment: Transform3D=t*section.pose
 			result.append({"center":segment.origin,"basis":segment.basis,"half":section.half,"round":false})
 		return result
-	if (detailed or kind=="solenoid") and Collision.has_detail(part):
+	if (detailed or kind=="solenoid" or kind in Mechanics.CYLINDERS) and Collision.has_detail(part):
 		for local in Collision.local_shapes(part):
 			var shape: Dictionary=local.duplicate(false)
 			var offset:=Vector3.UP*float(part.get("actuator_displacement",0.0)) if local.get("motion","")=="slider" else Vector3.ZERO
@@ -153,7 +153,7 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 			var horn_basis:=t.basis*Basis(Vector3.UP,float(part.get("actuator_angle",0.0)))
 			result.append({"center":t*Vector3(0,length*.5,0),"basis":horn_basis,"half":Vector3(radius*.9,shaft_length*.125,radius*.15),"round":false})
 	else:
-		var round_shape: bool=kind in Mechanics.ROTARY or kind in ["bearing","solenoid","magnet","magnetic_core","commutator"]
+		var round_shape: bool=kind in Mechanics.ROTARY or kind in Mechanics.FLUID_TYPES or kind in ["bearing","solenoid","magnet","magnetic_core","commutator"]
 		result.append({"center":t.origin,"basis":t.basis,"half":d*.5,"round":round_shape})
 	return result
 
@@ -547,7 +547,7 @@ static func unanchored(design: Dictionary) -> Array:
 	var adjacent: Dictionary={}
 	var links: Array=design.attachments.duplicate()
 	for edge in design.get("joints",[]):
-		if edge.kind in ["shaft","fixed","rotor","hinge","belt","chain","rope","spring","damper"]:links.append(edge)
+		if edge.kind in ["shaft","fixed","rotor","hinge","belt","chain","rope","spring","damper","fluid","fuel_feed","slider"]:links.append(edge)
 	for edge in Mechanics.physical_connections(design.parts,design.get("joints",[])):
 		if edge.get("kind","") in ["shaft","hinge","fixed","bearing","slider"]:links.append(edge)
 	for edge in links:

@@ -1,0 +1,216 @@
+extends RefCounted
+## Bounded lumped fluid network. Gas uses an ideal mixture and adiabatic
+## chamber work; liquids use a finite bulk modulus. Internal transfers
+## conserve modeled fluid inventory. Pumps are explicitly externally powered.
+const CYLINDERS=["piston","hydraulic_cylinder","pneumatic_cylinder"]
+const TYPES=["fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","piston","hydraulic_cylinder","pneumatic_cylinder","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector"]
+const AMBIENT=101325.0
+const R=8.314462618
+const CV=20.8
+const FUEL_MOLAR_MASS=.114
+const FUEL_DENSITY=740.0
+const HEAT_PER_MOLE=4600000.0
+const OXYGEN_PER_FUEL=12.5
+var nodes: Dictionary={}
+var links: Array=[]
+var readings: Dictionary={}
+var cylinder_forces: Dictionary={}
+var cylinder_stiffness: Dictionary={}
+
+static func defaults(kind: String) -> Dictionary:
+	var p: Dictionary={"radius":.025,"length":.06,"medium":0,"initial_pressure":AMBIENT,"initial_temperature":293.15,"conductance":.0000001,"fuel_fraction":0.0}
+	match kind:
+		"fluid_tank":p.merge({"radius":.04,"length":.10,"medium":1},true)
+		"air_reservoir":p.merge({"radius":.035,"length":.12,"initial_pressure":250000.0},true)
+		"fuel_tank":p.merge({"radius":.035,"length":.08,"medium":3},true)
+		"fluid_pipe","fluid_hose":p.merge({"radius":.006,"length":.06,"conductance":.00000005},true)
+		"fluid_valve","fuel_injector":p.merge({"radius":.012,"length":.035,"opening":1.0},true)
+		"fluid_pump":p.merge({"radius":.025,"length":.04,"opening":1.0,"pump_head":200000.0},true)
+		"fluid_vent":p.merge({"radius":.008,"length":.025,"opening":1.0},true)
+		"combustion_chamber":p.merge({"radius":.025,"length":.04},true)
+	if kind=="fuel_injector":p.medium=3
+	if kind in CYLINDERS:
+		p.merge({"radius":.018,"length":.07,"stroke":.025,"mass":.1,"spring":40.0,"damping":8.0,"load_force":0.0},true)
+		if kind=="hydraulic_cylinder":p.medium=2
+	return p
+
+static func parameter_error(kind: String,p: Dictionary) -> String:
+	var medium:=int(p.medium)
+	if kind in ["air_reservoir","combustion_chamber","pneumatic_cylinder","fluid_vent"] and medium!=0:return "This component requires gas (medium 0)"
+	if kind in ["fuel_tank","fuel_injector"] and medium!=3:return "This component requires liquid fuel (medium 3)"
+	if kind=="hydraulic_cylinder" and medium not in [1,2]:return "Hydraulic cylinders require water (1) or oil (2)"
+	if kind in CYLINDERS and float(p.stroke)>float(p.length):return "Stroke must not exceed housing length"
+	if medium!=0 and float(p.fuel_fraction)>0.0:return "Fuel-vapor fraction applies to gas only"
+	return ""
+
+static func connection_error(a: Dictionary,b: Dictionary,kind: String) -> String:
+	if a.type not in TYPES or b.type not in TYPES:return "Select two fluid components"
+	var am:=int(a.parameters.medium);var bm:=int(b.parameters.medium)
+	if kind=="fuel_feed":
+		if a.type!="fuel_injector" or am!=3 or bm!=0 or b.type not in ["combustion_chamber","piston"]:return "Connect a liquid-fuel injector first, then a gas combustion chamber or piston"
+	elif am!=bm:return "Connected fluid components must use the same medium"
+	return ""
+
+static func area(p: Dictionary) -> float:
+	return PI*pow(float(p.radius)*.70,2.0)
+
+static func _volume(part: Dictionary,x: float=0.0) -> float:
+	var p: Dictionary=part.parameters
+	return maxf(1e-12,area(p)*(float(p.length)*(.18 if part.type in CYLINDERS else .86)+maxf(0.0,x)))
+
+static func _bulk(medium: int) -> float:
+	return 2.2e9 if medium==1 else 1.5e9 if medium==2 else 1.0e9
+
+static func _density(medium: int) -> float:
+	return 1000.0 if medium==1 else 860.0 if medium==2 else FUEL_DENSITY
+
+func configure(design: Dictionary) -> void:
+	nodes.clear();links.clear();readings.clear();cylinder_forces.clear();cylinder_stiffness.clear()
+	for part in design.get("parts",[]):
+		if part.type not in TYPES:continue
+		var p: Dictionary=part.parameters
+		var v:=_volume(part)
+		var medium:=int(p.medium)
+		var t:=float(p.initial_temperature)
+		var quantity:=float(p.initial_pressure)*v/(R*t) if medium==0 else v*maxf(0.0,1.0+(float(p.initial_pressure)-AMBIENT)/_bulk(medium))
+		var fuel:=quantity*float(p.fuel_fraction) if medium==0 else 0.0
+		nodes[part.id]={"part":part.duplicate(true),"medium":medium,"volume":v,"quantity":quantity,"energy":quantity*CV*t if medium==0 else 0.0,"temperature":t,"fuel":fuel,"oxygen":.21*maxf(0.0,quantity-fuel) if medium==0 else 0.0,"opening":float(p.get("opening",1.0)),"burn_time":0.0,"burned_fuel":0.0,"flow":0.0,"pump_power":0.0}
+	for joint in design.get("joints",[]):
+		if joint.kind in ["fluid","fuel_feed"] and nodes.has(joint.a) and nodes.has(joint.b):links.append(joint.duplicate())
+	_refresh()
+
+func _pressure(n: Dictionary) -> float:
+	if n.medium==0:return maxf(0.0,float(n.energy)*R/(CV*float(n.volume)))
+	return maxf(0.0,AMBIENT+_bulk(int(n.medium))*(float(n.quantity)/float(n.volume)-1.0))
+
+func _temperature(n: Dictionary) -> float:
+	return float(n.energy)/(CV*float(n.quantity)) if n.medium==0 and float(n.quantity)>1e-15 else float(n.temperature)
+
+func _slope(n: Dictionary) -> float:
+	if n.part.type=="fluid_vent":return 0.0
+	if n.medium==0:return R*maxf(1.0,_temperature(n))/float(n.volume)
+	return _bulk(int(n.medium))/float(n.volume)
+
+func _update_volume(n: Dictionary,x: float) -> void:
+	var v:=_volume(n.part,x)
+	if v==float(n.volume):return
+	if n.medium==0:n.energy*=pow(float(n.volume)/v,R/CV)
+	n.volume=v
+
+func _reset_vent(n: Dictionary) -> void:
+	if n.part.type!="fluid_vent":return
+	n.quantity=AMBIENT*float(n.volume)/(R*float(n.temperature))
+	n.fuel=0.0;n.oxygen=.21*float(n.quantity)
+	n.energy=float(n.quantity)*CV*float(n.temperature)
+
+func _transfer(a: Dictionary,b: Dictionary,quantity: float) -> void:
+	if quantity<=0.0:return
+	if a.medium==0:
+		var fraction:=quantity/maxf(float(a.quantity),1e-30)
+		for key in ["fuel","oxygen","energy"]:
+			var delta:=float(a[key])*fraction
+			a[key]-=delta;b[key]+=delta
+	a.quantity-=quantity;b.quantity+=quantity
+	_reset_vent(a);_reset_vent(b)
+
+func _conductance(a: Dictionary,b: Dictionary) -> float:
+	return minf(float(a.part.parameters.conductance),float(b.part.parameters.conductance))*minf(float(a.opening),float(b.opening))
+
+func _move(link: Dictionary,dt: float) -> void:
+	var a: Dictionary=nodes[link.a];var b: Dictionary=nodes[link.b]
+	var conductance:=_conductance(a,b)
+	if conductance<=0.0:return
+	if link.kind=="fuel_feed":
+		# Ideal metering injector: finite liquid inventory becomes fuel vapor.
+		var injected:=minf(float(a.quantity)*.1,conductance*dt)
+		var moles:=injected*FUEL_DENSITY/FUEL_MOLAR_MASS
+		if moles<=0.0:return
+		# Do not overfill the chamber with vapor when the ignition is off.
+		moles=minf(moles,maxf(0.0,.10*float(b.quantity)-float(b.fuel)))
+		injected=moles*FUEL_MOLAR_MASS/FUEL_DENSITY
+		a.quantity-=injected;b.quantity+=moles;b.fuel+=moles
+		b.energy+=moles*CV*float(a.temperature)
+		a.flow-=injected/dt;b.flow+=injected/dt
+		return
+	var head:=float(a.part.parameters.get("pump_head",0.0))*float(a.opening) if a.part.type=="fluid_pump" else 0.0
+	var dp:=_pressure(a)-_pressure(b)+head
+	if absf(dp)<.01:return
+	if a.part.type=="fluid_pump" and dp<0.0:return
+	var source: Dictionary=a if dp>0.0 else b
+	var target: Dictionary=b if dp>0.0 else a
+	var q_per_volume:=float(source.quantity)/float(source.volume) if source.medium==0 else 1.0
+	var amount:=minf(absf(dp)*.001*conductance*dt*q_per_volume,float(source.quantity)*.20)
+	# Bound a step by the pressure equalization amount. Avoid sign-flipping
+	# flow and extreme explicit liquid-compressibility oscillation.
+	amount=minf(amount,absf(dp)*.45/maxf(1e-12,_slope(source)+_slope(target)))
+	if amount<=0.0:return
+	_transfer(source,target,amount)
+	var q:=amount/maxf(q_per_volume,1e-30)/dt
+	source.flow-=q;target.flow+=q
+	if head>0.0:a.pump_power+=head*q
+
+func _burn(n: Dictionary,dt: float) -> void:
+	if float(n.burn_time)<=0.0:return
+	n.burn_time=maxf(0.0,float(n.burn_time)-dt)
+	var available:=minf(float(n.fuel),float(n.oxygen)/OXYGEN_PER_FUEL)
+	var amount:=minf(available,available*(1.0-exp(-90.0*dt)))
+	if amount<=0.0:return
+	n.fuel-=amount;n.oxygen-=amount*OXYGEN_PER_FUEL
+	# Generic vapor oxidation: products remain in the gas until exhausted.
+	n.quantity+=3.5*amount
+	n.energy+=amount*HEAT_PER_MOLE
+	n.burned_fuel+=amount*FUEL_MOLAR_MASS
+
+func advance(dt: float,mechanical: RefCounted) -> void:
+	if nodes.is_empty() or not is_finite(dt) or dt<=0.0:return
+	for id in nodes:
+		var n: Dictionary=nodes[id]
+		n.flow=0.0;n.pump_power=0.0
+		if n.part.type in CYLINDERS:_update_volume(n,float(mechanical.linear_position(id)))
+		_reset_vent(n)
+		_burn(n,dt)
+	for link in links:_move(link,dt)
+	_refresh()
+
+func _refresh() -> void:
+	readings.clear();cylinder_forces.clear();cylinder_stiffness.clear()
+	for id in nodes:
+		var n: Dictionary=nodes[id]
+		var pressure:=_pressure(n)
+		var t:=_temperature(n)
+		var reading: Dictionary={"fluid_pressure":pressure,"fluid_temperature":t,"fluid_volume":float(n.volume),"fluid_flow":float(n.flow),"pump_power":float(n.pump_power)}
+		if n.medium==0:
+			reading.fluid_moles=float(n.quantity)
+			reading.fuel_mass=float(n.fuel)*FUEL_MOLAR_MASS
+			reading.oxygen_fraction=float(n.oxygen)/maxf(float(n.quantity),1e-30)
+			reading.fuel_burned=float(n.burned_fuel)
+		else:
+			reading.fluid_mass=float(n.quantity)*_density(int(n.medium))
+			if n.medium==3:reading.fuel_mass=reading.fluid_mass
+		if pressure>10000000.0:reading.warning="Pressure exceeds the supported 10 MPa force range; reduce pressure."
+		if n.part.type in CYLINDERS:
+			var piston_area:=area(n.part.parameters)
+			cylinder_forces[id]=clampf(pressure-AMBIENT,-AMBIENT,10000000.0)*piston_area
+			cylinder_stiffness[id]=piston_area*piston_area*(pressure*(1.0+R/CV) if n.medium==0 else _bulk(int(n.medium)))/float(n.volume)
+			reading.fluid_force=cylinder_forces[id]
+		readings[id]=reading
+
+func set_input(id: String,values: Dictionary) -> bool:
+	if not nodes.has(id) or values.size()!=1:return false
+	var n: Dictionary=nodes[id]
+	if values.has("fluid_opening") and n.part.parameters.has("opening"):
+		var value: Variant=values.fluid_opening
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0.0 or float(value)>1.0:return false
+		n.opening=float(value);return true
+	if values.get("ignite",false)==true and n.medium==0 and n.part.type in ["piston","combustion_chamber"]:
+		n.burn_time=.12;return true
+	return false
+
+func input_records() -> Dictionary:
+	var result: Dictionary={}
+	for id in nodes:
+		var n: Dictionary=nodes[id]
+		var opening: bool=n.part.parameters.has("opening")
+		var ignition: bool=n.medium==0 and n.part.type in ["piston","combustion_chamber"]
+		if opening or ignition:result[id]={"kind":"fluid","schema":{"kind":"fluid","opening":opening,"ignition":ignition},"state":{"fluid_opening":float(n.opening)},"name":str(n.part.name)}
+	return result

@@ -293,7 +293,7 @@ static func build(part: Dictionary) -> Node3D:
 				_add(root,_ring_mesh(radius,float(p.bore),length*.18),steel,Vector3(0,sign_value*length*.41,0),"Flange")
 		"sprocket":
 			var radius:=float(p.radius);var length:=float(p.length);var teeth:=int(p.teeth)
-			_add(root,_ring_mesh(radius*.94,float(p.bore),length*.7),metal)
+			_add(root,_ring_mesh(radius*.94,float(p.bore),length),metal)
 			for i in teeth:
 				var angle:=TAU*float(i)/teeth
 				var tooth:=_add(root,_box(Vector3(radius*.18,length*.7,radius*.9*TAU/teeth*.42)),steel,_point(radius*.91,angle,0),"Tooth")
@@ -325,6 +325,18 @@ static func build(part: Dictionary) -> Node3D:
 				sphere.radius=minf((float(p.radius)-float(p.bore))*0.22,float(p.length)*.45)
 				sphere.height=sphere.radius*2.0
 				_add(root,sphere,steel,_point(lerpf(float(p.bore),float(p.radius),0.6),float(i)*TAU/10.0,0))
+		"piston","hydraulic_cylinder","pneumatic_cylinder":
+			var radius:=float(p.radius);var length:=float(p.length)
+			_add(root,_ring_mesh(radius,radius*.4,length*.7),metal,Vector3(0,-length*.15,0),"Cylinder housing")
+			_add(root,_ring_mesh(radius,radius*.4,length*.08),dark,Vector3(0,-length*.46,0),"End cap")
+			var plunger:=Node3D.new();plunger.name="Plunger";root.add_child(plunger)
+			_add(plunger,_cylinder(radius*.35,length*.9),steel,Vector3(0,length*.05,0),"Piston rod")
+		"fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector":
+			var radius:=float(p.radius);var length:=float(p.length)
+			var accent:=_mat(Color("cf9d46") if int(p.medium)==3 else Color("55b3df") if int(p.medium)==0 else Color("5985a0"),.35)
+			_add(root,_cylinder(radius*.96,length),metal)
+			for sign_value in [-1.0,1.0]:_add(root,_cylinder(radius,length*.10),dark,Vector3(0,sign_value*length*.45,0),"Port collar")
+			_add(root,_cylinder(radius,length*.12),accent,Vector3.ZERO,"Medium identification band")
 		"coil","solenoid":
 			_add(root,_ring_mesh(float(p.radius)*0.85,float(p.get("bore",float(p.radius)*0.4)),float(p.length)*(0.7 if kind=="solenoid" else 1.0)),dark,Vector3(0,-float(p.length)*0.15 if kind=="solenoid" else 0.0,0))
 			for i in 12:

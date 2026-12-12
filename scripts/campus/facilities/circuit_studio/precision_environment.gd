@@ -67,7 +67,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	var adjacent:={}
 	for part in blueprint.parts:
 		parts[part.id]=part;adjacent[part.id]=[]
-		if part.type in ["rack","solenoid","magnetic_core"]:_linear_sources.append(part.id)
+		if part.type in ["rack","solenoid","magnetic_core"]+M.CYLINDERS:_linear_sources.append(part.id)
 		if str(part.type) in M.ROTARY or str(part.type) in ["bearing","rack","commutator"]:_spatial_component_count+=1
 	flexible_links.clear();flexible_readings.clear()
 	for joint in blueprint.get("joints",[]):
@@ -117,7 +117,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	var config:=PackedFloat64Array()
 	var state:=PackedFloat64Array()
 	for body in bodies:
-		var simple: bool=not structure.active_bodies.has(body_for[body.members[0]]) and body.members.all(func(id):return str(_owners[id]).is_empty() and parts[id].type not in ["rack","magnetic_core","solenoid","servo"])
+		var simple: bool=not structure.active_bodies.has(body_for[body.members[0]]) and body.members.all(func(id):return str(_owners[id]).is_empty() and parts[id].type not in ["rack","magnetic_core","solenoid","servo"]+M.CYLINDERS)
 		body.simple=simple;body.sleeping=false
 		if not simple:_complex_bodies.append(body);continue
 		var bounds:=_bounds(body,poses)
@@ -198,7 +198,7 @@ func motion_piece(id: String) -> Dictionary:
 	if part.type=="servo":
 		part=part.duplicate(false)
 		part.actuator_angle=mechanism.angular_position(id)-deg_to_rad(float(part.parameters.initial_angle))
-	elif part.type=="solenoid":
+	elif part.type=="solenoid" or part.type in M.CYLINDERS:
 		part=part.duplicate(false)
 		part.actuator_displacement=float(mechanism.states[id].displacement)
 	return part
@@ -475,7 +475,7 @@ func _stop_linear_penetration(poses: Dictionary) -> void:
 		var entries: Array=[]
 		var source: Dictionary=parts[id]
 		var source_pose:=world_pose(id,poses[id])
-		if source.type=="solenoid":
+		if source.type=="solenoid" or source.type in M.CYLINDERS:
 			var previous_part:=source.duplicate(false)
 			previous_part.actuator_displacement=start
 			var previous_pose:=world_pose(id,_previous_linear_poses[id])
