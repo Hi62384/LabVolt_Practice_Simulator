@@ -125,6 +125,22 @@ func test_composed_attachment() -> void:
 	var scope:=preload("res://scripts/procedural_animation/semantic_repair.gd").compiler_scope(broken,str(rejected.get("field","")),str(rejected.get("error","")))
 	check(scope.any(func(row):return row.target=={"section":"part","id":"model/marker","field":"attach"}),"Attachment failure scopes repair to its exact authored field")
 
+func test_named_joint_contract() -> void:
+	var spatial:=preload("res://scripts/procedural_animation/semantic_spatial.gd")
+	var options: Dictionary={"view":"isometric","parts":[{"id":"door","shape":"hinged_door","size":[1.6,2.5,.42]},{"id":"indicator","shape":"sphere","size":[.12,.12,.12],"attach":"door.hinge","side":"center"}]}
+	var made: Dictionary=spatial.compile(options,"model",[],4.)
+	check(made.get("ok",false),"Explicit reusable dimensions equal the valid default; center joint attachment compiles: "+str(made.get("error","")))
+	if made.get("ok",false):
+		var anchor: String=made.aliases["model/door.hinge"]
+		var child: String=made.aliases["model/indicator"]
+		var node: Dictionary={}
+		for entry: Dictionary in made.geometry.nodes:
+			if entry.id==child:node=entry;break
+		check(node.get("parent")==anchor and Vector3(float(node.position[0]),float(node.position[1]),float(node.position[2])).is_zero_approx(),"Named joint creates the actual parent frame at its center")
+	var invalid: Dictionary=options.duplicate(true)
+	invalid.parts[1].side="above"
+	check(not spatial.compile(invalid,"model",[],4.).get("ok",false),"Offset attachment to a dimensionless joint is rejected rather than guessed")
+
 func test_reciprocating_motion() -> void:
 	var result:=build("bottle",[{"say":"The bottle slides back and forth along one straight axis.","focus":["model/subject"],"intent":"continuous","actions":[{"op":"reciprocate","target":"model/subject","axis":"x","distance":.5,"cycles":1}]},{"say":"The bottle ends at its initial position.","focus":["model/subject"],"intent":"result"}])
 	if result.is_empty():return
@@ -167,7 +183,7 @@ func native_frames() -> void:
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
 	test_asset("cell","nucleus",10);test_asset("tree","trunk",10);test_asset("arch_bridge","arch",8)
-	test_joint();test_door();test_composed_attachment();test_reciprocating_motion()
+	test_joint();test_door();test_composed_attachment();test_named_joint_contract();test_reciprocating_motion()
 	await native_frames()
 	print("DIRECTOR_GENERALIST "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks)+" failures="+JSON.stringify(failures))
 	quit(0 if failures.is_empty() else 1)

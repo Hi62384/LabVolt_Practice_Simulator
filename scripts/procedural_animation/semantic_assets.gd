@@ -240,7 +240,7 @@ static func build(row: Dictionary,palette: Array) -> Dictionary:
 	if raw.shape=="human":return _human(row,palette)
 	if raw.shape=="flower":return _flower(row,palette)
 	if raw.shape=="insect":return _insect(row,palette)
-	if raw.shape in ["cell","tree","arch_bridge","lever","hinged_door"] and minf(size.x,minf(size.y,size.z))<.5 and raw.has("size"):return {"ok":false,"error":"Explicit composite asset dimensions need at least .5 design units."}
+	if raw.shape in ["cell","tree","arch_bridge","lever","hinged_door"] and minf(size.x,minf(size.y,size.z))<.25:return {"ok":false,"error":"Composite asset dimensions need at least .25 design units."}
 	if raw.shape=="cell":return _cell(row)
 	if raw.shape=="tree":return _tree(row)
 	if raw.shape=="arch_bridge":return _bridge(row,palette)
