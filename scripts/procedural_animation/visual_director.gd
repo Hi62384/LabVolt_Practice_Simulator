@@ -7,6 +7,8 @@ const Spatial=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
+const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
+const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever"]
 const BEAT_SECONDS:=4.
 const MAX_PANELS:=4
@@ -249,12 +251,30 @@ static func compile(source: Dictionary) -> Dictionary:
 	if not normalized.ok:return _fail("director.scene",str(normalized.error))
 	var admitted:=Document.compile(normalized.scene)
 	if not admitted.ok:return _fail("director.scene",str(admitted.error))
+	# Fit actual expanded meshes over the authored motion envelope.
+	var native_views: Dictionary={}
+	var framing_player:=Player.new()
+	if not framing_player.load_scene(normalized.scene):return _fail("director.scene","Cannot frame the compiled scene.")
+	var times: Array=[]
+	for i in beats.size():
+		for fraction in [0.,.1,.25,.5,.75,.9,.999]:
+			times.append((float(i)+float(fraction))*BEAT_SECONDS)
+	for name in recipes:
+		if panels[name].tool!="assembly":continue
+		var id: String=recipes[name].main
+		var fitted:=SpatialLayout.fit(framing_player,id,beats,records,BEAT_SECONDS,times,panels[name].options.get("view","auto")=="auto")
+		if not fitted.ok:return _fail("director."+str(name),str(fitted.get("error","Cannot frame native assembly.")))
+		for item: Dictionary in normalized.scene.objects:
+			if item.id==id:item.spatial.camera=fitted.camera;break
+		native_views[name]=fitted.views
+	var final_check:=Document.compile(normalized.scene)
+	if not final_check.ok:return _fail("director.scene",str(final_check.error))
 	var quality:=_quality(normalized.scene,beats,records,recipes,active,expected)
 	# The ordinary presentation compiler consumes the same source; only the
 	# executable director operations have been expanded away.
 	for beat in beats:
 		beat.erase("actions");beat.erase("show");beat.erase("hide");beat.erase("annotations")
-	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected}}
+	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected,"native_views":native_views}}
 
 ## Sample actual runtime geometry, carrier locations, native transforms and
 ## numeric values. Presentation-only panning cannot satisfy process motion.
@@ -263,6 +283,14 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 	if not player.load_scene(scene):return {"ok":false,"issues":[{"message":"Director scene could not be sampled."}],"layout":{"ok":false,"issues":[{"message":"Director layout could not be sampled."}]}}
 	var issues: Array=[];var samples: Array=[];var layout_issues: Array=[];var layout_seen: Dictionary={}
 	var allowed:=Rect2(0.,76.,960.,427.)
+	var model_checks: Dictionary={}
+	for name in recipes:
+		var checks: Array=[]
+		for bound in recipes[name].get("bounds",[]):
+			var program:=Formula.compile(bound.expression,player.compiled.names)
+			if program==null:issues.append({"code":"invalid_quantity","message":"Cannot evaluate comparison quantity "+str(bound.expression)})
+			else:checks.append({"program":program,"minimum":bound.minimum,"maximum":bound.maximum,"expression":bound.expression})
+		model_checks[name]=checks
 	for i in beats.size():
 		var begin:=float(i)*BEAT_SECONDS
 		var before: Dictionary={};var changed: Dictionary={};var geometry_count:=0
@@ -292,6 +320,21 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 					if not before.has(id) or before[id]!=snapshot[id]:changed[id]=true
 				for id in before:
 					if not snapshot.has(id):changed[id]=true
+			for name in active[i]:
+				for bound in model_checks.get(name,[]):
+					var v: float=Formula.value(bound.program,player.inputs,NAN)
+					var key: String="quantity_bounds:"+str(name)+":"+str(bound.expression)
+					if (not is_finite(v) or v<float(bound.minimum)-.0001 or v>float(bound.maximum)+.0001) and not layout_seen.has(key):
+						layout_seen[key]=true;issues.append({"code":"quantity_outside_scale","message":"Comparison quantity lies outside its declared common scale: "+str(bound.expression)})
+				if not recipes[name].has("native"):continue
+				var projection:=SpatialLayout.projected(player,recipes[name].main)
+				if projection.is_empty():continue
+				for focus in beats[i].get("focus",[]):
+					if not records.has(focus) or not records[focus].has("spatial_part") or records[focus].body_id!=recipes[name].main:continue
+					var evidence:=SpatialLayout.focus_evidence(projection,records[focus].spatial_part)
+					var key: String="native_focus:"+str(i)+":"+str(focus)
+					if evidence.get("status") in ["hidden","outside","occluded","clipped"] and not layout_seen.has(key):
+						layout_seen[key]=true;issues.append({"code":"native_focus_"+str(evidence.status),"message":"Focused native part is not fully readable: "+str(focus)})
 			for id in player.numeric_errors:
 				var issue: Dictionary=player.numeric_errors[id]
 				var key: String="numeric:"+str(id)

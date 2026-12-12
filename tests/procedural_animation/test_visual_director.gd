@@ -144,6 +144,13 @@ func test_generalization() -> void:
 	if not built.is_empty():
 		check(built.receipt.director_quality.ok,"Generic assembly motion is measured through native joints")
 		check(built.receipt.identities.has("garden/visitor.left_wing1"),"New subject exposes reusable joint identity")
+		check(built.receipt.get("native_views",{}).has("garden"),"Native director fitted real mesh motion envelope")
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Fitted assembly loads")
+		player.seek(2.)
+		var fitting: Dictionary=Director.SpatialLayout.projected(player,"d1_native")
+		var occupied:=Rect2()
+		for node in fitting.get("nodes",{}).values():occupied=node.rect if not occupied.has_area() else occupied.merge(node.rect)
+		check(occupied.size.y>=190. or occupied.size.x>=430.,"Expanded native assembly fills a meaningful portion of its view")
 	var rejected:=fixture("Invalid tool",[{"id":"a","tool":"unknown","options":{}}],[{"say":"A fabricated tool must not be accepted.","focus":["a"],"intent":"inspect"}])
 	check(not Semantic.compile(rejected).get("ok",false),"Unknown tools rejected")
 	var still_source:=fixture("A falsely moving structure",[{"id":"atom","tool":"particle_structure","options":{}}],[{"say":"A stationary picture cannot demonstrate continuous movement.","focus":["atom"],"intent":"continuous"}])

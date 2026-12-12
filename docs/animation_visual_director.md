@@ -9,3 +9,7 @@ The compiler validates shared state and exact narration, maintains stable IDs, c
 The isolated CI suite runs material/cutaway, measured flow, voltage/probe reversal, mechanical transmission, piston, and a different biological assembly. It records compile time and expanded object count and captures real native frames. Tests are offline authored plans, not evidence of fresh provider latency or human-rated benchmark parity. Target: ordinary compact low-reasoning composition, local construction, one independent review and bounded targeted repair. No API credentials or paid calls in CI.
 
 Remaining quality evaluation: compare rendered sequences (not just structure) against the manually authored reference library, test held-out subjects with Luna, confirm timing and cost using live provider requests, and expand generic construction/animation tools where those comparisons reveal gaps.
+
+## Visual director verification
+
+The director adds comparative quantity bars and an idealized fixed-beam deformation using a normalized tip-load shape. Both retain measured/model geometry and numerical readouts. Native assemblies use the existing mesh-envelope camera fitter. Detailed panels appear sequentially; a single comparison recipe keeps both quantities on one scale, or two native assemblies can share a view. Review-only static-object tables are lossless and preserve exact IDs. Individual panel options can be scoped for repair. Authored fixture checks are not proof of unrestricted subject quality or live model latency/cost.
