@@ -240,6 +240,9 @@ func snapshot() -> Dictionary:
 			measurements[part.id].merge(reading,true)
 			measurements[part.id].angle_degrees=rad_to_deg(float(reading.get("angle",0.0)))
 			measurements[part.id].mass=Mechanical.mass(part)
+	for id in _environment.flexible_readings:
+		if not measurements.has(id):measurements[id]={}
+		measurements[id].merge(_environment.flexible_readings[id],true)
 	for id in _environment.structure.readings:
 		if not measurements.has(id):measurements[id]={}
 		var previous_warning:=str(measurements[id].get("warning",""))

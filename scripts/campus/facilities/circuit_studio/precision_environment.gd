@@ -41,6 +41,8 @@ var _linear_sources: Array=[]
 var _previous_linear: Dictionary={}
 var _previous_linear_poses: Dictionary={}
 var _structural_edges: Array=[]
+var flexible_links: Array=[]
+var flexible_readings: Dictionary={}
 var _topology_dirty:=false
 
 func release_native() -> void:
@@ -67,6 +69,13 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		parts[part.id]=part;adjacent[part.id]=[]
 		if part.type in ["rack","solenoid","magnetic_core"]:_linear_sources.append(part.id)
 		if str(part.type) in M.ROTARY or str(part.type) in ["bearing","rack","commutator"]:_spatial_component_count+=1
+	flexible_links.clear();flexible_readings.clear()
+	for joint in blueprint.get("joints",[]):
+		if joint.kind not in ["rope","spring","damper"]:continue
+		var hook: Dictionary=parts[joint.a];var other: Dictionary=parts[joint.b]
+		var rest:=float(hook.parameters.link_length)
+		if rest<=0.0:rest=P.center(hook).distance_to(P.center(other))
+		flexible_links.append({"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force)})
 	var edges: Array=blueprint.attachments.duplicate()
 	for edge in M.physical_connections(blueprint.parts,blueprint.get("joints",[])):
 		if edge.get("kind","") in ["shaft","bearing","fixed","rotor","hinge","slider"]:edges.append(edge)
@@ -224,6 +233,7 @@ func advance(delta: float) -> void:
 	while remaining>1e-9:
 		var dt:=minf(remaining,MAX_CONTACT_STEP)
 		_apply_magnetic_forces(poses,dt)
+		_apply_flexible_forces(poses,dt)
 		if _topology_dirty:
 			structure.rebuild(blueprint,bodies,parts,_structural_edges)
 			_topology_dirty=false
@@ -303,6 +313,59 @@ func _recenter_body(body: Dictionary,members: Array,original: Dictionary,transfo
 	body.yaw_inertia=maxf(1e-10,inertia);body.offset=moved_center-center
 	body.velocity=original.velocity+Vector3.UP.cross(moved_center-old_center)*float(original.yaw_velocity)
 	body.yaw=original.yaw;body.yaw_velocity=original.yaw_velocity
+
+func _link_velocity(id: String,point: Vector3,poses: Dictionary) -> Vector3:
+	var body: Dictionary=bodies[body_for[id]]
+	var velocity: Vector3=body.velocity+Vector3.UP.cross(point-(body.center+body.offset))*float(body.yaw_velocity)
+	var owner:=str(mechanism.rotor_owner(id))
+	if not owner.is_empty():
+		var pivot:=world_pose(owner,poses[owner])
+		velocity+=pivot.basis.y.cross(point-pivot.origin)*mechanism.angular_velocity(owner)
+	return velocity
+
+func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionary,dt: float) -> void:
+	var body: Dictionary=bodies[body_for[id]]
+	var owner:=str(mechanism.rotor_owner(id))
+	if not owner.is_empty():
+		var rotor:=world_pose(owner,poses[owner])
+		mechanism.apply_impulse(owner,rotor.basis.y.dot((point-rotor.origin).cross(force))*dt)
+	if body.fixed:return
+	body.velocity=(Vector3(body.velocity)+force*dt/float(body.mass)).limit_length(50.0)
+	body.yaw_velocity=clampf(float(body.yaw_velocity)+(point-(body.center+body.offset)).cross(force).y*dt/float(body.yaw_inertia),-40.0,40.0)
+	_sync_simple_body(body)
+
+## Tension-only rope; bilateral spring and viscous damper. Implicit axial
+## force limits prevent high-stiffness tiny-mass impulses from diverging.
+func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
+	flexible_readings.clear()
+	for link in flexible_links:
+		if not body_for.has(link.a) or not body_for.has(link.b):continue
+		var a:=world_pose(link.a,poses[link.a]).origin
+		var b:=world_pose(link.b,poses[link.b]).origin
+		var delta:=b-a;var length:=delta.length()
+		if length<1e-6:continue
+		var direction:=delta/length
+		var velocity:=(_link_velocity(link.b,b,poses)-_link_velocity(link.a,a,poses)).dot(direction)
+		var extension:=length-float(link.rest)
+		var stiffness:=0.0 if link.kind=="damper" else float(link.stiffness)
+		var damping:=float(link.damping)
+		var inverse_mass:=0.0
+		for id in [link.a,link.b]:
+			var body: Dictionary=bodies[body_for[id]]
+			if not body.fixed:inverse_mass+=1.0/float(body.mass)
+			var owner:=str(mechanism.rotor_owner(id))
+			if not owner.is_empty():
+				var rotor:=world_pose(owner,poses[owner])
+				var lever:=rotor.basis.y.dot((world_pose(id,poses[id]).origin-rotor.origin).cross(direction))
+				inverse_mass+=lever*lever*mechanism.inverse_inertia(owner)
+		var force: float=(stiffness*extension+damping*velocity)/(1.0+inverse_mass*(dt*damping+dt*dt*stiffness))
+		if link.kind=="rope":force=maxf(0.0,force) if extension>=0.0 else 0.0
+		force=clampf(force,-float(link.limit),float(link.limit))
+		_apply_link_force(link.a,a,direction*force,poses,dt)
+		_apply_link_force(link.b,b,-direction*force,poses,dt)
+		for id in [link.a,link.b]:
+			var reading: Dictionary=flexible_readings.get(id,{"link_force":0.0,"link_length":length,"link_rest_length":float(link.rest)})
+			reading.link_force+=absf(force);flexible_readings[id]=reading
 
 func _apply_magnetic_forces(poses: Dictionary,dt: float) -> void:
 	if magnetics.sources.is_empty():return

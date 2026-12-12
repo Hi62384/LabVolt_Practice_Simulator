@@ -597,6 +597,7 @@ static func joint_error(design: Dictionary) -> String:
 	var used:={}
 	var follower_parent:={}
 	var hook_mounts: Dictionary={}
+	var flexible_pairs: Dictionary={}
 	for joint in joints:
 		if not joint is Dictionary or joint.size()!=3 or not joint.get("a") is String or not joint.get("b") is String or not joint.get("kind") is String:return "Invalid mechanical joint"
 		if joint.a==joint.b or not parts.has(joint.a) or not parts.has(joint.b):return "Mechanical joint has a missing component"
@@ -609,6 +610,12 @@ static func joint_error(design: Dictionary) -> String:
 			if a.type=="attachment_hook" or hook_mounts.has(b.id):return "A hook needs a single physical mounting component"
 			hook_mounts[b.id]=a.id
 		match str(joint.kind):
+			"rope","spring","damper":
+				if a.type!="attachment_hook" or b.type!="attachment_hook":return "Select two universal attachment hooks"
+				if _v(a.position).distance_to(_v(b.position))<.0001:return "Flexible endpoints must be separated"
+				var pair: String=str(a.id)+"|"+str(b.id) if str(a.id)<str(b.id) else str(b.id)+"|"+str(a.id)
+				if flexible_pairs.has(pair):return "These endpoints already have a flexible link"
+				flexible_pairs[pair]=true
 			"belt","chain":
 				if flexible_drive(a,b,str(joint.kind)).is_empty():return "Use matching parallel, coplanar, separated pulleys or compatible sprockets"
 				var reverse:=str(joint.kind)+":"+str(joint.b)+":"+str(joint.a)
@@ -639,6 +646,8 @@ static func joint_error(design: Dictionary) -> String:
 			if seen.has(cursor):return "Rotating assembly joints form a cycle"
 			seen[cursor]=true
 			cursor=follower_parent[cursor]
+	for joint in joints:
+		if joint.kind in ["rope","spring","damper"] and (not hook_mounts.has(joint.a) or not hook_mounts.has(joint.b)):return "Mount both hooks to components before linking them"
 	return ""
 
 ## Ideal no-slip open belt / roller-chain transmission.
@@ -756,7 +765,7 @@ static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	var kinds:={}
 	for part in parts:kinds[part.id]=part.type
 	for joint in joints:
-		if joint.get("kind") not in ["magnetic","belt","chain"]:result.append(joint.duplicate(true))
+		if joint.get("kind") not in ["magnetic","belt","chain","rope","spring","damper"]:result.append(joint.duplicate(true))
 		elif kinds.get(joint.b,"")=="magnetic_core":result.append({"a":joint.a,"b":joint.b,"kind":"slider"})
 	return result
 

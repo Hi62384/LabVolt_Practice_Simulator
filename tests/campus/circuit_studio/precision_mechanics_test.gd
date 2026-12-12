@@ -25,6 +25,26 @@ func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var hook_a:=_part("attachment_hook",Vector3(0,.207,0))
+	var hook_b:=_part("attachment_hook",Vector3(.3,.207,0))
+	var mount_a:=P.block("steel",Vector3(0,.1,0),Vector3(.1,.2,.1))
+	var mount_b:=P.block("steel",Vector3(.3,.1,0),Vector3(.1,.2,.1))
+	var rope_joints: Array=[{"a":mount_a.id,"b":hook_a.id,"kind":"fixed"},{"a":mount_b.id,"b":hook_b.id,"kind":"fixed"},{"a":hook_a.id,"b":hook_b.id,"kind":"rope"}]
+	_check(M.joint_error(_design([hook_a,hook_b,mount_a,mount_b],rope_joints)).is_empty(),"Mounted hooks accept tension-only rope")
+	_check(not M.joint_error(_design([hook_a,hook_b], [{"a":hook_a.id,"b":hook_b.id,"kind":"rope"}])).is_empty(),"Unattached rope endpoints rejected")
+	var E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+	var conductor:=P.block("copper",Vector3(0,.1,0),Vector3(.3,.2,.1))
+	var contact_a:=_part("attachment_hook",Vector3(-.1,.207,0))
+	var contact_b:=_part("attachment_hook",Vector3(.1,.207,0))
+	var terminals: Array=[E.new_wire({"part":contact_a.id,"pin":"p0"},{"part":conductor.id,"pin":"p0"}),E.new_wire({"part":contact_b.id,"pin":"p0"},{"part":conductor.id,"pin":"p1"})]
+	var hook_design: Dictionary={"parts":[conductor,contact_a,contact_b],"wires":terminals,"joints":[{"a":conductor.id,"b":contact_a.id,"kind":"fixed"},{"a":conductor.id,"b":contact_b.id,"kind":"fixed"}]}
+	_check(E.hook_resistors(hook_design).size()==1,"Two arbitrary surface hooks create a conductive material link")
+	var copper_resistance: float=E.hook_resistors(hook_design)[0].value
+	conductor.material="rubber"
+	var insulating:=E.hook_resistors(hook_design)
+	_check(insulating.is_empty() or float(insulating[0].value)>copper_resistance*1000.0,"Insulator cannot conduct like copper")
+	_check(E.visible_terminals(conductor,{"wires":[]}).is_empty(),"Unwired blocks no longer expose Bulk pins")
+	_check(E.terminals(contact_a).size()==1,"Hook exposes one electrical contact")
 	var pulley_a:=_part("pulley",Vector3(0,.2,0),{"radius":.02})
 	var pulley_b:=_part("pulley",Vector3(.2,.2,0),{"radius":.04})
 	var belt: Dictionary={"a":pulley_a.id,"b":pulley_b.id,"kind":"belt"}

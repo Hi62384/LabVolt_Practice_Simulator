@@ -857,8 +857,8 @@ func _refresh_inspector() -> void:
 			var joints:=OptionButton.new()
 			joints.fit_to_longest_item=false
 			joints.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			for kind in ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain"]:joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
-			joints.tooltip_text="First selected component drives the second. Shaft requires alignment; rotor/hinge moves its attached structure; fixed bonds housings; magnetic links a coil to a magnet/core; commutator follows rotor angle."
+			for kind in ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper"]:joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
+			joints.tooltip_text="Mount two hooks, then select them for rope, spring or damper. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets."
 			inspector.add_child(joints)
 			_button(inspector,"Connect selected parts",func():_connect_joint(str(joints.get_item_metadata(joints.selected))))
 		if blueprint.parts.filter(func(part):return part.id in selection and part.get("type")=="structural_block").size()==selection.size():_material_selector()
@@ -2025,6 +2025,8 @@ func _update_readout() -> void:
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
 	if str(part.get("type","")) in Mechanics.ROTARY:
+		if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
+		if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
 		if values.has("available_torque"):lines.append("Estimated available torque: "+_quantity(absf(float(values.available_torque)),"N·m"))
 		if values.has("load"):
 			lines.append("Resisting torque: "+_quantity(float(values.load),"N·m"))

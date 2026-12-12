@@ -9,6 +9,25 @@ static func path(a: Dictionary,b: Dictionary,kind: String) -> Array[Vector3]:
 	var displacement:=cb-ca
 	var distance:=displacement.length()
 	if distance<1e-6:return []
+	if kind=="spring":
+		var direction:=displacement.normalized()
+		var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
+		var up:=direction.cross(right)
+		var spring_points: Array[Vector3]=[ca]
+		for i in range(1,48):
+			var t:=float(i)/48.0
+			var envelope:=sin(PI*t)
+			spring_points.append(ca.lerp(cb,t)+(.004*envelope)*(right*cos(TAU*t*6.0)+up*sin(TAU*t*6.0)))
+		spring_points.append(cb)
+		return spring_points
+	if kind=="rope":
+		var rope_points: Array[Vector3]=[]
+		var rest:=float(a.parameters.get("link_length",0.0))
+		var slack:=maxf(0.0,rest-distance)
+		for i in range(9):
+			var t:=float(i)/8.0
+			rope_points.append(ca.lerp(cb,t)+Vector3.DOWN*minf(distance*.5,sqrt(slack*distance*.5))*sin(PI*t))
+		return rope_points
 	if kind not in ["belt","chain"]:return [ca,cb]
 	var ra:=float(a.parameters.radius);var rb:=float(b.parameters.radius)
 	if distance<=ra+rb:return []
