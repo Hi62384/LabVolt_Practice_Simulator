@@ -23,6 +23,7 @@ var budget_limited:=false
 var advanced:=false
 var mutuals: Dictionary={}
 var previous_mutuals: Dictionary={}
+var _mutual_baseline:=false
 
 static func pair_key(a: String,b: String) -> String:
 	return a+"|"+b if a<b else b+"|"+a
@@ -61,6 +62,7 @@ static func local_samples(dimensions: Vector3,kind: String,turn_area: float=0.0,
 func configure(design: Dictionary) -> void:
 	sources.clear();targets.clear();excluded.clear();readings.clear();emfs.clear();previous_flux.clear();mutuals.clear();previous_mutuals.clear()
 	advanced=bool(design.get("simulation",{}).get("advanced_magnetics",false))
+	_mutual_baseline=false
 	for part in design.parts:
 		var kind:=str(part.type)
 		if kind not in ["structural_block","magnet","magnetic_core","coil","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear","bearing","rack"]:continue
@@ -311,19 +313,29 @@ func _compile_mutuals(pairs: Array,by_id: Dictionary,poses: Dictionary,signals: 
 	var current: Dictionary={}
 	for pair in candidates:
 		var scale_factor:=minf(1.0,.8/maxf(.8,maxf(float(sums[pair.a]),float(sums[pair.b]))))
-		# Quantize only sub-permille coupling changes to avoid refactorizing
-		# an otherwise unchanged circuit every mechanical substep.
-		var value:=snappedf(float(pair.normalized)*scale_factor,.0001)*float(pair.scale)
+		# Relative quantization retains physically weak air-core coupling
+		# instead of rounding small, valid mutual inductances to zero.
+		var normalized:=float(pair.normalized)*scale_factor
+		var quantum:=pow(10.0,floorf(log(maxf(1e-15,absf(normalized)))/log(10.0))-3.0)
+		var value:=snappedf(normalized,quantum)*float(pair.scale)
 		if value==0.0:continue
 		if not mutuals.has(pair.a):mutuals[pair.a]={}
 		if not mutuals.has(pair.b):mutuals[pair.b]={}
 		mutuals[pair.a][pair.b]=value;mutuals[pair.b][pair.a]=value
 		current[pair.key]={"a":pair.a,"b":pair.b,"m":value}
-		if dt>0.0 and previous_mutuals.has(pair.key):
-			var rate: float=(value-float(previous_mutuals[pair.key].m))/dt
+		if dt>0.0 and _mutual_baseline:
+			var rate: float=(value-float(previous_mutuals.get(pair.key,{}).get("m",0.0)))/dt
 			emfs[pair.a]=float(emfs.get(pair.a,0.0))+rate*float(signals.get(pair.b,{}).get("current",0.0))
 			emfs[pair.b]=float(emfs.get(pair.b,0.0))+rate*float(signals.get(pair.a,{}).get("current",0.0))
+	if dt>0.0 and _mutual_baseline:
+		for key in previous_mutuals:
+			if current.has(key):continue
+			var old: Dictionary=previous_mutuals[key]
+			var rate: float=-float(old.m)/dt
+			emfs[old.a]=float(emfs.get(old.a,0.0))+rate*float(signals.get(old.b,{}).get("current",0.0))
+			emfs[old.b]=float(emfs.get(old.b,0.0))+rate*float(signals.get(old.a,{}).get("current",0.0))
 	previous_mutuals=current
+	_mutual_baseline=true
 
 func _add(out: Dictionary,id: String,force: Vector3,torque: Vector3) -> void:
 	if not out.has(id):out[id]={"force":Vector3.ZERO,"torque":Vector3.ZERO}

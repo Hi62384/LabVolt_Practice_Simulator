@@ -72,5 +72,10 @@ func _coupled_fixture() -> void:
 	var result:=solver.solve(parts,[],.0005)
 	check(result.ok and absf(float(result.get("i",{}).get("load",0.0)))>1e-9,"Mutual induction drives an isolated secondary through the real matrix")
 	parts[2].mutuals={"primary":coefficient*2.0}
-	check(not solver.solve(parts,[],.0005).ok,"Nonreciprocal coupling is rejected")
+	check(not solver.solve(parts,[],.0005).ok,"Nonreciprocal weak coupling is rejected by relative tolerance")
+	parts[2].mutuals={}
+	check(not solver.solve(parts,[],.0005).ok,"Missing reverse coupling is rejected")
+	poses[b.id].origin.y+=.5
+	field.forces(poses,{a.id:{"current":1.0}}, {},{},.008)
+	check(absf(float(field.emfs.get(b.id,0.0)))>1e-9,"Separating energized coils induces geometry-motion EMF")
 	solver.release_native()

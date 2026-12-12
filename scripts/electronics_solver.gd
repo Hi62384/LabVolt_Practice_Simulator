@@ -125,7 +125,8 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 			if not (coefficient is int or coefficient is float) or not is_finite(float(coefficient)) or other==part.id:return {"ok":false,"error":"Invalid mutual inductance coefficient."}
 			# A damaged/open winding can disappear from the expanded circuit.
 			if target.is_empty() or target.kind!="L":continue
-			if not is_equal_approx(float(target.get("mutuals",{}).get(part.id,INF)),float(coefficient)):return {"ok":false,"error":"Mutual inductance must be reciprocal."}
+			var reciprocal: Variant=target.get("mutuals",{}).get(part.id,null)
+			if not (reciprocal is int or reciprocal is float) or not is_finite(float(reciprocal)) or absf(float(reciprocal)-float(coefficient))>maxf(1e-15,absf(float(coefficient))*1e-8):return {"ok":false,"error":"Mutual inductance must be reciprocal."}
 			row_sum+=absf(float(coefficient))/sqrt(maxf(1e-18,float(part.value)*float(target.value)))
 		if row_sum>=.999:return {"ok":false,"error":"Mutual inductance exceeds passive energy budget."}
 	var layout := _layout(parts,wires,dt>0.0)
