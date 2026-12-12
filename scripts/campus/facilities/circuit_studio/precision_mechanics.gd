@@ -2,7 +2,8 @@ extends RefCounted
 ## Parametric mechanisms and a compiled, one-degree-of-freedom transmission graph.
 ## SI units throughout. Gear teeth use an educational involute approximation;
 ## ideal constraints, lumped inertia, viscous/Coulomb friction and copper losses
-## are simulated. Tooth elasticity, wear and finite-element fields are not.
+## are simulated. Optional bounded compliant contacts model tooth loading and wear;
+## individual tooth geometry is still an educational approximation.
 const RopeRoute=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
 const TransmissionReport=preload("res://scripts/campus/facilities/circuit_studio/precision_transmission_report.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
@@ -11,6 +12,9 @@ const MU0:=1.2566370614359173e-6
 const MAX_PARTS:=1024
 const MAX_JOINTS:=2048
 const MAX_STEP:=1.0/240.0
+const MAX_COMPLIANT_MESHES:=512
+const MAX_MESH_HISTORY:=2048
+const COMPLIANT_MESH_KINDS=["gear","internal","bevel","face","rack"]
 const ROTARY=["fluid_turbine","crankshaft","hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil","pulley","sprocket"]
 const WHEELS=["pulley","sprocket"]
 const GEARS=["spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]
@@ -964,6 +968,10 @@ var fluid_drive_torques: Dictionary={}
 var _flex_links: Dictionary={}
 var _flex_torques: Dictionary={}
 var _flex_clock:=0.0
+var _gear_links: Dictionary={}
+var _gear_torques: Dictionary={}
+var _gear_physics:=false
+var _gear_limited:=false
 var _spatial_signature: Dictionary={}
 var spatial_rebuilds:=0
 var _cranks: Dictionary={}
@@ -1001,6 +1009,8 @@ func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
 	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();magnetic_mutuals.clear();fluid_forces.clear();fluid_drive_torques.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear();_flex_links.clear();_flex_torques.clear();_flex_clock=0.0
+	_gear_links.clear();_gear_torques.clear();_gear_limited=false
+	_gear_physics=bool(design.get("simulation",{}).get("gear_physics",false))
 	_spatial_signature.clear();spatial_rebuilds=0
 	time=0.0
 	paused=false
@@ -1048,6 +1058,7 @@ func configure(design: Dictionary) -> String:
 			"rotor","hinge","slider":_followers.append(joint.duplicate(true))
 	_followers.append_array(inferred_attachments(design))
 	_compile_payloads()
+	edges=_sync_gear_contacts(edges)
 	_append_payload_transmissions(edges)
 	_compile_groups()
 	if ClassDB.class_exists("CSharpScript"):
@@ -1103,7 +1114,7 @@ func _step_fast(dt: float,signals: Dictionary) -> void:
 		_fast_input[offset]=float(electrical.get("current",0.0))
 		_fast_input[offset+1]=float(electrical.get("voltage",0.0))
 		_fast_input[offset+2]=deg_to_rad(float(electrical.target_angle)) if electrical.has("target_angle") and electrical.get("signal_valid",true) else NAN
-		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0))+float(_flex_torques.get(id,0.0)))
+		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0))+float(_flex_torques.get(id,0.0))+float(_gear_torques.get(id,0.0)))
 		_fast_input[offset+4]=_magnetic_constant(id) if _magnetic.has(id) else 0.0
 	_fast_output=_kernel.call("Advance",_fast_input,dt)
 	_state_dirty=true
@@ -1367,6 +1378,7 @@ func advance(delta: float,electrical_by_id: Dictionary={}) -> void:
 	while remaining>1e-10:
 		var dt:=minf(remaining,MAX_STEP)
 		_prepare_flexible_drives(dt)
+		_prepare_gear_contacts(dt)
 		_step_once(dt,electrical_by_id)
 		_update_flexible_drives(dt)
 		time+=dt
@@ -1378,6 +1390,100 @@ static func _flex_key(edge: Dictionary) -> String:
 ## A slipping belt is no longer an ideal angular constraint. Its bounded
 ## tangential traction works against relative rim velocity, so it transfers
 ## torque while dissipating, rather than creating, mechanical energy.
+## Contact coordinates are linear tangential displacement even for racks.
+## The implicit one-dimensional spring acts only beyond either backlash flank.
+## The ideal shaft and worm constraints remain in the native group solver.
+func _gear_position(id: String) -> float:
+	return linear_position(id) if parts[id].type=="rack" else angular_position(id)
+
+func _gear_speed(id: String) -> float:
+	if parts[id].type!="rack":return angular_velocity(id)
+	if _state_dirty and _fast_indices.has(id):return _fast_output[int(_fast_indices[id])*12+10]
+	return float(_states[id].velocity)
+
+func _sync_gear_contacts(graph: Array) -> Array:
+	if not _gear_physics:return graph
+	var previously_active: Dictionary={}
+	for key in _gear_links:
+		if _gear_links[key].available:previously_active[key]=true
+		_gear_links[key].available=false
+	_gear_limited=false
+	var ideal: Array=[]
+	var active:=0
+	for edge in graph:
+		if edge.kind not in COMPLIANT_MESH_KINDS:
+			ideal.append(edge);continue
+		var key:=_flex_key(edge)
+		if active>=MAX_COMPLIANT_MESHES or (not _gear_links.has(key) and _gear_links.size()>=MAX_MESH_HISTORY):
+			# Keep the lightweight ideal constraint for overflow rather than
+			# allocating an unbounded number of simulated contacts.
+			_gear_limited=true
+			if not _gear_links.has(key) or not _gear_links[key].broken:ideal.append(edge)
+			continue
+		active+=1
+		if not _gear_links.has(key):
+			var a: Dictionary=parts[edge.a];var b: Dictionary=parts[edge.b]
+			var jb:=1.0 if b.type=="rack" else pitch_radius(b)
+			var ja: float=-jb*float(edge.ratio)
+			var module_size:=minf(float(a.parameters.module),float(b.parameters.module))
+			var width:=minf(float(a.parameters.face_width),float(b.parameters.face_width))
+			var teeth:=minf(float(a.parameters.teeth),float(b.parameters.teeth))
+			var area:=maxf(1e-12,module_size*width*clampf(.484-2.87/maxf(6.0,teeth),.08,.45))
+			var modulus:=minf(Materials.property_value(str(a.material),"Stiffness",1e9),Materials.property_value(str(b.material),"Stiffness",1e9))
+			var strength:=minf(Materials.property_value(str(a.material),"Tensile strength",2e7),Materials.property_value(str(b.material),"Tensile strength",2e7))
+			_gear_links[key]={"edge":edge.duplicate(true),"a":edge.a,"b":edge.b,"ja":ja,"jb":jb,"area":area,"strength":maxf(1e3,strength),"stiffness":clampf(modulus*width*.08,1.0,1e10),"gap":module_size*.035,"wear":0.0,"broken":false,"force":0.0,"stress":0.0,"deflection":0.0,"loss":0.0,"available":false,"status":"backlash"}
+		var link: Dictionary=_gear_links[key]
+		if not previously_active.has(key):
+			link.rest=float(link.ja)*_gear_position(str(link.a))+float(link.jb)*_gear_position(str(link.b))
+		link.available=true
+		link.edge=edge.duplicate(true)
+	return ideal
+
+static func compliant_contact_force(displacement: float,speed: float,gap: float,stiffness: float,damping: float,inv_mass: float,dt: float) -> float:
+	var predicted:=displacement+speed*dt
+	if absf(predicted)<=gap:return 0.0
+	var flank:=signf(predicted)
+	var deflection:=predicted-flank*gap
+	var force:=-(stiffness*deflection+damping*speed)/(1.0+inv_mass*(dt*damping+dt*dt*stiffness))
+	# A tooth flank cannot pull its mating tooth back across the gap.
+	return -flank*maxf(0.0,-flank*force)
+
+func _prepare_gear_contacts(dt: float) -> void:
+	if _gear_links.is_empty():return
+	_gear_torques.clear()
+	for link in _gear_links.values():
+		link.force=0.0;link.stress=0.0;link.loss=0.0;link.deflection=0.0
+		if link.broken:
+			link.status="stripped";continue
+		if not link.available:
+			link.status="detached";continue
+		var a: String=link.a;var b: String=link.b
+		var ja:=float(link.ja);var jb:=float(link.jb)
+		var va:=_gear_speed(a);var vb:=_gear_speed(b)
+		var speed:=ja*va+jb*vb
+		var displacement:=ja*_gear_position(a)+jb*_gear_position(b)-float(link.rest)
+		var inverse:=ja*ja*inverse_inertia(a)+jb*jb*inverse_inertia(b)
+		if _member_group.has(a) and _member_group.get(a)==_member_group.get(b):
+			var group: Dictionary=groups[_member_group[a]]
+			var jacobian:=ja*float(group.ratios[a])+jb*float(group.ratios[b])
+			inverse=0.0 if group.locked else jacobian*jacobian/float(group.inertia)
+		var stiffness:=float(link.stiffness)*maxf(.15,1.0-float(link.wear)*.8)
+		var gap:=float(link.gap)*(1.0+float(link.wear)*3.0)
+		var damping:=1.3*sqrt(stiffness/maxf(1e-9,inverse))
+		var force:=compliant_contact_force(displacement,speed,gap,stiffness,damping,inverse,dt)
+		var stress:=absf(force)/float(link.area)
+		var strength:=float(link.strength)*maxf(.15,1.0-float(link.wear)*.65)
+		link.stress=stress;link.deflection=maxf(0.0,absf(displacement)-gap)
+		var cycles: float=dt*maxf(absf(va*ja),absf(vb*jb))/maxf(1e-6,float(link.gap)*PI/0.035)
+		link.wear=minf(1.0,float(link.wear)+cycles*pow(clampf(stress/strength,0.0,1.0),3.0)/200000.0)
+		if stress>strength or float(link.wear)>=1.0:
+			link.broken=true;link.wear=1.0;link.status="stripped";continue
+		link.force=absf(force)
+		link.status="loaded" if absf(force)>1e-9 else "backlash"
+		link.loss=minf(damping*speed*speed,absf(force*speed)) if absf(force)>1e-9 else 0.0
+		_gear_torques[a]=float(_gear_torques.get(a,0.0))+ja*force
+		_gear_torques[b]=float(_gear_torques.get(b,0.0))+jb*force
+
 func _prepare_flexible_drives(dt: float) -> void:
 	if _flex_links.is_empty():return
 	_flex_torques.clear()
@@ -1452,7 +1558,7 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 		for id in group.ids:
 			var p: Dictionary=parts[id].parameters
 			var ratio:=float(group.ratios[id])
-			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0))+float(_flex_torques.get(id,0.0)))
+			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0))+float(_flex_torques.get(id,0.0))+float(_gear_torques.get(id,0.0)))
 			input_by_id[id]=applied
 			# Each mesh path dissipates power. Ratios preserve kinematic motion;
 			# efficiency reduces delivered drive and increases reflected load.
@@ -1660,7 +1766,26 @@ func snapshot() -> Dictionary:
 			reading.drive_states[key]={"status":link.status,"broken":link.status=="broken" or not link.available,"force":float(link.tension),"limit":float(link.limit),"slip_speed":float(link.slip),"loss_power":float(link.loss)}
 			reading.flex_drive_status=str(link.status) if link.available else "detached"
 			reading.flex_drive_force=float(link.tension);reading.flex_drive_limit=float(link.limit);reading.slip_speed=float(link.slip);reading.slip_loss_power=float(link.loss)
-	return {"parts":observations,"diagnostics":diagnostics.duplicate(),"time":time,"paused":paused,"connections":edges.duplicate(true),"followers":_followers.duplicate(true)}
+	var reported_edges:=edges.duplicate(true)
+	var reported_diagnostics:=diagnostics.duplicate()
+	if _gear_limited:reported_diagnostics.append("Compliant gear contact budget reached; additional meshes use ideal transmission")
+	for key in _gear_links:
+		var link: Dictionary=_gear_links[key]
+		if link.available and not link.broken:reported_edges.append(link.edge.duplicate(true))
+		for id in [link.a,link.b]:
+			if not observations.has(id):continue
+			var reading: Dictionary=observations[id]
+			if not reading.has("gear_states"):reading.gear_states={}
+			reading.gear_states[key]={"status":str(link.status),"force":float(link.force),"stress":float(link.stress),"deflection":float(link.deflection),"wear":float(link.wear),"loss":float(link.loss)}
+			reading.tooth_force=float(reading.get("tooth_force",0.0))+float(link.force)
+			reading.tooth_stress=maxf(float(reading.get("tooth_stress",0.0)),float(link.stress))
+			reading.tooth_deflection=maxf(float(reading.get("tooth_deflection",0.0)),float(link.deflection))
+			reading.tooth_wear=maxf(float(reading.get("tooth_wear",0.0)),float(link.wear))
+			reading.gear_status="stripped" if link.broken or reading.get("gear_status","")=="stripped" else str(link.status)
+			reading.gear_contact_effort=float(_gear_torques.get(id,0.0))
+			reading.gear_contact_power=float(_gear_torques.get(id,0.0))*_gear_speed(str(id))
+			reading.gear_loss_power=float(reading.get("gear_loss_power",0.0))+float(link.loss)*.5
+	return {"parts":observations,"diagnostics":reported_diagnostics,"time":time,"paused":paused,"connections":reported_edges,"followers":_followers.duplicate(true)}
 
 ## World transforms for moving payloads, without changing saved construction data.
 func poses() -> Dictionary:
@@ -1897,6 +2022,7 @@ func update_spatial_parts(posed: Array) -> bool:
 				var link: Dictionary=_flex_links[key]
 				link.available=true;link.edge=edge.duplicate(true)
 		next.edges=next.edges.filter(func(edge):return not _flex_links.has(_flex_key(edge)) or _flex_links[_flex_key(edge)].status=="engaged")
+	next.edges=_sync_gear_contacts(next.edges)
 	_append_payload_transmissions(next.edges)
 	var same: bool=next.edges.size()==edges.size()
 	if same:

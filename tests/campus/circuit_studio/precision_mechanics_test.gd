@@ -25,6 +25,7 @@ func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	_compliant_gear_fixture()
 	var hook_a:=_part("attachment_hook",Vector3(0,.207,0))
 	var hook_b:=_part("attachment_hook",Vector3(.3,.207,0))
 	var mount_a:=P.block("steel",Vector3(0,.1,0),Vector3(.1,.2,.1))
@@ -553,3 +554,34 @@ func _run() -> void:
 	if errors.is_empty():print("PRECISION_MECHANICS_PASS ",checks)
 	else:print("PRECISION_MECHANICS_FAIL ",checks," failures=",errors.size())
 	quit(0 if errors.is_empty() else 1)
+
+func _compliant_gear_fixture() -> void:
+	_check(M.compliant_contact_force(.00001,0.0,.00007,1000000.0,100.0,10.0,.001)==0.0,"Gear backlash has a genuinely unloaded region")
+	var force:=M.compliant_contact_force(.0002,.03,.00007,1000000.0,100.0,10.0,.001)
+	_check(force<0.0 and is_finite(force),"Implicit flank contact opposes the penetrating motion")
+	_check(M.compliant_contact_force(-.0002,-.03,.00007,1000000.0,100.0,10.0,.001)>0.0,"Reverse gear flank transmits opposite contact effort")
+	var a:=_part("spur_gear",Vector3(0,.3,0),{"teeth":12})
+	var b:=_part("spur_gear",Vector3(.036,.3,0),{"teeth":24})
+	var design:=_design([a,b])
+	design.simulation={"gear_physics":true}
+	var runtime:=M.new()
+	var issue:=runtime.configure(design)
+	_check(issue.is_empty(),"Compliant gear pair configures: "+issue)
+	if not issue.is_empty():return
+	_check(runtime.groups.size()==2 and runtime._gear_links.size()==1,"Compliant mesh retains independent inertias instead of ideal locking")
+	runtime.apply_input(a.id,{"torque":.02})
+	for i in 150:runtime.advance(.001,{})
+	var readings: Dictionary=runtime.snapshot().parts
+	_check(runtime.angular_velocity(a.id)>0.0 and runtime.angular_velocity(b.id)<0.0,"Compliant gear contact drives a real independent rotor")
+	_check(float(readings[b.id].tooth_force)>0.0 and float(readings[b.id].tooth_stress)>0.0,"Loaded tooth force and stress are measured")
+	_check(absf(runtime.angular_velocity(b.id)+.5*runtime.angular_velocity(a.id))<maxf(.5,absf(runtime.angular_velocity(a.id))*.03),"Loaded speed converges to the tooth ratio")
+	runtime.release_native()
+	var weak:=a.duplicate(true);weak.material="foam"
+	design.parts=[weak,b]
+	issue=runtime.configure(design)
+	_check(issue.is_empty(),"Weak material gear configures")
+	if not issue.is_empty():return
+	runtime.apply_input(weak.id,{"torque":2.0})
+	for i in 150:runtime.advance(.001,{})
+	_check(str(runtime.snapshot().parts[weak.id].gear_status)=="stripped","Tooth overload removes transmission rather than granting infinite strength")
+	runtime.release_native()

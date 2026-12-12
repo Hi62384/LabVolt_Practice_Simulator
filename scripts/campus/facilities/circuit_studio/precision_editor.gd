@@ -1708,6 +1708,7 @@ func _simulation_environment() -> void:
 	_physics_toggle("Progressive material failure","fracture_physics","Enable cyclic fatigue, progressive support failure and impact fracture of isolated brittle blocks.")
 	_physics_toggle("Species thermochemistry","advanced_combustion","Track combustion products, gas mass, temperature-dependent heat capacity and enthalpy.")
 	_physics_toggle("Coupled magnetic fields","advanced_magnetics","Iterated magnetic material response and reciprocal multi-winding induction in the electrical solver.")
+	_physics_toggle("Compliant gear teeth","gear_physics","Simulate backlash, material stiffness, tooth stress, fatigue and overload. Worm constraints stay ideal.")
 
 func _physics_toggle(label: String,key: String,description: String) -> void:
 	var toggle:=CheckBox.new()
@@ -2119,6 +2120,11 @@ func _update_readout() -> void:
 			lines.append("Resisting torque: "+_quantity(float(values.load),"N·m"))
 			lines.append("Resisting-load power: "+_quantity(absf(float(values.load)*float(values.get("omega",0.0))),"W"))
 		if values.has("torque"):lines.append("Local drive power: "+_quantity(float(values.torque)*float(values.get("omega",0.0)),"W"))
+	if values.has("gear_status"):
+		lines.append("Tooth contact: "+str(values.gear_status))
+		for field in [["tooth_force","Tangential tooth force","N"],["tooth_stress","Estimated tooth stress","Pa"],["tooth_deflection","Flank displacement","m"],["gear_contact_effort","Contact effort","N" if part.type=="rack" else "N·m"],["gear_contact_power","Contact power","W"],["gear_loss_power","Contact damping loss","W"]]:
+			lines.append(str(field[1])+": "+_quantity(float(values.get(field[0],0.0)),str(field[2])))
+		lines.append("Tooth damage: "+_display_number(float(values.get("tooth_wear",0.0))*100.0)+"%")
 	if values.has("transmission_estimated"):
 		for field in [["transmitted_torque","Modeled transmitted effort","N" if part.type=="rack" else "N·m"],["mechanical_input_power","Mechanical input","W"],["mechanical_output_power","Mechanical output","W"],["mesh_loss_power","Mesh loss","W"],["friction_loss_power","Bearing / drag loss","W"],["kinetic_power","Inertia energy rate","W"],["train_loss_power","Train modeled losses","W"]]:
 			if values.has(field[0]):lines.append(str(field[1])+": "+_quantity(float(values[field[0]]),str(field[2])))
