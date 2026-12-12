@@ -305,3 +305,87 @@ static func cantilever(root: String,opt: Dictionary) -> Dictionary:
 	objects.append(label(root+"_fixed",root,"Fixed support",50,344,23))
 	objects.append(label(root+"_note",root,"Illustrative deformation",478,344,24,MUTED))
 	return {"ok":true,"objects":objects,"main":root+"_beam","roles":{"beam":body.id,"load":tip.id},"features":["fixed_support","deforming_beam","coupled_tip_load","normalized_elastic_shape"],"operations":["operate"],"tip_deflection":580.*float(opt.deflection_fraction)}
+
+## A traveling phase is not transport of the medium. Every marker has a
+## fixed equilibrium position and oscillates about it; the highlighted
+## marker stays the same physical identity for the entire scene.
+static func wave(root: String,opt: Dictionary,at: float) -> Dictionary:
+	if not _known(opt,["mode","cycles_per_second","wavelength_fraction","amplitude_fraction","label"]) or opt.get("mode","transverse") not in ["transverse","longitudinal"] or not _number(opt.get("cycles_per_second",.5),.15,1.) or not _number(opt.get("wavelength_fraction",1.),.5,2.):return _fail("Wave needs a bounded mode, display frequency and wavelength relative to the span.")
+	var transverse: bool=opt.get("mode","transverse")=="transverse"
+	var amplitude: Variant=opt.get("amplitude_fraction",.12 if transverse else .32)
+	if not _number(amplitude,.04 if transverse else .05,.2 if transverse else .4):return _fail("Wave amplitude is a fraction of span (transverse) or equilibrium spacing (longitudinal).")
+	var title: String=str(opt.get("label","Transverse traveling wave" if transverse else "Longitudinal traveling wave"))
+	if not _short(title,44):return _fail("Use a short wave label.")
+	var span:=624.
+	var spacing:=span/12.
+	# Limit vertical travel to the drawing region while preserving the
+	# stated normalized amplitude: the span is the horizontal baseline.
+	var pixels: float=float(amplitude)*(span if transverse else spacing)
+	var omega: float=TAU*float(opt.get("cycles_per_second",.5))
+	var wavelength: float=float(opt.get("wavelength_fraction",1.))
+	var center:=183.
+	var objects: Array=[label(root+"_title",root,title,42,43,32),line(root+"_axis",root,70,center,770,center,MUTED,2.,1)]
+	objects[-1].dash=true
+	var prior: String=""
+	for j in 13:
+		var x:=108.+spacing*float(j)
+		var id:=root+"_mass"+str(j)
+		var angle: float=TAU*float(j)/12./wavelength
+		var shift: String=str(pixels)+"*sin("+str(omega)+"*(t-"+str(at)+")-"+str(angle)+")"
+		# Equilibrium positions are visible even while the medium oscillates.
+		objects.append(disc(root+"_rest"+str(j),root,x,center,3.5,"68899a","68899a",2))
+		var bead:=disc(id,root,x,center,8. if j!=6 else 12.,CYAN if j!=6 else GOLD,INK,6)
+		bead.sockets={"center":[0.,0.]}
+		if transverse:bead.bindings={"y":str(center)+"+("+shift+")"}
+		else:bead.bindings={"x":str(x)+"+("+shift+")"}
+		objects.append(bead)
+		if transverse and not prior.is_empty():
+			objects.append({"id":root+"_link"+str(j),"type":"path","parent":root,"connection":{"from":{"object":prior,"socket":"center"},"to":{"object":id,"socket":"center"},"route":"straight"},"color":"9bc7d6","stroke":3.,"layer":3})
+		prior=id
+	objects.append(label(root+"_key",root,"Gold marker: one oscillating particle",42,337,24,GOLD))
+	objects.append(label(root+"_motion",root,"Up/down motion" if transverse else "Back/forth motion",548,337,24,CYAN))
+	return {"ok":true,"objects":objects,"main":root+"_mass6","roles":{},"features":["fixed_equilibrium_positions","persistent_particle_identity","traveling_phase","transverse_motion" if transverse else "longitudinal_motion"],"operations":[]}
+
+## Small-angle pendulum or ideal spring-mass oscillator. Both are
+## illustrative harmonic models, not inferred masses, lengths or stiffness.
+static func oscillator(root: String,opt: Dictionary,at: float) -> Dictionary:
+	if not _known(opt,["mode","cycles_per_second","amplitude","label"]) or opt.get("mode","pendulum") not in ["pendulum","spring_mass"] or not _number(opt.get("cycles_per_second",.5),.15,1.):return _fail("Oscillator needs a mode and bounded illustrative display frequency.")
+	var pendulum: bool=opt.get("mode","pendulum")=="pendulum"
+	var amplitude: Variant=opt.get("amplitude",12. if pendulum else .2)
+	if not _number(amplitude,3. if pendulum else .05,15. if pendulum else .25):return _fail("Pendulum amplitude is degrees (3..15); spring amplitude is a fraction of equilibrium length (.05.. .25).")
+	var title: String=str(opt.get("label","Small-angle pendulum" if pendulum else "Ideal spring–mass oscillator"))
+	if not _short(title,44):return _fail("Use a short oscillator label.")
+	var phase: String="cos("+str(TAU*float(opt.get("cycles_per_second",.5)))+"*(t-"+str(at)+"))"
+	var objects: Array=[label(root+"_title",root,title,42,43,32)]
+	if pendulum:
+		var arm:=root+"_arm"
+		objects.append(rect(root+"_support",root,324,65,192,25,"577284",INK,2,4.))
+		objects.append(line(root+"_rest",root,420,95,420,295,MUTED,2.,1))
+		objects[-1].dash=true
+		var pivot:=group(arm,root,420,95)
+		pivot.bindings={"rotation":str(float(amplitude))+"*"+phase}
+		objects.append(pivot)
+		objects.append(line(root+"_rod",arm,0,0,0,174,INK,7.,5))
+		objects.append(disc(root+"_bob",arm,0,174,25.,GOLD,INK,7))
+		objects[-1].paint={"kind":"linear","color":"ffe2a3","angle":45.}
+		objects.append(disc(root+"_pivot",root,420,95,10.,INK,GOLD,9))
+		objects.append(label(root+"_fixed",root,"Fixed pivot",555,109,26))
+		objects.append(label(root+"_length",root,"Rigid length",50,216,26,CYAN))
+		objects.append(label(root+"_note",root,"Illustrative small-angle motion",42,337,24,MUTED))
+		return {"ok":true,"objects":objects,"main":root+"_bob","roles":{},"features":["fixed_pivot","rigid_length","harmonic_motion","coupled_bob"],"operations":[]}
+	var length_expression: String="285+"+str(285.*float(amplitude))+"*"+phase
+	objects.append(rect(root+"_support",root,65,91,60,178,"577284",INK,2,4.))
+	for j in 5:objects.append(line(root+"_hatch"+str(j),root,72,105.+float(j)*31.,118,122.+float(j)*31.,MUTED,2.,3))
+	objects.append(line(root+"_mount",root,125,195,147,195,INK,5.,5))
+	objects.append(line(root+"_rail",root,140,237,743,237,MUTED,4.,2))
+	objects.append(line(root+"_rest",root,484.5,90,484.5,280,MUTED,2.,1))
+	objects[-1].dash=true
+	objects.append({"id":root+"_coil","type":"coil","parent":root,"x":147.,"y":155.,"width":285.,"height":40.,"turns":12,"color":CYAN,"stroke":4.,"layer":5,"bindings":{"width":length_expression}})
+	var mass:=rect(root+"_mass",root,432,155,105,80,"ad8752",GOLD,7,9.)
+	mass.bindings={"x":"147+("+length_expression+")"}
+	mass.paint={"kind":"linear","color":"e9bb77","angle":90.}
+	objects.append(mass)
+	objects.append(label(root+"_elastic",root,"Elastic spring",155,111,26,CYAN))
+	objects.append(label(root+"_fixed",root,"Fixed support",43,315,24))
+	objects.append(label(root+"_note",root,"Illustrative harmonic motion",447,337,24,MUTED))
+	return {"ok":true,"objects":objects,"main":root+"_mass","roles":{},"features":["fixed_support","deforming_spring","coupled_mass","harmonic_motion"],"operations":[]}

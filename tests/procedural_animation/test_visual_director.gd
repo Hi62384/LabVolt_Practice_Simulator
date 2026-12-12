@@ -47,6 +47,8 @@ func test_material() -> void:
 	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Material runtime loads")
 	player.seek(.5)
 	check(player.property(player.objects.d1_cover,"alpha")>.9,"Exterior initially covers interior")
+	player.seek(4.5)
+	check(player.property(player.objects.d1_cover,"width")<740. and player.property(player.objects.d1_cover,"width")>2.,"Cutaway moves a genuine section boundary during narration")
 	player.seek(6.)
 	check(player.property(player.objects.d1_cover,"alpha")<.1,"Cutaway reveals actual internals")
 	player.seek(12.5);var first: Array=player.particle_samples(player.objects.d1_flow)
@@ -138,6 +140,54 @@ func test_comparison_and_structure() -> void:
 		check(absf(player.path_geometry("d1_beam",false).points[-1].y-158.)<.01,"Beam returns to its original shape")
 		check(built.receipt.director_quality.ok,"Actual deformation satisfies motion audit")
 
+
+func test_waves_and_oscillators() -> void:
+	for mode in ["transverse","longitudinal"]:
+		var source:=fixture("Traveling "+mode+" wave",[{"id":"medium","tool":"wave","options":{"mode":mode,"cycles_per_second":.5,"wavelength_fraction":1.}}],[{"say":"The medium oscillates locally as the wave phase travels through it.","focus":["medium"],"intent":"continuous"}])
+		var built:=admit(source)
+		if built.is_empty():continue
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Traveling wave loads")
+		var bead: Dictionary=player.objects.d1_mass6
+		player.seek(0.)
+		var initial:=Vector2(player.property(bead,"x"),player.property(bead,"y"))
+		player.seek(.5)
+		var quarter:=Vector2(player.property(bead,"x"),player.property(bead,"y"))
+		check(initial.distance_to(quarter)>5.,"Actual tracer moves within a quarter period")
+		check(is_equal_approx(initial.x,quarter.x) if mode=="transverse" else is_equal_approx(initial.y,quarter.y),"Motion is along the correct axis")
+		if mode=="transverse":
+			var points: PackedVector2Array=player.path_geometry("d1_link6",false).points
+			check(points[-1].distance_to(quarter)<.01,"Wave connector ends at actual moving particle")
+		player.seek(2.)
+		check(initial.distance_to(Vector2(player.property(bead,"x"),player.property(bead,"y")))<.001,"Same material particle returns after one period")
+		player.seek(.5)
+		check(quarter.distance_to(Vector2(player.property(bead,"x"),player.property(bead,"y")))<.001,"Wave is deterministic after seeking")
+		check(built.receipt.director_quality.ok,"Traveling wave passes actual motion sampling")
+	for mode in ["pendulum","spring_mass"]:
+		var source:=fixture("Harmonic "+mode,[{"id":"system","tool":"oscillator","options":{"mode":mode,"cycles_per_second":.5}}],[{"say":"The moving component oscillates about equilibrium while its attachment stays connected.","focus":["system"],"intent":"continuous"}])
+		var built:=admit(source)
+		if built.is_empty():continue
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Harmonic mechanism loads")
+		player.seek(0.)
+		if mode=="pendulum":
+			var initial: Vector2=player.object_pose(player.objects.d1_bob,false).transform.origin
+			player.seek(.5)
+			var quarter: Vector2=player.object_pose(player.objects.d1_bob,false).transform.origin
+			check(initial.distance_to(quarter)>10.,"Pendulum bob actually swings")
+			check(absf(quarter.distance_to(Vector2(420,95))-174.)<.001,"Pendulum retains rigid length")
+			player.seek(2.)
+			check(initial.distance_to(player.object_pose(player.objects.d1_bob,false).transform.origin)<.001,"Pendulum returns to initial position")
+		else:
+			var width:=player.property(player.objects.d1_coil,"width")
+			player.seek(.5)
+			var next:=player.property(player.objects.d1_coil,"width")
+			check(absf(width-next)>20.,"Spring really changes length")
+			check(absf(player.property(player.objects.d1_mass,"x")-147.-next)<.001,"Mass stays attached to spring end")
+			player.seek(2.)
+			check(absf(player.property(player.objects.d1_coil,"width")-width)<.001,"Spring returns to initial length")
+		check(built.receipt.director_quality.ok,"Harmonic mechanism passes actual motion sampling")
+	var bad:=fixture("Invalid wave",[{"id":"medium","tool":"wave","options":{"mode":"longitudinal","amplitude_fraction":.9}}],[{"say":"An impossible amplitude must not cause particles to pass through each other.","focus":["medium"],"intent":"continuous"}])
+	check(not Semantic.compile(bad).get("ok",false),"Unsafe overlapping longitudinal amplitude is rejected")
+
 func test_generalization() -> void:
 	var source:=fixture("A visitor and flower",[{"id":"garden","tool":"assembly","options":{"parts":[{"id":"flower","shape":"flower","size":[1.6,2.2,1.6],"material":"tissue"},{"id":"visitor","shape":"insect","size":[1.0,.7,1.0],"beside":"flower","side":"right","clearance":.2,"material":"metal"}],"view":"isometric"}}],[{"say":"The winged visitor moves its wings beside the flower.","focus":["garden/visitor"],"intent":"process","actions":[{"op":"flap","target":"garden/visitor","by":35}]}])
 	var built:=admit(source)
@@ -185,7 +235,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_material();test_flow();test_circuit();test_mechanisms();test_comparison_and_structure();test_generalization()
+	test_material();test_flow();test_circuit();test_mechanisms();test_comparison_and_structure();test_waves_and_oscillators();test_generalization()
 	await native_frames()
 	print("VISUAL_DIRECTOR "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

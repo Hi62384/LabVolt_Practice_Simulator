@@ -13,3 +13,7 @@ Remaining quality evaluation: compare rendered sequences (not just structure) ag
 ## Visual director verification
 
 The director adds comparative quantity bars and an idealized fixed-beam deformation using a normalized tip-load shape. Both retain measured/model geometry and numerical readouts. Native assemblies use the existing mesh-envelope camera fitter. Detailed panels appear sequentially; a single comparison recipe keeps both quantities on one scale, or two native assemblies can share a view. Review-only static-object tables are lossless and preserve exact IDs. Individual panel options can be scoped for repair. Authored fixture checks are not proof of unrestricted subject quality or live model latency/cost.
+
+## Additional mechanism coverage
+
+The material cutaway now uses a moving section boundary instead of an opacity-only reveal, so the ordinary storyboard motion audit measures the same geometry that is actually shown. Traveling transverse and longitudinal wave panels keep individual particle identities and equilibrium positions, with a highlighted tracer and (for transverse waves) dynamically connected samples. Small-angle pendulum and ideal spring-mass panels couple the rendered components to one harmonic phase. These are illustrative models with stated normalized parameters, not inferred physical measurements. Tests verify actual axes, periodic return, deterministic seeking, attachment geometry and rejection of unbounded options; native reference-frame capture includes both new tool families.

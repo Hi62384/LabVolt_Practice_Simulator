@@ -9,7 +9,7 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
 const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
-const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever"]
+const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator"]
 const BEAT_SECONDS:=4.
 const MAX_PANELS:=4
 
@@ -26,6 +26,8 @@ static func prompt(request: String) -> String:
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
 	if ["beam","cantilever","bend","deflect","structur","balcony"].any(func(word):return word in text):result+="cantilever {material?,deflection_fraction:illustrative small tip deflection/span,label?}; operate(target,to:0..1) deforms fixed beam and moves its tip load together. "
+	if ["wave","sound","light","vibration","longitudinal","transverse","seismic","acoust","ripple"].any(func(word):return word in text):result+="wave {mode:transverse/longitudinal,cycles_per_second:0.15..1,wavelength_fraction:0.5..2 of displayed span,amplitude_fraction:0.04..0.2 of span for transverse or 0.05..0.4 of particle spacing for longitudinal,label?}; shows real local oscillation and traveling phase with a highlighted tracer. Use continuous intent, no actions. "
+	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,label?}; true crossing count/timer/average. Compare different stated rates using distinct fixed experiments. "
 	return result
 
@@ -76,6 +78,8 @@ static func _build(root: String,panel: Dictionary,beats: Array,first: int,durati
 		"piston":return Assets.piston(root,opt)
 		"comparison":return Assets.comparison(root,opt)
 		"cantilever":return Assets.cantilever(root,opt)
+		"wave":return Assets.wave(root,opt,float(first)*BEAT_SECONDS)
+		"oscillator":return Assets.oscillator(root,opt,float(first)*BEAT_SECONDS)
 	return _fail("director.tool","Unknown tool.")
 
 static func compile(source: Dictionary) -> Dictionary:
@@ -207,7 +211,11 @@ static func compile(source: Dictionary) -> Dictionary:
 				"reveal_interior":
 					_show(index,roles.interior,at,true)
 					var cover: Dictionary=index[roles.cover]
-					_animate(cover,"alpha",at,at+1.25,0.)
+					# Wipe the exterior section away from right to left. A real
+					# moving section boundary exposes the lattice; opacity alone
+					# is not physical progression evidence in the classroom audit.
+					_animate(cover,"width",at,at+1.75,2.)
+					_animate(cover,"alpha",at,at+1.75,0.)
 				"demonstrate_flow":_show(index,roles.flow,at,true)
 				"transfer_energy":
 					if str(roles.get("energy","")).is_empty():return _fail("beats[%d].actions"%i,"Declare energy and charge for transfer comparison.")
