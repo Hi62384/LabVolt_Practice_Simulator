@@ -299,7 +299,7 @@ func _sync_nodes(parts: Array) -> void:
 			node.queue_free()
 			nodes.erase(id)
 	_sync_wires(parts)
-	FlexibleArt.sync(scene,flexible_nodes,parts,blueprint.get("joints",[]))
+	FlexibleArt.sync(scene,flexible_nodes,parts,blueprint.get("joints",[]),simulation_measurements if workspace=="simulate" else {})
 
 func fit_view(only_selection:=false) -> void:
 	var first:=true

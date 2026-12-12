@@ -168,7 +168,7 @@ func update_state(state: Dictionary) -> void:
 			if parts.has(owner_id):sound.voices[voice_id].position=P.center(parts[owner_id])
 	elif not sound.voices.is_empty():sound.update_circuit({},{})
 	_update_wires()
-	FlexibleArt.sync(self,flexible_nodes,parts.values(),blueprint.get("joints",[]))
+	FlexibleArt.sync(self,flexible_nodes,parts.values(),blueprint.get("joints",[]),state.get("measurements",{}))
 
 func _update_wires() -> void:
 	for wire in blueprint.get("wires",[]):

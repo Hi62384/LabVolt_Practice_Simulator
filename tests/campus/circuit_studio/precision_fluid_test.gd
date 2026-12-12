@@ -117,6 +117,9 @@ func run() -> void:
 	for phase in [PI*.5,PI*1.5,PI*2.5,PI*3.5]:
 		mech.stop_at_angle(timing_crank.id,phase)
 		timing_runtime.advance(.002,mech)
+		# The first step integrates the swept cam interval. Holding the
+		# angle now measures the actual stationary opening at this phase.
+		timing_runtime.advance(.002,mech)
 		var stage:=F.cycle_stage(phase)
 		check(is_equal_approx(float(timing_runtime.readings[intake.id].effective_opening),1.0 if stage=="Intake" else 0.0),"Intake opens only during intake")
 		check(is_equal_approx(float(timing_runtime.readings[exhaust.id].effective_opening),1.0 if stage=="Exhaust" else 0.0),"Exhaust opens only during exhaust")
@@ -216,6 +219,35 @@ func run() -> void:
 		for i in 5:runtime.advance(.008)
 		check(absf(P.center(runtime.snapshot().parts[1]).x-.22)<1e-6,"Slack rope does not pull or push")
 		check(absf(float(runtime.snapshot().measurements[a.id].link_force))<1e-6,"Slack rope reports zero tension")
+		runtime.close()
+	var Rope=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
+	var guide:=M.component("pulley",Vector3(.11,.427,-.02))
+	var guided:=Rope.solve(P.center(a),P.center(b),[Rope.guide(guide)])
+	check(not guided.is_empty() and float(guided.get("length",0.0))>P.center(a).distance_to(P.center(b)),"Rope route uses real pulley tangent and wrap length")
+	if not guided.is_empty():
+		var balance:=Vector3.ZERO
+		for direction in guided.forces:balance+=Vector3(direction)
+		check(balance.length()<1e-6,"Ideal guide reaction balances both rope-end forces")
+	var guided_fixture:=rope.duplicate(true)
+	guided_fixture.parts.append(guide)
+	guided_fixture.parts[2].parameters.link_length=.1
+	guided_fixture.joints.append(link(a,guide,"rope_guide"))
+	check(M.joint_error(guided_fixture).is_empty(),"Valid routed rope construction")
+	issue=runtime.configure(P.with_contacts(guided_fixture))
+	check(issue.is_empty(),"Routed rope simulation configures: "+issue)
+	if issue.is_empty():
+		runtime.advance(.008)
+		check(float(runtime.snapshot().measurements[guide.id].link_force)>0.0,"Pulley carries real rope reaction")
+		runtime.close()
+	var break_fixture:=rope.duplicate(true)
+	break_fixture.parts[2].parameters.link_length=.01
+	break_fixture.parts[2].parameters.break_force=.1
+	issue=runtime.configure(P.with_contacts(break_fixture))
+	check(issue.is_empty(),"Breakable rope configures")
+	if issue.is_empty():
+		runtime.advance(.008)
+		check(bool(runtime.snapshot().measurements[a.id].link_broken),"Overload permanently breaks rope for this simulation")
+		check(float(runtime.snapshot().measurements[a.id].link_force)==0.0,"Broken rope cannot continue transferring tension")
 		runtime.close()
 	if failures.is_empty():print("PRECISION_FLUID_PASS ",checks)
 	else:print("PRECISION_FLUID_FAIL ",checks," ",failures)

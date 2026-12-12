@@ -864,8 +864,8 @@ func _refresh_inspector() -> void:
 			var joints:=OptionButton.new()
 			joints.fit_to_longest_item=false
 			joints.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			for kind in (["fluid","fuel_feed","turbine_out","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper","fluid","fuel_feed","turbine_out","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark"]):joints.add_item(kind.replace("_"," ").capitalize());joints.set_item_metadata(joints.item_count-1,kind)
-			joints.tooltip_text="Mount two hooks, then select them for rope, spring or damper. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets. Fluid connects equal media; fuel feed connects injector to combustion chamber. Slider attaches a cylinder payload."
+			for kind in (["fluid","fuel_feed","turbine_out","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","rope_guide","spring","damper","fluid","fuel_feed","turbine_out","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark"]):joints.add_item(kind.replace("_"," ").capitalize());joints.set_item_metadata(joints.item_count-1,kind)
+			joints.tooltip_text="Mount two hooks, then connect Rope, Spring or Damper. For a routed rope, connect its first hook to each pulley using Rope guide, in route order. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets. Fluid connects equal media; fuel feed connects injector to combustion chamber. Slider attaches a cylinder payload."
 			inspector.add_child(joints)
 			var ordered:=_ordered_joint_selection()
 			if ordered.size()==2:
@@ -1939,7 +1939,7 @@ func _connect_joint(kind: String) -> void:
 	for part in candidate.parts:lookup[part.id]=part
 	var first: Dictionary=lookup[ordered[0]];var second: Dictionary=lookup[ordered[1]]
 	# A typed source is unambiguous regardless of the selection order.
-	if (kind in ["crank","intake_cam","exhaust_cam","fuel_cam","spark"] and second.type=="crankshaft" and first.type!="crankshaft") or (kind=="turbine_out" and second.type=="fluid_turbine" and first.type!="fluid_turbine") or (kind=="fuel_feed" and second.type=="fuel_injector" and first.type!="fuel_injector") or (kind=="slider" and second.type in Mechanics.CYLINDERS and first.type not in Mechanics.CYLINDERS) or (kind=="magnetic" and second.type=="coil" and first.type!="coil") or (kind in ["rotor","hinge","fixed"] and first.type=="attachment_hook" and second.type!="attachment_hook"):
+	if (kind in ["crank","intake_cam","exhaust_cam","fuel_cam","spark"] and second.type=="crankshaft" and first.type!="crankshaft") or (kind=="turbine_out" and second.type=="fluid_turbine" and first.type!="fluid_turbine") or (kind=="fuel_feed" and second.type=="fuel_injector" and first.type!="fuel_injector") or (kind=="rope_guide" and second.type=="attachment_hook" and first.type=="pulley") or (kind=="slider" and second.type in Mechanics.CYLINDERS and first.type not in Mechanics.CYLINDERS) or (kind=="magnetic" and second.type=="coil" and first.type!="coil") or (kind in ["rotor","hinge","fixed"] and first.type=="attachment_hook" and second.type!="attachment_hook"):
 		ordered.reverse()
 	if kind=="crank":
 		var crank: Dictionary={};var cylinder: Dictionary={};var cylinder_index:=-1
@@ -1955,6 +1955,7 @@ func _connect_joint(kind: String) -> void:
 func _disconnect_joint(joint: Dictionary) -> void:
 	var candidate:=blueprint.duplicate(true)
 	candidate.joints=candidate.get("joints",[]).filter(func(value):return value!=joint)
+	P.prune_rope_guides(candidate)
 	_apply(candidate,"",true)
 
 func _select_wire(id: String) -> void:
@@ -2071,6 +2072,7 @@ func _update_readout() -> void:
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
 	if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
 	if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
+	if values.get("link_broken",false):lines.append("⚠ Flexible link failed under load or lost its guide")
 	if str(part.get("type","")) in Mechanics.ROTARY:
 		if values.has("available_torque"):
 			lines.append("Estimated available torque: "+_quantity(absf(float(values.available_torque)),"N·m"))

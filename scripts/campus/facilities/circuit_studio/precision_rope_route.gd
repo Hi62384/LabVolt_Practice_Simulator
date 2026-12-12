@@ -1,0 +1,82 @@
+extends RefCounted
+## Frictionless coplanar rope guides: actual common tangents and circular
+## wrap lengths. Select a continuous wrap branch at construction, then
+## retain it at runtime so the rope cannot jump through the pulley.
+const MAX_GUIDES=6
+static func _v(raw: Array) -> Vector3:
+	return Vector3(float(raw[0]),float(raw[1]),float(raw[2]))
+
+static func guide(part: Dictionary) -> Dictionary:
+	return {"id":part.id,"center":_v(part.position),"axis":Basis.from_euler(_v(part.rotation)*PI/180.0).y,"radius":float(part.parameters.radius)*.84,"width":float(part.parameters.length)}
+
+static func _candidate(points: Array,rs: Array,axis: Vector3,signs: Array) -> Dictionary:
+	var segments: Array=[]
+	var length:=0.0
+	for i in range(points.size()-1):
+		var a: Vector3=points[i];var b: Vector3=points[i+1]
+		var delta:=b-a;var planar:=delta-axis*delta.dot(axis)
+		var distance:=planar.length()
+		var ra:=float(rs[i]);var rb:=float(rs[i+1])
+		if distance<=ra+rb+1e-7:return {}
+		var sine: float=(ra*float(signs[i])-rb*float(signs[i+1]))/distance
+		if absf(sine)>=1.0:return {}
+		var u:=planar/distance
+		var tangent:=u*sqrt(maxf(0.0,1.0-sine*sine))+axis.cross(u)*sine
+		var from:=a-axis.cross(tangent)*(ra*float(signs[i]))
+		var to:=b-axis.cross(tangent)*(rb*float(signs[i+1]))
+		var direction: Vector3=(to-from).normalized()
+		segments.append({"from":from,"to":to,"direction":direction})
+		length+=from.distance_to(to)
+	var wraps: Array=[]
+	for i in range(1,points.size()-1):
+		var center: Vector3=points[i]
+		var entry: Vector3=segments[i-1].to-center
+		var exit: Vector3=segments[i].from-center
+		var signed_angle:=atan2(axis.dot(entry.cross(exit)),entry.dot(exit))
+		var turn:=fposmod(float(signs[i])*signed_angle,TAU)
+		if turn>TAU-1e-7:turn=0.0
+		length+=turn*float(rs[i])
+		wraps.append(turn)
+	return {"segments":segments,"wraps":wraps,"length":length,"signs":signs.slice(1,signs.size()-1)}
+
+static func solve(a: Vector3,b: Vector3,guides: Array,fixed_signs: Array=[]) -> Dictionary:
+	if guides.is_empty():
+		var delta:=b-a
+		if delta.length_squared()<1e-14:return {}
+		var direction:=delta.normalized()
+		return {"length":delta.length(),"points":[a,b],"forces":[direction,-direction],"signs":[]}
+	if guides.size()>MAX_GUIDES:return {}
+	var axis: Vector3=Vector3(guides[0].axis).normalized()
+	var origin: Vector3=guides[0].center
+	var points: Array=[a];var radii: Array=[0.0]
+	for g in guides:
+		if absf(axis.dot(Vector3(g.axis)))<.999 or absf((Vector3(g.center)-origin).dot(axis))>float(g.width)*.2:return {}
+		points.append(g.center);radii.append(g.radius)
+	points.append(b);radii.append(0.0)
+	var best: Dictionary={}
+	if fixed_signs.size()==guides.size():
+		var signs: Array=[0];signs.append_array(fixed_signs);signs.append(0)
+		best=_candidate(points,radii,axis,signs)
+	else:
+		for mask in (1<<guides.size()):
+			var signs: Array=[0]
+			for index in guides.size():signs.append(1 if mask&(1<<index) else -1)
+			signs.append(0)
+			var candidate:=_candidate(points,radii,axis,signs)
+			if not candidate.is_empty() and (best.is_empty() or float(candidate.length)<float(best.length)):best=candidate
+	if best.is_empty():return {}
+	var segments: Array=best.segments
+	var route: Array[Vector3]=[a]
+	var forces: Array[Vector3]=[segments[0].direction]
+	for i in guides.size():
+		var center: Vector3=guides[i].center
+		var entry: Vector3=segments[i].to
+		var radial:=entry-center
+		route.append(entry)
+		var turn:=float(best.wraps[i])*float(best.signs[i])
+		var count:=maxi(1,ceili(absf(turn)*12.0/PI))
+		for j in range(1,count+1):route.append(center+radial.rotated(axis,turn*float(j)/count))
+		forces.append(Vector3(segments[i+1].direction)-Vector3(segments[i].direction))
+	route.append(b)
+	forces.append(-Vector3(segments[-1].direction))
+	return {"length":float(best.length),"points":route,"forces":forces,"signs":best.signs}

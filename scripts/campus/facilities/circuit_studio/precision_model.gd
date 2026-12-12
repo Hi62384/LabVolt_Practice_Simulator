@@ -547,7 +547,7 @@ static func unanchored(design: Dictionary) -> Array:
 	var adjacent: Dictionary={}
 	var links: Array=design.attachments.duplicate()
 	for edge in design.get("joints",[]):
-		if edge.kind in ["shaft","fixed","rotor","hinge","belt","chain","rope","spring","damper","fluid","fuel_feed","turbine_out","slider","crank"]:links.append(edge)
+		if edge.kind in ["shaft","fixed","rotor","hinge","belt","chain","rope","rope_guide","spring","damper","fluid","fuel_feed","turbine_out","slider","crank"]:links.append(edge)
 	for edge in Mechanics.physical_connections(design.parts,design.get("joints",[])):
 		if edge.get("kind","") in ["shaft","hinge","fixed","bearing","slider"]:links.append(edge)
 	for edge in links:
@@ -1117,12 +1117,19 @@ static func _include_surface_markers(design: Dictionary,ids: Array) -> Array:
 		if joint.kind in ["fixed","rotor","hinge","slider"] and joint.a in result and types.get(joint.b) in ["attachment_hook","physical_input"] and joint.b not in result:result.append(joint.b)
 	return result
 
+static func prune_rope_guides(design: Dictionary) -> void:
+	var ropes: Dictionary={}
+	for joint in design.get("joints",[]):
+		if joint.kind=="rope":ropes[joint.a]=true
+	if design.has("joints"):design.joints=design.joints.filter(func(joint):return joint.kind!="rope_guide" or ropes.has(joint.a))
+
 static func remove_parts(design: Dictionary,ids: Array) -> Dictionary:
 	ids=_include_surface_markers(design,ids)
 	var result:=design.duplicate(true)
 	result.parts=result.parts.filter(func(part):return part.id not in ids)
 	if result.has("wires"):result.wires=result.wires.filter(func(wire):return wire.a.part not in ids and wire.b.part not in ids)
 	if result.has("joints"):result.joints=result.joints.filter(func(joint):return joint.a not in ids and joint.b not in ids)
+	prune_rope_guides(result)
 	result=with_contacts(result)
 	_prune_groups(result)
 	return result
@@ -1164,6 +1171,7 @@ static func copied(design: Dictionary,ids: Array,offset: Vector3) -> Dictionary:
 		copy.b=remap[joint.b]
 		if copy.has("id"):copy.id="joint:"+Crypto.new().generate_random_bytes(12).hex_encode()
 		result.joints.append(copy)
+	prune_rope_guides(result)
 	return result
 
 ## A route belongs to a moved assembly only when BOTH endpoints experience

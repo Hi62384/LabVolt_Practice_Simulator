@@ -3,6 +3,7 @@ extends RefCounted
 ## SI units throughout. Gear teeth use an educational involute approximation;
 ## ideal constraints, lumped inertia, viscous/Coulomb friction and copper losses
 ## are simulated. Tooth elasticity, wear and finite-element fields are not.
+const RopeRoute=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
 const TransmissionReport=preload("res://scripts/campus/facilities/circuit_studio/precision_transmission_report.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
@@ -73,7 +74,7 @@ static func defaults(kind: String) -> Dictionary:
 	var p: Dictionary={"friction":0.00001,"damping":0.00001,"inertia":0.0,"load_torque":0.0,"initial_angle":0.0}
 	match kind:
 		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
-		"attachment_hook":p={"radius":.007,"length":.014,"bore":.004,"link_length":0.0,"spring":250.0,"damping":2.0,"max_force":150.0}
+		"attachment_hook":p={"radius":.007,"length":.014,"bore":.004,"link_length":0.0,"spring":250.0,"damping":2.0,"max_force":150.0,"break_force":250.0}
 		"crankshaft":p.merge({"radius":.02,"length":.018,"bore":.004,"crank_throw":.009,"rod_length":.05,"crank_phase":0.0},true)
 		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95},true)
 		"sprocket":p.merge({"radius":.035,"length":.014,"bore":.006,"teeth":20,"efficiency":.97},true)
@@ -214,6 +215,7 @@ static func schema(part: Dictionary) -> Array:
 		"fuel_fraction":["Initial fuel vapor mole fraction",0.0,.1,.001,""],
 		"opening":["Initial valve / pump opening",0.0,1.0,.01,""],
 		"pump_head":["Pump pressure head",0.0,10000000.0,1000.0,"Pa"],
+		"break_force":["Flexible link breaking force",.01,100000.0,.1,"N"],
 		"link_length":["Link rest length (0 = initial distance)",0.0,20.0,.001,"m"],
 		"width":["Width",0.0001,10.0,0.001,"m"],"depth":["Depth",0.0001,10.0,0.001,"m"],
 		"max_force":["Maximum grab force",0.01,10000.0,0.1,"N"],"grab_stiffness":["Grab stiffness",0.1,100000.0,1.0,"N/m"],"grab_damping":["Grab damping",0.0,10000.0,0.1,"N·s/m"],
@@ -262,7 +264,7 @@ static func part_error(part: Dictionary) -> String:
 	var expected:=defaults(kind)
 	var p: Dictionary=part.parameters
 	# Newly introduced ratings have defaults for existing saved components.
-	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature"]
+	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature","break_force"]
 	for key in expected:
 		if not p.has(key) and key not in optional:return "Unknown or missing functional parameter"
 	for key in p:
@@ -647,6 +649,7 @@ static func joint_error(design: Dictionary) -> String:
 	var flexible_pairs: Dictionary={}
 	var crank_owners: Dictionary={}
 	var timing_targets: Dictionary={}
+	var guides: Dictionary={};var rope_ends: Dictionary={}
 	for joint in joints:
 		if not joint is Dictionary or joint.size()!=3 or not joint.get("a") is String or not joint.get("b") is String or not joint.get("kind") is String:return "Invalid mechanical joint"
 		if joint.a==joint.b or not parts.has(joint.a) or not parts.has(joint.b):return "Mechanical joint has a missing component"
@@ -659,6 +662,11 @@ static func joint_error(design: Dictionary) -> String:
 			if a.type=="attachment_hook" or hook_mounts.has(b.id):return "A hook needs a single physical mounting component"
 			hook_mounts[b.id]=a.id
 		match str(joint.kind):
+			"rope_guide":
+				if a.type!="attachment_hook" or b.type!="pulley":return "Select rope origin hook first, then a grooved pulley"
+				if not guides.has(a.id):guides[a.id]=[]
+				guides[a.id].append(b.id)
+				if guides[a.id].size()>RopeRoute.MAX_GUIDES:return "A rope supports up to six guides"
 			"intake_cam","exhaust_cam","fuel_cam","spark":
 				var timing_error:=Fluid.timing_error(a,b,str(joint.kind))
 				if not timing_error.is_empty():return timing_error
@@ -683,6 +691,9 @@ static func joint_error(design: Dictionary) -> String:
 				var pair: String=str(a.id)+"|"+str(b.id) if str(a.id)<str(b.id) else str(b.id)+"|"+str(a.id)
 				if flexible_pairs.has(pair):return "These endpoints already have a flexible link"
 				flexible_pairs[pair]=true
+				if joint.kind=="rope":
+					if not rope_ends.has(a.id):rope_ends[a.id]=[]
+					rope_ends[a.id].append(b.id)
 			"belt","chain":
 				if flexible_drive(a,b,str(joint.kind)).is_empty():return "Use matching parallel, coplanar, separated pulleys or compatible sprockets"
 				var reverse:=str(joint.kind)+":"+str(joint.b)+":"+str(joint.a)
@@ -706,6 +717,11 @@ static func joint_error(design: Dictionary) -> String:
 			"commutator":
 				if str(a.type) not in ROTARY or str(b.type) not in ["commutator","contact"] or _v(a.position).distance_to(_v(b.position))>maxf(0.1,_v(a.dimensions).length()):return "Contact cam must be mounted beside its rotor"
 			_:return "Unknown mechanical joint kind"
+	for source in guides:
+		if rope_ends.get(source,[]).size()!=1:return "A guided rope origin needs exactly one outgoing rope"
+		var route_guides: Array=[]
+		for guide_id in guides[source]:route_guides.append(RopeRoute.guide(parts[guide_id]))
+		if RopeRoute.solve(_v(parts[source].position),_v(parts[rope_ends[source][0]].position),route_guides).is_empty():return "Rope guide route needs separated, parallel, coplanar pulleys"
 	for id in follower_parent:
 		var seen:={id:true}
 		var cursor: String=follower_parent[id]
@@ -885,7 +901,7 @@ static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	var kinds:={}
 	for part in parts:kinds[part.id]=part.type
 	for joint in joints:
-		if joint.get("kind") not in ["magnetic","belt","chain","rope","spring","damper","fluid","fuel_feed","turbine_out"]+Fluid.TIMING_JOINTS:result.append(joint.duplicate(true))
+		if joint.get("kind") not in ["magnetic","belt","chain","rope","rope_guide","spring","damper","fluid","fuel_feed","turbine_out"]+Fluid.TIMING_JOINTS:result.append(joint.duplicate(true))
 		elif joint.kind=="magnetic" and kinds.get(joint.b,"")=="magnetic_core":result.append({"a":joint.a,"b":joint.b,"kind":"slider"})
 	return result
 

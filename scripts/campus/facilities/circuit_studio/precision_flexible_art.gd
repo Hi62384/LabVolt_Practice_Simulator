@@ -1,4 +1,5 @@
 extends RefCounted
+const RopeRoute=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
 ## Cached flexible drive rendering: two straight tangent spans and circular wraps.
@@ -59,15 +60,26 @@ static func path(a: Dictionary,b: Dictionary,kind: String) -> Array[Vector3]:
 		points.append(ca+ra*(direction*cos(theta)+side*sin(theta)))
 	return points
 
-static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array) -> void:
+static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,measurements: Dictionary={}) -> void:
 	var lookup: Dictionary={}
 	var retained: Dictionary={}
 	for part in parts:lookup[part.id]=part
+	var guides: Dictionary={}
+	for joint in joints:
+		if joint.kind=="rope_guide" and lookup.has(joint.b):
+			if not guides.has(joint.a):guides[joint.a]=[]
+			guides[joint.a].append(RopeRoute.guide(lookup[joint.b]))
 	for joint in joints:
 		var kind:=str(joint.kind)
 		if kind not in ["belt","chain","rope","spring","damper","fluid","fuel_feed","turbine_out","crank","intake_cam","exhaust_cam","fuel_cam","spark"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
 		var id:=kind+":"+str(joint.a)+":"+str(joint.b)
+		var reading: Dictionary=measurements.get(joint.a,{}).get("link_states",{}).get(id,{})
+		if reading.get("broken",false):continue
 		var points:=path(lookup[joint.a],lookup[joint.b],kind)
+		if kind=="rope" and guides.has(joint.a):
+			var route:=RopeRoute.solve(_v(lookup[joint.a].position),_v(lookup[joint.b].position),guides[joint.a],reading.get("signs",[]))
+			if route.is_empty():continue
+			points.assign(route.points)
 		if points.size()<2:continue
 		retained[id]=true
 		var root: Node3D=holders.get(id)
