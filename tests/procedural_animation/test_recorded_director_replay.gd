@@ -30,6 +30,35 @@ func ordered_tracks(scene: Dictionary) -> Array:
 				previous=float(frame[0])
 	return invalid
 
+func label_reveal_resets(scene: Dictionary) -> Array:
+	var invalid: Array=[]
+	for object: Dictionary in scene.get("objects",[]):
+		if object.get("type")!="text":continue
+		var frames: Array=object.get("tracks",{}).get("progress",[])
+		for i in range(1,frames.size()):
+			# Re-reading a label may start a brief forward reveal, but its
+			# future cue must not slowly erase the preceding visible caption.
+			if float(frames[i-1][1])>.99 and float(frames[i][1])<.01 and float(frames[i][0])-float(frames[i-1][0])>.05:
+				invalid.append({"id":object.id,"from":frames[i-1][0],"to":frames[i][0]})
+	return invalid
+
+func hidden_measured_sources(player: RefCounted,scene: Dictionary,beats: Array) -> Array:
+	var invalid: Array=[]
+	for measurement: Dictionary in scene.get("measurements",[]):
+		if measurement.get("type")!="crossings":continue
+		var readouts: Array=player.ordered.filter(func(item):return item.type=="value" and item.get("bindings",{}).get("value")==measurement.id)
+		for beat in beats:
+			var window: Array=beat.animation_windows.visual
+			for fraction in [.15,.5,.85]:
+				var at:=lerpf(float(window[0]),float(window[1]),float(fraction))
+				if at<float(measurement.get("start",0.)) or at>=float(measurement.get("end",scene.duration)):continue
+				player.seek(at)
+				if not readouts.any(func(item):return player.visible_at_time(item) and float(player.object_pose(item).alpha)>.15):continue
+				var source: Dictionary=player.objects[measurement.source]
+				if not player.visible_at_time(source) or float(player.object_pose(source).alpha)<.15 or not player.particle_samples(source).any(func(particle):return particle.visible):
+					invalid.append({"source":measurement.source,"time":at,"measurement":measurement.id})
+	return invalid
+
 func replay(recording: Dictionary) -> void:
 	var authored: Array=recording.get("attempts",[]).filter(func(attempt):return attempt.get("source") is Dictionary and attempt.source.get("beats") is Array)
 	check(not authored.is_empty(),str(recording.id)+": report retains a complete authored source")
@@ -53,11 +82,13 @@ func replay(recording: Dictionary) -> void:
 		row.local_quality=built.receipt.get("director_quality",{})
 		row.layout=built.receipt.get("layout_check",{})
 		row.sorted_tracks=ordered_tracks(scene)
+		row.label_reveal_resets=label_reveal_resets(scene)
 		row.native_frames=[]
 		check(" ".join(slide.beats.map(func(beat):return beat.narration))==text,str(recording.id)+": every original spoken word survives compilation")
 		check(int(row.maximum_words)<=18,str(recording.id)+": no unbounded visual narration clause")
 		check(slide.beats.size()>=ceili(float(words(text))/18.),str(recording.id)+": visual cue count covers complete narration")
 		check(row.sorted_tracks.is_empty(),str(recording.id)+": all engine-generated keyframes remain strictly ordered")
+		check(row.label_reveal_resets.is_empty(),str(recording.id)+": an upcoming cue never erases a previously visible caption: "+JSON.stringify(row.label_reveal_resets))
 		check(Document.compile(scene).get("ok",false),str(recording.id)+": scene meets production renderer bounds")
 		check(row.layout.get("ok",false),str(recording.id)+": no sampled label/geometry collisions: "+JSON.stringify(row.layout.get("issues",[])))
 		if not row.local_quality.is_empty():check(row.local_quality.get("ok",false),str(recording.id)+": local motion and state checks: "+JSON.stringify(row.local_quality.get("issues",[])))
@@ -66,6 +97,8 @@ func replay(recording: Dictionary) -> void:
 		for at in [0.,float(scene.duration)*.85,float(scene.duration)*.2,float(scene.duration)*.85]:
 			player.seek(float(at))
 			check(player.numeric_errors.is_empty(),str(recording.id)+": seeking does not introduce numeric errors")
+		row.hidden_measured_sources=hidden_measured_sources(player,scene,slide.beats)
+		check(row.hidden_measured_sources.is_empty(),str(recording.id)+": an advancing crossing readout shows the carriers it counts: "+JSON.stringify(row.hidden_measured_sources))
 		if OS.get_environment("LABVOLT_REPLAY_CHOREOGRAPHY")=="1":
 			var choreography: GDScript=load("res://scripts/campus/academics/animation_choreography.gd")
 			if choreography!=null:
@@ -79,6 +112,12 @@ func replay(recording: Dictionary) -> void:
 					row.recorded_audio_seconds=durations[suffix]
 				row.choreography=choreography.probe(slide,options)
 				check(row.choreography.get("errors",[]).is_empty(),str(recording.id)+": useful explanatory progression: "+JSON.stringify(row.choreography.get("errors",[])))
+				if not options.is_empty():
+					# Production performs its first local gate before paid audio
+					# exists, so preserve both the estimate and measured-utterance
+					# result instead of letting one silently stand in for the other.
+					row.representative_choreography=choreography.probe(slide)
+					check(row.representative_choreography.get("errors",[]).is_empty(),str(recording.id)+": representative generation-time progression: "+JSON.stringify(row.representative_choreography.get("errors",[])))
 		cases.append({"id":recording.id,"built":built,"row":row})
 	# Any later full response is useful evidence, but never replaces a failed
 	# original input in the primary success count or the assertions above.
@@ -131,13 +170,14 @@ func run() -> void:
 	if not corpus is Array:quit(1);return
 	for recording: Dictionary in corpus:replay(recording)
 	await native_frames()
-	report.checks=checks;report.failures=failures;report.passed=failures.is_empty()
 	report.compiled_primary_count=report.primary_cases.filter(func(row):return row.compiled).size()
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+	var file: FileAccess
 	if not path.is_empty():
 		DirAccess.make_dir_recursive_absolute(path)
-		var file:=FileAccess.open(path.path_join("recorded-director-replay.json"),FileAccess.WRITE)
+		file=FileAccess.open(path.path_join("recorded-director-replay.json"),FileAccess.WRITE)
 		check(file!=null,"Replay evidence report is writable")
-		if file!=null:file.store_string(JSON.stringify(report,"\t"));file.close()
+	report.checks=checks;report.failures=failures;report.passed=failures.is_empty()
+	if file!=null:file.store_string(JSON.stringify(report,"\t"));file.close()
 	print("RECORDED_DIRECTOR_REPLAY ","PASS" if failures.is_empty() else "FAIL"," checks=",checks," primary_compiled=",report.compiled_primary_count,"/",corpus.size())
 	quit(0 if failures.is_empty() else 1)

@@ -7,6 +7,8 @@ const Annotations=preload("res://scripts/procedural_animation/semantic_annotatio
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const Recipes=preload("res://scripts/procedural_animation/semantic_recipe_lifting.gd")
 const Blueprints=preload("res://scripts/procedural_animation/semantic_blueprints.gd")
+const ModelNames=preload("res://scripts/procedural_animation/semantic_model_names.gd")
+const FluxStates=preload("res://scripts/procedural_animation/semantic_flux_states.gd")
 const MAX_PATCH_FIELDS:=8
 const OBJECT_FIELDS=Contract.OBJECT_FIELDS
 const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","pivot","skin","petals","wings"]
@@ -78,7 +80,7 @@ static func _director_normalize(source: Dictionary,changes: Array) -> void:
 		# A provider can put energy-per-charge in its energy slot. That is
 		# not an energy literal: use E=(E/Q)*Q only when both explicit numeric
 		# charge and voltage corroborate the same dimensional relationship.
-		if panel.tool=="series_circuit" and panel.options.get("energy") is String and (panel.options.get("charge") is int or panel.options.get("charge") is float) and (panel.options.get("voltage") is int or panel.options.get("voltage") is float):
+		if panel.get("tool")=="series_circuit" and panel.options.get("energy") is String and (panel.options.get("charge") is int or panel.options.get("charge") is float) and (panel.options.get("voltage") is int or panel.options.get("voltage") is float):
 			var energy_text: String=panel.options.energy
 			var per_charge: Variant=quantity_literal(energy_text,"voltage",model)
 			if ("per coulomb" in energy_text or "J/C" in energy_text) and (per_charge is int or per_charge is float) and float(panel.options.charge)>0. and is_equal_approx(float(per_charge),float(panel.options.voltage)):
@@ -98,6 +100,7 @@ static func _director_normalize(source: Dictionary,changes: Array) -> void:
 static func normalize(source: Dictionary) -> Dictionary:
 	var result:=source.duplicate(true)
 	var changes: Array=[]
+	ModelNames.normalize(result,changes)
 	_director_normalize(result,changes)
 	# The provider's non-strict schema sometimes emits empty optional fields.
 	# Empty raw_scene is not a request to replace an actual semantic scene.
@@ -174,6 +177,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 				if actions.size()!=beat.actions.size():beat.actions=actions
 	Contract.normalize(result,changes)
 	result=Recipes.normalize(result,changes)
+	result=FluxStates.normalize(result,changes)
 	result=Blueprints.normalize(result,changes)
 	return {"source":result,"changes":changes}
 

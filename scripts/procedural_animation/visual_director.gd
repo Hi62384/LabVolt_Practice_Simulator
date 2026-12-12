@@ -23,15 +23,25 @@ static func prompt(request: String) -> String:
 	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
 	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle. Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
-	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {voltage:declared name or stated number,energy?,charge?,load:resistor/led/motor,label?}; demonstrate_flow, transfer_energy, measure_between, reverse_probes. "
-	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac"].any(func(word):return word in text):result+="ac_circuit {peak_voltage:stated illustrative V, resistance:stated ohms, period:illustrative display cycle in seconds (2..8),label?}; one connected resistive AC circuit, signed voltage/current, real oscillating electron positions, and synchronized current waveform. show_waveform reveals graph beside circuit; continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
+	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. Numeric measure_between and reverse_probes require stated voltage. "
+	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
 	if ["beam","cantilever","bend","deflect","structur","balcony"].any(func(word):return word in text):result+="cantilever {material?,deflection_fraction:illustrative small tip deflection/span,label?}; operate(target,to:0..1) deforms fixed beam and moves its tip load together. "
 	if ["wave","sound","light","vibration","longitudinal","transverse","seismic","acoust","ripple"].any(func(word):return word in text):result+="wave {mode:transverse/longitudinal,cycles_per_second:0.15..1,wavelength_fraction:0.5..2 of displayed span,amplitude_fraction:0.04..0.2 of span for transverse or 0.05..0.4 of particle spacing for longitudinal,label?}; shows real local oscillation and traveling phase with a highlighted tracer. Use continuous intent, no actions. "
 	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
-	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,label?}; true crossing count/timer/average. Compare different stated rates using distinct fixed experiments. "
+	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
+	result+="Keep one detailed recipe per view; assembly + graph may share a full-size mechanism/plot view using the same model. Use panel/role focus names for relevant parts; the engine stages cues. Native part relative_size with inside/attach/beside avoids absolute scale guessing. "
+	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
+	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
+	if ["slide","surface","contact","rub","roll"].any(func(word):return word in text):result+="Native surface_slide(target:part attached to a box face,surface:qualified supporting part,direction:tangent direction,distance:.01..12) retains surface contact. "
+	if ["flow","fluid","liquid","blood","pipe","tube"].any(func(word):return word in text):result+="Native particles {points:[[x,y,z],...],count,radius} and flow(target:particles,to:0..10) follow their declared path. "
+	if ["deform","bend","morph","stretch","compress"].any(func(word):return word in text):result+="Native mesh {vertices,triangles,morph_vertices} and deform(target,to:0..1) morph connected geometry. "
+	if ["surface","function","parabola","mathematical","3d graph"].any(func(word):return word in text):result+="Native surface {surface:{x:expression,y:expression,z:expression,u:[min,max],v:[min,max],resolution:[u_steps,v_steps]}} builds a bounded mathematical surface locally. "
 	return result
+
+static func _mechanism_plot(names: Array,panels: Dictionary) -> bool:
+	return names.size()==2 and names.any(func(name):return panels[name].tool=="assembly") and names.any(func(name):return panels[name].tool=="graph")
 
 static func _track(object: Dictionary,channel: String,at: float,v: Variant) -> void:
 	var rows: Array=object.get_or_add("tracks",{}).get_or_add(channel,[])
@@ -44,7 +54,7 @@ static func _track(object: Dictionary,channel: String,at: float,v: Variant) -> v
 	rows.append([at,v])
 
 static func _channel_at(object: Dictionary,channel: String,at: float) -> float:
-	var value: float=float(object.get(channel,1. if channel in ["alpha","scale"] else 0.))
+	var value: float=float(object.get(channel,1. if channel in ["alpha","scale","progress"] else 0.))
 	var rows: Array=object.get("tracks",{}).get(channel,[])
 	if rows.is_empty():return value
 	if at<=float(rows[0][0]):return float(rows[0][1])
@@ -139,8 +149,12 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		if shown.is_empty() or shown.size()>2:return _fail("beats[%d].focus"%i,"Focus one panel or two comparison panels.")
 		# Rich panels need full-size typography. For numerical comparisons,
 		# use the comparison recipe; native assemblies have no external labels.
-		if shown.size()==2 and shown.any(func(name):return panels[name].tool not in ["assembly"]):return _fail("beats[%d].focus"%i,"Use sequential detailed panels or one comparison recipe; only two native assemblies can share the view.")
+		if shown.size()==2 and shown.any(func(name):return panels[name].tool not in ["assembly"]) and not _mechanism_plot(shown,panels):return _fail("beats[%d].focus"%i,"Use sequential detailed panels, one comparison recipe, or a native assembly beside its shared-model graph.")
 		active.append(shown)
+	var paired: Dictionary={}
+	for shown in active:
+		if _mechanism_plot(shown,panels):
+			for name in shown:paired[name]=true
 	var model: Variant=source.get("model",{})
 	if not model is Dictionary or not _known(model,["parameters","derived","simulation"]):return _fail("model","Use declared shared quantities.")
 	var scene: Dictionary={"version":2,"title":source.title,"duration":duration,"loop":false,"objects":[]}
@@ -153,6 +167,12 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		var root: String="d"+str(ordinal)
 		var made:=_build(root,panels[name],beats,int(first[name]),duration)
 		if not made.get("ok",false):return _fail("director."+str(name),str(made.get("error","Invalid illustration.")))
+		if paired.has(name):
+			for item: Dictionary in made.objects:
+				if item.id!=made.main:continue
+				item.x=0.;item.y=0.
+				item.width=400. if panels[name].tool=="assembly" else 430.
+				item.height=350. if panels[name].tool=="assembly" else 320.
 		var group: Dictionary={"id":root,"type":"group","x":60.,"y":98.,"alpha":0.,"scale":1.,"presentation_group":true}
 		scene.objects.append(group);index[root]=group
 		for item: Dictionary in made.objects:
@@ -190,7 +210,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		var roles: Dictionary=made.roles
 		if "reveal_interior" in operations:_show(index,str(roles.get("interior","")),0.,false)
 		else:_show(index,str(roles.get("cover","")),0.,false)
-		if "demonstrate_flow" in operations:_show(index,str(roles.get("flow","")),0.,false)
+		# Counted experiments start when their panel first appears. Their
+		# actual carriers must be visible whenever their counters advance,
+		# even if a later clause explicitly calls attention to that flow.
+		if "demonstrate_flow" in operations and not made.has("measurements"):_show(index,str(roles.get("flow","")),0.,false)
 		_show(index,str(roles.get("probes","")),0.,false)
 		_show(index,str(roles.get("reverse","")),0.,false)
 		_show(index,str(roles.get("energy","")),0.,false)
@@ -200,6 +223,13 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 	for i in beats.size():
 		for focus in beats[i].get("focus",[]):
 			if "/" in focus and not records.has(focus):return _fail("beats[%d].focus"%i,"Focus a declared panel role or native part.")
+	# Pacing may select one of several declared subjects for a short clause.
+	# It cannot make an invalid original part reference disappear from the
+	# authoring contract merely because a different panel is named first.
+	for authored: Dictionary in pacing.get("authored_focuses",[]):
+		for focus in authored.get("focus",[]):
+			if not records.has(focus):return _fail("beats[%d].focus"%int(authored.expanded_index),"Focus a declared panel role or native part.")
+	var introductions:=_prepare_introductions(beats,recipes,active,first,index)
 	var sweeps: Dictionary={};var reversed: Dictionary={};var motion_state: Dictionary={};var action_receipts: Array=[]
 	var cue_receipts: Array=[];var prior_cues: Dictionary={}
 	for i in beats.size():
@@ -210,10 +240,15 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			var slot: int=visible.find(name)
 			_set_channel(group,"alpha",at,0. if slot<0 else 1.)
 			if slot>=0:
-				var split: bool=visible.size()==2
+				var combined:=_mechanism_plot(visible,panels)
+				var split: bool=visible.size()==2 and not combined
 				_set_channel(group,"scale",at,.52 if split else 1.)
-				_set_channel(group,"x",at,24.+float(slot)*468. if split else 60.)
+				var position: float=24.+float(slot)*468. if split else 60.
+				if combined:position=35. if panels[name].tool=="assembly" else 475.
+				elif paired.has(name):position=280. if panels[name].tool=="assembly" else 265.
+				_set_channel(group,"x",at,position)
 				_set_channel(group,"y",at,170. if split else 98.)
+		_apply_introduction(i,introductions,recipes,index)
 		# Compile presentation and physical operations in the same time order.
 		# Building every action first and inserting earlier cues afterwards
 		# would give the framing/callout state a fictitious future starting pose.
@@ -225,7 +260,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 				var name: Variant=action.get("quantity")
 				var params: Dictionary=scene.get("parameters",{})
 				if not name is String or not params.has(name) or not params[name] is Array or params[name].size()!=3 or not _number(action.get("to"),float(params[name][1]),float(params[name][2])):return _fail("beats[%d].sweep"%i,"Sweep a bounded shared parameter.")
-				sweeps.get_or_add(name,[]).append({"at":at,"to":float(action.to)});continue
+				sweeps.get_or_add(name,[]).append({"at":at,"to":float(action.to)})
+				for panel_name in recipes:
+					if panels[panel_name].options.get("resistance")==name:_show(index,str(recipes[panel_name].roles.get("flow","")),at,true)
+				continue
 			var target: Variant=action.get("target")
 			if not target is String:return _fail("beats[%d].actions"%i,"Operation needs a panel or named part.")
 			var name: String=target.get_slice("/",0)
@@ -239,7 +277,9 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					var parameter: String=str(recipe.get("resistance_parameter",""))
 					if parameter.is_empty() or not recipe.get("display_resistance_only",false):return _fail("beats[%d].actions"%i,"Use a declared resistance sweep for a numerical circuit.")
 					sweeps.get_or_add(parameter,[]).append({"at":at,"to":2.})
-					_show(index,str(roles.get("state","")),at,true)
+					for card in ["units","energy","probes"]:_show(index,str(roles.get(card,"")),at,false)
+					_show(index,str(roles.get("state","")),_detail_time(index,roles,at),true)
+					_show(index,str(roles.get("flow","")),at,true)
 				"set_mode":
 					if action.get("mode") not in ["dc","ac"] or not recipe.has("mode_name"):return _fail("beats[%d].actions"%i,"Set a current source to dc or ac.")
 					var parameter: String=recipe.mode_name
@@ -286,6 +326,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 						_animate(index[roles.fluid],"x",at,at+3.68,x)
 						_animate(index[roles.fluid],"width",at,at+3.68,729.-x)
 				"reveal_interior":
+					for id in recipe.get("intro_cleanup",[]):_show(index,id,at,false)
 					_show(index,roles.interior,at,true)
 					var cover: Dictionary=index[roles.cover]
 					# Wipe the exterior section away from right to left. A real
@@ -363,10 +404,26 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		var recipe: Dictionary=recipes[name]
 		var resistance: String=str(recipe.get("resistance_parameter",""))
 		if resistance.is_empty() and panels[name].options.get("resistance") is String:resistance=panels[name].options.resistance
-		if not sweeps.has(resistance) or not recipe.roles.has("flow"):continue
+		if resistance.is_empty() or not scene.get("parameters",{}).has(resistance) or not recipe.roles.has("flow"):continue
 		var flow: Dictionary=index.get(recipe.roles.flow,{})
 		if flow.get("type")!="particles" or flow.get("motion")!="flow":continue
-		var integrated:=_integrated_flow(scene,recipe.root,float(panels[name].options.get("flow_rate",.22)),scene.parameters[resistance],sweeps[resistance])
+		var initial_resistance: float=float(scene.parameters[resistance][0])
+		if float(scene.parameters[resistance][1])<=0.:return _fail("model."+resistance,"Resistance must remain positive during charge-flow animation.")
+		var display_speed: float=float(panels[name].options.get("flow_rate",.22))*initial_resistance
+		# Relative indicators expose the same resistance/flow relationship
+		# without labelling an illustrative speed as measured amperes.
+		var resistance_bar: String=str(recipe.roles.get("relative_resistance",""))
+		var flow_bar: String=str(recipe.roles.get("relative_flow",""))
+		var bar_width: float=float(recipe.get("relative_bar_width",246.))
+		if index.has(resistance_bar):index[resistance_bar].get_or_add("bindings",{}).width=str(bar_width)+"*"+resistance+"/"+str(float(scene.parameters[resistance][2]))
+		if index.has(flow_bar):index[flow_bar].get_or_add("bindings",{}).width=str(bar_width*float(scene.parameters[resistance][1]))+"/"+resistance
+		# The same initial circuit has the same illustrative speed whether
+		# or not a later beat changes its resistance. Keep physical amperes
+		# in the independently derived meter, never in this display rate.
+		if not sweeps.has(resistance):
+			flow.get_or_add("bindings",{}).rate=str(display_speed)+"/"+resistance
+			continue
+		var integrated:=_integrated_flow(scene,recipe.root,display_speed,scene.parameters[resistance],sweeps[resistance])
 		if not integrated.ok:return _fail("model."+resistance,integrated.error)
 		flow.get_or_add("bindings",{}).erase("rate")
 		flow.bindings.progress=integrated.expression
@@ -435,6 +492,40 @@ static func _integrated_flow(scene: Dictionary,root: String,speed: float,paramet
 	terms.append(str(speed/previous)+"*maxf(0,t-"+str(finish)+")")
 	return {"ok":true,"expression":"+".join(terms)}
 
+static func _prepare_introductions(beats: Array,recipes: Dictionary,active: Array,first: Dictionary,index: Dictionary) -> Dictionary:
+	var result: Dictionary={}
+	for name in recipes:
+		var stages: Array=recipes[name].get("intro_stages",[])
+		if stages.is_empty():continue
+		# Exterior construction may conceal the interior only when a later
+		# explicit reveal will open it. A flow-only lesson keeps the original
+		# open cutaway instead of trapping its carriers behind a sealed cover.
+		if not beats.any(func(beat):return beat.get("actions",[]).any(func(action):return action.get("op")=="reveal_interior" and action.get("target")==name)):continue
+		var start: int=first[name];var count:=0
+		for i in range(start,beats.size()):
+			if name not in active[i] or beats[i].get("intent")!="introduce" or not beats[i].get("actions",[]).is_empty():break
+			count+=1
+		if count<2:continue
+		result[name]={"start":start,"count":count,"stages":stages}
+		for stage in stages:
+			for id in stage.ids:_show(index,id,0.,false)
+		for id in recipes[name].get("intro_hidden",[]):_show(index,id,0.,false)
+	return result
+
+static func _apply_introduction(beat: int,introductions: Dictionary,recipes: Dictionary,index: Dictionary) -> void:
+	for name in introductions:
+		var definition: Dictionary=introductions[name]
+		for ordinal in definition.stages.size():
+			var offset: int=mini(ordinal,int(definition.count)-1)
+			if beat!=int(definition.start)+offset:continue
+			var at:=float(beat)*BEAT_SECONDS+(1.8 if ordinal>offset else 0.)
+			var stage: Dictionary=definition.stages[ordinal]
+			for id in stage.ids:
+				if not index.has(id):continue
+				_show(index,id,at,true)
+				if stage.get("channel")=="progress":
+					_set_channel(index[id],"progress",at,0.);_animate(index[id],"progress",at,at+1.65,1.)
+
 ## A brief's semantic part names become visible teaching cues locally. Each
 ## pulse or reveal is attached to a real declared part and to words spoken in
 ## this beat. These cues are attention guidance, never physical-motion proof.
@@ -457,29 +548,67 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 				var found:=pattern.search(text)
 				if found!=null:selected.append({"cue":cue,"word_fraction":float(found.get_start())/maxi(1,text.length()),"explicit":false})
 			selected.sort_custom(func(a,b):return float(a.word_fraction)<float(b.word_fraction))
-			var cue_ids: Array=[];var labels: Array=[]
+			var cue_ids: Array=[];var labels: Array=[];var cue_starts: Dictionary={}
+			var progressive: Array=recipe.get("cue_reveals",[])
+			# Visibility follows every named concept. The three-emphasis limit
+			# only limits simultaneous outlines; it must not discard the third
+			# unit in a spoken voltage/current/resistance comparison.
+			for selected_cue in selected:
+				for id in cues[selected_cue.cue]:
+					if not index.has(id):continue
+					if id not in cue_ids:cue_ids.append(id)
+					if not cue_starts.has(id):cue_starts[id]=at+minf(2.6,float(selected_cue.word_fraction)*3.)
+			var emphasized: Array=[]
 			for selected_cue in selected.slice(0,3):
 				for id in cues[selected_cue.cue]:
-					if id in cue_ids or not index.has(id):continue
-					cue_ids.append(id)
+					if id in emphasized or not index.has(id) or id in progressive:continue
+					emphasized.append(id)
 					var item: Dictionary=index[id]
-					var start: float=at+minf(2.6,float(selected_cue.word_fraction)*3.)
+					var start: float=cue_starts[id]
 					if str(id) in previous.get(name,[]):continue
 					if item.type in ["text","value","equation"]:
 						if item.type=="text" and not item.get("bindings",{}).has("progress"):
-							if not item.get("tracks",{}).has("progress") and start>0.:_track(item,"progress",0.,1.)
-							_track(item,"progress",start,0.);_track(item,"progress",minf(at+3.8,start+.6),1.)
+							_set_channel(item,"progress",start,0.);_animate(item,"progress",start,minf(at+3.8,start+.6),1.)
 						labels.append(id)
 					elif item.type not in ["group","spatial","particles"] and not item.get("bindings",{}).has("stroke"):
 						var stroke: float=float(item.get("stroke",3.))
 						_track(item,"stroke",start,stroke);_track(item,"stroke",start+.35,minf(6.,stroke+2.5));_track(item,"stroke",minf(at+3.95,start+1.2),stroke)
-			var exclusive: bool=beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("target")==name and action.get("op") in ["measure_between","reverse_probes","transfer_energy"])
+			var exclusive: bool=beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("target")==name and action.get("op") in ["measure_between","reverse_probes","transfer_energy","increase_resistance"])
+			var units: String=str(recipe.roles.get("units",""))
+			var show_units: bool=not units.is_empty() and units in cue_ids
+			var entering_units: bool=show_units and not exclusive and index.has(units) and _channel_at(index[units],"alpha",at)<.5
+			var detail_at:=_detail_time(index,recipe.roles,at) if show_units and not exclusive else at
 			for id in recipe.get("cue_visibility",[]):
-				var visible: bool=id in cue_ids and not exclusive
+				var visible: bool=id in cue_ids and not exclusive and (not show_units or id==units)
 				_show(index,id,_detail_time(index,recipe.roles,at) if visible else at,visible)
-				if visible and id==recipe.roles.get("state",""):
+				if visible and (id==recipe.roles.get("state","") or id==units):
 					_show(index,str(recipe.roles.get("energy","")),at,false)
 					_show(index,str(recipe.roles.get("probes","")),at,false)
+			if show_units and not exclusive:
+				# Earlier concept mentions must not pre-fill a hidden units
+				# card. Each newly introduced comparison starts with its title,
+				# then adds rows at their spoken concepts and retains them.
+				if entering_units:
+					for id in progressive:_show(index,id,at,false)
+				var named_rows: Array=progressive.filter(func(id):return id in cue_ids)
+				if named_rows.is_empty() and entering_units and not progressive.is_empty():
+					var following_names_rows:=false
+					if i+1<beats.size() and name in active[i+1]:
+						var following: String=str(beats[i+1].get("say","")).to_lower()
+						for cue in cues:
+							if not cues[cue].any(func(id):return id in progressive):continue
+							if RegEx.create_from_string("\\b"+str(cue)+"(?:s|es)?\\b").search(following)!=null:following_names_rows=true
+					# A standalone unit reminder still introduces the actual
+					# three declared rows; a lead-in waits for its next clause.
+					if not following_names_rows:
+						named_rows=progressive.duplicate()
+						for j in named_rows.size():cue_starts[named_rows[j]]=detail_at+.4+float(j)*.7
+				for id in named_rows:
+					var reveal_at: float=maxf(detail_at,float(cue_starts.get(id,at)))
+					if _channel_at(index[id],"alpha",reveal_at)<.5:
+						_show(index,id,reveal_at,true)
+						_set_channel(index[id],"progress",reveal_at,0.);_animate(index[id],"progress",reveal_at,minf(at+3.8,reveal_at+.6),1.)
+						labels.append(id)
 			previous[name]=cue_ids
 			receipts.append({"beat":i+1,"panel":name,"cue_names":selected.map(func(cue):return cue.cue),"object_ids":cue_ids,"label_ids":labels,"physical_motion_credit":false})
 	return receipts
@@ -537,7 +666,7 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 							var point: Vector2=player.sample_point(item.id,lerpf(player.property(item,"x_min"),player.property(item,"x_max"),float(fraction2)))
 							if point.is_finite():state.append(point)
 				snapshot[item.id]=state
-				if item.type not in ["line","arrow","path","arc"]:count+=1
+				if item.type not in ["line","arrow","path","arc"] or (item.type=="path" and item.get("closed",false) and player.path_geometry(item.id,false).get("points",PackedVector2Array()).size()>=4):count+=1
 			geometry_count=maxi(geometry_count,count)
 			if not before.is_empty():
 				# Appearance/disappearance, opacity and presentation framing
@@ -568,7 +697,8 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 			before=snapshot
 		var intent: String=str(beats[i].get("intent","inspect"))
 		var moving_required: bool=intent in ["process","continuous","transform"] and not beats[i].get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="measure_between")
-		if geometry_count<2 and not active[i].any(func(name):return recipes[name].features.has("native_spatial_assembly") or recipes[name].features.has("shared_model_graph")):issues.append({"beat":i+1,"code":"insufficient_visual_structure","message":"Beat %d has no recognizable multi-part visual subject."%(i+1)})
+		var staged_outline: bool=intent=="introduce" and geometry_count>0 and active[i].any(func(name):return not recipes[name].get("intro_stages",[]).is_empty())
+		if geometry_count<2 and not staged_outline and not active[i].any(func(name):return recipes[name].features.has("native_spatial_assembly") or recipes[name].features.has("shared_model_graph")):issues.append({"beat":i+1,"code":"insufficient_visual_structure","message":"Beat %d has no recognizable multi-part visual subject."%(i+1)})
 		if moving_required and changed.is_empty():issues.append({"beat":i+1,"code":"missing_physical_motion","message":"Beat %d describes a process but no visible physical state changes."%(i+1)})
 		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"panels":active[i]})
 	for measurement in expected:

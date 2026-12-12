@@ -153,11 +153,28 @@ static func _difference(before: Dictionary,after: Dictionary) -> Dictionary:
 		if not after.has(id):hidden.append(id)
 	return {"motion":moved,"state":state_changes,"change":changed,"shown":shown,"hidden":hidden}
 
-static func _visibility_events(events: Dictionary,difference: Dictionary) -> void:
+static func _visibility_events(events: Dictionary,difference: Dictionary,at: float,beat_index: int,state: Dictionary) -> void:
 	for field in ["shown","hidden"]:
 		for id in difference[field]:
 			var record: Dictionary=events.get_or_add(id,{"shown":0,"hidden":0})
 			record[field]=int(record[field])+1
+			if field=="shown" and not record.has("first_shown"):
+				record.first_shown=at;record.first_beat=beat_index
+				if _is_label(state.get(id,{})):record.first_label=str(state[id].get("label",""))
+			elif field=="hidden" and record.has("first_shown") and not record.has("first_hidden"):record.first_hidden=at
+
+static func _first_instructional_reveal(id: String,event: Dictionary,initial: Dictionary,until: float,beat_index: int,narration: String) -> bool:
+	if initial.has(id) or int(event.get("first_beat",-1))!=beat_index or not event.has("first_label"):return false
+	if float(event.get("first_hidden",until))-float(event.get("first_shown",until))<2.:return false
+	# A label first introduced for a narrated concept remains a new teaching
+	# event when it is legitimately revisited in a later recap. Short pulses,
+	# initially visible captions and subsequent appearances receive no credit.
+	var ignored: Array=["this","that","with","from","into","then","have","will","your","their","what","when","where","which","same","unit","units"]
+	for token: RegExMatch in RegEx.create_from_string("[a-z]{4,}").search_all(str(event.first_label).to_lower()):
+		var word:=token.get_string()
+		if word in ignored:continue
+		if RegEx.create_from_string("\\b"+word+"(?:s|es)?\\b").search(narration.to_lower())!=null:return true
+	return false
 
 static func _add_unique(destination: Array,source: Array) -> void:
 	for id in source:
@@ -200,6 +217,7 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 	var moving: Array=[]
 	var staged: Array=[]
 	var visibility_events: Dictionary={}
+	var initially_visible: Dictionary={}
 	var dense_seconds:=0.
 	var idle_run:=0.
 	var longest_idle:=0.
@@ -242,7 +260,13 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 			for id in players:
 				var player: RefCounted=players[id]
 				var scene_time:=float(starts[id].clock)
-				if windows.has(id) and windows[id] is Array and windows[id].size()==2:scene_time=lerpf(float(windows[id][0]),float(windows[id][1]),float(fraction))
+				if windows.has(id) and windows[id] is Array and windows[id].size()==2:
+					scene_time=lerpf(float(windows[id][0]),float(windows[id][1]),float(fraction))
+					# A following cue's reveal belongs to that cue, not to the
+					# otherwise static sentence that just ended. Keep its final
+					# sample inside the current interval; boundary evidence is
+					# collected separately when the next beat starts.
+					if fraction==1. and index+1<document.beats.size():scene_time=maxf(float(windows[id][0]),scene_time-.01)
 				elif starts[id].playing:scene_time+=speech_seconds*float(fraction)*float(starts[id].speed)
 				player.seek(scene_time,elapsed+speech_seconds*float(fraction))
 			var state:=_state(players,current)
@@ -250,9 +274,10 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 			for key in snapshot:counts[key]=maxi(int(counts.get(key,0)),int(snapshot[key]))
 			if float(fraction)==0.:
 				first_state=state;start_counts=snapshot
+				if index==0:initially_visible=state
 				if index>0:
 					var boundary:=_difference(prior_end,state)
-					_visibility_events(visibility_events,boundary)
+					_visibility_events(visibility_events,boundary,elapsed,index,state)
 					_add_unique(shown,boundary.shown);_add_unique(hidden,boundary.hidden)
 					# Numeric measurements, captions and actual source polarity
 					# communicate a new state. A running carrier field alone does not.
@@ -261,7 +286,7 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 				previous=state
 				continue
 			var diff:=_difference(previous,state)
-			_visibility_events(visibility_events,diff)
+			_visibility_events(visibility_events,diff,elapsed+speech_seconds*float(fraction),index,state)
 			_add_unique(motion_ids,diff.motion);_add_unique(change_ids,diff.change)
 			_add_unique(state_ids,diff.state)
 			_add_unique(shown,diff.shown);_add_unique(hidden,diff.hidden)
@@ -306,13 +331,16 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 	for id in visibility_events:
 		var event: Dictionary=visibility_events[id]
 		if int(event.shown)>1 or int(event.hidden)>1:cyclic.append(id)
-	for row: Dictionary in rows:
+	for row_index in rows.size():
+		var row: Dictionary=rows[row_index]
+		var first_instructional: Array=row.revealed.filter(func(id):return id in cyclic and _first_instructional_reveal(str(id),visibility_events[id],initially_visible,elapsed,row_index,str(document.beats[row_index].get("narration",""))))
 		row.cyclic_visibility=row.revealed.filter(func(id):return id in cyclic)
-		row.revealed=row.revealed.filter(func(id):return id not in cyclic)
+		row.first_instructional_reveals=first_instructional
+		row.revealed=row.revealed.filter(func(id):return id not in cyclic or id in first_instructional)
 		row.retired=row.retired.filter(func(id):return id not in cyclic)
 		row.staging_changes=row.revealed.size()+row.retired.size()
-		# Count distinct instructional states only after recurring blinking
-		# and visibility loops have been identified across the whole scene.
+		# Count distinct instructional states after recurring blinking has
+		# been removed, preserving a caption's genuine first teaching exposure.
 		if row.carrier_motion_only and row.state_transformations.is_empty() and row.explanatory_content_changes==0 and row.staging_changes==0:
 			repetitive_flow_seconds+=float(row.seconds);repetitive_flow_beats.append(str(row.beat))
 			if repetitive_flow_seconds>longest_repetitive_flow:

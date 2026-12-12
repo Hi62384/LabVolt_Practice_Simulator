@@ -223,16 +223,30 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 		objects.append(label(root+"_current_label",state_group,"Current",551,153,23,CYAN))
 		objects.append(value(root+"_current_value",state_group,551,196,current,"A",35,CYAN))
 	else:
-		objects.append(label(root+"_current_label",state_group,"Current: charge flow",550,157,23,CYAN))
+		objects.append(label(root+"_current_label",state_group,"Relative charge flow" if qualitative else "Current: charge flow",550,157,23,CYAN))
 	if not qualitative and opt.has("resistance"):
 		objects.append(value(root+"_resistance_value",state_group,551,253,str(opt.resistance),"Ω",30,GOLD))
 	else:
-		objects.append(label(root+"_resistance_label",state_group,"Resistance opposes flow",550,224,21,GOLD))
-		objects.append(label(root+"_resistance_note",state_group,"At the same voltage",550,258,21,MUTED))
+		objects.append(label(root+"_resistance_label",state_group,"Relative resistance" if qualitative else "Resistance opposes flow",550,224,21,GOLD))
+		objects.append(label(root+"_resistance_note",state_group,"At the same voltage",550,274 if qualitative else 258,21,MUTED))
+	var relative_flow: String=root+"_flow_relative" if qualitative else ""
+	var relative_resistance: String=root+"_r_relative" if qualitative else ""
+	if qualitative:
+		# Widths are bound by the director to the same positive R model as
+		# the carriers. These are explicitly relative displays, not meters.
+		for row in [[relative_flow,174.,CYAN],[relative_resistance,235.,GOLD]]:
+			objects.append(rect(str(row[0])+"_bg",state_group,550,float(row[1]),246,10,"132b3a",MUTED,11,4.))
+			objects.append(rect(str(row[0]),state_group,550,float(row[1]),246,10,row[2],row[2],12,4.))
+	var units_group:=root+"_units";objects.append(group(units_group,root));objects[-1].alpha=0.
+	objects.append(rect(root+"_units_card",units_group,538,78,274,207,"243e53",MUTED,10,12.))
+	objects.append(label(root+"_units_title",units_group,"Electrical quantities",551,111,23,INK))
+	objects.append(label(root+"_voltage_unit",units_group,"Voltage → volt (V)",551,159,23,GOLD));objects[-1].alpha=0.
+	objects.append(label(root+"_current_unit",units_group,"Current → ampere (A)",551,203,23,CYAN));objects[-1].alpha=0.
+	objects.append(label(root+"_resistance_unit",units_group,"Resistance → ohm (Ω)",551,247,23,INK));objects[-1].alpha=0.
 	var operations: Array=["demonstrate_flow","transfer_energy"]
 	if not generated_parameters.is_empty():operations.append("increase_resistance")
 	if not qualitative:operations.append_array(["measure_between","reverse_probes"])
-	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"probes":probe_group if not qualitative else "","forward":forward if not qualitative else "","reverse":reverse if not qualitative else "","reading":reading if not qualitative else "","energy":energy_group,"state":state_group},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"cue_visibility":[state_group],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group],"resistance":[load_body,state_group],"flow":[flow],"current":[flow,state_group],"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case"],"units":[energy_group],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
+	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"probes":probe_group if not qualitative else "","forward":forward if not qualitative else "","reverse":reverse if not qualitative else "","reading":reading if not qualitative else "","energy":energy_group,"state":state_group,"units":units_group,"relative_resistance":relative_resistance,"relative_flow":relative_flow},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"relative_bar_width":246.,"cue_visibility":[state_group,units_group],"cue_reveals":[root+"_voltage_unit",root+"_current_unit",root+"_resistance_unit"],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group],"resistance":[load_body,state_group,root+"_resistance_unit"]+([relative_resistance] if qualitative else []),"flow":[flow],"current":[flow,state_group,root+"_current_unit"]+([relative_flow] if qualitative else []),"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case",root+"_voltage_unit"],"units":[units_group],"quantities":[units_group],"volt":[units_group,root+"_voltage_unit"],"ampere":[units_group,root+"_current_unit"],"amp":[units_group,root+"_current_unit"],"ohm":[units_group,root+"_resistance_unit"],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
 
 ## A measurement section is driven by the actual particle crossing detector.
 ## Each explicit rate is one fixed experiment; changing experiment means
@@ -253,7 +267,7 @@ static func flux_meter(root: String,opt: Dictionary,at: float,duration: float) -
 	var measured_end: float=duration if opt.get("continuous",false) else finish
 	var objects: Array=[label(root+"_title",root,title,44,46,32),rect(root+"_tube",root,43,79,754,124,"416577","9bc8d8",1,25.),rect(root+"_inside",root,57,94,726,94,"133649","6b9aaf",2,18.),route(path,root,[[66,140],[774,140]],"5d889b",3.),particles(flow,root,path,count,rate,"packet" if unit=="C" else "particle",CYAN)]
 	objects.append(rect(root+"_plane",root,410,66,20,150,"ffce7733",GOLD,13,5.))
-	objects.append(label(root+"_plane_label",root,"Measurement plane",450,76,24,GOLD))
+	objects.append(label(root+"_plane_label",root,"Measurement plane",450,122,24,GOLD))
 	for index in 3:objects.append(rect(root+"_card"+str(index),root,43.+float(index)*252.,232,237,94,"243e53","678b9d",2,10.))
 	objects.append(label(root+"_q_label",root,"Passed amount",55,259,24))
 	objects.append(label(root+"_t_label",root,"Elapsed time",308,259,24))

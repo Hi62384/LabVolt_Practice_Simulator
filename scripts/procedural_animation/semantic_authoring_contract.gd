@@ -18,8 +18,11 @@ const ROUTE_ALIASES: Dictionary={"direct":"straight","horizontal-first":"horizon
 const SYMBOLS: Array=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
 const COMPONENT_ALIASES: Dictionary={"cell":"battery","dc source":"battery","dc voltage source":"battery","battery":"battery","resistor":"resistor","capacitor":"capacitor","inductor":"inductor","ac source":"ac_source","alternating source":"ac_source","switch":"switch","diode":"diode","led":"led","transistor":"transistor","transformer":"transformer","motor":"motor","ammeter":"meter","voltmeter":"meter","meter":"meter","ground":"ground"}
 
+static func director_guidance() -> String:
+	return "Reuse engine recipes and their panel IDs across beats. Focus one detailed panel; use comparison for two quantities. Two native assemblies, or one assembly + graph driven by the same model, may share a view. Keep physical action targets in focus; panel/part and panel/role select relevant cues. Reuse one circuit for flow, energy, measurement and waveform. Values are numbers or exact declared model names. For series_circuit or ac_circuit without supplied measurements use qualitative:true and omit those measurements; never invent volts, amps or ohms. Switch a shared ac_circuit with set_mode(target,mode:dc/ac); show_waveform reveals that source's graph. reverse_probes changes measurement polarity only. "
+
 static func prompt() -> String:
-	return "Shapes: "+", ".join(SHAPES)+". Materials: "+", ".join(MATERIALS)+". Intents: "+", ".join(INTENTS)+". Component symbols: "+", ".join(SYMBOLS)+". Named paths need 2–64 local points or an explicitly named link. Use human, phone, valve, atom, bench, sign, building, gauge, ring, arch, planet, lit_disc for recognizable forms. A gauge needle is a centered attached line with pivot:left. Use explicit local points for an arch profile. A lit_disc depicts a fixed left-lit sphere. Do not color atomic particles as metal. "
+	return director_guidance()+"Shapes: "+", ".join(SHAPES)+". Materials: "+", ".join(MATERIALS)+". Intents: "+", ".join(INTENTS)+". Component symbols: "+", ".join(SYMBOLS)+". Named paths need 2–64 local points or an explicitly named link. Use human, phone, valve, atom, bench, sign, building, gauge, ring, arch, planet, lit_disc for recognizable forms. A gauge needle is a centered attached line with pivot:left. Use explicit local points for an arch profile. A lit_disc depicts a fixed left-lit sphere. Do not color atomic particles as metal. "
 
 static func _note(changes: Array,field: String,kind: String,before: Variant,after: Variant) -> void:
 	changes.append({"field":field,"kind":kind,"before":before,"after":after})
@@ -472,7 +475,7 @@ static func response_format() -> Dictionary:
 	var operations: Array=DIRECTOR_ACTIONS.duplicate()
 	for op in SEMANTIC_ACTIONS:
 		if op not in operations:operations.append(op)
-	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string},"required":["op"]}
+	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"mode":_enum(["dc","ac"])},"required":["op"]}
 	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
 	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])

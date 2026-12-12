@@ -3,6 +3,7 @@ const Repair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
 const Recovery=preload("res://scripts/procedural_animation/semantic_recovery.gd")
+const Player=preload("res://scripts/procedural_animation/playback.gd")
 var checks:=0
 var failures: Array[String]=[]
 func _initialize() -> void:call_deferred("run")
@@ -102,7 +103,60 @@ func test_recovery_invariants() -> void:
 		check(second.receipt.recovery.retained_prefix_beats==2,"Prefix receipt explicitly records retained action history")
 		check(second.narration==mechanism.beats[1].say,"Prefix playback does not repeat earlier narration")
 
+func test_measured_recipe_states() -> void:
+	var fixtures: Array=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_director_failures_20261211.json"))
+	var source: Dictionary={}
+	for fixture in fixtures:
+		if "23-15-52" in fixture.id:source=fixture.attempts[0].source;break
+	check(not source.is_empty(),"Original measured-current provider plan is available")
+	if source.is_empty():return
+	var before:=JSON.stringify(source)
+	var normalized:=Repair.normalize(source)
+	var plan: Dictionary=normalized.source
+	check(JSON.stringify(source)==before,"State expansion never mutates the recorded provider response")
+	check(plan.model.derived.has("average_current") and not plan.model.derived.has("average current"),"Spaced shared quantity names become valid identifiers")
+	check(plan.director.panels[2].options.result=="average_current","Ratio readout references the same renamed quantity")
+	check(plan.director.panels.size()==4,"Wire, two exact fixed-rate measurements and ratio stay within four panels")
+	var experiments: Array=plan.director.panels.filter(func(panel):return panel.tool=="flux_meter")
+	check(experiments.size()==2 and experiments[0].options.packets_per_interval==1 and experiments[1].options.packets_per_interval==2,"Authored packet rates become two explicit fixed experiments")
+	check(plan.beats[1].focus.any(func(id):return str(id).begins_with(experiments[1].id)) and plan.beats[2].focus.any(func(id):return str(id).begins_with(experiments[0].id)) and plan.beats[3].focus.any(func(id):return str(id).begins_with(experiments[1].id)),"Repeated one/two-packet views reuse their original experiment identities")
+	check(plan.beats[3].actions.any(func(action):return action.get("op")=="sweep" and action.get("quantity")=="charge" and action.get("to")==2.),"The final declared ratio follows the last explicit two-coulomb example")
+	check(plan.beats.map(func(beat):return beat.say)==source.beats.map(func(beat):return beat.say),"Measurement-state lowering preserves every narration word")
+	check(Repair.normalize(plan).source==plan,"Measured experiment expansion is idempotent")
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Original recorded current plan compiles locally: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var scene: Dictionary=built.slide.elements[0].scene
+		var player:=Player.new()
+		check(player.load_scene(scene),"Fixed experiments load through production playback")
+		for experiment in experiments:
+			var group: String=built.receipt.identities[experiment.id].group
+			var measurement: Array=scene.measurements.filter(func(row):return row.id==group+"_q")
+			check(measurement.size()==1,"Each fixed experiment owns one uninterrupted crossing measurement")
+			if measurement.size()!=1:continue
+			var at: float=float(measurement[0].start)+2.
+			player.seek(at)
+			var expected: float=2.*float(experiment.options.packets_per_interval)
+			check(absf(float(player.measurements[group+"_q"])-expected)<.001,"Crossings match the actual stated packet count over two seconds")
+			player.seek(float(scene.duration)-.01);player.seek(at)
+			check(absf(float(player.measurements[group+"_q"])-expected)<.001,"Seeking and revisiting never reset an experiment's counter")
+		player.seek(float(scene.duration)-.01)
+		check(absf(float(player.derived_values.get("average_current",-1.))-2.)<.001,"Final ratio is the same two coulombs divided by one second")
+	var collision:=source.duplicate(true)
+	collision.model.parameters.average_current=[3,3,3]
+	check(Repair.normalize(collision).source.model.derived.has("average current"),"Canonical-name collisions are rejected without overwriting another quantity")
+	var references:=source.duplicate(true)
+	references.model.derived["Twice Average Current"]={"expression":"average current * 2","unit":"A"}
+	references.objects=[{"id":"average current","shape":"sphere","label":"average current","bindings":{"x":"average current + 1"},"quantity":{"name":"average current"}}]
+	var canonical: Dictionary=Repair.normalize(references).source
+	check(canonical.model.derived.twice_average_current.expression=="average_current * 2","Dependent formulas are remapped by whole quantity identifiers")
+	check(canonical.objects[0].bindings.x=="average_current + 1" and canonical.objects[0].quantity.name=="average_current","Bound geometry and numeric quantity records use the same canonical name")
+	check(canonical.objects[0].id=="average current" and canonical.objects[0].label=="average current","Object identities and human labels are not renamed with quantities")
+	var unsupported:=source.duplicate(true)
+	unsupported.beats[1].actions[0].to=2.5
+	check(not Repair.normalize(unsupported).source.beats[1].actions.any(func(action):return action.get("op")=="demonstrate_flow"),"Fractional packet count is not rounded into a different experiment")
+
 func run() -> void:
-	test_literal_dimensions();test_focus_dependencies();test_engine_lowering();test_schema();test_recovery_invariants()
+	test_literal_dimensions();test_focus_dependencies();test_engine_lowering();test_schema();test_recovery_invariants();test_measured_recipe_states()
 	print("AUTHORING_RELIABILITY "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

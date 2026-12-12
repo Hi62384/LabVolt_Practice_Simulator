@@ -65,9 +65,36 @@ func test_long_seek_tracks() -> void:
 	excessive.duration=130.
 	check(not Document.compile(excessive).ok,"Numeric cue tracks remain bounded at128 keys")
 
+func test_staging_keeps_physical_content_visible() -> void:
+	var cutaway: Dictionary={"title":"Flow inside an open wire","director":{"panels":[{"id":"wire","tool":"material_section","options":{"material":"copper","lattice":true}}]},"beats":[
+		{"say":"This copper wire contains a fixed lattice.","focus":["wire"],"intent":"introduce"},
+		{"say":"Mobile electrons move among the positive ions.","focus":["wire"],"intent":"introduce"},
+		{"say":"Follow the mobile charge flowing inside the wire.","focus":["wire"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"wire"}]}]}
+	var built:=Semantic.compile(cutaway)
+	check(built.get("ok",false),"A flow-only cutaway compiles without an explicit interior reveal")
+	if built.get("ok",false):
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Flow-only cutaway loads")
+		player.seek(9.)
+		var flow: Dictionary=player.objects.d1_flow
+		check(float(player.object_pose(flow).alpha)>.99,"Intro staging cannot leave the demonstrated carriers hidden")
+		check(player.property(player.objects.d1_cover,"alpha")==0.,"A flow-only explanation retains the open cutaway")
+	var resistance: Dictionary={"title":"Relative resistance change","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"qualitative":true}}]},"beats":[
+		{"say":"The source connects to a closed circuit.","focus":["circuit"],"intent":"introduce"},
+		{"say":"Resistance measured in ohms increases in this resistor.","focus":["circuit/units"],"intent":"transform","actions":[{"op":"increase_resistance","target":"circuit"}]}]}
+	built=Semantic.compile(resistance)
+	check(built.get("ok",false),"Physical resistance change takes priority over a competing unit cue")
+	if built.get("ok",false):
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Relative resistance staging loads")
+		player.seek(4.25)
+		check(player.property(player.objects.d1_state,"alpha")==0.,"State card waits for the circuit to make room")
+		player.seek(4.75)
+		check(player.property(player.objects.d1_state,"alpha")==1.,"State card appears after reframing")
+		check(player.property(player.objects.d1_units,"alpha")==0.,"Physical state and unit cards never occupy the same slot together")
+
 func run() -> void:
 	test_same_instant_operations()
 	test_combined_measurement_actions()
 	test_long_seek_tracks()
+	test_staging_keeps_physical_content_visible()
 	print("DIRECTOR_RELIABILITY "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

@@ -96,6 +96,22 @@ static func _rich_panels(focus: Array,catalog: Dictionary,director: bool) -> Arr
 		if catalog.has(key) and catalog[key].raw.get("tool","")!="assembly" and key not in panels:panels.append(key)
 	return panels
 
+static func _mechanism_plot(focus: Array,catalog: Dictionary) -> bool:
+	var panels: Array=[]
+	for id in focus:
+		if not id is String:return false
+		var name:=_panel(id,catalog)
+		if not catalog.has(name):return false
+		if name not in panels:panels.append(name)
+	return panels.size()==2 and panels.any(func(name):return catalog[name].raw.get("tool")=="assembly") and panels.any(func(name):return catalog[name].raw.get("tool")=="graph")
+
+static func _panel_conflict(action: Dictionary,other: Dictionary,catalog: Dictionary) -> bool:
+	# A targetless shared-model update is not a competing visual panel.
+	var target:=_panel(str(action.get("target","")),catalog)
+	var previous:=_panel(str(other.get("target","")),catalog)
+	if target.is_empty() or previous.is_empty() or not catalog.has(target) or not catalog.has(previous) or target==previous:return false
+	return not _mechanism_plot([target,previous],catalog)
+
 static func _action_slot(action: Dictionary,parts: Array,catalog: Dictionary,start: int=0) -> int:
 	var keywords: Array=OP_WORDS.get(str(action.get("op","")),[])
 	var target_words:=_keywords(str(action.get("target",action.get("quantity",""))),catalog)
@@ -145,6 +161,12 @@ static func _select_focus(original: Array,part: Dictionary,catalog: Dictionary,d
 					focus=[original[mini(original.size()-1,floori(float(ordinal)*float(original.size())/float(total)))]];reason="authored_panel_order"
 				else:focus=original.duplicate()
 		if _rich_panels(focus,catalog,true).size()>1:focus=[focus[0]]
+		# The authored mechanism and its shared-model plot are a single
+		# instructional view; operating one must not discard the other.
+		if _mechanism_plot(original,catalog):
+			var paired:=original.map(func(id):return _panel(str(id),catalog))
+			if not focus.is_empty() and focus.all(func(id):return _panel(str(id),catalog) in paired) and required.all(func(id):return _panel(str(id),catalog) in paired):
+				focus=original.duplicate();reason="paired_mechanism_plot"
 	else:
 		if focus.is_empty():focus=original.duplicate()
 		for id in required:
@@ -171,11 +193,13 @@ static func expand(source: Dictionary) -> Dictionary:
 	var beats: Array=source.get("beats",[])
 	var expanded: Array=[]
 	var segments: Array=[]
+	var authored_focuses: Array=[]
 	var catalog:=_catalog(source)
 	var director: bool=source.get("director") is Dictionary and not source.director.is_empty()
 	for index in beats.size():
 		var original: Dictionary=beats[index]
 		var focus: Array=original.get("focus",[])
+		authored_focuses.append({"source_index":index,"expanded_index":expanded.size(),"focus":focus.duplicate(true)})
 		var rich:=_rich_panels(focus,catalog,director)
 		var parts:=clauses(str(original.say),rich.size()>1)
 		# An explicit raw renderer scene owns its timeline. Repartition its
@@ -187,8 +211,7 @@ static func expand(source: Dictionary) -> Dictionary:
 			if not action is Dictionary:scheduled[0].append(action);continue
 			var slot:=_action_slot(action,parts,catalog,last_action)
 			if director:
-				var panel:=_panel(str(action.get("target","")),catalog)
-				while slot<parts.size() and scheduled[slot].any(func(other):return other is Dictionary and other.get("target") is String and _panel(str(other.target),catalog)!=panel):slot+=1
+				while slot<parts.size() and scheduled[slot].any(func(other):return other is Dictionary and _panel_conflict(action,other,catalog)):slot+=1
 				if slot>=parts.size():return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: Use successive clauses for operations on separate detailed panels."%index}
 			scheduled[slot].append(action.duplicate(true));last_action=slot
 		var labels:=_stage_annotations(original.get("annotations",[]),parts,catalog)
@@ -209,7 +232,7 @@ static func expand(source: Dictionary) -> Dictionary:
 			segments.append({"source_index":index,"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason})
 	if expanded.size()>MAX_COMPILED_BEATS:return {"ok":false,"field":"beats","error":"beats: Narration exceeds forty bounded visual clauses; split the lesson into shorter scenes."}
 	output.beats=expanded
-	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
+	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
 
 static func remap_failure(failure: Dictionary,receipt: Dictionary) -> Dictionary:
 	if failure.get("ok",false):return failure

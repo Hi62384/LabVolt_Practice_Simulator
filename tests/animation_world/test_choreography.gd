@@ -80,6 +80,22 @@ func run() -> void:
 	var carrier_audit:=Choreography.probe(carriers,options)
 	check(carrier_audit.beats.all(func(row):return row.moving_geometry_count>0),"A repetitive carrier field really does move")
 	check(not carrier_audit.errors.is_empty() and carrier_audit.findings.any(func(f):return f.code=="repetitive_carriers_without_progression"),"Splitting a homogeneous particle loop into small beats does not evade useful progression checks")
+	var recap:=carriers.duplicate(true)
+	recap.elements[0].scene.duration=16.;recap.elements[0].scene.loop=false
+	recap.beats.append(recap.beats[-1].duplicate(true));recap.beats[-1].id="b4"
+	for index in recap.beats.size():
+		recap.beats[index].animation_windows={"shot":[float(index)*4.,float(index+1)*4.]}
+		recap.beats[index].narration="Resistance opposes the current in this wire."
+	recap.elements[0].scene.objects.append({"id":"resistance_unit","type":"text","text":"Resistance → ohm","x":280.,"y":340.,"width":300.,"font":24.,"alpha":0.,"tracks":{"alpha":[[0.,0.],[3.998,0.],[4.,1.],[7.998,1.],[8.,0.],[11.998,0.],[12.,1.]]}})
+	var recap_options: Dictionary={"beat_durations":[4.,4.,4.,4.]}
+	var recap_audit:=Choreography.probe(recap,recap_options)
+	check(recap_audit.errors.is_empty() and recap_audit.beats[1].first_instructional_reveals==["shot.resistance_unit"] and recap_audit.beats[1].revealed.has("shot.resistance_unit"),"A persistent narration-linked unit label is credited when first taught even if reused in a later recap")
+	check(not recap_audit.beats[3].revealed.has("shot.resistance_unit") and recap_audit.beats[3].first_instructional_reveals.is_empty(),"The repeated recap of that same unit is not a second new concept")
+	var flashing:=recap.duplicate(true)
+	flashing.elements[0].scene.objects[-1].erase("tracks")
+	flashing.elements[0].scene.objects[-1].bindings={"alpha":"clampf(sin(tau*t/2),0,1)"}
+	var flashing_audit:=Choreography.probe(flashing,recap_options)
+	check(not flashing_audit.errors.is_empty() and flashing_audit.beats.all(func(row):return row.first_instructional_reveals.is_empty()),"A repeating particle field plus blinking narration-linked labels still fails useful progression")
 	var counted:=carriers.duplicate(true)
 	counted.elements[0].scene.objects.append({"id":"quantity","type":"value","x":330.,"y":360.,"width":220.,"font":26.,"unit":"C","bindings":{"value":"t"}})
 	var counted_audit:=Choreography.probe(counted,options)
@@ -89,5 +105,16 @@ func run() -> void:
 	single.beats[0].narration="Charge continues to move through this same wire while the explanation discusses current, the ampere, a coulomb, the measuring plane, and then the calculation of average current."
 	var long_audit:=Choreography.probe(single,{"beat_durations":[38.3],"timing_source":"measured_audio"})
 	check(long_audit.findings.any(func(f):return f.code=="overlong_visual_clause") and not long_audit.errors.is_empty(),"The measured 38-second single-cue failure is rejected despite physical particle motion")
+	var boundary:=composition()
+	boundary.elements[0].scene.objects[1].erase("bindings")
+	boundary.elements[0].scene.objects.append({"id":"next_label","type":"text","text":"Next visual idea","x":300.,"y":340.,"width":280.,"font":24.,"start":4.})
+	for index in boundary.beats.size():boundary.beats[index].animation_windows={"shot":[float(index)*4.,float(index+1)*4.]}
+	var boundary_audit:=Choreography.probe(boundary,options)
+	check(boundary_audit.beats[0].revealed.is_empty() and boundary_audit.beats[1].revealed.has("shot.next_label"),"A reveal exactly at the next cue boundary cannot disguise an unchanged preceding sentence")
+	boundary.elements[0].scene.objects[-1].erase("start")
+	boundary.elements[0].scene.objects[-1].alpha=0.
+	boundary.elements[0].scene.objects[-1].tracks={"alpha":[[0.,0.],[3.998,0.],[4.,1.]]}
+	boundary_audit=Choreography.probe(boundary,options)
+	check(boundary_audit.beats[0].revealed.is_empty() and boundary_audit.beats[1].revealed.has("shot.next_label"),"A subframe visibility hold at the next boundary belongs to the next cue, including interpolated tracks")
 	print("ANIMATION_CHOREOGRAPHY ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
 	quit(0 if failures.is_empty() else 1)

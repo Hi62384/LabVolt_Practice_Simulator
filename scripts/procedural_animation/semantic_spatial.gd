@@ -6,6 +6,8 @@ const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Geometry=preload("res://scripts/procedural_animation/construction_geometry.gd")
 const Assets=preload("res://scripts/procedural_animation/semantic_assets.gd")
 const MAX_PARTS:=18
+const TRANSFORM_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz"]
+const FRAME_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha"]
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles","human","pulley","vessel","leaf","flower","insect","bottle"]
 const AXES:={"x":Vector3.RIGHT,"y":Vector3.UP,"z":Vector3.BACK}
 const SIDES:={"left":Vector3.LEFT,"right":Vector3.RIGHT,"above":Vector3.UP,"below":Vector3.DOWN,"front":Vector3.FORWARD,"behind":Vector3.BACK,"center":Vector3.ZERO}
@@ -284,6 +286,8 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	var meshes: Dictionary={}
 	var targets: Dictionary={}
 	var recipes: Dictionary={}
+	var model_frames: Dictionary={}
+	var physical_parents: Dictionary={}
 	var nodes: Array=[]
 	for name in records:
 		var row: Dictionary=records[name]
@@ -292,12 +296,40 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		groups[row.id]=group;targets[name]=group;nodes.append(group)
 		var made:=_mesh(row)
 		if not made.ok:return made
-		for node: Dictionary in made.nodes:meshes[name]=node;nodes.append(node)
+		var frame_bindings: Dictionary={}
+		for channel in row.raw.get("bindings",{}):
+			if channel in FRAME_CHANNELS:frame_bindings[channel]=row.raw.bindings[channel]
+			elif row.raw.shape=="group":return fail(row.field,"A group binds transforms or opacity; geometry channels belong to a physical part.")
+		if not frame_bindings.is_empty():
+			# A primitive's formulas used to affect only its leaf mesh. Keep
+			# exactly that local transform after placement and authored actions,
+			# while making attached physical children inherit it as well.
+			var repeated: bool=int(row.raw.get("count",1))>1 and row.raw.shape!="particles"
+			var has_children: bool=records.values().any(func(child):return child.parent==row.id)
+			if repeated:
+				# Each repeated leaf has its own orientation/offset; retaining
+				# those formulas preserves its established local-array semantics.
+				if has_children:return fail(row.field,"Attach to a named physical part instead of a formula-driven repeated template.")
+			elif has_children or row.raw.shape=="group":
+				# A standalone leaf already owns the correct local transform.
+				# Preserve its two-node representation and native scene budget.
+				var frame: Dictionary={"id":row.id+"_model","type":"group","parent":row.id,"bindings":frame_bindings}
+				model_frames[name]=frame;physical_parents[row.id]=frame.id;nodes.append(frame)
+		for node: Dictionary in made.nodes:
+			if model_frames.has(name):
+				if node.get("parent","")==row.id:node.parent=model_frames[name].id
+				for channel in frame_bindings:node.get("bindings",{}).erase(channel)
+				if node.has("bindings") and node.bindings.is_empty():node.erase("bindings")
+			meshes[name]=node;nodes.append(node)
 		if made.has("recipe"):recipes[name]=made.recipe
 		for alias in made.get("aliases",{}):
 			var qualified:=str(name)+"."+str(alias)
 			if records.has(qualified) or targets.has(qualified):return fail(owner,"Duplicate generated asset joint "+qualified)
 			targets[qualified]=made.aliases[alias];meshes[qualified]=made.aliases[alias]
+	# Resolve after every frame exists, including forward part references.
+	for name in records:
+		var group: Dictionary=groups[records[name].id]
+		if physical_parents.has(group.get("parent","")):group.parent=physical_parents[group.parent]
 	var prefix:=owner+"/"
 	var grip_events: Array=[]
 	var exploded: Dictionary={}
@@ -361,6 +393,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					var surface_name: String=action.surface.trim_prefix(prefix)
 					if not records.has(surface_name) or records[name].relation!="attach" or records[name].target!=surface_name or records[surface_name].raw.shape!="box":return fail(owner,"Surface slide needs attachment to a planar box face.")
 					var raw_part: Dictionary=records[name].raw
+					if raw_part.get("bindings",{}).keys().any(func(channel):return channel in TRANSFORM_CHANNELS):return fail(owner,"A contact-constrained slider cannot also have an independent formula-driven transform.")
 					var normal: Vector3=SIDES[raw_part.get("side","right")]
 					var direction: Variant=SIDES.get(action.get("direction","right"))
 					if not direction is Vector3 or direction==Vector3.ZERO or normal==Vector3.ZERO or absf(normal.dot(direction))>.0001 or not Spec.number(action.get("distance",1.),.01,12.) or float(raw_part.get("clearance",0.))>.0001:return fail(owner,"Slide direction must be tangential to a touching support face.")
@@ -432,7 +465,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	var camera:=_camera(records,groups,"isometric" if view=="auto" else view)
 	if camera.is_empty():return fail(owner,"Assembly motion exceeds the bounded spatial camera extent.")
 	var aliases: Dictionary={}
-	for name in targets:aliases[prefix+str(name)]=targets[name].id
+	for name in targets:aliases[prefix+str(name)]=model_frames[name].id if model_frames.has(name) else targets[name].id
 	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"timed_grips":grip_receipt.get("windows",[]),"auto_view":view=="auto","camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
 
 
@@ -452,8 +485,9 @@ static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,n
 		if event.target not in target_names:target_names.append(event.target)
 	for name in target_names:
 		var target: Dictionary=targets[name]
-		for channel in ["x","y","z","rx","ry","rz","sx","sy","sz"]:
+		for channel in TRANSFORM_CHANNELS:
 			if target.get("tracks",{}).has(channel) or target.get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform actions.")
+			if records.get(name,{}).get("raw",{}).get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform formulas.")
 	# Pair exact authored beat events; an unreleased grip remains attached
 	# until scene end. The carrier cannot itself be a timed held object.
 	for event in events:
@@ -461,6 +495,7 @@ static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,n
 		if event.op=="grab":
 			if pending.has(name):return fail("grips","Release the existing grasp before grabbing again.")
 			var carrier: Dictionary=targets[event.carrier]
+			if records.get(event.carrier,{}).get("raw",{}).get("bindings",{}).keys().any(func(channel):return channel in TRANSFORM_CHANNELS):return fail("grips","Carrier must be track-driven; formula-driven transforms cannot define historical contact.")
 			var id: String=carrier.id
 			while not id.is_empty():
 				var ancestor: Dictionary=indexed[id]

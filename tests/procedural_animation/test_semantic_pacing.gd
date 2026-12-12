@@ -56,6 +56,18 @@ func run() -> void:
 	wrong_focus.beats[0].focus=["atoms"];wrong_focus.beats[0].actions=[]
 	var corrected:=Pacing.expand(wrong_focus)
 	check(corrected.ok and corrected.source.beats[0].focus==["copper"] and corrected.source.beats[-1].focus==["atoms"],"An explicitly named declared wire is shown before its narrated atomic detail, even when the source focused the atom too early")
+	var invalid_role:=two_panels.duplicate(true)
+	invalid_role.beats=[{"say":"The atom contains positive protons and negative electrons.","focus":["copper/not_a_real_role","atoms"],"intent":"inspect"},{"say":"A copper wire carries mobile charge.","focus":["copper"],"intent":"inspect"}]
+	var retained:=Pacing.expand(invalid_role)
+	check(retained.ok and retained.receipt.authored_focuses[0].focus==invalid_role.beats[0].focus,"Pacing retains every original role reference for downstream validation even when the active view changes")
+	var invalid_result:=Semantic.compile(invalid_role)
+	check(not invalid_result.get("ok",false) and str(invalid_result.get("field","")).begins_with("beats[0].focus"),"An invalid qualified focus cannot disappear during otherwise valid view selection")
+	var shared_update: Dictionary={"title":"Charge crosses a plane","director":{"panels":[{"id":"meter","tool":"flux_meter","options":{}}]},"beats":[{"say":"Two packets cross the counting plane as the charge increases.","focus":["meter"],"intent":"process","actions":[{"op":"demonstrate_flow","target":"meter"},{"op":"sweep","quantity":"charge","to":2.}]}]}
+	var shared_result:=Pacing.expand(shared_update)
+	check(shared_result.ok and shared_result.source.beats.size()==1 and shared_result.source.beats[0].actions==shared_update.beats[0].actions,"A targetless shared-model sweep stays with the visible mechanism rather than requiring another panel")
+	var paired: Dictionary={"title":"Mechanism and measurement","director":{"panels":[{"id":"mechanism","tool":"assembly","options":{}},{"id":"trace","tool":"graph","options":{}}]},"beats":[{"say":"The rotor turns while its linked measurement appears on the graph.","focus":["mechanism","trace"],"intent":"process","actions":[{"op":"rotate","target":"mechanism/rotor","by":180.},{"op":"draw","target":"trace"}]}]}
+	var paired_result:=Pacing.expand(paired)
+	check(paired_result.ok and paired_result.source.beats.size()==1 and paired_result.source.beats[0].focus==paired.beats[0].focus and paired_result.source.beats[0].actions==paired.beats[0].actions,"An explicit assembly and shared-model graph retain one joint view while either is operated")
 	var short:=sample("The wheel turns around its fixed central axle.")
 	check(Pacing.expand(short).source==short,"Already short authored cues retain their data")
 	var long_action:=sample(recordings[0].narration)
