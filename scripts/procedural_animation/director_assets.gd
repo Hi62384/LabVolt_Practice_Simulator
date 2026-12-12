@@ -1,0 +1,191 @@
+extends RefCounted
+## Engine-owned educational illustration recipes. All positions are in a
+## common 840x350 local panel. No provider coordinates or executable code.
+## Each result exposes real drawable identities and explicit control roles.
+const Geometry=preload("res://scripts/procedural_animation/construction_geometry.gd")
+const COLORS={"metal":"7f9aab","copper":"b87343","wood":"a47a4e","glass":"6ac1d2","plastic":"507eaa","rubber":"647888","liquid":"419fc2","tissue":"b76d8b","stone":"9ba6af","ceramic":"b8c9ce"}
+const INK="dceef5"
+const CYAN="59e3d0"
+const GOLD="ffd285"
+const BLUE="87baff"
+const MUTED="92b7cb"
+const DARK="19374a"
+
+static func rect(id: String,parent: String,x: float,y: float,w: float,h: float,fill: String,color: String=INK,layer: int=2,radius: float=9.) -> Dictionary:
+	return {"id":id,"type":"round_rect","parent":parent,"x":x,"y":y,"width":w,"height":h,"radius":radius,"fill":fill,"color":color,"stroke":1.8,"layer":layer}
+static func disc(id: String,parent: String,x: float,y: float,r: float,fill: String,color: String=INK,layer: int=4) -> Dictionary:
+	return {"id":id,"type":"circle","parent":parent,"x":x,"y":y,"radius":r,"fill":fill,"color":color,"stroke":1.8,"layer":layer}
+static func line(id: String,parent: String,x1: float,y1: float,x2: float,y2: float,color: String=INK,stroke: float=3.,layer: int=4) -> Dictionary:
+	return {"id":id,"type":"line","parent":parent,"x":x1,"y":y1,"width":x2-x1,"height":y2-y1,"color":color,"stroke":stroke,"layer":layer}
+static func label(id: String,parent: String,text: String,x: float,y: float,size: int=28,color: String=INK) -> Dictionary:
+	return {"id":id,"type":"text","parent":parent,"text":text,"x":x,"y":y,"font":size,"width":780.,"color":color,"layer":24,"label_orientation":"screen"}
+static func value(id: String,parent: String,x: float,y: float,expression: String,unit: String="",size: int=35,color: String=CYAN,precision: int=2) -> Dictionary:
+	return {"id":id,"type":"value","parent":parent,"x":x,"y":y,"font":size,"width":220.,"color":color,"unit":unit,"precision":precision,"bindings":{"value":expression},"layer":25,"label_orientation":"screen"}
+static func group(id: String,parent: String,x: float=0.,y: float=0.) -> Dictionary:
+	return {"id":id,"type":"group","parent":parent,"x":x,"y":y}
+static func route(id: String,parent: String,points: Array,color: String=INK,stroke: float=3.,closed: bool=false) -> Dictionary:
+	return {"id":id,"type":"path","parent":parent,"points":points,"color":color,"stroke":stroke,"closed":closed,"layer":3}
+static func particles(id: String,parent: String,path: String,count: int,rate: float,carrier: String="particle",color: String=CYAN) -> Dictionary:
+	# The renderer samples the exact same route used for crossing measurements.
+	return {"id":id,"type":"particles","route":path,"count":count,"rate":rate,"phase":.071,"motion":"flow","carrier":carrier,"radius":8.,"color":color,"fill":color,"layer":12}
+
+static func _fail(message: String) -> Dictionary:return {"ok":false,"error":message}
+static func _known(value: Dictionary,keys: Array) -> bool:return value.keys().all(func(k):return k in keys)
+static func _number(v: Variant,lo: float,hi: float) -> bool:return (v is float or v is int) and is_finite(float(v)) and float(v)>=lo and float(v)<=hi
+static func _short(v: Variant,n: int) -> bool:return v is String and not v.is_empty() and v.length()<=n and not "\n" in v
+static func _name(v: Variant) -> bool:return v is String and RegEx.create_from_string("^[a-z][a-z0-9_]{0,63}$").search(v)!=null
+static func _quantity(v: Variant) -> bool:return _name(v) or _number(v,-10000.,10000.)
+
+## A cross-section and material lattice. The outer sleeve is a real occluding
+## cover, not a new unrelated picture. Ion dots are illustrative, not atomic
+## counts; electron markers move on an interior lane when revealed.
+static func material_section(root: String,opt: Dictionary) -> Dictionary:
+	if not _known(opt,["material","carrier","lattice","label"]) or opt.get("material","copper") not in COLORS or opt.get("carrier","electron") not in ["electron","particle","packet"] or not opt.get("lattice",true) is bool:return _fail("Material section needs a material, carrier and optional lattice.")
+	var material: String=opt.get("material","copper")
+	var label_text: String=str(opt.get("label","Material cross-section"))
+	if not _short(label_text,44):return _fail("Use a short material-section label.")
+	var objects: Array=[rect(root+"_base",root,48,89,744,194,"294858",INK,1,30.),rect(root+"_inside",root,66,107,708,158,"123346","96bccc",2,18.)]
+	var internal:=root+"_interior";objects.append(group(internal,root))
+	if opt.get("lattice",true):
+		for row in 2:
+			for column in 6:
+				var x:=112.+float(column)*122.;var y:=143.+float(row)*84.
+				var id:=root+"_ion"+str(row*6+column)
+				objects.append(disc(id,internal,x,y,21.,COLORS[material],GOLD,4))
+				objects.append(line(id+"_h",internal,x-6.,y,x+6.,y,GOLD,2.4,5))
+				objects.append(line(id+"_v",internal,x,y-6.,x,y+6.,GOLD,2.4,5))
+	var path:=root+"_route"
+	objects.append(route(path,internal,[[78,185],[762,185]],"48778a",2.))
+	var flow:=root+"_flow"
+	objects.append(particles(flow,internal,path,7,.22,str(opt.get("carrier","electron")),CYAN))
+	var cover:=root+"_cover"
+	objects.append(rect(cover,root,48,89,744,194,COLORS[material],GOLD,15,30.))
+	objects[-1].paint={"kind":"linear","color":"f1be92" if material=="copper" else "b8d0dc","angle":90.}
+	objects.append(label(root+"_title",root,label_text,55,53,33))
+	objects.append(label(root+"_key",internal,"Illustrative structure • not to scale",55,326,26,MUTED))
+	return {"ok":true,"objects":objects,"roles":{"interior":internal,"cover":cover,"flow":flow},"main":root+"_base","features":["material_shell","cross_section","repeated_lattice","mobile_carriers"],"operations":["reveal_interior","demonstrate_flow"]}
+
+## A genuinely structured microscopic illustration. Shells, nucleus and
+## charges have different geometry and palette, not floating callout arrows.
+static func particle_structure(root: String,opt: Dictionary) -> Dictionary:
+	if not _known(opt,["positive","negative","label"]) or not _number(opt.get("positive",3),1.,6.) or not _number(opt.get("negative",3),1.,8.):return _fail("Particle structure requires bounded illustrative charge counts.")
+	if int(opt.get("positive",3))!=float(opt.get("positive",3)) or int(opt.get("negative",3))!=float(opt.get("negative",3)):return _fail("Charge counts are integers.")
+	var title: String=str(opt.get("label","Simplified atomic structure"))
+	if not _short(title,44):return _fail("Use a short structure label.")
+	var center:=Vector2(300,180)
+	var objects: Array=[label(root+"_title",root,title,45,45,32),disc(root+"_shell1",root,center.x,center.y,129.,"19374a55","547e99",1),disc(root+"_shell2",root,center.x,center.y,95.,"19374a00","6b9db6",2),disc(root+"_nucleus",root,center.x,center.y,55.,"a7735766",GOLD,3)]
+	for i in int(opt.get("positive",3)):
+		var v:=center+Vector2.from_angle(TAU*float(i)/float(opt.get("positive",3)))*26.
+		var id:=root+"_p"+str(i)
+		objects.append(disc(id,root,v.x,v.y,14.,"bf7958",GOLD,5))
+		objects.append(line(id+"_h",root,v.x-5.,v.y,v.x+5.,v.y,INK,2.3,6))
+		objects.append(line(id+"_v",root,v.x,v.y-5.,v.x,v.y+5.,INK,2.3,6))
+	for i in int(opt.get("negative",3)):
+		var v:=center+Vector2.from_angle(TAU*float(i)/float(opt.get("negative",3))-.7)*111.
+		var id:=root+"_e"+str(i)
+		objects.append(disc(id,root,v.x,v.y,15.,"217987",CYAN,5))
+		objects.append(line(id+"_h",root,v.x-6.,v.y,v.x+6.,v.y,INK,2.3,6))
+	objects.append(disc(root+"_poskey",root,530,125,15.,"bf7958",GOLD,5))
+	objects.append(line(root+"_plus_h",root,525,125,535,125,INK,2.4))
+	objects.append(line(root+"_plus_v",root,530,120,530,130,INK,2.4))
+	objects.append(label(root+"_positive",root,"Positive charge",558,135,28,GOLD))
+	objects.append(disc(root+"_negkey",root,530,205,15.,"217987",CYAN,5))
+	objects.append(line(root+"_minus_h",root,525,205,535,205,INK,2.4))
+	objects.append(label(root+"_negative",root,"Negative charge",558,215,28,CYAN))
+	objects.append(label(root+"_note",root,"Schematic • not a scale model",45,338,25,MUTED))
+	return {"ok":true,"objects":objects,"main":root+"_nucleus","roles":{},"features":["nucleus","shells","signed_carriers","visual_key"],"operations":[]}
+
+## Closed series circuit with exact named endpoint topology. The rendered
+## carrier route passes through both device terminals; probes switch polarity
+## without rotating the instrument. Quantities are supplied by the author.
+static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
+	if not _known(opt,["voltage","energy","charge","label","flow_rate","load"]) or opt.get("load","resistor") not in ["resistor","led","motor","lamp"] or not _quantity(opt.get("voltage",0.)) or not _number(opt.get("flow_rate",.22),.03,2.):return _fail("Circuit needs a voltage quantity or stated value, a bounded flow rate and supported load.")
+	if opt.has("energy")!=opt.has("charge") or (opt.has("energy") and (not _quantity(opt.energy) or not _quantity(opt.charge))):return _fail("Energy and charge readouts must be declared together.")
+	var voltage:=str(opt.get("voltage",0.))
+	var title: String=str(opt.get("label","Series circuit"))
+	if not _short(title,42):return _fail("Use a short circuit label.")
+	var battery:=root+"_battery";var load:=root+"_load"
+	var objects: Array=[label(root+"_title",root,title,42,43,32),{"id":battery,"type":"component","symbol":"battery","parent":root,"x":105.,"y":110.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":GOLD,"stroke":4.,"layer":8},{"id":load,"type":"component","symbol":"resistor" if opt.get("load","resistor")=="lamp" else opt.get("load","resistor"),"parent":root,"x":440.,"y":110.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":INK,"stroke":4.,"layer":8}]
+	# Pivot means the actual terminals are center ±70 along the rotated axis.
+	# Wires connect by sockets rather than relying on illustrative coordinates.
+	var first:=root+"_w1";var second:=root+"_w2"
+	for pair in [[first,"terminal_a"],[second,"terminal_b"]]:
+		objects.append({"id":pair[0],"type":"path","parent":root,"connection":{"from":{"object":battery,"socket":pair[1]},"to":{"object":load,"socket":pair[1]},"route":"straight"},"color":"a6c9d8","stroke":6.,"layer":2})
+	var path:=root+"_loop"
+	objects.append(route(path,root,[[105,40],[440,40],[440,180],[105,180]],"8bb8c400",1.,true))
+	# Use the actual terminal coordinates; the closed carrier track has the
+	# same geometry as both wires and both schematic device lead axes.
+	var flow:=root+"_flow"
+	objects.append(particles(flow,root,path,8,float(opt.get("flow_rate",.22)),"packet",CYAN))
+	objects.append(label(root+"_battery_label",root,"Source",47,229,27,GOLD))
+	objects.append(label(root+"_load_label",root,"Load",403,229,27))
+	var probe_group:=root+"_probes";objects.append(group(probe_group,root))
+	# Each probe pair is independently colored and wired to the actual nodes.
+	var forward:=root+"_forward";var reverse:=root+"_reverse"
+	objects.append(group(forward,probe_group));objects.append(group(reverse,probe_group))
+	for pair in [[forward,40.,180.],[reverse,180.,40.]]:
+		var owner: String=pair[0]
+		objects.append(route(owner+"_red",owner,[[105,pair[1]],[25,pair[1]],[25,275],[599,275],[599,240]],"ff967d",3.))
+		objects.append(route(owner+"_blue",owner,[[105,pair[2]],[68,pair[2]],[68,299],[688,299],[688,240]],BLUE,3.))
+		objects.append(disc(owner+"_a",owner,105,float(pair[1]),5.,"ff967d","ff967d",11))
+		objects.append(disc(owner+"_b",owner,105,float(pair[2]),5.,BLUE,BLUE,11))
+	objects.append(rect(root+"_meter",probe_group,550,95,248,145,"28485d",MUTED,10,16.))
+	objects.append(rect(root+"_screen",probe_group,566,116,216,74,"122c3a",CYAN,11,6.))
+	objects.append(label(root+"_meter_label",probe_group,"Voltmeter",573,87,25))
+	var reading:=value(root+"_reading",probe_group,580,169,voltage,"V",42,CYAN)
+	objects.append(reading)
+	objects.append(label(root+"_note",root,"Illustrative charge packets",48,334,25,MUTED))
+	var energy_group:=root+"_energy"
+	if opt.has("energy"):
+		objects.append(group(energy_group,root))
+		objects.append(rect(root+"_card",energy_group,550,93,246,151,"29465b",MUTED,12,12.))
+		objects.append(label(root+"_energy_lbl",energy_group,"Energy / charge",560,125,25,GOLD))
+		objects.append(value(root+"_energy_v",energy_group,568,164,str(opt.energy),"J",32,GOLD))
+		objects.append(value(root+"_charge_v",energy_group,568,206,str(opt.charge),"C",30,CYAN))
+	return {"ok":true,"objects":objects,"main":battery,"roles":{"flow":flow,"probes":probe_group,"forward":forward,"reverse":reverse,"reading":reading.id,"energy":energy_group if opt.has("energy") else ""},"features":["connected_source","connected_load","closed_route","instrument","measurement_probes"],"operations":["demonstrate_flow","measure_between","reverse_probes","transfer_energy"],"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage}
+
+## A measurement section is driven by the actual particle crossing detector.
+## Each explicit rate is one fixed experiment; changing experiment means
+## showing a second independently measured panel, not silently resetting Q.
+static func flux_meter(root: String,opt: Dictionary,at: float,duration: float) -> Dictionary:
+	if not _known(opt,["packets_per_interval","packet_weight","interval","unit","label"]) or not _number(opt.get("packets_per_interval"),1.,12.) or not _number(opt.get("packet_weight"),.000001,100.) or not _number(opt.get("interval",1.),.25,4.) or opt.get("unit","C") not in ["C","L","g","items"]:return _fail("Flow measurement needs stated packet count, weight, interval and unit.")
+	var n:=int(opt.packets_per_interval)
+	if float(n)!=float(opt.packets_per_interval):return _fail("Packet count per interval is integral.")
+	var interval:=float(opt.get("interval",1.))
+	var unit: String=opt.get("unit","C")
+	var title: String=str(opt.get("label","Measure flow through a section"))
+	if not _short(title,45):return _fail("Use a short flow title.")
+	var count:=maxi(4,n*2)
+	var rate:=float(n)/float(count)/interval
+	var path:=root+"_path";var flow:=root+"_flow"
+	var q:=root+"_q";var elapsed:=root+"_time";var average:=root+"_avg"
+	var finish:=minf(duration,at+interval)
+	var objects: Array=[label(root+"_title",root,title,44,46,32),rect(root+"_tube",root,43,79,754,124,"416577","9bc8d8",1,25.),rect(root+"_inside",root,57,94,726,94,"133649","6b9aaf",2,18.),route(path,root,[[66,140],[774,140]],"5d889b",3.),particles(flow,root,path,count,rate,"packet" if unit=="C" else "particle",CYAN)]
+	objects.append(rect(root+"_plane",root,410,66,20,150,"ffce7733",GOLD,13,5.))
+	objects.append(label(root+"_plane_label",root,"Measurement plane",288,68,24,GOLD))
+	for index in 3:objects.append(rect(root+"_card"+str(index),root,43.+float(index)*252.,232,237,94,"243e53","678b9d",2,10.))
+	objects.append(label(root+"_q_label",root,"Passed amount",55,259,24))
+	objects.append(label(root+"_t_label",root,"Elapsed time",308,259,24))
+	objects.append(label(root+"_avg_label",root,"Average rate",560,259,24))
+	objects.append(value(root+"_q_value",root,55,310,q,unit,38,CYAN))
+	objects.append(value(root+"_t_value",root,308,310,elapsed,"s",38,INK))
+	objects.append(value(root+"_avg_value",root,560,310,average,"A" if unit=="C" else unit+"/s",38,GOLD))
+	var measures: Array=[{"id":q,"type":"crossings","source":flow,"at":.5,"start":at,"end":finish,"direction":"forward","weight":float(opt.packet_weight),"unit":unit},{"id":elapsed,"type":"elapsed","start":at,"end":finish,"unit":"s"},{"id":average,"type":"derived","expression":q+"/maxf("+elapsed+",0.000001)","unit":"A" if unit=="C" else unit+"/s"}]
+	return {"ok":true,"objects":objects,"main":root+"_tube","roles":{"flow":flow},"features":["channel_cross_section","moving_packets","measurement_plane","elapsed_timer","measured_amount","derived_rate"],"operations":["demonstrate_flow"],"measurements":measures,"expected":{"at":finish,"amount":float(n)*float(opt.packet_weight)*(finish-at)/interval,"measurement":q,"elapsed":elapsed,"average":average}}
+
+## A generic shared-model ratio view: two physical quantities and the result.
+## No assumed measurement values, units or formulas.
+static func ratio(root: String,opt: Dictionary) -> Dictionary:
+	if not _known(opt,["numerator","denominator","result","labels","units"]) or not _quantity(opt.get("numerator")) or not _quantity(opt.get("denominator")) or not _quantity(opt.get("result")):return _fail("Ratio requires numerator, denominator and result quantities.")
+	var labels: Variant=opt.get("labels",["Amount","Interval","Ratio"])
+	var units: Variant=opt.get("units",["","",""])
+	if not labels is Array or labels.size()!=3 or not labels.all(func(s):return _short(s,22)) or not units is Array or units.size()!=3 or not units.all(func(s):return s is String and s.length()<=12):return _fail("Ratio needs three short quantity labels and units.")
+	var objects: Array=[]
+	for i in 3:
+		var x:=24.+float(i)*278.
+		objects.append(rect(root+"_card"+str(i),root,x,70,244,212,"29475c","81a6ba",2,18.))
+		objects.append(label(root+"_label"+str(i),root,labels[i],x+13,120,29))
+		objects.append(value(root+"_val"+str(i),root,x+13,210,str(opt[["numerator","denominator","result"][i]]),str(units[i]),43,[CYAN,GOLD,INK][i]))
+	objects.append(label(root+"_divide",root,"÷",276,183,35,INK))
+	objects.append(label(root+"_equals",root,"=",554,183,35,INK))
+	return {"ok":true,"objects":objects,"main":root+"_card0","roles":{},"features":["shared_model_readouts","ratio_comparison"],"operations":[]}

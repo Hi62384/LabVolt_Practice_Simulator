@@ -1,11 +1,12 @@
 extends RefCounted
 ## Composable, bounded schematic silhouettes. No measurements or motion are
 ## invented. The compiler owns their size, placement, labels and transforms.
-const TYPES:=["bench","sign","building","gauge","ring","arch","planet","lit_disc"]
+const TYPES:=["bench","sign","bus_sign","caption","building","gauge","ring","arch","planet","lit_disc"]
 static func default_size(kind: String) -> Vector2:
 	match kind:
 		"bench":return Vector2(150.,85.)
-		"sign":return Vector2(55.,140.)
+		"sign","bus_sign":return Vector2(55.,140.)
+		"caption":return Vector2(200.,46.)
 		"building":return Vector2(185.,155.)
 		"gauge","ring","planet","lit_disc":return Vector2(110.,110.)
 		"arch":return Vector2(160.,80.)
@@ -34,7 +35,16 @@ static func build(record: Dictionary,id: String,offset: Vector2,body: Dictionary
 				var suffix: String="l" if side<0. else "r"
 				result.append(_line(id+"_leg_"+suffix,parent,offset+Vector2(side*w*.33,h*.13),offset+Vector2(side*w*.35,h*.43),"a8b5c1",maxf(2.,w*.035),layer))
 				result.append(_line(id+"_post_"+suffix,parent,offset+Vector2(side*w*.40,-h*.33),offset+Vector2(side*w*.40,h*.06),"a8b5c1",maxf(2.,w*.025),layer))
-		"sign":
+		"caption":
+			# A neutral caption plate carries the actual requested text; it
+			# never spawns a road sign icon as a substitute for a concept.
+			result=[_rect(id,parent,offset,Vector2(w,h),"25475c","7194a8",layer)]
+			var caption: String=str(raw.get("label","")).left(48)
+			var font_size:=clampi(roundi(h*.45),13,30)
+			var width:=ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
+			if not caption.is_empty() and width<=w-6.:
+				result.append({"id":id+"_text","type":"text","parent":parent,"x":offset.x-width*.5,"y":offset.y+float(font_size)*.3,"font":font_size,"width":w-6.,"text":caption,"color":"e4f0f5","layer":layer+1})
+		"sign","bus_sign":
 			result=[_rect(id,parent,offset+Vector2(0.,-h*.31),Vector2(w*.88,h*.32),"3178a7","b5dbee",layer+1),_line(id+"_pole",parent,offset+Vector2(0.,-h*.15),offset+Vector2(0.,h*.47),"a1b0bd",maxf(2.,w*.09),layer)]
 			# Bus pictogram (body, windscreen and two wheels) rather than a plain sign.
 			var center:=offset+Vector2(0.,-h*.31)

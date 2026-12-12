@@ -1,0 +1,246 @@
+extends RefCounted
+## Compact educational director -> the existing validated V2 document.
+## No AI coordinates, arbitrary code, or topic-title dispatch. Recipes are
+## composable reusable mechanisms, with a generic native assembly fallback.
+const Assets=preload("res://scripts/procedural_animation/director_assets.gd")
+const Spatial=preload("res://scripts/procedural_animation/semantic_spatial.gd")
+const Document=preload("res://scripts/procedural_animation/document.gd")
+const Player=preload("res://scripts/procedural_animation/playback.gd")
+const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph"]
+const BEAT_SECONDS:=4.
+const MAX_PANELS:=4
+
+static func _fail(field: String,message: String) -> Dictionary:return {"ok":false,"field":field,"error":field+": "+message}
+static func _known(d: Dictionary,keys: Array) -> bool:return d.keys().all(func(k):return k in keys)
+static func _number(v: Variant,a: float,b: float) -> bool:return Document._number(v,a,b)
+
+static func prompt(request: String) -> String:
+	var text:=request.to_lower()
+	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
+	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
+	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle. Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. "
+	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {voltage:declared name or stated number,energy?,charge?,load:resistor/led/motor,label?}; demonstrate_flow, transfer_energy, measure_between, reverse_probes. "
+	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,label?}; true crossing count/timer/average. Compare different stated rates using distinct fixed experiments. "
+	return result
+
+static func _track(object: Dictionary,channel: String,at: float,v: float) -> void:
+	var rows: Array=object.get_or_add("tracks",{}).get_or_add(channel,[])
+	if not rows.is_empty() and is_equal_approx(float(rows[-1][0]),at):rows[-1]=[at,v]
+	else:rows.append([at,v])
+static func _set(object: Dictionary,channel: String,at: float,v: float) -> void:
+	var old: float=float(object.get(channel,1. if channel in ["alpha","scale"] else 0.))
+	var keys: Array=object.get("tracks",{}).get(channel,[])
+	if not keys.is_empty():old=float(keys[-1][1])
+	if is_equal_approx(old,v):return
+	if at==0.:object[channel]=v;return
+	if keys.is_empty():_track(object,channel,0.,old)
+	_track(object,channel,maxf(0.,at-.002),old);_track(object,channel,at,v)
+static func _show(index: Dictionary,id: String,at: float,visible: bool) -> void:
+	if index.has(id):_set(index[id],"alpha",at,1. if visible else 0.)
+static func _animate(object: Dictionary,channel: String,at: float,finish: float,v: float) -> void:
+	var old: float=float(object.get(channel,0.))
+	var keys: Array=object.get("tracks",{}).get(channel,[])
+	if not keys.is_empty():old=float(keys[-1][1])
+	if keys.is_empty() and at>0.:_track(object,channel,0.,old)
+	_track(object,channel,at,old);_track(object,channel,finish,v)
+
+static func _assembly(root: String,panel: Dictionary,beats: Array) -> Dictionary:
+	var options: Dictionary=panel.options
+	if not _known(options,["parts","view"]):return _fail("assembly","Only named parts and view are accepted.")
+	var made:=Spatial.compile(options,str(panel.id),beats,BEAT_SECONDS)
+	if not made.ok:return made
+	var body: Dictionary={"id":root+"_native","type":"spatial","parent":root,"x":20.,"y":0.,"width":800.,"height":350.,"spatial":made.geometry,"layer":3}
+	return {"ok":true,"objects":[body],"main":body.id,"roles":{},"features":["native_spatial_assembly","named_parts","articulated_motion"],"operations":[],"native":made.receipt,"aliases":made.aliases}
+
+static func _graph(root: String,options: Dictionary) -> Dictionary:
+	if not _known(options,["quantity","argument","range","x_label","y_label"]) or not options.get("quantity") is String or not options.get("argument") is String or not options.get("range") is Array or options.range.size()!=2 or not _number(options.range[0],-5000.,5000.) or not _number(options.range[1],float(options.range[0]),5000.) or float(options.range[1])==float(options.range[0]) or not options.get("x_label") is String or not options.get("y_label") is String:return _fail("graph","Shared graph needs names, finite increasing range and axis labels.")
+	return {"ok":true,"objects":[{"id":root+"_plot","type":"graph","parent":root,"x":35.,"y":15.,"width":770.,"height":320.,"model":{"quantity":options.quantity,"argument":options.argument,"auto_y":true},"x_min":options.range[0],"x_max":options.range[1],"x_label":options.x_label,"y_label":options.y_label,"color":"59e3d0","stroke":4.}],"main":root+"_plot","roles":{},"features":["shared_model_graph","synchronized_cursor"],"operations":[]}
+
+static func _build(root: String,panel: Dictionary,beats: Array,first: int,duration: float) -> Dictionary:
+	var opt: Dictionary=panel.options
+	match panel.tool:
+		"material_section":return Assets.material_section(root,opt)
+		"particle_structure":return Assets.particle_structure(root,opt)
+		"series_circuit":return Assets.series_circuit(root,opt)
+		"flux_meter":return Assets.flux_meter(root,opt,float(first)*BEAT_SECONDS,duration)
+		"ratio":return Assets.ratio(root,opt)
+		"assembly":return _assembly(root,panel,beats)
+		"graph":return _graph(root,opt)
+	return _fail("director.tool","Unknown tool.")
+
+static func compile(source: Dictionary) -> Dictionary:
+	var spec: Dictionary=source.director
+	if not _known(spec,["panels"]) or not spec.get("panels") is Array or spec.panels.is_empty() or spec.panels.size()>MAX_PANELS:return _fail("director.panels","Use one to four named illustration panels.")
+	if source.get("objects",[]) is Array and not source.get("objects",[]).is_empty():return _fail("director","Choose director panels or semantic objects, not both.")
+	var beats: Array=source.beats.duplicate(true)
+	var duration:=float(beats.size())*BEAT_SECONDS
+	var panels: Dictionary={};var active: Array=[];var first: Dictionary={}
+	for panel in spec.panels:
+		if not panel is Dictionary or not _known(panel,["id","tool","options"]) or not panel.get("id") is String or panel.id.is_empty() or panel.id.length()>32 or "/" in panel.id or panels.has(panel.id) or panel.get("tool") not in TOOLS or not panel.get("options",{}) is Dictionary:return _fail("director.panels","Each panel needs unique id, tool and bounded options.")
+		var definition: Dictionary=panel.duplicate(true)
+		definition.options=panel.get("options",{}).duplicate(true)
+		panels[panel.id]=definition
+	for i in beats.size():
+		var beat: Dictionary=beats[i];var shown: Array=[]
+		for id in beat.get("focus",[]):
+			if not id is String or not panels.has(id.get_slice("/",0)):return _fail("beats[%d].focus"%i,"Focus a declared panel or native part.")
+			var name: String=id.get_slice("/",0)
+			if name not in shown:shown.append(name)
+			if not first.has(name):first[name]=i
+		if shown.is_empty() or shown.size()>2:return _fail("beats[%d].focus"%i,"Focus one panel or two comparison panels.")
+		active.append(shown)
+	var model: Variant=source.get("model",{})
+	if not model is Dictionary or not _known(model,["parameters","derived","simulation"]):return _fail("model","Use declared shared quantities.")
+	var scene: Dictionary={"version":2,"title":source.title,"duration":duration,"loop":false,"objects":[]}
+	for key in model:scene[key]=model[key].duplicate(true) if model[key] is Dictionary else model[key]
+	var index: Dictionary={};var recipes: Dictionary={};var records: Dictionary={};var expected: Array=[];var detail: Array=[]
+	var ordinal:=0
+	for name in panels:
+		if not first.has(name):return _fail("director.panels","Every panel must be used in narration.")
+		ordinal+=1
+		var root: String="d"+str(ordinal)
+		var made:=_build(root,panels[name],beats,int(first[name]),duration)
+		if not made.get("ok",false):return _fail("director."+str(name),str(made.get("error","Invalid illustration.")))
+		var group: Dictionary={"id":root,"type":"group","x":60.,"y":98.,"alpha":0.,"scale":1.,"presentation_group":true}
+		scene.objects.append(group);index[root]=group
+		for item: Dictionary in made.objects:
+			if index.has(item.id):return _fail("director","Duplicate runtime identity.")
+			scene.objects.append(item);index[item.id]=item
+		if made.has("topology"):
+			if scene.has("topology"):return _fail("director","One connected circuit network per animation; compare values within it.")
+			scene.topology=made.topology
+		if made.has("measurements"):scene.get_or_add("measurements",[]).append_array(made.measurements)
+		if made.has("expected"):expected.append(made.expected)
+		made.root=root;recipes[name]=made;records[name]={"id":root,"body_id":made.main}
+		for alias in made.get("aliases",{}):records[alias]={"id":root,"body_id":made.main,"spatial_part":made.aliases[alias]}
+		detail.append({"panel":name,"tool":panels[name].tool,"features":made.features,"drawables":made.objects.filter(func(item):return item.type not in ["group","text","value","line","arrow"]).size(),"native":made.get("native",{})})
+		# Initial feature visibility is derived from the actual recipe actions.
+		var operations: Array=[]
+		for beat in beats:
+			for action in beat.get("actions",[]):
+				if action is Dictionary and action.get("target")==name:operations.append(action.get("op"))
+		var roles: Dictionary=made.roles
+		if "reveal_interior" in operations:_show(index,str(roles.get("interior","")),0.,false)
+		else:_show(index,str(roles.get("cover","")),0.,false)
+		if "demonstrate_flow" in operations:_show(index,str(roles.get("flow","")),0.,false)
+		_show(index,str(roles.get("probes","")),0.,false)
+		_show(index,str(roles.get("reverse","")),0.,false)
+		_show(index,str(roles.get("energy","")),0.,false)
+	var sweeps: Dictionary={};var reversed: Dictionary={};var action_receipts: Array=[]
+	for i in beats.size():
+		var beat: Dictionary=beats[i];var at:=float(i)*BEAT_SECONDS
+		var visible: Array=active[i]
+		for name in recipes:
+			var group: Dictionary=index[recipes[name].root]
+			var slot: int=visible.find(name)
+			_set(group,"alpha",at,0. if slot<0 else 1.)
+			if slot>=0:
+				var split: bool=visible.size()==2
+				_set(group,"scale",at,.52 if split else 1.)
+				_set(group,"x",at,24.+float(slot)*468. if split else 60.)
+				_set(group,"y",at,170. if split else 98.)
+		for action in beat.get("actions",[]):
+			if not action is Dictionary or not action.get("op") is String:return _fail("beats[%d].actions"%i,"Use a named operation.")
+			var op: String=action.op
+			if op=="sweep":
+				var name: Variant=action.get("quantity")
+				var params: Dictionary=scene.get("parameters",{})
+				if not name is String or not params.has(name) or not params[name] is Array or params[name].size()!=3 or not _number(action.get("to"),float(params[name][1]),float(params[name][2])):return _fail("beats[%d].sweep"%i,"Sweep a bounded shared parameter.")
+				sweeps.get_or_add(name,[]).append({"at":at,"to":float(action.to)});continue
+			var target: Variant=action.get("target")
+			if not target is String:return _fail("beats[%d].actions"%i,"Operation needs a panel or named part.")
+			var name: String=target.get_slice("/",0)
+			if not recipes.has(name) or name not in visible:return _fail("beats[%d].actions"%i,"Operate a visible declared panel.")
+			if "/" in target and panels[name].tool=="assembly":continue
+			var recipe: Dictionary=recipes[name]
+			var roles: Dictionary=recipe.roles
+			if op not in recipe.operations:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+".")
+			match op:
+				"reveal_interior":
+					_show(index,roles.interior,at,true)
+					var cover: Dictionary=index[roles.cover]
+					_animate(cover,"alpha",at,at+1.25,0.)
+				"demonstrate_flow":_show(index,roles.flow,at,true)
+				"transfer_energy":
+					if str(roles.get("energy","")).is_empty():return _fail("beats[%d].actions"%i,"Declare energy and charge for transfer comparison.")
+					_show(index,roles.energy,at,true);_show(index,roles.probes,at,false)
+					_show(index,roles.flow,at,true)
+				"measure_between":
+					_show(index,roles.energy,at,false);_show(index,roles.probes,at,true)
+				"reverse_probes":
+					_show(index,roles.probes,at,true);_show(index,roles.energy,at,false)
+					var state: bool=not bool(reversed.get(name,false));reversed[name]=state
+					_show(index,roles.forward,at,not state);_show(index,roles.reverse,at,state)
+					var reading: Dictionary=index[roles.reading]
+					# A single polarity state also controls the measured value.
+					var polarity: String=recipe.root+"_polarity"
+					var model_values: Dictionary=scene.get_or_add("derived",{})
+					var previous: String=str(model_values.get(polarity,{}).get("expression","1"))
+					model_values[polarity]={"expression":previous+"+"+("-2" if state else "2")+"*(t>="+str(at)+")","min":-1,"max":1}
+					reading.bindings.value="("+recipe.voltage+")*"+polarity
+			action_receipts.append({"beat":i+1,"panel":name,"operation":op})
+	for name in sweeps:
+		var parameter: Array=scene.parameters[name]
+		var previous:=float(parameter[0]);var formula:=str(previous);var last:=-1.
+		for event in sweeps[name]:
+			if float(event.at)<=last:return _fail("model."+name,"One sweep per beat.")
+			last=float(event.at)
+			formula+="+"+str(float(event.to)-previous)+"*clampf((t-"+str(last)+")/3.68,0,1)"
+			previous=float(event.to)
+		var derived: Dictionary=scene.get_or_add("derived",{})
+		if derived.has(name):return _fail("model."+name,"Competing model definition.")
+		derived[name]={"expression":formula,"min":parameter[1],"max":parameter[2]}
+		scene.parameters.erase(name)
+	if scene.objects.size()>Document.OBJECTS_V2:return _fail("director","Expanded illustration exceeds the native scene budget. Use fewer panels or less repeated detail.")
+	var normalized:=Document.normalize_authoring_scene(scene)
+	if not normalized.ok:return _fail("director.scene",str(normalized.error))
+	var admitted:=Document.compile(normalized.scene)
+	if not admitted.ok:return _fail("director.scene",str(admitted.error))
+	var quality:=_quality(normalized.scene,beats,records,recipes,active,expected)
+	# The ordinary presentation compiler consumes the same source; only the
+	# executable director operations have been expanded away.
+	for beat in beats:
+		beat.erase("actions");beat.erase("show");beat.erase("hide");beat.erase("annotations")
+	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":{"ok":true,"issues":[]},"model_measurements":expected}}
+
+## Sample actual runtime geometry, carrier locations, native transforms and
+## numeric values. Presentation-only panning cannot satisfy process motion.
+static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes: Dictionary,active: Array,expected: Array) -> Dictionary:
+	var player:=Player.new()
+	if not player.load_scene(scene):return {"ok":false,"issues":[{"message":"Director scene could not be sampled."}]}
+	var issues: Array=[];var samples: Array=[]
+	for i in beats.size():
+		var begin:=float(i)*BEAT_SECONDS
+		var before: Dictionary={};var changed: Dictionary={};var geometry_count:=0
+		for fraction in [.08,.34,.62,.88]:
+			player.seek(begin+float(fraction)*BEAT_SECONDS)
+			var snapshot: Dictionary={}
+			var count:=0
+			for item: Dictionary in player.ordered:
+				if item.type in ["group","camera","text","value","equation","table"] or not player.visible_at_time(item) or float(player.object_pose(item).alpha)<.15:continue
+				var pose: Dictionary=player.object_pose(item,false)
+				var state: Array=[pose.transform,player.property(item,"progress"),float(pose.alpha)]
+				if item.type=="particles":state.append(player.particle_samples(item))
+				elif item.type=="spatial":
+					var spatial: Script=load("res://scripts/procedural_animation/spatial_document.gd")
+					state.append(spatial.world_states(player.compiled.spatial_scenes[item.id],player.inputs,player.clock))
+				elif item.type=="graph":state.append(player.graph_cursor(item))
+				snapshot[item.id]=state
+				if item.type not in ["line","arrow","path","arc"]:count+=1
+			geometry_count=maxi(geometry_count,count)
+			if not before.is_empty():
+				for id in snapshot:
+					if not before.has(id) or before[id]!=snapshot[id]:changed[id]=true
+				for id in before:
+					if not snapshot.has(id):changed[id]=true
+			before=snapshot
+		var intent: String=str(beats[i].get("intent","inspect"))
+		var moving_required: bool=intent in ["process","continuous","transform"] and not beats[i].get("actions",[]).is_empty()
+		if geometry_count<2 and not active[i].any(func(name):return recipes[name].features.has("native_spatial_assembly") or recipes[name].features.has("shared_model_graph")):issues.append({"beat":i+1,"code":"insufficient_visual_structure","message":"Beat %d has no recognizable multi-part visual subject."%(i+1)})
+		if moving_required and changed.is_empty():issues.append({"beat":i+1,"code":"missing_physical_motion","message":"Beat %d describes a process but no visible physical state changes."%(i+1)})
+		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"panels":active[i]})
+	for measurement in expected:
+		player.seek(float(measurement.at))
+		var actual: float=float(player.measurements.get(measurement.measurement,NAN))
+		if not is_finite(actual) or absf(actual-float(measurement.amount))>.0001:issues.append({"code":"measurement_mismatch","message":"Illustrated packet crossings do not match the declared experiment.","expected":measurement.amount,"actual":actual})
+	return {"ok":issues.is_empty(),"issues":issues,"beats":samples,"evidence":"sampled runtime geometry, physical poses and measured crossings; not a human or rendered semantic review"}

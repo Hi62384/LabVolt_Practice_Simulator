@@ -29,12 +29,26 @@ static func _refs(value: Variant) -> Variant:
 static func normalize(source: Dictionary) -> Dictionary:
 	var result:=source.duplicate(true)
 	var changes: Array=[]
+	# The provider's non-strict schema sometimes emits empty optional fields.
+	# Empty raw_scene is not a request to replace an actual semantic scene.
+	if result.get("raw_scene") is Dictionary and result.raw_scene.is_empty() and result.get("objects") is Array and not result.objects.is_empty():
+		result.erase("raw_scene");_record(changes,"raw_scene","empty_optional_scene")
 	var objects: Variant=result.get("objects",[])
 	if objects is Array:
 		for index in objects.size():
 			var object: Variant=objects[index]
 			if not object is Dictionary:continue
 			var field: String="objects[%d]"%index
+			if object.get("shape") in ["line","path","arrow"] and object.get("size") is Array and object.size.size()==2:
+				var before: Array=object.size.duplicate()
+				for axis in 2:
+					var v: Variant=object.size[axis]
+					if (v is float or v is int) and float(v)>=.025 and float(v)<.06:object.size[axis]=.06
+				if before!=object.size:changes.append({"field":field+".size","kind":"minimum_visible_stroke","before":before,"after":object.size.duplicate()})
+			if object.get("hidden") is bool and result.get("beats") is Array:
+				var initial: bool=object.hidden
+				if not initial or result.beats.any(func(beat):return beat is Dictionary and beat.get("show") is Array and object.get("id") in beat.show):
+					object.erase("hidden");_record(changes,field+".hidden","visibility_from_declared_reveal")
 			if object.has("appearance") and not object.has("material") and object.appearance is String:
 				object.material=object.appearance;object.erase("appearance");_record(changes,field+".material","appearance_alias")
 			if object.get("shape") is String and object.shape=="circle":

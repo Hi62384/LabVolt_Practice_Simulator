@@ -535,23 +535,22 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 ## The production workbench composes a compact semantic story in one document
 ## request. Existing curriculum and manual V2 consumers retain their contract.
 static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
-	var prompt:="Return ONE compact JSON animation plan, no Markdown. Describe observable objects, relationships and actions; the engine constructs geometry, placement, styles, tracks and timing. Use recognizable forms, introduce the whole then reveal parts, and demonstrate the mechanism. Never invent facts or measurements.\n"
-	prompt+="Root {title,objects:[{id,shape,...}],beats:[{say,focus:[id],intent,show:[id],hide:[id],actions:[...],annotations:[{target,text,quantity?,unit?}]}],links?:[{id?,from,to,from_socket?,to_socket?,route?}],model?:{parameters,derived,simulation},circuit?:bool}. 1–24 objects, 1–12 beats, <=3 short callouts/beat. Quantity must be a declared numeric model name, never a unit; omit quantity for descriptive unit captions. Unique meaningful IDs; focus actual objects and reveal each before mentioning it. Objects first shown in a later beat start hidden.\n"
-	prompt+="Objects: size:[w,h] (.06–6 design units), label, material, rotation degrees. One placement key inside/around/attach/beside/above/below/left/right: target ID (NOT nested placement); relative_size OR size; optional side:top/bottom/left/right/center, clearance. Attach/inside/around inherit motion. pivot:top/bottom/left/right/center; drive:{source,ratio} synchronizes rotation. overlap:[id] only for intended contact. Repeats count:1–20, pattern:grid/row/radial. Gear teeth, spring turns. Path/polygon points:local design-unit pairs. Component symbol: standard electrical symbol; use terminal_a/terminal_b. Links derive geometry; route:straight/horizontal_first/vertical_first/belt. A belt connects fixed-center gears/pulleys and computes no-slip ratio; compare gear sizes in distinct fixed configurations rather than scaling a running belt. Particles:count 1–48, motion:flow/oscillate/thermal, carrier:electron/packet/particle, rate:cycles/sec; route names an existing path or link for flow/oscillate. Do not translate a routed particle field; show/hide it to start/stop depicting flow. Beat view:auto/overview/closeup.\n"
-	prompt+="Actions {op,target,...}: move(direction:left/right/up/down,distance) or move(to:fixed root ID); approach(to:fixed root ID) stops beside a solid; follow(path,from?,to:0..1,orient?) for a physical assembly, retain progress; rotate/hinge(by:degrees); expand/compress/scale(factor); morph/bend(points); draw; sweep(quantity,to). Keep narration synchronized with actual visible movement. Shared model names lowercase, <=64 chars; parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}, safe numeric expressions using t,sim_t,pi,tau and declared names. Graph shape:graph, model:quantityName, argument:parameterName, range:[min,max], x_label,y_label; sweep its argument. Same-unit overlay:primary graph ID, legend. One plot beside art or two plot-only panels. No invented empirical points.\n"
-	prompt+="3D: shape:spatial, geometry:{view:auto/isometric/front/side/top,parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}]}. Parts: box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring(turns,radius),tube(points,radius),lathe(profile),extrusion(outline),surface,mesh,vector,particles,human(skin),pulley,vessel(wall),leaf,flower(petals),insect(wings),bottle. Use qualified panel/part targets for visibility and actions: rotate/hinge(axis,by), move/slide(direction,distance), scale/expand/compress(factor,axis?), flow/deform/section(to), grab(carrier), release, explode(factor), reassemble, surface_slide(surface,direction,distance). Human joints .left_arm/.right_arm/.left_forearm/.right_forearm/.head/.left_leg/.right_leg/.left_shin/.right_shin; wave(target), flap(target,by). Custom geometry: bounded V2 primitive or raw_scene, never code. For unusual objects, combine defining parts rather than using a meaningless colored block.\n"
+	var prompt:="Return ONE compact JSON animation plan, no Markdown. You are the educational director, not a shape drawer. Show mechanisms, changing states, internal detail and comparisons; never substitute labeled arrows for a subject. Preserve scientific meaning and never invent measurements.\n"
+	prompt+="Prefer {title,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panelId],intent,actions:[...]}],model?:{parameters,derived}}. 1–4 panels, 1–12 beats. Every beat names its visible panel(s), max two. Reuse panel IDs to retain state. Actions are {op,target,...}. Use reveal_interior, demonstrate_flow, measure_between, reverse_probes, operate, sweep, compare; see selected tools below. No coordinates for these tools. The engine draws complete assemblies, internal components, calibrated readouts and transitions. A comparison uses two panels only when both need to be seen together.\n"
+	prompt+=Semantic.Director.prompt(request)+"\n"
+	prompt+="For an unfamiliar mechanism use the composable assembly tool with named 3D parts, or the semantic objects alternative: {title,objects:[{id,shape,...}],beats:[{say,focus:[id],intent,show:[id],hide:[id],actions,annotations:[{target,text,quantity?,unit?}]}],links:[{id?,from,to,from_socket?,to_socket?,route?}],model:{parameters,derived},circuit?:bool}. 1–24 objects. Size [w,h] .06–6 design units; one of inside/around/attach/beside/above/below/left/right names a target, optional side, clearance, relative_size OR size. Repeats count/pattern:row/grid/radial. Use label only for important parts. Caption is text; bus_sign is a physical road sign. Paths/polygons use local points. Electrical components use exact symbol and terminal_a/b. Links route straight/horizontal_first/vertical_first/belt. Particles count 1–48, motion flow/oscillate/thermal, carrier electron/packet/particle, rate cycles/sec, route existing path/link. Use actual particle motion, not arrow movement, to depict flow.\n"
+	prompt+="Semantic actions: move(direction:left/right/up/down,distance), approach(to), follow(path,to:0..1), rotate/hinge(by), scale/expand/compress(factor), draw, sweep(quantity,to). Graph shape:graph, model:quantity, argument:parameter, range:[min,max], x_label,y_label. Shared model names lowercase <=64 chars; parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. Readout quantity must be a declared numeric name. Never use an empty group as a concept. Use overview or closeup. A fixed belt must not stretch. Use physical representations, not more labels.\n"
 	prompt+=SemanticContract.prompt()+"\n"
 	var limits:=Length.profile(length_mode,voice_speed)
-	if mode=="segment":prompt+="Preserve every submitted narration word in order; the supplied script overrides the length preference.\n"
+	if mode=="segment":prompt+="Preserve every submitted narration word in order; the supplied script overrides length preference.\n"
 	else:prompt+="Aim for %d–%d words, maximum %d words and %d characters. Cover cause, change and result without padding.\n"%[limits.target_words_min,limits.target_words_max,limits.max_words,limits.max_chars]
-	prompt+="Use correct technical names and plain explanations; identify the named visual by label, focus, location or meaningful color. A changing process requires actual movement. Keep every essential part readable and avoid irrelevant decoration.\n"
-	if not feedback.is_empty():prompt+="Correct this error while preserving valid objects and narration: "+feedback.left(1200)+"\n"
+	if not feedback.is_empty():prompt+="Correct the exact issue without discarding the mechanism: "+feedback.left(850)+"\n"
 	prompt+=JSON.stringify({"request":request,"mode":mode})
 	return prompt
 
 static func _generate_semantic(result: Dictionary,report: Dictionary,capture: RequestCapture,input_text: String,mode: String,length_mode: String,voice_speed: float,valid: Callable,lease_valid: Callable,progress: Callable,started: int) -> Dictionary:
 	report.pipeline="semantic_animation_v1"
-	report.generation_strategy="one_semantic_document_then_independent_review"
+	report.generation_strategy="compact_visual_director_then_independent_review"
 	capture.request_ceiling=5
 	capture.scene_index=1
 	var exact:=normalized_narration(input_text) if mode=="segment" else ""
@@ -568,7 +567,7 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 		var patch_prompt:=SemanticRepair.prompt(compile_patch_base,compile_patch_scope,exact) if not compile_patch_scope.is_empty() else ""
 		var prompt:=patch_prompt if not patch_prompt.is_empty() else semantic_prompt(exact if mode=="segment" else input_text,mode,length_mode,voice_speed,feedback)
 		if progress.is_valid():progress.call("Describing the visual story",{"phase":"semantic_plan","attempt":attempt+1})
-		var response:=await capture.respond_lecture_content(prompt,45. if not patch_prompt.is_empty() else 75.,1800 if not patch_prompt.is_empty() else (3600 if length_mode=="brief" else 6200),"teaching_content",valid)
+		var response:=await capture.respond_lecture_content(prompt,45. if not patch_prompt.is_empty() else 75.,1800 if not patch_prompt.is_empty() else (2400 if input_text.length()<1200 else 4200),"teaching_content",valid)
 		if not valid.call():
 			capture.checkpoint("run_interrupted",{"phase":"semantic_plan"})
 			capture.queue_free()
@@ -789,9 +788,11 @@ static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,
 		candidates=checked.plan.minisegments
 		var audit:=capture.animation_world_quality(candidates)
 		var layout_check: Dictionary=compiled.receipt.get("layout_check",{})
-		if not audit.ok or not layout_check.get("ok",true):
+		var director_check: Dictionary=compiled.receipt.get("director_quality",{})
+		if not audit.ok or not layout_check.get("ok",true) or not director_check.get("ok",true):
 			var errors: Array=audit.errors.duplicate()
 			for issue in layout_check.get("issues",[]):errors.append(str(issue.message))
+			for issue in director_check.get("issues",[]):errors.append(str(issue.message))
 			checked={"ok":false,"errors":errors,"error":"Visual progression or readability check failed."}
 		else:checked.plan.readability_findings=audit.get("findings",[])
 	capture.animation_world_validation("structure",checked,candidates)
