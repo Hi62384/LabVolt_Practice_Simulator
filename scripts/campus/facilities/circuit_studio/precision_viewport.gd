@@ -848,7 +848,7 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 				travel=snappedf(travel*width,snap_step)/width
 		var make:=func(fraction):
 			var result:=_scaled(pivot,kind,axis,travel,shift,fraction,planar)
-			return TransformTools.reflow_mesh(start,result,str(selection[0])) if selection.size()==1 else result
+			return TransformTools.reflow_mesh(start,result,str(selection[0]),true) if selection.size()==1 else result
 		var single: Dictionary=_part(selection[0],scale_reference)
 		if kind in ["scale","plane_scale"]:
 			var requests: Array=[]

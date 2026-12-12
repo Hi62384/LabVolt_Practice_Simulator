@@ -1385,7 +1385,9 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 		return
 	var limited_message:=""
 	if selection.size()==1 and (key.begins_with("dimensions") or key.begins_with("functional.")):
-		candidate=Transforms.reflow_mesh(blueprint,candidate,str(selection[0]))
+		candidate=Transforms.reflow_mesh(blueprint,candidate,str(selection[0]),key.begins_with("dimensions"))
+		if candidate==blueprint:
+			_restore_numeric(key,"Requested gear size cannot preserve its shaft or compatible mesh.");return
 	if view.obstruct_enabled and selection.size()==1 and numeric_fields.has(key):
 		var limit:=Transforms.inspector_limit(blueprint,candidate,str(selection[0]),key,_definitions())
 		candidate=limit.design

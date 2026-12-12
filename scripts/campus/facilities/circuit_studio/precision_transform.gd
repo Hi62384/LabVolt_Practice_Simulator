@@ -205,7 +205,7 @@ static func resize_faces(before: Dictionary,id: String,requests: Array,definitio
 		var make:=func(fraction: float)->Dictionary:
 			var candidate:=working.duplicate(true)
 			candidate.parts[index]=P.face_resize(origin,int(request.axis),bool(request.positive),float(request.travel)*fraction,bool(request.get("symmetric",false)))
-			return reflow_mesh(working,candidate,id)
+			return reflow_mesh(working,candidate,id,true)
 		if obstruct:
 			if origin.type in Mechanics.GEARS:
 				var final_gear: Dictionary=make.call(1.0)
@@ -340,49 +340,106 @@ static func _gear_pinned(part: Dictionary,design: Dictionary,own_support: Array)
 		if not connection.is_empty() and connection.kind=="shaft":return true
 	return false
 
-## Reflow an existing external mesh after a geometry edit. Preserve
-## compatible tooth spacing; incompatible modules separate physically.
-static func reflow_mesh(before: Dictionary,after: Dictionary,id: String) -> Dictionary:
-	var original: Dictionary={}
-	var edited: Dictionary={}
-	for part in before.parts:
-		if part.id==id:original=part;break
-	for part in after.parts:
-		if part.id==id:edited=part;break
-	if original.is_empty() or edited.is_empty() or original.type not in ["spur_gear","helical_gear"] or original.parameters==edited.parameters:return after
-	if P.dimensions(original).is_equal_approx(P.dimensions(edited)) and Mechanics._module_match(original,edited):return after
-	var target: Dictionary={}
-	for other in before.parts:
-		if other.id==id or other.type not in ["spur_gear","helical_gear"]:continue
-		if not Mechanics.engagement(original,other).is_empty():target=other;break
-	if target.is_empty():return after
-	var support:=_gear_support(before,id)
-	var moving:=edited
-	var anchor:=target
-	if _gear_pinned(original,before,support):
-		support=_gear_support(before,target.id)
-		if _gear_pinned(target,before,support):return after
-		moving=target;anchor=edited
-	var axis:=Mechanics.axis(anchor)
-	var offset:=P.center(moving)-P.center(anchor)
-	var axial:=offset.dot(axis)
-	var radial:=offset-axis*axial
-	if radial.length_squared()<1e-12:return after
-	var next: Dictionary=moving.duplicate(true)
-	if Mechanics._module_match(moving,anchor):
-		next=Mechanics.snap_to(next,anchor)
-		# Keep existing mounting height when it is compatible with the mesh.
-		next.position=P.encode(P.center(next)+axis*axial)
-		if Mechanics.engagement(next,anchor).is_empty():return after
-	else:
-		var distance:=maxf(radial.length(),(P.dimensions(moving).x+P.dimensions(anchor).x)*.5+P.EPS*4.0)
-		next.position=P.encode(P.center(anchor)+axis*axial+radial.normalized()*distance)
-	var delta:=P.center(next)-P.center(moving)
+## Reflow a connected external gear train, preserving its old centre-line
+## directions and moving generated bearings with their gears. A diameter
+## gizmo can quantize to whole teeth at the established module; an explicit
+## module edit is never silently rewritten.
+static func reflow_mesh(before: Dictionary,after: Dictionary,id: String,preserve_pitch: bool=false) -> Dictionary:
+	var previous: Dictionary={};var current: Dictionary={}
+	for part in before.parts:previous[part.id]=part
+	for part in after.parts:current[part.id]=part
+	var original: Dictionary=previous.get(id,{})
+	var edited: Dictionary=current.get(id,{})
+	var supported: Array=["spur_gear","helical_gear"]
+	if original.is_empty() or edited.is_empty() or original.type not in supported or original.parameters==edited.parameters:return after
+	var old_p: Dictionary=original.parameters;var new_p: Dictionary=edited.parameters
+	var geometry_changed:=not P.dimensions(original).is_equal_approx(P.dimensions(edited)) or not Mechanics._module_match(original,edited) or old_p.get("helix_angle")!=new_p.get("helix_angle") or old_p.get("handedness")!=new_p.get("handedness")
+	if not geometry_changed:return after
+	var adjacent: Dictionary={}
+	for edge in Mechanics.connections(before.parts,before.get("joints",[])).edges:
+		if edge.kind!="gear" or previous[edge.a].type not in supported or previous[edge.b].type not in supported:continue
+		if not adjacent.has(edge.a):adjacent[edge.a]=[]
+		if not adjacent.has(edge.b):adjacent[edge.b]=[]
+		adjacent[edge.a].append(edge.b);adjacent[edge.b].append(edge.a)
+	if not adjacent.has(id):return after
+	var component: Array=[id];var seen: Dictionary={id:true}
+	var cursor:=0
+	while cursor<component.size():
+		var member: String=component[cursor];cursor+=1
+		for neighbor in adjacent.get(member,[]):
+			if not seen.has(neighbor):seen[neighbor]=true;component.append(neighbor)
+	if preserve_pitch and not is_equal_approx(float(old_p.module),float(new_p.module)):
+		var requested: Dictionary=edited.duplicate(true)
+		requested.parameters.module=old_p.module
+		requested.parameters.teeth=clampi(roundi(P.dimensions(edited).x/float(old_p.module)-2.0),3,256)
+		# A diameter change must not shrink a fitted shaft bore or change its pitch.
+		requested.parameters.bore=old_p.bore
+		requested=Mechanics.normalize(requested)
+		if not Mechanics.part_error(requested).is_empty():return before
+		edited=requested;current[id]=edited
+	var supports: Dictionary={};var pinned: Dictionary={}
+	for member in component:
+		supports[member]=_gear_support(before,member)
+		pinned[member]=_gear_pinned(previous[member],before,supports[member])
+	var anchor: String=str(adjacent[id][0])
+	for member in component:
+		if pinned[member]:anchor=member;break
+	# Radial resizing does not drag a gear off a fixed shaft.
+	if pinned[id]:
+		var direction:=Mechanics.axis(original)
+		var axial: float=(P.center(edited)-P.center(original)).dot(direction)
+		var centered: Dictionary=edited.duplicate(true)
+		centered.position=P.encode(P.center(original)+direction*axial)
+		current[id]=centered
+	var solved: Dictionary={anchor:current[anchor]}
+	var pending: Array=[anchor];cursor=0
+	while cursor<pending.size():
+		var parent: String=pending[cursor];cursor+=1
+		for neighbor in adjacent.get(parent,[]):
+			if solved.has(neighbor):continue
+			var source: Dictionary=solved[parent];var target: Dictionary=current[neighbor].duplicate(true)
+			var axis:=Mechanics.axis(source)
+			var old_offset:=P.center(previous[neighbor])-P.center(previous[parent])
+			var radial:=old_offset-axis*old_offset.dot(axis)
+			if radial.length_squared()<1e-12:return after
+			var direction:=radial.normalized()
+			var axial: float=(P.center(target)-P.center(current[parent])).dot(axis)
+			var pitch_distance:=Mechanics.pitch_radius(source)+Mechanics.pitch_radius(target)
+			target.position=P.encode(P.center(source)+axis*axial+direction*pitch_distance)
+			var compatible:=not Mechanics.engagement(source,target).is_empty()
+			if compatible:
+				# Keep the old mounting axis and phase a compatible spur tooth.
+				if source.type=="spur_gear" and target.type=="spur_gear" and Mechanics.axis(target).dot(axis)>.999:
+					var phased:=Mechanics.snap_to(target,source)
+					if not Mechanics.engagement(phased,source).is_empty():target.rotation=phased.rotation
+			else:
+				var separation:=maxf(radial.length(),(P.dimensions(source).x+P.dimensions(target).x)*.5+P.EPS*4.0)
+				target.position=P.encode(P.center(source)+axis*axial+direction*separation)
+			if pinned[neighbor]:
+				if compatible and Mechanics.engagement(source,current[neighbor]).is_empty():return before if preserve_pitch else after
+				target=current[neighbor]
+			solved[neighbor]=target;pending.append(neighbor)
+	# Do not break a compatible loop merely because it was traversed along
+	# a spanning tree. Fixed shafts or overconstrained geometry stay put.
+	for parent in adjacent:
+		if not solved.has(parent):continue
+		for neighbor in adjacent[parent]:
+			if not solved.has(neighbor):continue
+			var a: Dictionary=solved[parent];var b: Dictionary=solved[neighbor]
+			if Mechanics._module_match(a,b) and Mechanics.engagement(a,b).is_empty() and (preserve_pitch or (parent!=id and neighbor!=id)):return before if preserve_pitch else after
 	var result:=after.duplicate(true)
+	var updates: Dictionary={}
+	for member in solved:
+		var target: Dictionary=solved[member]
+		var delta:=P.center(target)-P.center(current[member])
+		updates[member]=target
+		for support_id in supports[member]:
+			if support_id==member or not current.has(support_id) or updates.has(support_id):continue
+			var support: Dictionary=current[support_id].duplicate(true)
+			support.position=P.encode(P.center(support)+delta)
+			updates[support_id]=support
 	for i in result.parts.size():
-		var part: Dictionary=result.parts[i]
-		if part.id==moving.id:result.parts[i]=next
-		elif part.id in support:part.position=P.encode(P.center(part)+delta)
+		if updates.has(result.parts[i].id):result.parts[i]=updates[result.parts[i].id]
 	return result
 
 ## Apply typed inspector geometry edits with the same swept rules as gizmos.
