@@ -118,6 +118,26 @@ func test_mechanisms() -> void:
 		check(absf(player.property(player.objects.d1_fluid,"width")-initial)<.001,"Retraction restores chamber width")
 		check(built.receipt.director_quality.ok,"Piston demonstrates real coordinated motion")
 
+func test_comparison_and_structure() -> void:
+	var source:=fixture("Compare two quantities",[{"id":"c","tool":"comparison","options":{"values":["a","b"],"labels":["First","Second"],"maximum":10,"unit":"L"}}],[{"say":"The second quantity grows relative to the first on the common scale.","focus":["c"],"intent":"process","actions":[{"op":"sweep","quantity":"b","to":8}]}],{"parameters":{"a":[4,4,4],"b":[2,2,8]}})
+	var built:=admit(source)
+	if not built.is_empty():
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Common-scale comparison loads")
+		player.seek(3.8)
+		check(absf(player.property(player.objects.d1_bar1,"width")/player.property(player.objects.d1_bar0,"width")-2.)<.001,"Common scale represents twice the actual quantity")
+		check(absf(player.property(player.objects.d1_number1,"value")-8.)<.001,"Bar and readout share swept quantity")
+	source=fixture("Fixed beam response",[{"id":"beam","tool":"cantilever","options":{"material":"metal","deflection_fraction":.06}}],[{"say":"As the tip load grows the fixed end remains stationary and the beam deforms.","focus":["beam"],"intent":"process","actions":[{"op":"operate","target":"beam","to":1}]},{"say":"As the load decreases the elastic beam returns to its original shape.","focus":["beam"],"intent":"process","actions":[{"op":"operate","target":"beam","to":0}]}])
+	built=admit(source)
+	if not built.is_empty():
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Cantilever loads")
+		player.seek(3.8)
+		var points: PackedVector2Array=player.path_geometry("d1_beam",false).points
+		check(points[0].is_equal_approx(Vector2(170,158)),"Fixed end remains fixed")
+		check(absf(points[-1].y-192.8)<.01 and absf(player.property(player.objects.d1_tip,"y")-148.8)<.01,"Beam end and load move together")
+		player.seek(7.8)
+		check(absf(player.path_geometry("d1_beam",false).points[-1].y-158.)<.01,"Beam returns to its original shape")
+		check(built.receipt.director_quality.ok,"Actual deformation satisfies motion audit")
+
 func test_generalization() -> void:
 	var source:=fixture("A visitor and flower",[{"id":"garden","tool":"assembly","options":{"parts":[{"id":"flower","shape":"flower","size":[1.6,2.2,1.6],"material":"tissue"},{"id":"visitor","shape":"insect","size":[1.0,.7,1.0],"beside":"flower","side":"right","clearance":.2,"material":"metal"}],"view":"isometric"}}],[{"say":"The winged visitor moves its wings beside the flower.","focus":["garden/visitor"],"intent":"process","actions":[{"op":"flap","target":"garden/visitor","by":35}]}])
 	var built:=admit(source)
@@ -158,7 +178,7 @@ func native_frames() -> void:
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_material();test_flow();test_circuit();test_mechanisms();test_generalization()
+	test_material();test_flow();test_circuit();test_mechanisms();test_comparison_and_structure();test_generalization()
 	await native_frames()
 	print("VISUAL_DIRECTOR "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

@@ -7,7 +7,7 @@ const Spatial=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
-const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston"]
+const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever"]
 const BEAT_SECONDS:=4.
 const MAX_PANELS:=4
 
@@ -19,10 +19,11 @@ static func prompt(request: String) -> String:
 	var text:=request.to_lower()
 	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
-	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle. Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. "
+	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle. Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
 	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {voltage:declared name or stated number,energy?,charge?,load:resistor/led/motor,label?}; demonstrate_flow, transfer_energy, measure_between, reverse_probes. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
+	if ["beam","cantilever","bend","deflect","structur","balcony"].any(func(word):return word in text):result+="cantilever {material?,deflection_fraction:illustrative small tip deflection/span,label?}; operate(target,to:0..1) deforms fixed beam and moves its tip load together. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,label?}; true crossing count/timer/average. Compare different stated rates using distinct fixed experiments. "
 	return result
 
@@ -71,6 +72,8 @@ static func _build(root: String,panel: Dictionary,beats: Array,first: int,durati
 		"graph":return _graph(root,opt)
 		"transmission":return Assets.transmission(root,opt)
 		"piston":return Assets.piston(root,opt)
+		"comparison":return Assets.comparison(root,opt)
+		"cantilever":return Assets.cantilever(root,opt)
 	return _fail("director.tool","Unknown tool.")
 
 static func compile(source: Dictionary) -> Dictionary:
@@ -93,6 +96,9 @@ static func compile(source: Dictionary) -> Dictionary:
 			if name not in shown:shown.append(name)
 			if not first.has(name):first[name]=i
 		if shown.is_empty() or shown.size()>2:return _fail("beats[%d].focus"%i,"Focus one panel or two comparison panels.")
+		# Rich panels need full-size typography. For numerical comparisons,
+		# use the comparison recipe; native assemblies have no external labels.
+		if shown.size()==2 and shown.any(func(name):return panels[name].tool not in ["assembly"]):return _fail("beats[%d].focus"%i,"Use sequential detailed panels or one comparison recipe; only two native assemblies can share the view.")
 		active.append(shown)
 	var model: Variant=source.get("model",{})
 	if not model is Dictionary or not _known(model,["parameters","derived","simulation"]):return _fail("model","Use declared shared quantities.")
@@ -173,6 +179,22 @@ static func compile(source: Dictionary) -> Dictionary:
 						var marker: Dictionary=index[roles.marker]
 						var delta: float=-deg_to_rad(next-prior)*float(recipe.radius)/float(recipe.path_length)
 						marker.follow.progress+="+"+str(delta)+"*clampf((t-"+str(at)+")/3.68,0,1)"
+						motion_state[name]=next
+					elif tool=="cantilever":
+						if not _number(action.get("to"),0.,1.):return _fail("beats[%d].operate"%i,"Illustrative load fraction is 0..1.")
+						var prior: float=float(motion_state.get(name,0.))
+						var next: float=float(action.to)
+						var beam: Dictionary=index[roles.beam]
+						var keys: Array=beam.get_or_add("tracks",{}).get_or_add("points",[])
+						for frame in [[at,prior],[at+3.68,next]]:
+							var points: Array=[]
+							for j in 17:
+								var s:=float(j)/16.
+								points.append([170.+580.*s,158.+float(recipe.tip_deflection)*float(frame[1])*s*s*(3.-s)/2.])
+							if not keys.is_empty() and is_equal_approx(float(keys[-1][0]),float(frame[0])):keys[-1]=[frame[0],points]
+							else:keys.append([frame[0],points])
+						# Morph tracks and attached load share the same timing.
+						_animate(index[roles.load],"y",at,at+3.68,114.+float(recipe.tip_deflection)*next)
 						motion_state[name]=next
 					elif tool=="piston":
 						if not _number(action.get("to"),0.,1.):return _fail("beats[%d].operate"%i,"Piston position is a fraction in 0..1.")
@@ -255,7 +277,8 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 			for item: Dictionary in player.ordered:
 				if item.type in ["group","camera","text","value","equation","table"] or not player.visible_at_time(item) or float(player.object_pose(item).alpha)<.15:continue
 				var pose: Dictionary=player.object_pose(item,false)
-				var state: Array=[pose.transform,player.property(item,"progress"),float(pose.alpha)]
+				var state: Array=[pose.transform,player.property(item,"progress"),float(pose.alpha),player.property(item,"width"),player.property(item,"height")]
+				if item.type=="path" and item.get("tracks",{}).has("points"):state.append(player.path_geometry(item.id,false).points)
 				if item.type=="particles":state.append(player.particle_samples(item))
 				elif item.type=="spatial":
 					var spatial: Script=load("res://scripts/procedural_animation/spatial_document.gd")
@@ -269,6 +292,11 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 					if not before.has(id) or before[id]!=snapshot[id]:changed[id]=true
 				for id in before:
 					if not snapshot.has(id):changed[id]=true
+			for id in player.numeric_errors:
+				var issue: Dictionary=player.numeric_errors[id]
+				var key: String="numeric:"+str(id)
+				if not layout_seen.has(key):
+					layout_seen[key]=true;issues.append(issue.duplicate(true))
 			before=snapshot
 		var intent: String=str(beats[i].get("intent","inspect"))
 		var moving_required: bool=intent in ["process","continuous","transform"] and not beats[i].get("actions",[]).any(func(action):return action is Dictionary and action.get("op") in ["measure_between","reverse_probes"])

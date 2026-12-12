@@ -116,8 +116,8 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 	objects.append(rect(root+"_battery_tip",root,123,95,24,14,"b87343",GOLD,9,3.))
 	objects.append(line(root+"_battery_top",root,135,90,135,95,GOLD,5.,8))
 	objects.append(line(root+"_battery_bottom",root,135,212,135,230,INK,5.,8))
-	objects.append(label(root+"_battery_plus",root,"+",181,115,24,GOLD))
-	objects.append(label(root+"_battery_minus",root,"−",181,226,24,BLUE))
+	objects.append(label(root+"_battery_plus",root,"+",181,140,24,GOLD))
+	objects.append(label(root+"_battery_minus",root,"−",181,204,24,BLUE))
 	if opt.get("load","resistor")=="resistor":
 		objects[2].alpha=0.
 		objects.append(rect(root+"_resistor_body",root,427,119,56,82,"ae9170",INK,8,15.))
@@ -265,3 +265,43 @@ static func piston(root: String,opt: Dictionary) -> Dictionary:
 	objects.append(label(root+"_fluidlabel",root,"Variable chamber",529,318,27,CYAN))
 	objects.append(rect(root+"_port",root,738,158,47,44,"6d8c9a",INK,7,4.))
 	return {"ok":true,"objects":objects,"main":root+"_housing","roles":{"piston":piston_id,"fluid":fill},"features":["cutaway_housing","piston_seal","rigid_rod","variable_chamber"],"operations":["operate"],"fluid":str(opt.get("fluid","gas"))}
+
+## A comparative quantitative illustration. Both bars and readouts use
+## the identical declared quantities and domain; no assumed measurements.
+static func comparison(root: String,opt: Dictionary) -> Dictionary:
+	if not _known(opt,["values","labels","maximum","unit","label"]) or not opt.get("values") is Array or opt.values.size()!=2 or not opt.values.all(_quantity) or not opt.get("labels") is Array or opt.labels.size()!=2 or not opt.labels.all(func(s):return _short(s,27)) or not _number(opt.get("maximum"),.000001,10000.):return _fail("Comparison needs two named quantities and a stated common positive maximum.")
+	var title: String=str(opt.get("label","Compare on the same scale"))
+	var unit: String=str(opt.get("unit",""))
+	if not _short(title,45) or unit.length()>12:return _fail("Use short labels and units.")
+	var objects: Array=[label(root+"_title",root,title,43,49,32)]
+	for i in 2:
+		var y:=100.+float(i)*117.
+		objects.append(label(root+"_name"+str(i),root,opt.labels[i],46,y,25))
+		objects.append(rect(root+"_track"+str(i),root,46,y+15,570,43,"1a3546",MUTED,2,7.))
+		var bar:=rect(root+"_bar"+str(i),root,46,y+15,570,43,[CYAN,GOLD][i],[CYAN,GOLD][i],4,7.)
+		bar.bindings={"width":"maxf(0.0,570.0*clampf(("+str(opt.values[i])+")/"+str(opt.maximum)+",0.0,1.0))"}
+		objects.append(bar)
+		objects.append(value(root+"_number"+str(i),root,636,y+46,str(opt.values[i]),unit,31,[CYAN,GOLD][i]))
+	objects.append(label(root+"_scale",root,"Common scale",46,340,23,MUTED))
+	return {"ok":true,"objects":objects,"main":root+"_track0","roles":{},"features":["shared_quantity_comparison","common_scale","bound_geometry","live_values"],"operations":[],"bounds":opt.values.map(func(q):return {"expression":str(q),"minimum":0.,"maximum":float(opt.maximum)})}
+
+## Idealized small-deflection cantilever under an end force. The shape is
+## the normalized Euler–Bernoulli tip-load deflection, not a freehand bend.
+## The author provides the maximum display deflection relative to span;
+## a dimensionless operating fraction varies this illustrative load.
+static func cantilever(root: String,opt: Dictionary) -> Dictionary:
+	if not _known(opt,["material","deflection_fraction","label"]) or opt.get("material","metal") not in COLORS or not _number(opt.get("deflection_fraction"),.005,.12):return _fail("Cantilever needs a material and a small illustrative tip-deflection/span ratio.")
+	var title: String=str(opt.get("label","Fixed beam under end load"))
+	if not _short(title,45):return _fail("Use a short beam title.")
+	var objects: Array=[label(root+"_title",root,title,43,49,32)]
+	objects.append(rect(root+"_support",root,58,81,112,242,"526675",MUTED,1,5.))
+	for j in 7:objects.append(line(root+"_hatch"+str(j),root,64,88.+float(j)*33.,163,110.+float(j)*33.,MUTED,2.,2))
+	objects.append(route(root+"_baseline",root,[[170,158],[750,158]],"92b7cb66",2.))
+	var body:=route(root+"_beam",root,[[170,158],[750,158]],COLORS[opt.get("material","metal")],22.)
+	body.layer=5
+	objects.append(body)
+	var tip:=rect(root+"_tip",root,726,114,48,36,"be9160",GOLD,8,5.)
+	objects.append(tip)
+	objects.append(label(root+"_fixed",root,"Fixed support",50,344,23))
+	objects.append(label(root+"_note",root,"Illustrative deformation",478,344,24,MUTED))
+	return {"ok":true,"objects":objects,"main":root+"_beam","roles":{"beam":body.id,"load":tip.id},"features":["fixed_support","deforming_beam","coupled_tip_load","normalized_elastic_shape"],"operations":["operate"],"tip_deflection":580.*float(opt.deflection_fraction)}

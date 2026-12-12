@@ -106,7 +106,10 @@ static func normalize(source: Dictionary) -> Dictionary:
 	return {"source":result,"changes":changes}
 
 static func _find(source: Dictionary,section: String,id: String) -> Dictionary:
-	if section=="object":
+	if section=="panel":
+		for row in source.get("director",{}).get("panels",[]):
+			if row is Dictionary and row.get("id")==id:return row
+	elif section=="object":
 		for row in source.get("objects",[]):
 			if row is Dictionary and row.get("id")==id:return row
 	elif section=="part":
@@ -149,6 +152,7 @@ static func _field_allowed(source: Dictionary,target: Dictionary,layout_only: bo
 	var field: String=target.field
 	var row:=_find(source,section,id)
 	if row.is_empty():return false
+	if section=="panel":return not layout_only and field=="options" and row.get("options") is Dictionary
 	if section=="beat":
 		if field not in BEAT_FIELDS:return false
 		return not layout_only or field in ["focus","show","hide","annotations","view"]
@@ -192,6 +196,10 @@ static func _annotation_address(field: String) -> Dictionary:
 	return {"section":"annotation","id":"beat%d/annotation%d"%[int(matched.get_string(1))+1,int(matched.get_string(2))+1],"field":matched.get_string(3)}
 
 static func _compiler_field(allowed: Array,source: Dictionary,field: String,error: String) -> void:
+	if field.begins_with("director."):
+		var id:=field.trim_prefix("director.")
+		_add(allowed,source,{"section":"panel","id":id,"field":"options"},false,error)
+		return
 	var annotation:=_annotation_address(field)
 	if not annotation.is_empty():
 		_add(allowed,source,annotation,false,error);return
