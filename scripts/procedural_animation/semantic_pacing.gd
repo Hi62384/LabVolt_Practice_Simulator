@@ -6,6 +6,7 @@ const MAX_AUTHORED_BEATS:=12
 const MAX_COMPILED_BEATS:=40
 const TARGET_WORDS:=16
 const SPLIT_WORDS:=18
+const MIN_CLAUSE_WORDS:=5
 const MAX_CLAUSE_CHARACTERS:=115
 const STOP_WORDS:=["a","an","the","this","that","these","those","is","are","be","to","of","on","in","at","and","or","for","from","with","by","as","it","its","their","we","you","our","can","then","now","one","two","show","look","view","illustrative"]
 const OP_WORDS:={"reveal_interior":["inside","interior","cutaway","atom","structure"],"demonstrate_flow":["flow","move","drift","current","circulate"],"measure_between":["voltage","measure","difference","probe","volt"],"reverse_probes":["reverse","swap","exchange","opposite","negative"],"transfer_energy":["energy","transfer","joule","heat","convert"],"show_waveform":["wave","graph","sine","sinusoidal","plot"],"draw":["draw","trace","line","plot"],"rotate":["rotate","turn","rotation"],"hinge":["open","close","hinge"],"move":["move","travel","slide"],"flow":["flow","current","move"],"sweep":["increase","decrease","change","vary"]}
@@ -48,11 +49,13 @@ static func clauses(text: String,force_split: bool=false) -> Array:
 		var count:=limit
 		if remaining-count<5 and remaining>count:count=ceili(float(remaining)*.5)
 		var best_score:=-INF
-		for n in range(5,count+1):
-			if remaining-n<5 and remaining-n>0:continue
+		# Search the original interval, not a shrinking loop limit. Prefer
+		# sentence boundaries; subordinate comma breaks are a last resort.
+		for n in range(MIN_CLAUSE_WORDS,count+1):
+			if remaining-n<MIN_CLAUSE_WORDS and remaining-n>0:continue
 			var punctuation:=_boundary(words[cursor+n-1])
 			if punctuation==0:continue
-			var score:=float(punctuation)*4.-absf(float(n)-13.)*.5
+			var score:=float(punctuation)*8.-absf(float(n)-13.)*.45
 			if score>best_score:best_score=score;count=n
 		result.append({"text":" ".join(words.slice(cursor,cursor+count)),"start":cursor,"end":cursor+count})
 		cursor+=count
@@ -120,6 +123,8 @@ static func _panel_conflict(action: Dictionary,other: Dictionary,catalog: Dictio
 static func _action_slot(action: Dictionary,parts: Array,catalog: Dictionary,start: int=0) -> int:
 	var keywords: Array=OP_WORDS.get(str(action.get("op","")),[])
 	var target_words:=_keywords(str(action.get("target",action.get("quantity",""))),catalog)
+	if action.get("op")=="set_mode":keywords=["alternating","switch","polarity","reverse","ac"] if action.get("mode")=="ac" else ["steady","direct","dc","same"]
+	elif action.get("op")=="show_waveform":keywords=["graph","waveform","plot","sine","trace","point"]
 	var best:=start
 	var score:=-1
 	for i in range(start,parts.size()):
@@ -193,6 +198,31 @@ static func _stage_annotations(labels: Array,parts: Array,catalog: Dictionary) -
 		staged[best].append(label.duplicate(true))
 	return staged
 
+# Merge provider-authored dangling sentence tails before scheduling. Raw
+# timelines keep their authored boundaries. Do not merge distinct subjects,
+# physical commands, or an independently punctuated short sentence.
+static func _spoken_units(source: Dictionary) -> Array:
+	var units: Array=[]
+	var raw: bool=source.has("raw_scene")
+	for i in source.get("beats",[]).size():
+		var beat: Dictionary=source.beats[i]
+		var words:=_words(str(beat.say))
+		if not raw and not units.is_empty() and words.size()<=MIN_CLAUSE_WORDS:
+			var prior: Dictionary=units[-1]
+			var prior_words:=_words(str(prior.beat.say))
+			var same_focus: bool=prior.beat.get("focus",[])==beat.get("focus",[])
+			var safe_actions: bool=beat.get("actions",[]).all(func(action):return action is Dictionary and (action.get("op") in ["highlight","show","label"] or action in prior.beat.get("actions",[])))
+			if not prior_words.is_empty() and _boundary(prior_words[-1])<2 and same_focus and safe_actions:
+				prior.beat.say=str(prior.beat.say)+" "+str(beat.say)
+				for field in ["actions","annotations","show","hide"]:
+					for item in beat.get(field,[]):
+						var target: Array=prior.beat.get_or_add(field,[])
+						if item not in target:target.append(item.duplicate(true) if item is Dictionary else item)
+				prior.indices.append(i)
+				continue
+		units.append({"beat":beat.duplicate(true),"indices":[i]})
+	return units
+
 static func expand(source: Dictionary) -> Dictionary:
 	var output:=source.duplicate(true)
 	var beats: Array=source.get("beats",[])
@@ -201,10 +231,12 @@ static func expand(source: Dictionary) -> Dictionary:
 	var authored_focuses: Array=[]
 	var catalog:=_catalog(source)
 	var director: bool=source.get("director") is Dictionary and not source.director.is_empty()
-	for index in beats.size():
-		var original: Dictionary=beats[index]
+	for unit in _spoken_units(source):
+		var original: Dictionary=unit.beat
+		var index: int=unit.indices[0]
 		var focus: Array=original.get("focus",[])
-		authored_focuses.append({"source_index":index,"expanded_index":expanded.size(),"focus":focus.duplicate(true)})
+		for original_index in unit.indices:
+			authored_focuses.append({"source_index":original_index,"expanded_index":expanded.size(),"focus":beats[original_index].get("focus",[]).duplicate(true)})
 		var rich:=_rich_panels(focus,catalog,director)
 		var parts:=clauses(str(original.say),rich.size()>1)
 		# An explicit raw renderer scene owns its timeline. Repartition its
@@ -234,7 +266,7 @@ static func expand(source: Dictionary) -> Dictionary:
 				beat.annotations=labels[ordinal]
 				if ordinal>0:beat.erase("show");beat.erase("hide")
 			expanded.append(beat)
-			segments.append({"source_index":index,"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason})
+			segments.append({"source_index":index,"source_indices":unit.indices.duplicate(),"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason})
 	if expanded.size()>MAX_COMPILED_BEATS:return {"ok":false,"field":"beats","error":"beats: Narration exceeds forty bounded visual clauses; split the lesson into shorter scenes."}
 	output.beats=expanded
 	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}

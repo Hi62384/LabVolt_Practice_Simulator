@@ -5,7 +5,28 @@ extends RefCounted
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
 const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","intent","observation_reason"]
 const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
-const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate"]
+const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label"]
+# The operation matrix is used by the authoring prompt, preflight, and
+# repair prompt. Common visibility cues are deliberately tool-independent.
+const TOOL_OPERATIONS: Dictionary={
+	"material_section":["reveal_interior","demonstrate_flow"],
+	"particle_structure":[],
+	"series_circuit":["connect","demonstrate_flow","transfer_energy","increase_resistance","measure_between","reverse_probes"],
+	"flux_meter":["demonstrate_flow"],
+	"ratio":[],
+	"assembly":["move","slide","rotate","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","deform","wave","flap"],
+	"graph":["draw"],
+	"transmission":["operate"],
+	"piston":["operate"],
+	"comparison":[],
+	"cantilever":["operate"],
+	"wave":[],
+	"oscillator":[],
+	"ac_circuit":["connect","demonstrate_flow","show_waveform","set_mode","transfer_energy"]}
+const COMMON_CUES: Array=["show","hide","highlight","label","sweep"]
+const FLOW_TOOLS: Array=["material_section","series_circuit","flux_meter","ac_circuit"]
+const ROLE_ALIASES: Dictionary={"series_circuit":{"battery":"source","voltmeter":"probes"},"ac_circuit":{"battery":"source","resistor":"load","current":"current","plot":"waveform"},"flux_meter":{"meter":"current","line":"plane"}}
+
 const SEMANTIC_ACTIONS: Array=["move","approach","follow","rotate","hinge","scale","expand","compress","draw","sweep","flow","slide","surface_slide","grab","release","explode","reassemble","section","deform","morph","wave","flap","show","hide","highlight"]
 const LINK_FIELDS: Array=["id","from","to","from_socket","to_socket","route","label"]
 const RELATIONS: Array=["inside","around","attach","beside","above","below","left","right"]
@@ -18,8 +39,78 @@ const ROUTE_ALIASES: Dictionary={"direct":"straight","horizontal-first":"horizon
 const SYMBOLS: Array=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
 const COMPONENT_ALIASES: Dictionary={"cell":"battery","dc source":"battery","dc voltage source":"battery","battery":"battery","resistor":"resistor","capacitor":"capacitor","inductor":"inductor","ac source":"ac_source","alternating source":"ac_source","switch":"switch","diode":"diode","led":"led","transistor":"transistor","transformer":"transformer","motor":"motor","ammeter":"meter","voltmeter":"meter","meter":"meter","ground":"ground"}
 
+static func operations_for(tool: String,options: Dictionary={}) -> Array:
+	var result: Array=COMMON_CUES.duplicate()
+	result.append_array(TOOL_OPERATIONS.get(tool,[]))
+	if tool=="series_circuit":
+		if bool(options.get("qualitative",false)):
+			result.erase("measure_between");result.erase("reverse_probes")
+		if not bool(options.get("qualitative",false)) or options.has("resistance"):result.erase("increase_resistance")
+	return result
+
+static func operation_guidance(source: Dictionary={}) -> String:
+	var entries: Array[String]=[]
+	if source.get("director") is Dictionary:
+		for panel in source.director.get("panels",[]):
+			if panel is Dictionary and panel.get("tool") in DIRECTOR_TOOLS:
+				entries.append(str(panel.id)+" ("+str(panel.tool)+"): "+", ".join(operations_for(str(panel.tool),panel.get("options",{}))))
+	else:
+		for tool in DIRECTOR_TOOLS:
+			entries.append(str(tool)+": "+", ".join(TOOL_OPERATIONS[tool]))
+	return "All panels support show/hide/highlight/label (existing geometry only), and sweep(quantity,to) for a declared parameter. Physical operations by tool: "+"; ".join(entries)+". Operate without numeric arguments on a circuit/flow panel means demonstrate_flow; on transmission use turns, on piston/cantilever use to. Never invent numerical values. "
+
+static func canonical_target(id: String,panels: Dictionary) -> String:
+	var name:=id.get_slice("/",0)
+	if not panels.has(name) or not "/" in id:return id
+	var role:=id.get_slice("/",1)
+	var aliases: Dictionary=ROLE_ALIASES.get(str(panels[name].tool),{})
+	return name+"/"+str(aliases.get(role,role))
+
+static func normalize_director_actions(source: Dictionary,changes: Array) -> void:
+	if not source.get("director") is Dictionary or not source.director.get("panels") is Array:return
+	var panels: Dictionary={}
+	for panel in source.director.panels:
+		if panel is Dictionary and panel.get("id") is String and panel.get("tool") in DIRECTOR_TOOLS:panels[panel.id]=panel
+	for i in source.get("beats",[]).size():
+		var beat: Variant=source.beats[i]
+		if not beat is Dictionary:continue
+		for field in ["focus","show","hide"]:
+			if not beat.get(field) is Array:continue
+			var prior: Array=beat[field].duplicate()
+			var next: Array=[]
+			for id in prior:
+				var fixed: Variant=canonical_target(id,panels) if id is String else id
+				if fixed not in next:next.append(fixed)
+			if next!=prior:
+				beat[field]=next;_note(changes,"beats[%d].%s"%[i,field],"director_role_alias",prior,next)
+		if not beat.get("actions") is Array:continue
+		var actions: Array=[]
+		for row in beat.actions:
+			if not row is Dictionary or not row.get("op") is String:
+				actions.append(row);continue
+			var before: Dictionary=row.duplicate(true)
+			var action: Dictionary=before.duplicate(true)
+			var op: String=action.op.strip_edges().to_lower().replace("-","_").replace(" ","_")
+			var target: String=canonical_target(str(action.get("target","")),panels)
+			var panel: Dictionary=panels.get(target.get_slice("/",0),{})
+			var tool: String=str(panel.get("tool",""))
+			if action.has("target"):action.target=target
+			if op=="operate" and tool in FLOW_TOOLS and action.keys().all(func(key):return key in ["op","target","sustain"]):
+				op="demonstrate_flow";action.erase("sustain")
+			elif op=="label" and action.keys().all(func(key):return key in ["op","target"]):
+				op="highlight"
+			elif op in ["start_flow","flow"] and tool in FLOW_TOOLS and action.keys().all(func(key):return key in ["op","target","sustain"]):
+				op="demonstrate_flow";action.erase("sustain")
+			action.op=op
+			if action!=before:_note(changes,"beats[%d].actions"%i,"director_operation_alias",before,action)
+			# Idempotent visibility commands must not restart a demonstration.
+			if action in actions and op in ["show","hide","highlight","demonstrate_flow","show_waveform","connect"]:
+				_note(changes,"beats[%d].actions"%i,"duplicate_visual_command",action,null);continue
+			actions.append(action)
+		beat.actions=actions
+
 static func director_guidance() -> String:
-	return "Reuse engine recipes and their panel IDs across beats. Focus one detailed panel; use comparison for two quantities. Two native assemblies, or one assembly + graph driven by the same model, may share a view. Keep physical action targets in focus; panel/part and panel/role select relevant cues. Reuse one circuit for flow, energy, measurement and waveform. Values are numbers or exact declared model names. For series_circuit or ac_circuit without supplied measurements use qualitative:true and omit those measurements; never invent volts, amps or ohms. Switch a shared ac_circuit with set_mode(target,mode:dc/ac); show_waveform reveals that source's graph. reverse_probes changes measurement polarity only. "
+	return "Reuse engine recipes and their panel IDs across beats. Focus one detailed panel; use comparison for two quantities. Two native assemblies, or one assembly + graph driven by the same model, may share a view. Keep physical action targets in focus; panel/part and panel/role select relevant cues. Reuse one circuit for flow, energy, measurement and waveform. Values are numbers or exact declared model names. For series_circuit or ac_circuit without supplied measurements use qualitative:true and omit those measurements; never invent volts, amps or ohms. Switch a shared ac_circuit with set_mode(target,mode:dc/ac); show_waveform reveals that source's graph. reverse_probes changes measurement polarity only. Author complete spoken sentences rather than word-count fragments. Reveal a concept at its first actual mention; do not start interior motion in a greeting. Prefer a few changing visual roles and short temporary labels over persistent text. Do not add scale/illustration disclaimers to artwork; qualitative quantities remain explicitly unitless. "+operation_guidance()
 
 static func prompt() -> String:
 	return director_guidance()+"Shapes: "+", ".join(SHAPES)+". Materials: "+", ".join(MATERIALS)+". Intents: "+", ".join(INTENTS)+". Component symbols: "+", ".join(SYMBOLS)+". Named paths need 2–64 local points or an explicitly named link. Use human, phone, valve, atom, bench, sign, building, gauge, ring, arch, planet, lit_disc for recognizable forms. A gauge needle is a centered attached line with pivot:left. Use explicit local points for an arch profile. A lit_disc depicts a fixed left-lit sphere. Do not color atomic particles as metal. "
@@ -433,6 +524,19 @@ static func preflight(source: Dictionary) -> Array:
 		for index in beats.size():
 			var beat: Variant=beats[index]
 			if beat is Dictionary and beat.has("intent") and beat.intent not in INTENTS:issues.append({"field":"beats[%d].intent"%index,"code":"unknown_intent","message":"Use a supported teaching intent: "+", ".join(INTENTS)+"."})
+			if not beat is Dictionary or not beat.get("actions",[]) is Array or not source.get("director") is Dictionary:continue
+			var panels: Array=source.director.get("panels",[])
+			for action in beat.get("actions",[]):
+				if not action is Dictionary or not action.get("op") is String:continue
+				var op: String=action.op
+				var target: String=str(action.get("target","")).get_slice("/",0)
+				if op=="sweep":continue
+				for panel in panels:
+					if not panel is Dictionary or panel.get("id")!=target or panel.get("tool") not in DIRECTOR_TOOLS:continue
+					var supported:=operations_for(str(panel.tool),panel.get("options",{}))
+					if op not in supported:
+						issues.append({"field":"beats[%d].actions"%index,"code":"unsupported_director_operation","message":"Operation "+op+" is not implemented for "+str(panel.tool)+". Supported operations: "+", ".join(supported)+". Keep the physical operation if it has a valid equivalent."})
+					break
 	var links: Variant=source.get("links",[])
 	if links is Array:
 		for index in links.size():
@@ -475,7 +579,7 @@ static func response_format() -> Dictionary:
 	var operations: Array=DIRECTOR_ACTIONS.duplicate()
 	for op in SEMANTIC_ACTIONS:
 		if op not in operations:operations.append(op)
-	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number},"required":["op"]}
+	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"quantity":string,"to":number,"turns":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
 	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
 	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])

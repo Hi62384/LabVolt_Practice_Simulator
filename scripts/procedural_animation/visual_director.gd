@@ -276,11 +276,35 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			if not target is String:return _fail("beats[%d].actions"%i,"Operation needs a panel or named part.")
 			var name: String=target.get_slice("/",0)
 			if not recipes.has(name) or name not in visible:return _fail("beats[%d].actions"%i,"Operate a visible declared panel.")
-			if "/" in target and panels[name].tool=="assembly":continue
+			if "/" in target and panels[name].tool=="assembly" and op not in ["highlight","label"]:continue
 			var recipe: Dictionary=recipes[name]
 			var roles: Dictionary=recipe.roles
-			if op not in recipe.operations:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+".")
+			# A show/label on a declared part is presentation, not a missing
+			# physical operation. Never add a second copy of that geometry.
+			if op in ["show","hide","label","highlight"]:
+				if not records.has(target):return _fail("beats[%d].actions"%i,"Use a declared panel or role for "+op+".")
+				if "/" in target and not records[target].has("spatial_part") and op in ["show","hide"]:
+					var role_id: String=records[target].body_id
+					if index.has(role_id) and not index[role_id].get("bindings",{}).has("alpha"):_show(index,role_id,at,op=="show")
+				action_receipts.append({"beat":i+1,"panel":name,"operation":op,"presentation_only":true})
+				continue
+			if op=="draw" and panels[name].tool=="graph":
+				# Shared graph geometry is generated from the actual model.
+				# The progressive trace has its own bounded draw channel.
+				var graph: Dictionary=index[recipe.main]
+				if not graph.get("bindings",{}).has("progress"):
+					_set_channel(graph,"progress",at,0.)
+					_animate(graph,"progress",at,at+3.25,1.)
+				action_receipts.append({"beat":i+1,"panel":name,"operation":op})
+				continue
+			if op not in recipe.operations and op not in ["connect","transfer_energy"]:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+". Supported: "+", ".join(Contract.operations_for(str(panels[name].tool),panels[name].options))+".")
 			match op:
+				"connect":
+					for id in recipe.get("topology",{}).get("connections",[]):
+						if index.has(id):
+							_set_channel(index[id],"progress",at,0.)
+							_animate(index[id],"progress",at,at+1.35,1.)
+					_show(index,str(roles.get("flow","")),at+1.35,true)
 				"increase_resistance":
 					var parameter: String=str(recipe.get("resistance_parameter",""))
 					if parameter.is_empty() or not recipe.get("display_resistance_only",false):return _fail("beats[%d].actions"%i,"Use a declared resistance sweep for a numerical circuit.")
@@ -344,6 +368,11 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					_animate(cover,"alpha",at+1.5,at+1.75,0.)
 				"demonstrate_flow":_show(index,roles.flow,at,true)
 				"transfer_energy":
+					if panels[name].tool=="ac_circuit":
+						_show(index,str(roles.get("heat","")),at,true)
+						_show(index,str(roles.get("flow","")),at,true)
+						action_receipts.append({"beat":i+1,"panel":name,"operation":op})
+						continue
 					if str(roles.get("energy","")).is_empty():return _fail("beats[%d].actions"%i,"Declare energy and charge for transfer comparison.")
 					_show(index,roles.energy,_detail_time(index,roles,at),true);_show(index,roles.probes,at,false)
 					_show(index,roles.flow,at,true)
