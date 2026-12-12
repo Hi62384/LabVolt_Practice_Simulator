@@ -35,6 +35,8 @@ var sync_clock:=0.0
 var pending_motion: Dictionary={}
 var pending_passives: Dictionary={}
 var passive_clock:=0.0
+var fluid_checkpoint_clock:=0.0
+var saved_fluid: Dictionary={}
 var sent_structure: Dictionary={}
 var precision_motion_baselines: Dictionary={}
 var precision_motion_join_baselines: Dictionary={}
@@ -46,8 +48,9 @@ var last_placement_result := ""
 func build(owner_game: Node) -> void:
 	game=owner_game
 	game.session.restarted.connect(func():
+		_capture_fluid_settings()
 		checkpoint_passives()
-		pending_passives.clear()
+		pending_passives.clear();saved_fluid.clear()
 		placed.clear()
 		local_hold.clear()
 		_finish_precision_pointer()
@@ -96,9 +99,11 @@ func _roster_changed() -> void:
 	_sync()
 
 func _remove_placed(key: String) -> void:
+	_capture_fluid_settings(key)
 	if precision_pointer_key==key:_finish_precision_pointer()
 	if pending_passives.has(key):checkpoint_passives()
 	placed.erase(key)
+	saved_fluid.erase(key)
 	_forget_precision_motion(key)
 	if simulators.has(key) and is_instance_valid(simulators[key].runtime) and simulators[key].runtime.has_method("close"):
 		simulators[key].runtime.close()
@@ -309,6 +314,7 @@ func _apply(peer: int,action: Dictionary) -> void:
 		return
 	if op=="pickup":
 		if peer!=int(item.owner):return
+		_capture_fluid_settings(key)
 		if pending_passives.has(key):
 			checkpoint_passives()
 			if pending_passives.has(key):notice("Could not save the invention settings; retrieve it again after saving succeeds.");return
@@ -390,6 +396,11 @@ func _place_precision(peer: int,id: String,slot: int,design: Dictionary) -> void
 	var position:=_placement(_pose(peer),peer,bounds)
 	if position==Vector3.INF:runtime.close();_placement_result(peer,"Not enough clear space to place this invention.");return
 	var key:=_key(peer,id,slot)
+	if not runtime.fluid.nodes.is_empty():
+		var stored: Dictionary=_profile(peer).get("invention_passive_settings",{}).get(id,{}).get(str(slot),{})
+		if not stored.is_empty() and not runtime.restore_fluid_inventory(stored):
+			runtime.close();_placement_result(peer,"Could not restore the fabricated copy fluid inventory.");return
+		saved_fluid[key]=runtime.fluid_inventory()
 	var snapshot:=runtime.snapshot()
 	placed[key]={"owner":peer,"id":id,"slot":slot,"name":str(design.name),"parts":parts,"precision":design.duplicate(true),"precision_inputs":snapshot.inputs,"precision_motion":_precision_motion(snapshot),"bounds":bounds,"features":{"battery":false,"wheel":false},"controls":{"A":"hold","B":"toggle"},"drive":{"A":"manual","B":"manual"},"state":{"A":false,"B":false},"effective":{"A":false,"B":false},"pcb_voltage":{"A":0.0,"B":0.0},"pcb_error":"","pcb_inputs":[],"pcb_controls":{},"expiry":{"A":0,"B":0},"holder":{"A":0,"B":0},"position":position,"yaw":0.0,"angle":0.0,"hinge_angles":{}}
 	precision_simulators[key]=runtime
@@ -881,6 +892,19 @@ func _release_pcb(holder_key: String) -> void:
 				pending_motion[holder.key]=true
 	pcb_holders.erase(holder_key)
 
+## Save only changed consumable state, using the existing authenticated
+## host profile transaction. Never trust a client-supplied inventory.
+func _capture_fluid_settings(only_key: String="") -> void:
+	if not multiplayer.is_server():return
+	var keys: Array=[only_key] if not only_key.is_empty() else precision_simulators.keys()
+	for key in keys:
+		if not precision_simulators.has(key) or not placed.has(key) or not saved_fluid.has(key):continue
+		var current: Dictionary=precision_simulators[key].fluid_inventory()
+		if current==saved_fluid[key]:
+			pending_passives.erase(key);continue
+		var item: Dictionary=placed[key]
+		pending_passives[key]={"peer":int(item.owner),"id":str(item.id),"slot":int(item.slot),"settings":current}
+
 func checkpoint_passives() -> void:
 	if pending_passives.is_empty() or not is_instance_valid(game) or not multiplayer.is_server():return
 	var peers := {}
@@ -895,11 +919,17 @@ func checkpoint_passives() -> void:
 			updates.append({"id":entry.id,"slot":entry.slot,"settings":entry.settings})
 		var error: String=game.electronics_trade.authority.save_invention_passives(int(peer),updates)
 		if error.is_empty():
-			for key in peers[peer]:pending_passives.erase(key)
+			for key in peers[peer]:
+				if saved_fluid.has(key):saved_fluid[key]=pending_passives[key].settings.duplicate(true)
+				pending_passives.erase(key)
 		else:notice(error)
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(game) or not multiplayer.is_server():return
+	if not saved_fluid.is_empty():
+		fluid_checkpoint_clock+=delta
+		if fluid_checkpoint_clock>=5.0:
+			fluid_checkpoint_clock=0.0;_capture_fluid_settings()
 	if not pending_passives.is_empty():
 		passive_clock+=delta
 		if passive_clock>=1.0:

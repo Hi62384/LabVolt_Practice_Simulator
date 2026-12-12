@@ -337,6 +337,53 @@ func set_input(id: String,values: Dictionary) -> bool:
 		n.burn_time=.12;return true
 	return false
 
+## Compact, per-copy consumable state; never mutate the construction
+## blueprint. Amounts are moles for gas, uncompressed m³ for liquid.
+## Retain the inventory and condition, not transient piston poses.
+func inventory_state() -> Dictionary:
+	var saved: Dictionary={}
+	for id in nodes:
+		var n: Dictionary=nodes[id]
+		if n.part.type=="fluid_vent":continue
+		var p: Dictionary=n.part.parameters
+		var quantity:=float(n.quantity)
+		var temperature:=maxf(1.0,_temperature(n))
+		var initial_fuel:=float(n.initial_quantity)*float(p.fuel_fraction) if n.medium==0 else 0.0
+		var initial_oxygen:=.21*(float(n.initial_quantity)-initial_fuel) if n.medium==0 else 0.0
+		if absf(quantity-float(n.initial_quantity))<=maxf(1e-16,absf(float(n.initial_quantity))*1e-8) and absf(float(n.fuel)-initial_fuel)<1e-12 and absf(float(n.oxygen)-initial_oxygen)<1e-12 and absf(temperature-float(p.initial_temperature))<.01 and float(n.seal_health)>.999999 and float(n.burned_fuel)<1e-12 and float(n.leaked_mass)<1e-12:continue
+		saved[id]=[quantity,temperature,float(n.fuel),float(n.oxygen),float(n.seal_health),float(n.burned_fuel),float(n.leaked_mass)]
+	return {"fluid_v":1,"nodes":saved}
+
+static func valid_inventory(design: Dictionary,record: Variant) -> bool:
+	if not record is Dictionary or record.size()!=2 or record.get("fluid_v")!=1 or not record.get("nodes") is Dictionary:return false
+	var stored: Dictionary=record.nodes
+	if stored.size()>512:return false
+	var allowed: Dictionary={}
+	for part in design.get("parts",[]):
+		if part.type in TYPES and part.type!="fluid_vent":allowed[part.id]=int(part.parameters.medium)
+	for id in stored:
+		if not id is String or not allowed.has(id):return false
+		var row: Variant=stored[id]
+		if not row is Array or row.size()!=7:return false
+		for value in row:
+			if not (value is float or value is int) or not is_finite(float(value)) or float(value)<0.0:return false
+		if float(row[0])>1e9 or float(row[1])<1.0 or float(row[1])>1e7 or float(row[4])>1.0 or float(row[5])>1e9 or float(row[6])>1e9:return false
+		if allowed[id]==0:
+			if float(row[2])+float(row[3])>float(row[0])+1e-12:return false
+		elif float(row[2])!=0.0 or float(row[3])!=0.0:return false
+	return true
+
+func restore_inventory(design: Dictionary,record: Variant) -> bool:
+	if not valid_inventory(design,record):return false
+	for id in record.nodes:
+		if not nodes.has(id):return false
+		var n: Dictionary=nodes[id];var row: Array=record.nodes[id]
+		n.quantity=float(row[0]);n.temperature=float(row[1]);n.fuel=float(row[2]);n.oxygen=float(row[3])
+		n.energy=float(n.quantity)*CV*float(n.temperature) if n.medium==0 else 0.0
+		n.seal_health=float(row[4]);n.burned_fuel=float(row[5]);n.leaked_mass=float(row[6])
+	_refresh()
+	return true
+
 func input_records() -> Dictionary:
 	var result: Dictionary={}
 	for id in nodes:

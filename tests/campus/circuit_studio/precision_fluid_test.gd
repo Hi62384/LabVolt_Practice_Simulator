@@ -154,6 +154,24 @@ func run() -> void:
 		var observation: Dictionary=runtime.snapshot().measurements[pressure_source.id]
 		check(float(observation.leaked_mass)>0.0 and float(runtime.fluid.nodes[pressure_source.id].quantity)<initial_quantity,"Leak removes modeled gas inventory")
 		check(float(observation.seal_health)<1.0,"Pressure overload damages seal")
+		var depleted: Dictionary=runtime.fluid_inventory()
+		var saved_amount: float=runtime.fluid.nodes[pressure_source.id].quantity
+		var persisted_design:=fixture([pressure_source],[])
+		var settings=preload("res://scripts/electronics/component_values/invention_settings.gd")
+		var profile: Dictionary={"inventions":{"inv:fluid":persisted_design},"invention_copies":{"inv:fluid":2}}
+		check(settings.apply_updates(profile,[{"id":"inv:fluid","slot":0,"settings":depleted}]).is_empty(),"Host save transaction validates fluid inventory")
+		check(settings.valid(profile),"Saved consumable record passes inventory authority validation")
+		var json_record: Variant=JSON.parse_string(JSON.stringify(profile.invention_passive_settings["inv:fluid"]["0"]))
+		runtime.close()
+		check(runtime.configure(persisted_design).is_empty(),"Redeploy reservoir from unchanged blueprint")
+		check(runtime.restore_fluid_inventory(json_record),"Restore persisted fluid state after JSON round trip")
+		check(absf(float(runtime.fluid.nodes[pressure_source.id].quantity)-saved_amount)<1e-9,"Retrieved copy retains depleted gas")
+		var tampered: Dictionary=depleted.duplicate(true)
+		tampered.nodes[pressure_source.id][0]=-1.0
+		check(not F.valid_inventory(persisted_design,tampered),"Negative persisted fluid quantity rejected")
+		var fresh:=R.new()
+		check(fresh.configure(persisted_design).is_empty() and absf(float(fresh.fluid.nodes[pressure_source.id].quantity)-initial_quantity)<1e-9,"Another fabricated copy starts full")
+		fresh.close()
 		check(runtime.set_input(pressure_source.id,{"refill":true}),"Owner refill command accepted")
 		check(absf(float(runtime.fluid.nodes[pressure_source.id].quantity)-initial_quantity)<1e-9,"Refill restores reservoir inventory without restoring damaged seal")
 		runtime.close()

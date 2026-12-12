@@ -284,5 +284,14 @@ func snapshot() -> Dictionary:
 	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":inputs,"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections}
 	return _last_snapshot.duplicate(true)
 
+func fluid_inventory() -> Dictionary:
+	return fluid.inventory_state() if not _closed and is_instance_valid(fluid) else {}
+
+func restore_fluid_inventory(record: Variant) -> bool:
+	if _closed or not is_instance_valid(fluid):return false
+	if not fluid.restore_inventory(blueprint,record):return false
+	_last_snapshot.clear()
+	return true
+
 func probe(a: Dictionary,b: Dictionary) -> Dictionary:
 	return electrical.probe(a,b) if _has_circuit and not _closed else {"ok":false,"error":"This invention has no electrical circuit"}
