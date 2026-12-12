@@ -139,6 +139,8 @@ jobs:
           project="$RUNNER_TEMP/precision-fixture"
           export XDG_DATA_HOME="$RUNNER_TEMP/precision-editor-userdata"
           export LABVOLT_TEST_NODE="$(command -v node)"
+          timeout 60s "$PRECISION_GODOT_MONO" --headless --path "$project" --check-only --script res://scripts/electronics_solver.gd 2>&1 | tee "$RUNNER_TEMP/precision-solver-parse.log"
+          if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/precision-solver-parse.log"; then exit 1; fi
           timeout 60s "$PRECISION_GODOT_MONO" --headless --path "$project" --check-only --script res://scripts/campus/facilities/circuit_studio/precision_editor.gd 2>&1 | tee "$RUNNER_TEMP/precision-editor-parse.log"
           if grep -E 'SCRIPT ERROR:|Parse Error:|Compile Error:|ERROR:' "$RUNNER_TEMP/precision-editor-parse.log"; then exit 1; fi
           timeout 60s "$PRECISION_GODOT_MONO" --headless --path "$project" --script res://tests/campus/circuit_studio/precision_ui_smoke_test.gd 2>&1 | tee "$RUNNER_TEMP/precision-ui.log"

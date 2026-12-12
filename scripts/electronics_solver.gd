@@ -90,8 +90,8 @@ static func _component_error(part: Dictionary) -> String:
 
 func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) -> Dictionary:
 	if not is_finite(dt) or dt<0.0:return {"ok":false,"error":"Circuit timestep must be finite and non-negative."}
-	var limit:=clampi(primitive_limit,DEFAULT_PRIMITIVE_LIMIT,PRECISION_PRIMITIVE_LIMIT)
-	if parts.size()>limit:return {"ok":false,"error":"Circuit exceeds %d-device solver limit."%limit}
+	var device_limit:=clampi(primitive_limit,DEFAULT_PRIMITIVE_LIMIT,PRECISION_PRIMITIVE_LIMIT)
+	if parts.size()>device_limit:return {"ok":false,"error":"Circuit exceeds %d-device solver limit."%device_limit}
 	# A DC netlist that is exactly unchanged can reuse its previous voltages
 	# and currents. Battery inventory still advances; any topology, rating,
 	# source, damage, switch or feedback change invalidates by equality.
