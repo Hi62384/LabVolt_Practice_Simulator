@@ -1993,8 +1993,8 @@ func _simulation_inspector() -> void:
 	readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_update_readout()
 	var schema:=Electrical.input_schema(part,_definitions())
-	var record: Dictionary=last_snapshot.get("inputs",{}).get(part.id,{})
-	_input_controls(inspector,part.id,record.get("schema",schema),record)
+	var input_record: Dictionary=last_snapshot.get("inputs",{}).get(part.id,{})
+	_input_controls(inspector,part.id,input_record.get("schema",schema),input_record)
 	if str(part.get("type","")) in Mechanics.ROTARY:
 		preload("res://scripts/campus/facilities/circuit_studio/precision_input_controls.gd").rotary(inspector,part.id,_simulation_input)
 	var entry:=Electrical.entry(part,_definitions())
