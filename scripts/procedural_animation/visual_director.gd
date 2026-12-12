@@ -224,7 +224,7 @@ static func compile(source: Dictionary) -> Dictionary:
 					# moving section boundary exposes the lattice; opacity alone
 					# is not physical progression evidence in the classroom audit.
 					_animate(cover,"width",at,at+1.75,2.)
-					_animate(cover,"alpha",at,at+1.75,0.)
+					_animate(cover,"alpha",at+1.5,at+1.75,0.)
 				"demonstrate_flow":_show(index,roles.flow,at,true)
 				"transfer_energy":
 					if str(roles.get("energy","")).is_empty():return _fail("beats[%d].actions"%i,"Declare energy and charge for transfer comparison.")

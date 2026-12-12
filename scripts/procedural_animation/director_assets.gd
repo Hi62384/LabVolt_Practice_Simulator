@@ -430,9 +430,8 @@ static func ac_circuit(root: String,opt: Dictionary,at: float) -> Dictionary:
 	carriers.amplitude=.04
 	carriers.start=at
 	objects.append(carriers)
-	objects.append(label(root+"_source_label",circuit,"AC source",45,290,25,GOLD))
-	objects.append(label(root+"_load_label",circuit,"Resistor",246,290,25,INK))
-	objects.append(label(root+"_note",circuit,"Illustrative electron drift",45,316,22,MUTED))
+	objects.append(label(root+"_source_label",circuit,"AC source",45,307,25,GOLD))
+	objects.append(label(root+"_load_label",circuit,"Resistor",246,307,25,INK))
 	objects.append(value(root+"_voltage",circuit,45,352,voltage,"V",27,GOLD))
 	objects.append(value(root+"_current",circuit,220,352,current,"A",27,CYAN))
 	objects.append({"id":root+"_graph","type":"graph","parent":plot_group,"x":390.,"y":68.,"width":430.,"height":280.,"model":{"quantity":current,"argument":phase,"auto_y":true},"x_min":0.,"x_max":period,"x_label":"Cycle time (s)","y_label":"Current (A)","color":CYAN,"stroke":4.})
