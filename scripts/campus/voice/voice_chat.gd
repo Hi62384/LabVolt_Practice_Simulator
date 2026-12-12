@@ -12,6 +12,8 @@ var microphone: Node
 var packet_activity: Dictionary = {}
 var voice_hangover_until := 0
 var dropped_packets := 0
+var stale_local_packets := 0
+const MAX_LIVE_PACKET_AGE_MS:=200.0
 var talking:=false
 var last_packet:={}
 var packet_budget:={}
@@ -102,11 +104,19 @@ static func meter_fill(rms: float) -> float:
  if not is_finite(rms) or rms<=0.:return 0.
  return clampf((linear_to_db(maxf(rms,.00001))+60.)/45.,0.,1.)
 
+static func advance_meter(current: float,target: float,delta: float) -> float:
+ # The attack is immediate; only the release is smoothed.
+ return target if target>=current else move_toward(current,target,maxf(delta,0.)*6.)
+
+static func live_packet_fresh(activity: Dictionary) -> bool:
+ var age:=float(activity.get("packet_age_ms",0.))
+ return is_finite(age) and age<=MAX_LIVE_PACKET_AGE_MS
+
 func _update_mic_meter(delta: float,prefs: Dictionary) -> void:
  if not is_instance_valid(mic_meter) or not is_instance_valid(microphone):return
- var fresh: bool=talking and microphone.is_active() and int(microphone.diagnostic.get("frames_received",0))>0 and Time.get_ticks_msec()-int(microphone.diagnostic.get("last_frame_ms",-1000))<250
- var level:=meter_fill(float(microphone.diagnostic.get("rms",0.))) if fresh else 0.
- mic_meter_level=move_toward(mic_meter_level,level,delta*(12. if level>mic_meter_level else 4.)) if talking else 0.
+ var fresh: bool=talking and microphone.is_active() and microphone.has_recent_frames()
+ var level:=meter_fill(microphone.live_meter_rms()) if fresh else 0.
+ mic_meter_level=advance_meter(mic_meter_level,level,delta) if talking else 0.
  mic_meter.value=mic_meter_level
  if talking:
   badge.tooltip_text=str(microphone.diagnostic.get("reason",""))
@@ -132,6 +142,9 @@ func _on_microphone_packet(packet: PackedByteArray, activity: Dictionary) -> voi
  if not talking:return
  var prefs: Dictionary=game.client_preferences.values if game.get("client_preferences")!=null else {}
  if bool(prefs.get("microphone_muted",false)):return
+ # Do not replay seconds of old voice after a stalled frame. The NPC/STT
+ # router and explicit recording subscribers still receive every PCM packet.
+ if not live_packet_fresh(activity):stale_local_packets+=1;return
  if activity.get("speech",false):voice_hangover_until=Time.get_ticks_msec()+300
  if str(prefs.get("microphone_mode","push_to_talk"))=="voice_activation" and Time.get_ticks_msec()>voice_hangover_until:return
  var detect: bool=bool(prefs.get("teacher_mic_detection",true))

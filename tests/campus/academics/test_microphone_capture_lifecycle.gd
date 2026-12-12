@@ -120,6 +120,7 @@ func run() -> void:
  paused=true
  await process_frame
  assert(mic.can_process() and device.can_process(),"The meter source must remain active while singleplayer is paused")
+ var live_meter_peak:=0.
  for block in 25:
   var frames:=PackedVector2Array();frames.resize(1920)
   for i in frames.size():
@@ -127,6 +128,8 @@ func run() -> void:
    frames[i]=Vector2(value,value)
   generator.push_buffer(frames)
   await create_timer(.04).timeout
+  live_meter_peak=maxf(live_meter_peak,mic.live_meter_rms())
+ assert(live_meter_peak>.01,"Settings meter observes current audio independently of packet processing")
  assert(packets>10 and pcm_bytes>6400 and peak_rms>.01,"Actual capture effects must preserve microphone amplitude while settings pause gameplay")
  paused=false
  await process_frame
@@ -153,6 +156,7 @@ func run() -> void:
  generator.push_buffer(idle_frames)
  await create_timer(.05).timeout
  assert(mic.pending.is_empty() and packets==count_before,"Idle device must discard PCM without transmitting it")
+ assert(mic.live_meter_rms()==0.,"An idle ready lease must not expose microphone level")
  # Gameplay claims the ready lease before releasing the settings handoff.
  mic.subscribe("device_ready",true)
  mic.subscribe("settings_handoff",false)
