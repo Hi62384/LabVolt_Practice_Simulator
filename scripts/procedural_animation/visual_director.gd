@@ -9,7 +9,7 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
 const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
-const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator"]
+const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
 const BEAT_SECONDS:=4.
 const MAX_PANELS:=4
 
@@ -23,6 +23,7 @@ static func prompt(request: String) -> String:
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
 	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle. Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
 	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {voltage:declared name or stated number,energy?,charge?,load:resistor/led/motor,label?}; demonstrate_flow, transfer_energy, measure_between, reverse_probes. "
+	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac"].any(func(word):return word in text):result+="ac_circuit {peak_voltage:stated illustrative V, resistance:stated ohms, period:illustrative display cycle in seconds (2..8),label?}; one connected resistive AC circuit, signed voltage/current, real oscillating electron positions, and synchronized current waveform. show_waveform reveals graph beside circuit; continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
 	if ["beam","cantilever","bend","deflect","structur","balcony"].any(func(word):return word in text):result+="cantilever {material?,deflection_fraction:illustrative small tip deflection/span,label?}; operate(target,to:0..1) deforms fixed beam and moves its tip load together. "
@@ -80,6 +81,7 @@ static func _build(root: String,panel: Dictionary,beats: Array,first: int,durati
 		"cantilever":return Assets.cantilever(root,opt)
 		"wave":return Assets.wave(root,opt,float(first)*BEAT_SECONDS)
 		"oscillator":return Assets.oscillator(root,opt,float(first)*BEAT_SECONDS)
+		"ac_circuit":return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS)
 	return _fail("director.tool","Unknown tool.")
 
 static func compile(source: Dictionary) -> Dictionary:
@@ -126,6 +128,10 @@ static func compile(source: Dictionary) -> Dictionary:
 		if made.has("topology"):
 			if scene.has("topology"):return _fail("director","One connected circuit network per animation; compare values within it.")
 			scene.topology=made.topology
+		for quantity in made.get("derived",{}):
+			var definitions: Dictionary=scene.get_or_add("derived",{})
+			if definitions.has(quantity) or scene.get("parameters",{}).has(quantity):return _fail("director."+str(name),"Generated model name conflicts with a declared shared quantity: "+str(quantity))
+			definitions[quantity]=made.derived[quantity]
 		if made.has("measurements"):scene.get_or_add("measurements",[]).append_array(made.measurements)
 		if made.has("expected"):expected.append(made.expected)
 		made.root=root;recipes[name]=made;records[name]={"id":root,"body_id":made.main}
@@ -143,6 +149,9 @@ static func compile(source: Dictionary) -> Dictionary:
 		_show(index,str(roles.get("probes","")),0.,false)
 		_show(index,str(roles.get("reverse","")),0.,false)
 		_show(index,str(roles.get("energy","")),0.,false)
+		if "show_waveform" in operations:
+			_show(index,str(roles.get("waveform","")),0.,false)
+			index[roles.circuit].x=220.
 	var sweeps: Dictionary={};var reversed: Dictionary={};var motion_state: Dictionary={};var action_receipts: Array=[]
 	for i in beats.size():
 		var beat: Dictionary=beats[i];var at:=float(i)*BEAT_SECONDS
@@ -221,12 +230,46 @@ static func compile(source: Dictionary) -> Dictionary:
 					if str(roles.get("energy","")).is_empty():return _fail("beats[%d].actions"%i,"Declare energy and charge for transfer comparison.")
 					_show(index,roles.energy,at,true);_show(index,roles.probes,at,false)
 					_show(index,roles.flow,at,true)
+				"show_waveform":
+					# Make space before revealing the calibrated plot. This is
+					# framing, not evidence of physical oscillation.
+					_animate(index[roles.circuit],"x",at,at+.65,0.)
+					_show(index,roles.waveform,at+.65,true)
 				"measure_between":
 					_show(index,roles.energy,at,false);_show(index,roles.probes,at,true)
 				"reverse_probes":
 					_show(index,roles.probes,at,true);_show(index,roles.energy,at,false)
-					var state: bool=not bool(reversed.get(name,false));reversed[name]=state
-					_show(index,roles.forward,at,not state);_show(index,roles.reverse,at,state)
+					var old_state: bool=bool(reversed.get(name,false))
+					var state: bool=not old_state;reversed[name]=state
+					var source_group: String=roles.reverse if old_state else roles.forward
+					var destination_group: String=roles.forward if old_state else roles.reverse
+					var finish: float=at+2.
+					_show(index,source_group,at,true);_show(index,destination_group,at,false)
+					_show(index,roles.reading,at,false)
+					# Move the actual tips away from the terminals, exchange
+					# positions and reconnect. The wires' first endpoints and
+					# colored tips share identical morph timing.
+					for probe in [["red","a",94.],["blue","b",74.]]:
+						var wire: Dictionary=index[source_group+"_"+str(probe[0])]
+						var tip: Dictionary=index[source_group+"_"+str(probe[1])]
+						var original: Array=wire.points.duplicate(true)
+						var target: Array=index[destination_group+"_"+str(probe[0])].points.duplicate(true)
+						var withdrawn: Array=original.duplicate(true)
+						withdrawn[0][0]=float(probe[2])
+						var crossed: Array=target.duplicate(true)
+						crossed[0][0]=float(probe[2])
+						var keys: Array=wire.get_or_add("tracks",{}).get_or_add("points",[])
+						if keys.size()>18:return _fail("beats[%d].reverse_probes"%i,"Split repeated probe exchanges into separate demonstrations.")
+						if keys.is_empty() and at>0.:keys.append([0.,original])
+						for frame in [[at,original],[at+.5,withdrawn],[at+1.5,crossed],[finish,target],[finish+.002,original]]:
+							if not keys.is_empty() and is_equal_approx(float(keys[-1][0]),float(frame[0])):keys[-1]=frame
+							else:keys.append(frame)
+						_animate(tip,"x",at,at+.5,float(probe[2]))
+						_animate(tip,"y",at+.5,at+1.5,float(target[0][1]))
+						_animate(tip,"x",at+1.5,finish,135.)
+						_animate(tip,"y",finish,finish+.002,float(original[0][1]))
+					_show(index,source_group,finish,false);_show(index,destination_group,finish,true)
+					_show(index,roles.reading,finish,true)
 					var reading: Dictionary=index[roles.reading]
 					# A single polarity state also controls the measured value.
 					var polarity: String=recipe.root+"_polarity"
@@ -237,7 +280,7 @@ static func compile(source: Dictionary) -> Dictionary:
 					else:polarity=recipe.polarity_name
 					var previous: String=str(model_values.get(polarity,{}).get("expression","1.0"))
 					# Use a numeric step, not arithmetic on a Boolean Variant.
-					var step: String="clampf((t-"+str(at-.002)+")/0.002,0.0,1.0)"
+					var step: String="clampf((t-"+str(finish-.002)+")/0.002,0.0,1.0)"
 					var delta: float=-2. if state else 2.
 					model_values[polarity]={"expression":"clampf("+previous+"+("+str(delta)+")*"+step+",-1.0,1.0)","min":-1,"max":1}
 					reading.bindings.value="("+recipe.voltage+")*"+polarity
@@ -313,21 +356,29 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 			for item: Dictionary in player.ordered:
 				if item.type in ["group","camera","text","value","equation","table"] or not player.visible_at_time(item) or float(player.object_pose(item).alpha)<.15:continue
 				var pose: Dictionary=player.object_pose(item,false)
-				var state: Array=[pose.transform,player.property(item,"progress"),float(pose.alpha),player.property(item,"width"),player.property(item,"height")]
-				if item.type=="path" and item.get("tracks",{}).has("points"):state.append(player.path_geometry(item.id,false).points)
+				var state: Array=[pose.transform,player.property(item,"progress"),player.property(item,"width"),player.property(item,"height")]
+				if item.type=="path" and (item.has("connection") or item.get("tracks",{}).has("points")):state.append(player.path_geometry(item.id,false).points)
+				if item.type=="component":state.append(player.property(item,"polarity"))
 				if item.type=="particles":state.append(player.particle_samples(item))
 				elif item.type=="spatial":
 					var spatial: Script=load("res://scripts/procedural_animation/spatial_document.gd")
 					state.append(spatial.world_states(player.compiled.spatial_scenes[item.id],player.inputs,player.clock))
-				elif item.type=="graph":state.append(player.graph_cursor(item))
+				elif item.type=="graph":
+					var cursor: Vector2=player.graph_cursor(item)
+					if cursor.is_finite():state.append(cursor)
+					if item.has("function"):
+						for fraction2 in [0.,.25,.5,.75,1.]:
+							var point: Vector2=player.sample_point(item.id,lerpf(player.property(item,"x_min"),player.property(item,"x_max"),float(fraction2)))
+							if point.is_finite():state.append(point)
 				snapshot[item.id]=state
 				if item.type not in ["line","arrow","path","arc"]:count+=1
 			geometry_count=maxi(geometry_count,count)
 			if not before.is_empty():
+				# Appearance/disappearance, opacity and presentation framing
+				# alone are staging, not physical motion. Compare actual
+				# geometry while the same object remains visible.
 				for id in snapshot:
-					if not before.has(id) or before[id]!=snapshot[id]:changed[id]=true
-				for id in before:
-					if not snapshot.has(id):changed[id]=true
+					if before.has(id) and before[id]!=snapshot[id]:changed[id]=true
 			for name in active[i]:
 				for bound in model_checks.get(name,[]):
 					var v: float=Formula.value(bound.program,player.inputs,NAN)
@@ -350,7 +401,7 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 					layout_seen[key]=true;issues.append(issue.duplicate(true))
 			before=snapshot
 		var intent: String=str(beats[i].get("intent","inspect"))
-		var moving_required: bool=intent in ["process","continuous","transform"] and not beats[i].get("actions",[]).any(func(action):return action is Dictionary and action.get("op") in ["measure_between","reverse_probes"])
+		var moving_required: bool=intent in ["process","continuous","transform"] and not beats[i].get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="measure_between")
 		if geometry_count<2 and not active[i].any(func(name):return recipes[name].features.has("native_spatial_assembly") or recipes[name].features.has("shared_model_graph")):issues.append({"beat":i+1,"code":"insufficient_visual_structure","message":"Beat %d has no recognizable multi-part visual subject."%(i+1)})
 		if moving_required and changed.is_empty():issues.append({"beat":i+1,"code":"missing_physical_motion","message":"Beat %d describes a process but no visible physical state changes."%(i+1)})
 		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"panels":active[i]})

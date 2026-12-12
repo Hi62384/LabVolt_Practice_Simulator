@@ -389,3 +389,51 @@ static func oscillator(root: String,opt: Dictionary,at: float) -> Dictionary:
 	objects.append(label(root+"_fixed",root,"Fixed support",43,315,24))
 	objects.append(label(root+"_note",root,"Illustrative harmonic motion",447,337,24,MUTED))
 	return {"ok":true,"objects":objects,"main":root+"_mass","roles":{},"features":["fixed_support","deforming_spring","coupled_mass","harmonic_motion"],"operations":[]}
+
+## Reference-class AC lesson from compact parameters, not copied narration.
+## The source terminal polarity, current graph and both readouts use a
+## single phase/voltage/current model; electron displacement is its
+## opposite-direction integral up to an illustrative display factor.
+static func ac_circuit(root: String,opt: Dictionary,at: float) -> Dictionary:
+	if not _known(opt,["peak_voltage","resistance","period","label"]) or not _number(opt.get("peak_voltage"),.1,240.) or not _number(opt.get("resistance"),1.,10000.) or not _number(opt.get("period",8.),2.,8.):return _fail("Resistive AC needs stated positive peak voltage and resistance, plus a 2–8 second display cycle.")
+	var title: String=str(opt.get("label","Resistive AC circuit"))
+	if not _short(title,44):return _fail("Use a short AC circuit label.")
+	var period: float=float(opt.get("period",8.))
+	var peak: float=float(opt.peak_voltage)
+	var resistance: float=float(opt.resistance)
+	var phase:=root+"_ac_phase"
+	var voltage:=root+"_ac_v"
+	var current:=root+"_ac_i"
+	var definitions: Dictionary={}
+	definitions[phase]={"expression":"fmod(maxf(0,t-"+str(at)+"),"+str(period)+")","unit":"s","meaning":"Illustrative cycle time"}
+	definitions[voltage]={"expression":str(peak)+"*cos(tau*"+phase+"/"+str(period)+")","unit":"V"}
+	definitions[current]={"expression":voltage+"/"+str(resistance),"unit":"A"}
+	var circuit:=root+"_circuit"
+	var plot_group:=root+"_waveform"
+	var source:=root+"_source"
+	var load:=root+"_load"
+	var objects: Array=[label(root+"_title",root,title,42,43,32),group(circuit,root),group(plot_group,root)]
+	objects[1].presentation_group=true
+	objects.append({"id":source,"type":"component","symbol":"ac_source","parent":circuit,"x":98.,"y":178.,"width":122.,"height":64.,"rotation":90.,"pivot":[61.,32.],"color":GOLD,"stroke":4.,"layer":8,"bindings":{"polarity":voltage+"/"+str(peak)}})
+	objects.append({"id":load,"type":"component","symbol":"resistor","parent":circuit,"x":300.,"y":178.,"width":122.,"height":64.,"rotation":90.,"pivot":[61.,32.],"color":INK,"stroke":4.,"layer":8})
+	var wires: Array=[]
+	for j in 2:
+		var id:=root+"_wire"+str(j)
+		var terminal: String="terminal_a" if j==0 else "terminal_b"
+		wires.append(id)
+		objects.append({"id":id,"type":"path","parent":circuit,"connection":{"from":{"object":source,"socket":terminal},"to":{"object":load,"socket":terminal},"route":"straight"},"color":"9cbacb","stroke":5.,"layer":2})
+	var path:=root+"_loop"
+	objects.append(route(path,circuit,[[98,117],[300,117],[300,239],[98,239]],"a6c9d800",1.,true))
+	var flow:=root+"_electrons"
+	var carriers:=particles(flow,circuit,path,10,-1./period,"electron",CYAN)
+	carriers.motion="oscillate"
+	carriers.amplitude=.04
+	carriers.start=at
+	objects.append(carriers)
+	objects.append(label(root+"_source_label",circuit,"AC source",45,290,25,GOLD))
+	objects.append(label(root+"_load_label",circuit,"Resistor",246,290,25,INK))
+	objects.append(label(root+"_note",circuit,"Illustrative electron drift",45,316,22,MUTED))
+	objects.append(value(root+"_voltage",circuit,45,352,voltage,"V",27,GOLD))
+	objects.append(value(root+"_current",circuit,220,352,current,"A",27,CYAN))
+	objects.append({"id":root+"_graph","type":"graph","parent":plot_group,"x":390.,"y":68.,"width":430.,"height":280.,"model":{"quantity":current,"argument":phase,"auto_y":true},"x_min":0.,"x_max":period,"x_label":"Cycle time (s)","y_label":"Current (A)","color":CYAN,"stroke":4.})
+	return {"ok":true,"objects":objects,"main":source,"roles":{"waveform":plot_group,"circuit":circuit},"features":["connected_ac_circuit","alternating_terminal_polarity","oscillating_electrons","shared_voltage_current","synchronized_graph_cursor","staged_waveform"],"operations":["show_waveform"],"derived":definitions,"topology":{"closed":true,"components":[source,load],"connections":wires}}

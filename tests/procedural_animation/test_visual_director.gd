@@ -92,7 +92,10 @@ func test_circuit() -> void:
 	var player:=Player.new();check(player.load_scene(scene),"Circuit runtime loads")
 	player.seek(13.)
 	check(absf(player.property(player.objects.d1_reading,"value")-3.)<.001,"Positive reading matches declared energy per charge: "+str(player.derived_values)+" / "+str(player.numeric_errors))
-	player.seek(17.)
+	player.seek(16.8)
+	check(player.property(player.objects.d1_reading,"alpha")<.1,"Disconnected moving probes do not show a false voltage")
+	check(player.property(player.objects.d1_forward_a,"x")<100.,"Probe tip actually withdraws from the terminal")
+	player.seek(18.5)
 	check(absf(player.property(player.objects.d1_reading,"value")+3.)<.001,"Reversing actual probes changes the sign: "+str(player.derived_values)+" / "+str(player.numeric_errors))
 	check(float(player.object_pose(player.objects.d1_reverse).alpha)>.9 and float(player.object_pose(player.objects.d1_forward).alpha)<.1,"Probe geometry switches with measurement polarity")
 	player.seek(13.)
@@ -140,6 +143,49 @@ func test_comparison_and_structure() -> void:
 		check(absf(player.path_geometry("d1_beam",false).points[-1].y-158.)<.01,"Beam returns to its original shape")
 		check(built.receipt.director_quality.ok,"Actual deformation satisfies motion audit")
 
+
+
+func test_ac_and_probe_motion() -> void:
+	var source:=fixture("AC source and synchronized waveform",[{"id":"ac","tool":"ac_circuit","options":{"peak_voltage":12,"resistance":12,"period":8}}],[{"say":"The source drives alternating current around the closed resistive circuit.","focus":["ac"],"intent":"continuous"},{"say":"The current waveform changes in phase with the reversing source polarity.","focus":["ac"],"intent":"continuous","actions":[{"op":"show_waveform","target":"ac"}]},{"say":"The same electrons move back and forth rather than traveling continually around the loop.","focus":["ac"],"intent":"continuous"}])
+	var built:=admit(source)
+	if not built.is_empty():
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"AC shared circuit and waveform load")
+		check(built.slide.elements[0].scene.topology.closed,"AC circuit has a real closed terminal topology")
+		player.seek(.5)
+		check(player.property(player.objects.d1_waveform,"alpha")<.1,"Waveform initially hidden")
+		player.seek(5.)
+		check(player.property(player.objects.d1_waveform,"alpha")>.9 and absf(player.property(player.objects.d1_circuit,"x"))<.01,"The entire circuit moves aside before the waveform appears")
+		for at in [0.,2.,4.,6.,8.,10.,4.]:
+			player.seek(float(at))
+			var expected: float=cos(TAU*float(at)/8.)
+			check(absf(player.property(player.objects.d1_source,"polarity")-expected)<.0001,"Source polarity follows voltage")
+			check(absf(player.property(player.objects.d1_current,"value")-expected)<.0001,"Current follows independently calculated V/R")
+			check(absf(player.property(player.objects.d1_voltage,"value")-12.*expected)<.0001,"Voltage readout follows the same phase")
+			var cursor:=player.graph_cursor(player.objects.d1_graph)
+			check(cursor.is_finite() and absf(cursor.x-fmod(float(at),8.))<.0001 and absf(cursor.y-expected)<.0001,"Graph cursor agrees with circuit phase and current")
+		player.seek(0.)
+		var initial: Vector2=player.particle_samples(player.objects.d1_electrons)[0].position
+		player.seek(2.)
+		var left: Vector2=player.particle_samples(player.objects.d1_electrons)[0].position
+		player.seek(6.)
+		var right: Vector2=player.particle_samples(player.objects.d1_electrons)[0].position
+		player.seek(8.)
+		check(left.x<initial.x and right.x>initial.x,"Electron drift reverses about the same equilibrium location")
+		check(initial.distance_to(player.particle_samples(player.objects.d1_electrons)[0].position)<.001,"Same electron returns after a full cycle")
+		check(built.receipt.director_quality.ok,"AC reference-class scene passes physical progression checks")
+	var probe_source:=fixture("Exchange measurement probes",[{"id":"circuit","tool":"series_circuit","options":{"voltage":3}}],[{"say":"The connected probes first indicate the positive voltage.","focus":["circuit"],"intent":"inspect","actions":[{"op":"measure_between","target":"circuit"}]},{"say":"Withdraw the probes, exchange them and reconnect to reverse the measurement.","focus":["circuit"],"intent":"transform","actions":[{"op":"reverse_probes","target":"circuit"}]},{"say":"Now show the illustrative charge packets moving around the loop.","focus":["circuit"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"circuit"}]}])
+	built=admit(probe_source)
+	if not built.is_empty():
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Probe exchange without unrelated particle motion loads")
+		player.seek(4.9)
+		check(player.property(player.objects.d1_flow,"alpha")<.1,"Charge flow remains hidden during independent probe-motion test")
+		var points: PackedVector2Array=player.path_geometry("d1_forward_red",false).points
+		var tip: Dictionary=player.objects.d1_forward_a
+		check(points[0].distance_to(Vector2(player.property(tip,"x"),player.property(tip,"y")))<.01,"Moving lead remains attached to its moving probe tip")
+		check(player.property(player.objects.d1_reading,"alpha")<.1,"Meter does not report a connected reading during exchange")
+		player.seek(6.5)
+		check(absf(player.property(player.objects.d1_reading,"value")+3.)<.001 and player.property(player.objects.d1_reading,"alpha")>.9,"Reading returns with reversed sign when probes reconnect")
+		check(built.receipt.director_quality.ok and built.receipt.director_quality.beats[1].changing_objects>0,"Probe exchange is real motion even without visible charge particles")
 
 func test_waves_and_oscillators() -> void:
 	for mode in ["transverse","longitudinal"]:
@@ -224,18 +270,29 @@ func native_frames() -> void:
 		var canvas:=Canvas.new();canvas.size=Vector2(960,520);canvas.show_progress=false;viewport.add_child(canvas)
 		for k in built.slide.beats.size():
 			var window: Array=built.slide.beats[k].animation_windows.visual
-			player.seek(lerpf(float(window[0]),float(window[1]),.5));player.playing=false
-			canvas.show_checkpoint("visual_director",player.snapshot())
-			for tick in 3:await process_frame
-			await RenderingServer.frame_post_draw
-			var image:=viewport.get_texture().get_image()
-			check(not image.is_empty(),"Native director produces actual pixels")
-			if not image.is_empty():check(image.save_png(path.path_join("director_%02d_beat_%02d.png"%[i+1,k+1]))==OK,"Director frame saved")
+			var first_pixels:=PackedByteArray()
+			var changed_pixels:=false
+			var sample_index:=0
+			for fraction in [.15,.5,.85]:
+				player.seek(lerpf(float(window[0]),float(window[1]),float(fraction)));player.playing=false
+				canvas.show_checkpoint("visual_director",player.snapshot())
+				for tick in 3:await process_frame
+				await RenderingServer.frame_post_draw
+				var image:=viewport.get_texture().get_image()
+				check(not image.is_empty(),"Native director produces actual pixels")
+				if not image.is_empty():
+					var pixels:=image.get_data()
+					if first_pixels.is_empty():first_pixels=pixels
+					elif pixels!=first_pixels:changed_pixels=true
+					var suffix: String="" if sample_index==1 else "_sample"+str(sample_index+1)
+					check(image.save_png(path.path_join("director_%02d_beat_%02d%s.png"%[i+1,k+1,suffix]))==OK,"Director frame saved")
+				sample_index+=1
+			if built.slide.beats[k].intent in ["process","continuous","transform"]:check(changed_pixels,"Native process frames change across the narrated beat")
 		viewport.queue_free();await process_frame
 
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
-	test_material();test_flow();test_circuit();test_mechanisms();test_comparison_and_structure();test_waves_and_oscillators();test_generalization()
+	test_material();test_flow();test_circuit();test_mechanisms();test_comparison_and_structure();test_waves_and_oscillators();test_ac_and_probe_motion();test_generalization()
 	await native_frames()
 	print("VISUAL_DIRECTOR "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)
