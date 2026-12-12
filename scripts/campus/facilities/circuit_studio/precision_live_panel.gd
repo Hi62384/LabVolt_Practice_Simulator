@@ -133,6 +133,8 @@ func _refresh() -> void:
 		for field in ["voltage","current","power","rpm","torque","available_torque","transmitted_torque","mechanical_input_power","mechanical_output_power","mesh_loss_power","friction_loss_power","train_loss_power","angle_degrees","displacement","force","magnetic_force","external_field","stress_pa","strain","deflection","fluid_pressure","fluid_temperature","fluid_flow","fuel_mass","fluid_force","link_force"]:
 			if reading.has(field):text+="%s: %s\n"%[field.capitalize(),Units.quantity(float(reading[field]),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","available_torque":"N·m","transmitted_torque":"N·m","mechanical_input_power":"W","mechanical_output_power":"W","mesh_loss_power":"W","friction_loss_power":"W","train_loss_power":"W","fluid_pressure":"Pa","fluid_temperature":"K","fluid_flow":"m³/s","fuel_mass":"kg","fluid_force":"N","link_force":"N","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T","stress_pa":"Pa","strain":"","deflection":"m"}[field])]
 		if reading.get("stalled",false):text+="Drive stalled\n"
+		if reading.has("flex_drive_status"):text+="Flexible drive: "+str(reading.flex_drive_status)+"\n"
+		if reading.get("link_broken",false):text+="Flexible link failed\n"
 		if reading.has("path_efficiency"):text+="Path efficiency: %.1f%%\n"%(float(reading.path_efficiency)*100.0)
 	for warning in state.get("warnings",[]):text+="\n"+str(warning)
 	measurements.text=text

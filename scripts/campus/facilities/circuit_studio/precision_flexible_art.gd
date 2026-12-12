@@ -42,7 +42,7 @@ static func path(a: Dictionary,b: Dictionary,kind: String) -> Array[Vector3]:
 		var cap:=cb+cylinder_basis.y*(float(b.parameters.length)*.5+float(b.get("actuator_displacement",initial)))
 		return [pin,cap]
 	if kind not in ["belt","chain"]:return [ca,cb]
-	var ra:=float(a.parameters.radius);var rb:=float(b.parameters.radius)
+	var ra:=float(a.parameters.radius)*(.84 if kind=="belt" else 1.0);var rb:=float(b.parameters.radius)*(.84 if kind=="belt" else 1.0)
 	if distance<=ra+rb:return []
 	var direction:=displacement.normalized()
 	var side:=axis.cross(direction).normalized()
@@ -74,7 +74,8 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		if kind not in ["belt","chain","rope","spring","damper","fluid","fuel_feed","turbine_out","crank","intake_cam","exhaust_cam","fuel_cam","spark"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
 		var id:=kind+":"+str(joint.a)+":"+str(joint.b)
 		var reading: Dictionary=measurements.get(joint.a,{}).get("link_states",{}).get(id,{})
-		if reading.get("broken",false):continue
+		var drive: Dictionary=measurements.get(joint.a,{}).get("drive_states",{}).get(id,{})
+		if reading.get("broken",false) or drive.get("broken",false):continue
 		var points:=path(lookup[joint.a],lookup[joint.b],kind)
 		if kind=="rope" and guides.has(joint.a):
 			var route:=RopeRoute.solve(_v(lookup[joint.a].position),_v(lookup[joint.b].position),guides[joint.a],reading.get("signs",[]))
@@ -105,7 +106,14 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 			var direction:=delta/length
 			var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
 			var radius: float=.0015 if kind=="chain" else .002
-			item.transform=Transform3D(Basis(right*radius,direction*length,right.cross(direction)*radius),(points[i]+points[i+1])*.5)
+			if kind=="belt":
+				var pulley_axis:=Basis.from_euler(_v(lookup[joint.a].rotation)*PI/180.0).y
+				right=direction.cross(pulley_axis).normalized()
+				var width:=minf(float(lookup[joint.a].parameters.length),float(lookup[joint.b].parameters.length))*.6
+				item.transform=Transform3D(Basis(right*.0015,direction*length,right.cross(direction)*width*.5),(points[i]+points[i+1])*.5)
+				var material:=item.material_override as StandardMaterial3D
+				material.albedo_color=Color("835d32") if drive.get("status","")=="slipping" else Color("2c3134")
+			else:item.transform=Transform3D(Basis(right*radius,direction*length,right.cross(direction)*radius),(points[i]+points[i+1])*.5)
 	for id in holders.keys():
 		if retained.has(id):continue
 		var holder: Node3D=holders[id]

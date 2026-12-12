@@ -2073,6 +2073,11 @@ func _update_readout() -> void:
 	if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
 	if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
 	if values.get("link_broken",false):lines.append("⚠ Flexible link failed under load or lost its guide")
+	if values.has("flex_drive_status"):
+		lines.append("Drive condition: "+str(values.flex_drive_status))
+		lines.append("Traction force: "+_quantity(float(values.flex_drive_force),"N")+" / "+_quantity(float(values.flex_drive_limit),"N"))
+		lines.append("Belt slip speed: "+_quantity(float(values.slip_speed),"m/s"))
+		lines.append("Sliding loss: "+_quantity(float(values.slip_loss_power),"W"))
 	if str(part.get("type","")) in Mechanics.ROTARY:
 		if values.has("available_torque"):
 			lines.append("Estimated available torque: "+_quantity(absf(float(values.available_torque)),"N·m"))

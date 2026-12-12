@@ -54,9 +54,31 @@ func _run() -> void:
 	for step in 100:drive.advance(.001,{})
 	_check(absf(drive.angular_velocity(pulley_a.id))>.001 and absf(drive.angular_velocity(pulley_b.id)*2.0-drive.angular_velocity(pulley_a.id))<.0001,"Belt transmits same-direction speed and 2:1 ratio")
 	drive.release_native()
+	var weak_belt_a:=pulley_a.duplicate(true);var weak_belt_b:=pulley_b.duplicate(true)
+	weak_belt_a.parameters.drive_force_limit=.1;weak_belt_b.parameters.drive_force_limit=.1
+	weak_belt_b.parameters.load_torque=.1
+	_check(drive.configure(_design([weak_belt_a,weak_belt_b],[belt])).is_empty(),"Limited traction belt configures")
+	drive.apply_input(pulley_a.id,{"torque":.05})
+	for step in 100:drive.advance(.001,{})
+	var slipping: Dictionary=drive.snapshot().parts[pulley_a.id]
+	_check(slipping.flex_drive_status=="slipping" and absf(drive.angular_velocity(pulley_a.id))>absf(drive.angular_velocity(pulley_b.id))*2.0+.001,"Overload releases rigid belt constraint and allows slip")
+	_check(float(slipping.slip_loss_power)>=0.0 and float(slipping.flex_drive_force)<=.100001,"Slipping traction is bounded and dissipative")
+	drive.update_spatial_parts(drive.posed_parts())
+	_check(drive.snapshot().parts[pulley_a.id].flex_drive_status=="slipping","Spatial recompile does not silently reengage slipping belt")
+	drive.release_native()
 	var sprocket_a:=_part("sprocket",Vector3(0,.2,0),{"teeth":20,"radius":.03})
 	var sprocket_b:=_part("sprocket",Vector3(.25,.2,0),{"teeth":40,"radius":.03*sin(PI/20.0)/sin(PI/40.0)})
 	_check(absf(float(M.flexible_drive(sprocket_a,sprocket_b,"chain").get("ratio",0.0))-.5)<.00001,"Compatible chain pitch enforces tooth ratio")
+	var weak_chain_a:=sprocket_a.duplicate(true);var weak_chain_b:=sprocket_b.duplicate(true)
+	weak_chain_a.parameters.drive_force_limit=.1;weak_chain_b.parameters.drive_force_limit=.1;weak_chain_b.parameters.load_torque=.1
+	var chain: Dictionary={"a":weak_chain_a.id,"b":weak_chain_b.id,"kind":"chain"}
+	_check(drive.configure(_design([weak_chain_a,weak_chain_b],[chain])).is_empty(),"Breakable chain configures")
+	drive.apply_input(weak_chain_a.id,{"torque":.05})
+	for step in 100:drive.advance(.001,{})
+	_check(drive.snapshot().parts[weak_chain_a.id].flex_drive_status=="broken","Chain breaks rather than permitting belt-style slip")
+	drive.update_spatial_parts(drive.posed_parts())
+	_check(drive.snapshot().parts[weak_chain_a.id].flex_drive_status=="broken" and not drive.edges.any(func(edge):return edge.kind=="chain"),"Broken chain stays disengaged after spatial recompile")
+	drive.release_native()
 	sprocket_b.parameters.radius=.04
 	_check(M.flexible_drive(sprocket_a,sprocket_b,"chain").is_empty(),"Incompatible chain pitch rejected")
 	var materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")

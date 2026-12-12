@@ -76,8 +76,8 @@ static func defaults(kind: String) -> Dictionary:
 		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
 		"attachment_hook":p={"radius":.007,"length":.014,"bore":.004,"link_length":0.0,"spring":250.0,"damping":2.0,"max_force":150.0,"break_force":250.0}
 		"crankshaft":p.merge({"radius":.02,"length":.018,"bore":.004,"crank_throw":.009,"rod_length":.05,"crank_phase":0.0},true)
-		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95},true)
-		"sprocket":p.merge({"radius":.035,"length":.014,"bore":.006,"teeth":20,"efficiency":.97},true)
+		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95,"drive_force_limit":500.0,"slip_damping":30.0},true)
+		"sprocket":p.merge({"radius":.035,"length":.014,"bore":.006,"teeth":20,"efficiency":.97,"drive_force_limit":500.0},true)
 		"hinge":p.merge({"length":0.08,"radius":0.008,"bore":0.0,"limited":false,"min_angle":-180.0,"max_angle":180.0},true)
 		"shaft":p.merge({"length":0.1,"radius":0.005,"bore":0.0},true)
 		"bearing":p={"length":0.02,"radius":0.016,"bore":0.006,"friction":0.00001,"damping":0.00002}
@@ -215,6 +215,8 @@ static func schema(part: Dictionary) -> Array:
 		"fuel_fraction":["Initial fuel vapor mole fraction",0.0,.1,.001,""],
 		"opening":["Initial valve / pump opening",0.0,1.0,.01,""],
 		"pump_head":["Pump pressure head",0.0,10000000.0,1000.0,"Pa"],
+		"drive_force_limit":["Belt traction / chain tensile limit",.01,100000.0,.1,"N"],
+		"slip_damping":["Sliding belt traction coefficient",.01,10000.0,.1,"N·s/m"],
 		"break_force":["Flexible link breaking force",.01,100000.0,.1,"N"],
 		"link_length":["Link rest length (0 = initial distance)",0.0,20.0,.001,"m"],
 		"width":["Width",0.0001,10.0,0.001,"m"],"depth":["Depth",0.0001,10.0,0.001,"m"],
@@ -264,7 +266,7 @@ static func part_error(part: Dictionary) -> String:
 	var expected:=defaults(kind)
 	var p: Dictionary=part.parameters
 	# Newly introduced ratings have defaults for existing saved components.
-	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature","break_force"]
+	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature","break_force","drive_force_limit","slip_damping"]
 	for key in expected:
 		if not p.has(key) and key not in optional:return "Unknown or missing functional parameter"
 	for key in p:
@@ -949,6 +951,9 @@ var _manual_torque: Dictionary={}
 var external_torques: Dictionary={}
 var fluid_forces: Dictionary={}
 var fluid_drive_torques: Dictionary={}
+var _flex_links: Dictionary={}
+var _flex_torques: Dictionary={}
+var _flex_clock:=0.0
 var _cranks: Dictionary={}
 var _crank_torques: Dictionary={}
 var fluid_stiffness: Dictionary={}
@@ -981,7 +986,7 @@ func _notification(what: int) -> void:
 func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
-	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_drive_torques.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear()
+	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_drive_torques.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear();_flex_links.clear();_flex_torques.clear();_flex_clock=0.0
 	time=0.0
 	paused=false
 	_kernel_ready=false
@@ -1006,6 +1011,14 @@ func configure(design: Dictionary) -> String:
 	var compiled:=connections(design.parts,design.get("joints",[]))
 	edges=compiled.edges
 	diagnostics=compiled.diagnostics
+	for edge in edges:
+		if edge.kind not in ["belt","chain"]:continue
+		var a: Dictionary=parts[edge.a];var b: Dictionary=parts[edge.b]
+		var ra:=float(a.parameters.radius)*(.84 if edge.kind=="belt" else 1.0)
+		var rb:=ra/absf(float(edge.ratio))
+		var limit:=minf(float(a.parameters.get("drive_force_limit",500.0)),float(b.parameters.get("drive_force_limit",500.0)))
+		var damping:=minf(float(a.parameters.get("slip_damping",30.0)),float(b.parameters.get("slip_damping",30.0)))
+		_flex_links[_flex_key(edge)]={"edge":edge.duplicate(true),"a":edge.a,"b":edge.b,"kind":edge.kind,"ra":ra,"rb":rb,"sign":signf(float(edge.ratio)),"limit":limit,"damping":damping,"status":"engaged","available":true,"tension":0.0,"slip":0.0,"loss":0.0,"settled":0.0}
 	for joint in design.get("joints",[]):
 		if joint.kind=="crank":_cranks[joint.b]=joint.a
 		match str(joint.kind):
@@ -1075,7 +1088,7 @@ func _step_fast(dt: float,signals: Dictionary) -> void:
 		_fast_input[offset]=float(electrical.get("current",0.0))
 		_fast_input[offset+1]=float(electrical.get("voltage",0.0))
 		_fast_input[offset+2]=deg_to_rad(float(electrical.target_angle)) if electrical.has("target_angle") and electrical.get("signal_valid",true) else NAN
-		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0)))
+		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0))+float(_flex_torques.get(id,0.0)))
 		_fast_input[offset+4]=_magnetic_constant(id) if _magnetic.has(id) else 0.0
 	_fast_output=_kernel.call("Advance",_fast_input,dt)
 	_state_dirty=true
@@ -1337,9 +1350,65 @@ func advance(delta: float,electrical_by_id: Dictionary={}) -> void:
 	var remaining:=minf(delta,0.1)
 	while remaining>1e-10:
 		var dt:=minf(remaining,MAX_STEP)
+		_prepare_flexible_drives(dt)
 		_step_once(dt,electrical_by_id)
+		_update_flexible_drives(dt)
 		time+=dt
 		remaining-=dt
+
+static func _flex_key(edge: Dictionary) -> String:
+	return str(edge.kind)+":"+str(edge.a)+":"+str(edge.b)
+
+## A slipping belt is no longer an ideal angular constraint. Its bounded
+## tangential traction works against relative rim velocity, so it transfers
+## torque while dissipating, rather than creating, mechanical energy.
+func _prepare_flexible_drives(dt: float) -> void:
+	if _flex_links.is_empty():return
+	_flex_torques.clear()
+	for link in _flex_links.values():
+		if link.status!="slipping" or not link.available:continue
+		var a: String=link.a;var b: String=link.b
+		var ra:=float(link.ra);var rb:=float(link.rb);var direction:=float(link.sign)
+		var slip:=angular_velocity(a)*ra-angular_velocity(b)*rb*direction
+		var compliance:=ra*ra*inverse_inertia(a)+rb*rb*inverse_inertia(b)
+		var damping:=float(link.damping)
+		var force:=clampf(slip*damping/(1.0+dt*damping*compliance),-float(link.limit),float(link.limit))
+		link.tension=absf(force);link.slip=slip;link.loss=maxf(0.0,force*slip)
+		_flex_torques[a]=float(_flex_torques.get(a,0.0))-force*ra
+		_flex_torques[b]=float(_flex_torques.get(b,0.0))+force*rb*direction
+
+func _update_flexible_drives(dt: float) -> void:
+	if _flex_links.is_empty():return
+	_flex_clock+=dt
+	if _flex_clock<.01:return
+	var elapsed:=_flex_clock;_flex_clock=0.0
+	_sync_fast_states()
+	var report:=TransmissionReport.observe(groups,_states,parts)
+	var changed:=false
+	for key in _flex_links:
+		var link: Dictionary=_flex_links[key]
+		if not link.available or link.status=="broken":continue
+		if link.status=="engaged":
+			var a: Dictionary=report.get(link.a,{})
+			var b: Dictionary=report.get(link.b,{})
+			var tension:=0.0
+			if a.get("mesh_parent","")==link.b:tension=float(a.transmitted_torque)/float(link.ra)
+			elif b.get("mesh_parent","")==link.a:tension=float(b.transmitted_torque)/float(link.rb)
+			link.tension=tension;link.slip=0.0;link.loss=0.0
+			if tension>float(link.limit):
+				link.status="slipping" if link.kind=="belt" else "broken"
+				link.settled=0.0;changed=true
+		elif link.status=="slipping":
+			if absf(float(link.slip))<.0002 and float(link.tension)<float(link.limit)*.45:
+				link.settled+=elapsed
+				if float(link.settled)>.15:link.status="engaged";link.settled=0.0;changed=true
+			else:link.settled=0.0
+	if changed:
+		var rates:=_capture_transmission_rates()
+		edges=edges.filter(func(edge):return edge.kind not in ["belt","chain"])
+		for link in _flex_links.values():
+			if link.status=="engaged" and link.available:edges.append(link.edge.duplicate(true))
+		_rebuild_transmission_groups(rates)
 
 func _step_once(dt: float,signals: Dictionary) -> void:
 	_prepare_cranks()
@@ -1367,7 +1436,7 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 		for id in group.ids:
 			var p: Dictionary=parts[id].parameters
 			var ratio:=float(group.ratios[id])
-			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0)))
+			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0))+float(_flex_torques.get(id,0.0)))
 			input_by_id[id]=applied
 			# Each mesh path dissipates power. Ratios preserve kinematic motion;
 			# efficiency reduces delivered drive and increases reflected load.
@@ -1565,6 +1634,15 @@ func snapshot() -> Dictionary:
 	var transmission:=TransmissionReport.observe(groups,_states,parts)
 	for id in transmission:
 		if observations.has(id):observations[id].merge(transmission[id],true)
+	for key in _flex_links:
+		var link: Dictionary=_flex_links[key]
+		for id in [link.a,link.b]:
+			if not observations.has(id):continue
+			var reading: Dictionary=observations[id]
+			if not reading.has("drive_states"):reading.drive_states={}
+			reading.drive_states[key]={"status":link.status,"broken":link.status=="broken" or not link.available,"force":float(link.tension),"limit":float(link.limit),"slip_speed":float(link.slip),"loss_power":float(link.loss)}
+			reading.flex_drive_status=str(link.status) if link.available else "detached"
+			reading.flex_drive_force=float(link.tension);reading.flex_drive_limit=float(link.limit);reading.slip_speed=float(link.slip);reading.slip_loss_power=float(link.loss)
 	return {"parts":observations,"diagnostics":diagnostics.duplicate(),"time":time,"paused":paused,"connections":edges.duplicate(true),"followers":_followers.duplicate(true)}
 
 ## World transforms for moving payloads, without changing saved construction data.
@@ -1764,7 +1842,7 @@ func _rebuild_transmission_groups(rates: Dictionary) -> void:
 		var momentum:=0.0
 		for id in group.ids:
 			var part: Dictionary=parts[id]
-			var component_inertia:=mass(part) if part.type=="rack" else inertia(part)+_payload_inertia(id)
+			var component_inertia:=float(group.member_inertia[id])
 			momentum+=component_inertia*float(group.ratios[id])*float(rates.get(id,0.0))
 		group.omega=0.0 if group.locked else momentum/float(group.inertia)
 		_restore_group_states(group)
@@ -1772,6 +1850,14 @@ func _rebuild_transmission_groups(rates: Dictionary) -> void:
 
 func update_spatial_parts(posed: Array) -> bool:
 	var next:=connections(posed,blueprint.get("joints",[]))
+	if not _flex_links.is_empty():
+		for link in _flex_links.values():link.available=false
+		for edge in next.edges:
+			var key:=_flex_key(edge)
+			if _flex_links.has(key):
+				var link: Dictionary=_flex_links[key]
+				link.available=true;link.edge=edge.duplicate(true)
+		next.edges=next.edges.filter(func(edge):return not _flex_links.has(_flex_key(edge)) or _flex_links[_flex_key(edge)].status=="engaged")
 	_append_payload_transmissions(next.edges)
 	var same: bool=next.edges.size()==edges.size()
 	if same:
