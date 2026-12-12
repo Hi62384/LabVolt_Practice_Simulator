@@ -1,0 +1,76 @@
+name: Campus playtest repair regressions
+on:
+  push:
+    branches: [dev/dorm-hallway-restore-20261211]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: campus-playtest-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  focused:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and import Godot Mono project once
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-playtest"
+          New-Item -ItemType Directory -Force $engineDir,"$env:RUNNER_TEMP/playtest-logs" | Out-Null
+          $engine = "Godot_v4.5.1-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          $godot = "$engineDir/$engine/${engine}_console.exe"
+          "GODOT=$godot" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          & $godot --headless --path . --import --log-file "$env:RUNNER_TEMP/playtest-logs/import.log"
+          if ($LASTEXITCODE -or (Select-String -Path "$env:RUNNER_TEMP/playtest-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Godot import failed' }
+      - name: Verify combined world, notebooks, calculator toolbar, ink and capture
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, tempfile, sys, json
+          logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "playtest-logs"
+          cases = [["campus/world/world_tests","WORLD_TESTS",240],["campus/printer_room/test_print_room","PRINTER_TESTS",240],["paper_workspace/test_workspace","PAPER_WORKSPACE_RESULT failures=0",120],["paper_workspace/test_reader_integration","PAPER_READER_INTEGRATION_RESULT failures=0",120],["electronics/test_multi_calculator","MULTI_CALCULATOR_PASS",120],["electronics/test_configured_calculator","CONFIGURED_CALCULATOR PASS",120],["electronics/test_notebook","HYBRID_NOTEBOOK_PASS",120],["campus/academics/test_voice_meter_input","VOICE_METER_INPUT PASS",60],["campus/academics/test_voice_packet_batching","VOICE_PACKET_BATCHING PASS",60],["campus/academics/test_microphone_capture_lifecycle","MICROPHONE_CAPTURE_LIFECYCLE PASS",120],["campus/academics/test_microphone_frame_stall","MICROPHONE_FRAME_STALL PASS",120]]
+          outcomes = {}
+          for case, marker, timeout in cases:
+              with tempfile.TemporaryDirectory(prefix="playtest-") as data:
+                  env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, XDG_DATA_HOME=data)
+                  env.pop("OPENAI_API_KEY", None)
+                  try:
+                      p = subprocess.run([env["GODOT"], "--headless", "--path", ".", "--script", f"res://tests/{case}.gd"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=timeout)
+                      output, code = p.stdout, p.returncode
+                  except subprocess.TimeoutExpired as exc:
+                      output = exc.stdout or ""
+                      if isinstance(output, bytes): output = output.decode("utf-8", "replace")
+                      output += "\nTEST TIMEOUT"
+                      code = 124
+                  (logs / (case.split("/")[-1] + ".log")).write_text(output, encoding="utf-8")
+                  ok = code == 0 and marker in output and not any(s in output for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed", "TEST TIMEOUT"))
+                  if case.endswith(("world_tests", "test_print_room")): ok = ok and "failures=0" in output
+                  if case.endswith("test_notebook"): ok = ok and "INDEPENDENT_DOCUMENTS PASS" in output
+                  outcomes[case] = ok
+                  print(("PASS " if ok else "FAIL ") + case, flush=True)
+                  if not ok: print("\n".join(output.splitlines()[-80:]), flush=True)
+          (logs / "summary.json").write_text(json.dumps(outcomes, indent=2), encoding="utf-8")
+          sys.exit(0 if all(outcomes.values()) else 1)
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Playtest repair regressions failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: campus-playtest-repair-logs
+          path: ${{ runner.temp }}/playtest-logs
+          if-no-files-found: warn
