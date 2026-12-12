@@ -9,12 +9,12 @@ const Collision=preload("res://scripts/campus/facilities/circuit_studio/precisio
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const VERSION:=2
-const MAX_PARTS:=512
+const MAX_PARTS:=1024
 const MAX_POSITION:=100.0
 const MIN_DIMENSION:=0.0001
 const MAX_DIMENSION:=20.0
 const EPS:=0.0000003
-const MAX_GROUPS:=128
+const MAX_GROUPS:=256
 const MAX_BLUEPRINT_BYTES:=1048576
 const AXES: Array[Vector3]=[Vector3.RIGHT,Vector3.UP,Vector3.BACK]
 
@@ -134,14 +134,14 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 			var segment: Transform3D=t*section.pose
 			result.append({"center":segment.origin,"basis":segment.basis,"half":section.half,"round":false})
 		return result
-	if (detailed or kind=="solenoid") and Collision.has_detail(part):
+	if (detailed or kind=="solenoid" or kind in Mechanics.CYLINDERS) and Collision.has_detail(part):
 		for local in Collision.local_shapes(part):
 			var shape: Dictionary=local.duplicate(false)
 			var offset:=Vector3.UP*float(part.get("actuator_displacement",0.0)) if local.get("motion","")=="slider" else Vector3.ZERO
 			shape.center=t*(Vector3(local.center)+offset);shape.basis=t.basis*local.basis
 			result.append(shape)
 		if not result.is_empty():return result
-	if kind in ["dc_motor","generator","servo"]:
+	if kind in ["dc_motor","generator","servo","fluid_turbine"]:
 		var length:=float(p.length)
 		var shaft_length:=float(p.shaft_length)
 		var radius:=float(p.radius)
@@ -153,7 +153,7 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 			var horn_basis:=t.basis*Basis(Vector3.UP,float(part.get("actuator_angle",0.0)))
 			result.append({"center":t*Vector3(0,length*.5,0),"basis":horn_basis,"half":Vector3(radius*.9,shaft_length*.125,radius*.15),"round":false})
 	else:
-		var round_shape: bool=kind in Mechanics.ROTARY or kind in ["bearing","solenoid","magnet","magnetic_core","commutator"]
+		var round_shape: bool=kind in Mechanics.ROTARY or kind in Mechanics.FLUID_TYPES or kind in ["bearing","solenoid","magnet","magnetic_core","commutator"]
 		result.append({"center":t.origin,"basis":t.basis,"half":d*.5,"round":round_shape})
 	return result
 
@@ -299,20 +299,27 @@ static func contact_info(a: Dictionary,b: Dictionary) -> Dictionary:
 			if result.is_empty() or float(hit.depth)>float(result.depth):result=hit
 	return result
 
-static func shape_depth(a: Dictionary,b: Dictionary) -> float:
+static func shape_depth(a: Dictionary,b: Dictionary,positive_epsilon: float=-INF) -> float:
 	var depth:=INF
+	# Common separating planes can reject convex pairs before the costly
+	# construction of all face and edge-cross axes.
+	for basis in [a.basis,b.basis]:
+		for i in 3:
+			var av:=shape_interval(a,basis[i]);var bv:=shape_interval(b,basis[i])
+			depth=minf(depth,minf(av.y-bv.x,bv.y-av.x))
+			if depth<0.0 or depth<=positive_epsilon:return depth
 	for axis in shape_axes(a,b):
 		var av:=shape_interval(a,axis)
 		var bv:=shape_interval(b,axis)
 		depth=minf(depth,minf(av.y-bv.x,bv.y-av.x))
-		if depth<0.0:return depth
+		if depth<0.0 or depth<=positive_epsilon:return depth
 	return depth
 
 static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
 	var hole:=float(ring.get("parameters",{}).get("bore",0.0))
 	if ring.type=="internal_gear":hole=Mechanics.pitch_radius(ring)-float(ring.parameters.module)
 	if hole<=0.0:return false
-	if ring.type in ["shaft","hinge","dc_motor","servo","generator"]:return false
+	if ring.type in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:return false
 	var axis:=orientation(ring).y
 	for shape in collision_shapes(other,Transform3D.IDENTITY,false,false):
 		var delta: Vector3=shape.center-center(ring)
@@ -329,14 +336,15 @@ static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
 		if radial>=hole-EPS:return false
 	return true
 
-static func _shape_pair_depth(a: Dictionary,b: Dictionary,eps: float,any_overlap: bool) -> float:
+static func _shape_pair_depth(a: Dictionary,b: Dictionary,eps: float,any_overlap: bool,positive_only: bool=false) -> float:
 	var depth:=-INF
 	var detailed:=Collision.has_detail(a) or Collision.has_detail(b)
 	if detailed:
 		var envelope_overlap:=false
 		for sa in collision_shapes(a,Transform3D.IDENTITY,false,false):
 			for sb in collision_shapes(b,Transform3D.IDENTITY,false,false):
-				if shape_depth(sa,sb)>=-eps:envelope_overlap=true;break
+				var broad_depth:=shape_depth(sa,sb,eps if positive_only else -INF)
+				if (broad_depth>eps if positive_only else broad_depth>=-eps):envelope_overlap=true;break
 			if envelope_overlap:break
 		if not envelope_overlap:return depth
 	var as_shapes:=collision_shapes(a)
@@ -351,7 +359,7 @@ static func _shape_pair_depth(a: Dictionary,b: Dictionary,eps: float,any_overlap
 		for item in indexed:
 			if item.bounds.position.x>bounds.end.x:break
 			if not bounds.intersects(item.bounds):continue
-			depth=maxf(depth,shape_depth(sa,item.shape))
+			depth=maxf(depth,shape_depth(sa,item.shape,eps if positive_only else -INF))
 			if any_overlap and depth>eps:return depth
 	return depth
 
@@ -362,18 +370,21 @@ static func relation(a: Dictionary,b: Dictionary) -> int:
 	var depth:=_shape_pair_depth(a,b,eps,true)
 	return 1 if depth>eps else 0 if depth>=-eps else -1
 
+## Positive-volume obstruction tests need not resolve exact touching faces.
+static func intersects(a: Dictionary,b: Dictionary) -> bool:
+	var eps:=tolerance(a,b)
+	if not world_bounds(a).grow(eps).intersects(world_bounds(b).grow(eps)):return false
+	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return false
+	return _shape_pair_depth(a,b,eps,true,true)>eps
+
 static func overlap_depth(a: Dictionary,b: Dictionary) -> float:
 	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return 0.0
 	var eps:=tolerance(a,b)
-	var depth:=_shape_pair_depth(a,b,eps,false)
+	var depth:=_shape_pair_depth(a,b,eps,false,true)
 	return depth if depth>eps else 0.0
 
 static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
-	var state:=relation(a,b)
-	if state>0:return {}
-	# Preserve the existing flush mounting-plane contract for packaged
-	# electrical components. Collision still uses their actual solid art.
-	if state<0 and a.type!="electrical" and b.type!="electrical":return {}
+	# Find matching mounting planes before resolving detailed solid contact.
 	var eps:=tolerance(a,b)
 	var ar:=orientation(a)
 	var br:=orientation(b)
@@ -389,6 +400,8 @@ static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 				if k!=i and support(ar,ah,ar[k])+support(br,bh,ar[k])-absf(offset.dot(ar[k]))<=eps:area=false
 				if k!=j and support(ar,ah,br[k])+support(br,bh,br[k])-absf(offset.dot(br[k]))<=eps:area=false
 			if area:
+				var state:=relation(a,b)
+				if state>0 or (state<0 and a.type!="electrical" and b.type!="electrical"):return {}
 				var af:=2*i+(1 if offset.dot(ar[i])>0 else 0)
 				var bf:=2*j+(1 if offset.dot(br[j])<0 else 0)
 				if state<0 and not ((a.type=="electrical" and af==2) or (b.type=="electrical" and bf==2)):continue
@@ -416,16 +429,37 @@ static func contacts(parts: Array) -> Array:
 
 ## Sweep along X before the exact oriented-box check. This keeps sparse
 ## mechanisms and large catalogues from paying an all-pairs SAT cost per edit.
-static func nearby_pairs(parts: Array) -> Array:
+static func nearby_pairs(parts: Array,changed: Array=[]) -> Array:
 	var bounds: Array=[]
 	for i in parts.size():
 		var box:=world_bounds(parts[i]).grow(maxf(EPS,MAX_POSITION*.0000002))
 		bounds.append({"index":i,"box":box})
-	bounds.sort_custom(func(a,b):return a.box.position.x<b.box.position.x)
 	var pairs: Array=[]
+	# During single-part placement or dragging, do not enumerate unrelated
+	# neighbouring pairs in a dense assembly. Keep the full sweep for saves
+	# and large group changes where it is more efficient.
+	if not changed.is_empty() and changed.size()*4<parts.size():
+		var changed_indices: Dictionary={}
+		for i in parts.size():
+			if parts[i].id in changed:changed_indices[i]=true
+		for i in changed_indices:
+			for j in parts.size():
+				if i==j or (changed_indices.has(j) and j<i):continue
+				if bounds[i].box.intersects(bounds[j].box):pairs.append([i,j])
+		return pairs
+	var sweep_axis:=0
+	if not bounds.is_empty():
+		var envelope: AABB=bounds[0].box
+		var combined:=Vector3.ZERO
+		for row in bounds:
+			var box: AABB=row.box
+			envelope=envelope.merge(box);combined+=box.size
+		var score:=envelope.size/combined.max(Vector3.ONE*.000001)
+		sweep_axis=score.max_axis_index()
+	bounds.sort_custom(func(a,b):return a.box.position[sweep_axis]<b.box.position[sweep_axis])
 	for i in bounds.size():
 		for j in range(i+1,bounds.size()):
-			if bounds[j].box.position.x>bounds[i].box.end.x:break
+			if bounds[j].box.position[sweep_axis]>bounds[i].box.end[sweep_axis]:break
 			if bounds[i].box.intersects(bounds[j].box):pairs.append([bounds[i].index,bounds[j].index])
 	return pairs
 
@@ -456,7 +490,7 @@ static func overlap_warnings(parts: Array) -> Dictionary:
 	for pair in nearby_pairs(parts):
 		var a: Dictionary=parts[int(pair[0])]
 		var b: Dictionary=parts[int(pair[1])]
-		if Mechanics.allowed_overlap(a,b) or relation(a,b)!=1:continue
+		if Mechanics.allowed_overlap(a,b) or not intersects(a,b):continue
 		if not warnings.has(a.id):warnings[a.id]=[]
 		if not warnings.has(b.id):warnings[b.id]=[]
 		warnings[a.id].append(str(b.name))
@@ -472,12 +506,12 @@ static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionar
 		if ids.has(part.id):return "Duplicate stable component identity"
 		ids[part.id]=true
 	if allow_overlap:return ""
-	for pair in nearby_pairs(parts):
+	for pair in nearby_pairs(parts,changed):
 		var i: int=pair[0]
 		var j: int=pair[1]
 		if not changed.is_empty() and parts[i].id not in changed and parts[j].id not in changed:continue
 		if Mechanics.allowed_overlap(parts[i],parts[j]):continue
-		if relation(parts[i],parts[j])==1:return "Components intersect: "+str(parts[i].name)+" / "+str(parts[j].name)
+		if intersects(parts[i],parts[j]):return "Components intersect: "+str(parts[i].name)+" / "+str(parts[j].name)
 	return ""
 
 ## Editor recovery permits unchanged or reduced pre-existing intersections.
@@ -487,11 +521,11 @@ static func transition_error(before: Array,after: Array,changed: Array=[],defini
 	if not hard_error.is_empty():return hard_error
 	var old: Dictionary={}
 	for part in before:old[part.id]=part
-	for pair in nearby_pairs(after):
+	for pair in nearby_pairs(after,changed):
 		var a: Dictionary=after[pair[0]]
 		var b: Dictionary=after[pair[1]]
 		if not changed.is_empty() and a.id not in changed and b.id not in changed:continue
-		if Mechanics.allowed_overlap(a,b) or relation(a,b)!=1:continue
+		if Mechanics.allowed_overlap(a,b) or not intersects(a,b):continue
 		if old.has(a.id) and old.has(b.id) and not Mechanics.allowed_overlap(old[a.id],old[b.id]):
 			var previous:=overlap_depth(old[a.id],old[b.id])
 			if previous>0.0 and overlap_depth(a,b)<=previous+tolerance(a,b):continue
@@ -517,10 +551,10 @@ static func validate(design: Variant,allow_overlap: bool=false) -> String:
 	error=Electrical.wire_error(design)
 	if not error.is_empty():return error
 	var settings: Variant=design.get("simulation",{})
-	if not settings is Dictionary or settings.size()>2:return "Invalid simulation environment"
+	if not settings is Dictionary or settings.size()>10:return "Invalid simulation environment"
 	for key in settings:
-		if key=="fixed":
-			if not settings[key] is bool:return "Invalid world anchoring"
+		if key in ["fixed","spatial","physical_cables","advanced_flow","strand_physics","fracture_physics","advanced_combustion","advanced_magnetics","gear_physics"]:
+			if not settings[key] is bool:return "Invalid simulation physics toggle"
 		elif key=="gravity":
 			if not (settings[key] is float or settings[key] is int) or not is_finite(float(settings[key])) or float(settings[key])<0 or float(settings[key])>30:return "Invalid gravity"
 		else:return "Unknown simulation environment setting"
@@ -534,7 +568,7 @@ static func unanchored(design: Dictionary) -> Array:
 	var adjacent: Dictionary={}
 	var links: Array=design.attachments.duplicate()
 	for edge in design.get("joints",[]):
-		if edge.kind in ["shaft","fixed","rotor","hinge"]:links.append(edge)
+		if edge.kind in ["shaft","fixed","rotor","hinge","belt","chain","rope","rope_guide","spring","damper","fluid","fuel_feed","turbine_out","slider","crank"]:links.append(edge)
 	for edge in Mechanics.physical_connections(design.parts,design.get("joints",[])):
 		if edge.get("kind","") in ["shaft","hinge","fixed","bearing","slider"]:links.append(edge)
 	for edge in links:
@@ -756,7 +790,7 @@ static func constrained_placement(part: Dictionary,parts: Array,normal: Vector3,
 	# steps. A short bounded search covers the adjacent face edges.
 	var offsets: Array=[Vector3.ZERO]
 	for obstacle in obstacles:
-		if relation(candidate,obstacle)!=1 or Mechanics.allowed_overlap(candidate,obstacle):continue
+		if not intersects(candidate,obstacle) or Mechanics.allowed_overlap(candidate,obstacle):continue
 		for direction in [u,-u,v,-v]:
 			var extent:=support(orientation(candidate),dimensions(candidate)*.5,direction)+support(orientation(obstacle),dimensions(obstacle)*.5,direction)
 			var shift:=extent-(center(candidate)-center(obstacle)).dot(direction)
@@ -800,7 +834,7 @@ static func constrained_group_offset(members: Array,obstacles: Array,normal: Vec
 		candidate.position=encode(center(part)+floor_offset)
 		for obstacle in obstacles:
 			if offsets.size()>=65:break
-			if not world_bounds(candidate).intersects(world_bounds(obstacle)) or Mechanics.allowed_overlap(candidate,obstacle) or relation(candidate,obstacle)!=1:continue
+			if not world_bounds(candidate).intersects(world_bounds(obstacle)) or Mechanics.allowed_overlap(candidate,obstacle) or not intersects(candidate,obstacle):continue
 			for direction in [u,-u,v,-v]:
 				var extent:=support(orientation(candidate),dimensions(candidate)*.5,direction)+support(orientation(obstacle),dimensions(obstacle)*.5,direction)
 				var shift:=extent-(center(candidate)-center(obstacle)).dot(direction)
@@ -823,7 +857,7 @@ static func _placement_clear(part: Dictionary,obstacles: Array) -> bool:
 	if world_bounds(part).position.y < -EPS:return false
 	for obstacle in obstacles:
 		if Mechanics.allowed_overlap(part,obstacle):continue
-		if relation(part,obstacle)==1:return false
+		if intersects(part,obstacle):return false
 	return true
 
 ## Keep the snapped tangent coordinates, moving only along the hit surface
@@ -835,7 +869,7 @@ static func clear_placement(part: Dictionary,parts: Array,normal: Vector3,exclud
 	for _iteration in range(mini(parts.size()+1,64)):
 		var distance:=0.0
 		for obstacle in parts:
-			if obstacle.id in excluded or Mechanics.allowed_overlap(candidate,obstacle) or relation(candidate,obstacle)!=1:continue
+			if obstacle.id in excluded or Mechanics.allowed_overlap(candidate,obstacle) or not intersects(candidate,obstacle):continue
 			var ar:=orientation(candidate)
 			var br:=orientation(obstacle)
 			var ah:=dimensions(candidate)*.5
@@ -1093,11 +1127,30 @@ static func separated(design: Dictionary,ids: Array) -> Dictionary:
 	_prune_groups(result)
 	return result
 
+## Surface-mounted markers are part of the object they belong to. Copy
+## and delete them with that object, so dangling rope or wire links cannot
+## make ordinary editing operations invalid.
+static func _include_surface_markers(design: Dictionary,ids: Array) -> Array:
+	var result:=ids.duplicate()
+	var types: Dictionary={}
+	for part in design.get("parts",[]):types[part.id]=part.type
+	for joint in design.get("joints",[]):
+		if joint.kind in ["fixed","rotor","hinge","slider"] and joint.a in result and types.get(joint.b) in ["attachment_hook","physical_input"] and joint.b not in result:result.append(joint.b)
+	return result
+
+static func prune_rope_guides(design: Dictionary) -> void:
+	var ropes: Dictionary={}
+	for joint in design.get("joints",[]):
+		if joint.kind=="rope":ropes[joint.a]=true
+	if design.has("joints"):design.joints=design.joints.filter(func(joint):return joint.kind!="rope_guide" or ropes.has(joint.a))
+
 static func remove_parts(design: Dictionary,ids: Array) -> Dictionary:
+	ids=_include_surface_markers(design,ids)
 	var result:=design.duplicate(true)
 	result.parts=result.parts.filter(func(part):return part.id not in ids)
 	if result.has("wires"):result.wires=result.wires.filter(func(wire):return wire.a.part not in ids and wire.b.part not in ids)
 	if result.has("joints"):result.joints=result.joints.filter(func(joint):return joint.a not in ids and joint.b not in ids)
+	prune_rope_guides(result)
 	result=with_contacts(result)
 	_prune_groups(result)
 	return result
@@ -1105,7 +1158,7 @@ static func remove_parts(design: Dictionary,ids: Array) -> Dictionary:
 ## Copy a frozen snapshot, remapping every component and group identity.
 ## Internal attachment edges are regenerated from the new geometry.
 static func copied(design: Dictionary,ids: Array,offset: Vector3) -> Dictionary:
-	var chosen:=leaves(design,ids)
+	var chosen:=_include_surface_markers(design,leaves(design,ids))
 	var result: Dictionary={"parts":[],"groups":[],"wires":[],"joints":[],"definitions":design.get("definitions",{}).duplicate(true)}
 	var remap: Dictionary={}
 	for part in design.parts:
@@ -1139,16 +1192,79 @@ static func copied(design: Dictionary,ids: Array,offset: Vector3) -> Dictionary:
 		copy.b=remap[joint.b]
 		if copy.has("id"):copy.id="joint:"+Crypto.new().generate_random_bytes(12).hex_encode()
 		result.joints.append(copy)
+	prune_rope_guides(result)
 	return result
 
 ## A route belongs to a moved assembly only when BOTH endpoints experience
 ## the same rigid transform. Moving one endpoint leaves user bend points put.
+## Re-seat a marker on a parent's actual geometry. Prefer the closest box
+## face in parent coordinates, then use a true solid ray (including bores
+## and moving surfaces). This allows moving a hook across different faces.
+static func reseat_marker(parent: Dictionary,marker: Dictionary) -> Dictionary:
+	var t:=pose(parent)
+	var h:=dimensions(parent)*.5
+	var marker_basis:=orientation(marker)
+	var contact:=center(marker)-marker_basis.y*dimensions(marker).y*.5
+	var local:=t.affine_inverse()*contact
+	var hint:=t.basis.inverse()*marker_basis.y
+	var face:=0;var best:=-INF
+	for i in 3:
+		var score:=absf(local[i])-h[i]+absf(hint[i])*1e-7
+		if score>best:best=score;face=i
+	var side:=signf(local[face])
+	if side==0.0:side=1.0 if hint[face]>=0.0 else -1.0
+	var normal: Vector3=t.basis[face]*side
+	var q:=local.clamp(-h,h);q[face]=h[face]*side
+	var reach:=maxf(dimensions(parent).length(),.0001)*2.0
+	var hit:=ray_hit(t*q+normal*reach,-normal,[parent])
+	if hit.is_empty():
+		var radial: Vector3=(contact-center(parent)).normalized()
+		if radial.is_zero_approx():radial=normal
+		hit=ray_hit(center(parent)+radial*reach,-radial,[parent])
+	if hit.is_empty():return {}
+	var n: Vector3=hit.normal
+	var tangent:=marker_basis.x-n*marker_basis.x.dot(n)
+	if tangent.length_squared()<1e-10:tangent=n.cross(Vector3.FORWARD if absf(n.z)<.9 else Vector3.RIGHT)
+	tangent=tangent.normalized()
+	var basis:=Basis(tangent,n,tangent.cross(n)).orthonormalized()
+	var result:=marker.duplicate(true)
+	result.position=encode(Vector3(hit.point)+n*dimensions(marker).y*.5)
+	result.rotation=encode(basis.get_euler()*180.0/PI)
+	return result
+
 static func move_routes(before: Dictionary,after: Dictionary) -> Dictionary:
 	var result:=after.duplicate(true)
 	var previous: Dictionary={}
 	var current: Dictionary={}
 	for part in before.parts:previous[part.id]=part
 	for part in after.parts:current[part.id]=part
+	# Keep attached markers on a moved or resized mounting surface. An
+	# independent marker drag is projected onto that same solid instead
+	# of severing its mount or dropping a cable behind.
+	for joint in result.get("joints",[]):
+		if joint.kind not in ["fixed","rotor","hinge","slider"] or not previous.has(joint.a) or not previous.has(joint.b) or not current.has(joint.a) or not current.has(joint.b):continue
+		var old_marker: Dictionary=previous[joint.b];var new_marker: Dictionary=current[joint.b]
+		if old_marker.type not in ["attachment_hook","physical_input"]:continue
+		var old_parent: Dictionary=previous[joint.a];var new_parent: Dictionary=current[joint.a]
+		var moved: bool=old_marker.position!=new_marker.position or old_marker.rotation!=new_marker.rotation or old_marker.dimensions!=new_marker.dimensions
+		var parent_changed: bool=old_parent.position!=new_parent.position or old_parent.rotation!=new_parent.rotation or old_parent.dimensions!=new_parent.dimensions
+		if not moved and not parent_changed:continue
+		var updated:=new_marker.duplicate(true)
+		if parent_changed and old_marker.position==new_marker.position and old_marker.rotation==new_marker.rotation:
+			var old_pose:=pose(old_parent);var new_pose:=pose(new_parent)
+			var contact:=center(old_marker)-orientation(old_marker).y*dimensions(old_marker).y*.5
+			var anchor: Vector3=old_pose.affine_inverse()*contact
+			anchor*=dimensions(new_parent)/dimensions(old_parent)
+			var basis: Basis=new_pose.basis*old_pose.basis.inverse()*orientation(old_marker)
+			updated.position=encode(new_pose*anchor+basis.y*dimensions(new_marker).y*.5)
+			updated.rotation=encode(basis.get_euler()*180.0/PI)
+		var seated:=reseat_marker(new_parent,updated)
+		if not seated.is_empty():updated=seated
+		var contact_point:=center(updated)-orientation(updated).y*dimensions(updated).y*.5
+		joint.kind=Mechanics.marker_mount_kind(new_parent,contact_point)
+		for i in result.parts.size():
+			if result.parts[i].id==joint.b:result.parts[i]=updated;break
+		current[joint.b]=updated
 	for wire in result.get("wires",[]):
 		var a: String=wire.a.part
 		var b: String=wire.b.part

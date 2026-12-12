@@ -56,7 +56,7 @@ func open_invention(owner_game: Node,invention_key: String) -> void:
 			var heading:=Label.new();heading.text=str(record.get("name",id));heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;controls.add_child(heading)
 			Inputs.build(controls,id,record.get("schema",record),record,_submit)
 		for part in item.precision.parts:
-			if part.type not in ["hinge","shaft","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","rotor","generator","coil"]:continue
+			if part.type not in ["hinge","shaft","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rotor","generator","coil","crankshaft","pulley","sprocket","fluid_turbine"]:continue
 			var heading:=Label.new();heading.text=str(part.name);heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;controls.add_child(heading)
 			Inputs.rotary(controls,part.id,_submit)
 	popup_centered()
@@ -117,21 +117,33 @@ func _refresh() -> void:
 	var item: Dictionary=world.placed[key]
 	var state: Dictionary=item.get("precision_motion",{})
 	var visible: Array=item.precision.parts.duplicate(true)
+	var geometry: Dictionary=state.get("fracture_geometry",{})
+	var present: Dictionary={}
+	for index in visible.size():
+		var id: String=visible[index].id
+		present[id]=true
+		if geometry.has(id):visible[index]=geometry[id].duplicate(true)
+	for id in geometry:
+		if not present.has(id):visible.append(geometry[id].duplicate(true))
 	for part in visible:
 		var pose: Array=state.get("poses",{}).get(part.id,[])
 		if pose.size()==2:part.position=pose[0];part.rotation=pose[1]
 		var reading: Dictionary=state.get("measurements",{}).get(part.id,{})
 		if part.type=="servo":part.actuator_angle=float(reading.get("angle",0.0))-deg_to_rad(float(part.parameters.initial_angle))
-		elif part.type=="solenoid":part.actuator_displacement=float(reading.get("displacement",0.0))
+		elif part.type in ["solenoid","piston","hydraulic_cylinder","pneumatic_cylinder"]:part.actuator_displacement=float(reading.get("displacement",0.0))
 		var deformation: Dictionary=state.get("measurements",{}).get(part.id,{}).get("deformation",{})
 		if not deformation.is_empty():part.deformation=deformation
-	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{})})
+	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{}),"wire_measurements":state.get("wire_measurements",{}),"liquid_particles":state.get("liquid_particles",{})})
 	var text:="Host simulation · %.3f s\n"%float(state.get("time",0.0))
 	var reading: Dictionary=state.get("measurements",{}).get(selected,{})
 	if reading.is_empty():text+="Select a component to inspect its measurements."
 	else:
-		for field in ["voltage","current","power","rpm","torque","angle_degrees","displacement","force","magnetic_force","external_field","stress_pa","strain","deflection"]:
-			if reading.has(field):text+="%s: %s\n"%[field.capitalize(),Units.quantity(float(reading[field]),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T","stress_pa":"Pa","strain":"","deflection":"m"}[field])]
+		for field in ["voltage","current","power","rpm","torque","available_torque","transmitted_torque","mechanical_input_power","mechanical_output_power","mesh_loss_power","friction_loss_power","train_loss_power","angle_degrees","displacement","force","magnetic_force","external_field","stress_pa","strain","deflection","fluid_pressure","fluid_temperature","fluid_flow","fuel_mass","fluid_force","link_force"]:
+			if reading.has(field):text+="%s: %s\n"%[field.capitalize(),Units.quantity(float(reading[field]),{"voltage":"V","current":"A","power":"W","rpm":"rpm","torque":"N·m","available_torque":"N·m","transmitted_torque":"N·m","mechanical_input_power":"W","mechanical_output_power":"W","mesh_loss_power":"W","friction_loss_power":"W","train_loss_power":"W","fluid_pressure":"Pa","fluid_temperature":"K","fluid_flow":"m³/s","fuel_mass":"kg","fluid_force":"N","link_force":"N","angle_degrees":"°","displacement":"m","force":"N","magnetic_force":"N","external_field":"T","stress_pa":"Pa","strain":"","deflection":"m"}[field])]
+		if reading.get("stalled",false):text+="Drive stalled\n"
+		if reading.has("flex_drive_status"):text+="Flexible drive: "+str(reading.flex_drive_status)+"\n"
+		if reading.get("link_broken",false):text+="Flexible link failed\n"
+		if reading.has("path_efficiency"):text+="Path efficiency: %.1f%%\n"%(float(reading.path_efficiency)*100.0)
 	for warning in state.get("warnings",[]):text+="\n"+str(warning)
 	measurements.text=text
 

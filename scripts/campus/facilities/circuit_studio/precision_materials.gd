@@ -225,11 +225,21 @@ static func property_value(id: String,name: String,fallback: float=0.0) -> float
 	if not _properties.has(id):representative_properties(id)
 	return float(_properties.get(id,{}).get(name,{}).get("value",fallback))
 
+## Wood uses its original authored SVG. Other materials use offline stochastic tiles.
+static func _texture_path(id: String) -> String:
+	var base: String="res://scripts/campus/facilities/circuit_studio/material_textures/"+id
+	var raster: String=base+".png"
+	if FileAccess.file_exists(raster) or ResourceLoader.exists(raster):return raster
+	return base+".svg"
+
 ## Cached, material-specific seamless texture assets; no runtime noise generation.
 static func source_image(id: String) -> Image:
-	var path: String="res://scripts/campus/facilities/circuit_studio/material_textures/"+id+".svg"
+	var path: String=_texture_path(id)
 	var image:=Image.new()
-	if FileAccess.file_exists(path) and image.load_svg_from_string(FileAccess.get_file_as_string(path))==OK:return image
+	if FileAccess.file_exists(path):
+		if path.ends_with(".png"):
+			if image.load(path)==OK:return image
+		elif image.load_svg_from_string(FileAccess.get_file_as_string(path))==OK:return image
 	if ResourceLoader.exists(path):
 		var imported:=load(path) as Texture2D
 		if imported!=null:return imported.get_image()
@@ -249,12 +259,12 @@ static func texture(id: String) -> Texture2D:
 	if _textures.has(id):return _textures[id]
 	var data:=info(id)
 	if data.is_empty():return null
-	var path: String="res://scripts/campus/facilities/circuit_studio/material_textures/"+id+".svg"
+	var path: String=_texture_path(id)
 	var result: Texture2D
 	if ResourceLoader.exists(path):result=load(path) as Texture2D
 	if result==null:
-		var image:=Image.new()
-		if FileAccess.file_exists(path) and image.load_svg_from_string(FileAccess.get_file_as_string(path))==OK:
+		var image:=source_image(id)
+		if image!=null and not image.is_empty():
 			image.generate_mipmaps()
 		else:
 			image=Image.create(4,4,false,Image.FORMAT_RGBA8)
@@ -281,8 +291,9 @@ static func surface(id: String) -> StandardMaterial3D:
 	if data.is_empty():return result
 	result.albedo_texture=texture(id)
 	result.uv1_triplanar=true
-	var repetitions: float=6.0 if str(data.category)=="Wood" else 9.0
-	if id in ["carbon_fiber","fiberglass","concrete","cork"]:repetitions=10.0
+	var repetitions: float=6.0 if str(data.category)=="Wood" else 3.2
+	if id in ["carbon_fiber","fiberglass"]:repetitions=8.0
+	if id in ["concrete","cork","foam"]:repetitions=2.4
 	result.uv1_scale=Vector3.ONE*repetitions
 	result.roughness=0.82
 	match str(data.category):
@@ -299,6 +310,9 @@ static func surface(id: String) -> StandardMaterial3D:
 		result.normal_texture=normal_texture(id)
 		result.normal_enabled=result.normal_texture!=null
 		result.normal_scale=.18 if str(data.category)=="Metals" else .38
+		if str(data.category)!="Wood":
+			result.normal_scale=.08 if id in ["steel","stainless_steel","aluminum","copper","brass","titanium"] else .24
+			if id in ["cast_iron","concrete","foam","cork"]:result.normal_scale=.38
 	if id=="glass":
 		result.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 		result.albedo_color=Color(1,1,1,0.36)

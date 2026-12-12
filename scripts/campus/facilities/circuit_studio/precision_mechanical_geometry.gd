@@ -284,6 +284,37 @@ static func build(part: Dictionary) -> Node3D:
 			marker.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 			marker.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 			_add(root,mesh(part),marker,Vector3.ZERO,"Manual grab volume")
+		"attachment_hook":
+			_add(root,_ring_mesh(float(p.radius),float(p.bore),float(p.length)),steel)
+		"crankshaft":
+			var radius:=float(p.radius);var length:=float(p.length)
+			_add(root,_ring_mesh(radius,float(p.bore),length*.6),metal,Vector3(0,-length*.2,0),"Crank web")
+			_add(root,_cylinder(radius*.13,length*.4),steel,Basis(Vector3.UP,deg_to_rad(float(p.get("crank_phase",0.0))))*Vector3(float(p.crank_throw),length*.30,0),"Eccentric pin")
+		"pulley":
+			var radius:=float(p.radius);var length:=float(p.length)
+			_add(root,_ring_mesh(radius*.84,float(p.bore),length),metal)
+			for sign_value in [-1.0,1.0]:
+				_add(root,_ring_mesh(radius,float(p.bore),length*.18),steel,Vector3(0,sign_value*length*.41,0),"Flange")
+		"sprocket":
+			var radius:=float(p.radius);var length:=float(p.length);var teeth:=int(p.teeth)
+			_add(root,_ring_mesh(radius*.94,float(p.bore),length),metal)
+			for i in teeth:
+				var angle:=TAU*float(i)/teeth
+				var tooth:=_add(root,_box(Vector3(radius*.18,length*.7,radius*.9*TAU/teeth*.42)),steel,_point(radius*.91,angle,0),"Tooth")
+				tooth.rotation.y=-angle
+		"fluid_turbine":
+			var radius:=float(p.radius);var length:=float(p.length);var shaft_length:=float(p.shaft_length)
+			var center:=-shaft_length*.5
+			_add(root,_cylinder(radius,length),metal,Vector3(0,center,0),"Pressure casing")
+			_add(root,_cylinder(radius,length*.12),dark,Vector3(0,center+length*.44,0),"End cover")
+			_add(rotor,_cylinder(float(p.shaft_radius),shaft_length),steel,Vector3(0,length*.5,0),"Output shaft")
+			for i in 8:
+				var angle:=TAU*float(i)/8.0
+				var fin:=_add(rotor,_box(Vector3(radius*.48,length*.05,radius*.09)),steel,_point(radius*.46,angle,center+length*.5),"Impeller")
+				fin.rotation.y=-angle
+			for side in [-1.0,1.0]:
+				var port:=_add(root,_cylinder(radius*.22,radius*.12),dark,Vector3(side*radius*.94,center,0),"Flow port")
+				port.rotation.z=PI*.5
 		"dc_motor","generator":
 			var center:=-float(p.shaft_length)*0.5
 			_add(root,_cylinder(float(p.radius),float(p.length)),metal,Vector3(0,center,0))
@@ -300,7 +331,7 @@ static func build(part: Dictionary) -> Node3D:
 			_add(rotor,_box(Vector3(float(p.radius)*1.8,float(p.shaft_length)*0.25,float(p.radius)*0.3)),_mat(Color("e4ecee"),0.05),Vector3(0,float(p.length)*0.5,0),"ServoHorn")
 		"hinge":
 			_add(root,_ring_mesh(float(p.radius),float(p.radius)*0.56,float(p.length)*0.25),dark,Vector3(0,-float(p.length)*0.375,0),"MountLower")
-			_add(root,_ring_mesh(float(p.radius),float(p.radius)*0.56,float(p.length)*0.25),dark,Vector3(0,float(p.length)*0.375,0),"MountUpper")
+			_add(root,_ring_mesh(float(p.radius),float(p.radius)*0.56,float(p.length)*0.13),dark,Vector3(0,float(p.length)*0.315,0),"MountUpper")
 			_add(rotor,_cylinder(float(p.radius)*0.55,float(p.length)),steel,Vector3.ZERO,"Spindle")
 			_add(rotor,_ring_mesh(float(p.radius),float(p.radius)*0.55,float(p.length)*0.46),metal,Vector3.ZERO,"MovingSleeve")
 		"bearing":
@@ -311,6 +342,25 @@ static func build(part: Dictionary) -> Node3D:
 				sphere.radius=minf((float(p.radius)-float(p.bore))*0.22,float(p.length)*.45)
 				sphere.height=sphere.radius*2.0
 				_add(root,sphere,steel,_point(lerpf(float(p.bore),float(p.radius),0.6),float(i)*TAU/10.0,0))
+		"piston","hydraulic_cylinder","pneumatic_cylinder":
+			var radius:=float(p.radius);var length:=float(p.length)
+			_add(root,_ring_mesh(radius,radius*.4,length*.7),metal,Vector3(0,-length*.15,0),"Cylinder housing")
+			_add(root,_ring_mesh(radius,radius*.4,length*.08),dark,Vector3(0,-length*.46,0),"End cap")
+			var plunger:=Node3D.new();plunger.name="Plunger";root.add_child(plunger)
+			_add(plunger,_cylinder(radius*.35,length*.9),steel,Vector3(0,length*.05,0),"Piston rod")
+		"liquid_collector":
+			var radius:=float(p.radius);var length:=float(p.length)
+			_add(root,_ring_mesh(radius,radius*.86,length),metal)
+			_add(root,_cylinder(radius,length*.09),dark,Vector3(0,-length*.455,0),"Collector base")
+		"liquid_outlet":
+			var radius:=float(p.radius)
+			_add(root,_ring_mesh(radius,radius*.45,float(p.length)),metal)
+		"fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector":
+			var radius:=float(p.radius);var length:=float(p.length)
+			var accent:=_mat(Color("cf9d46") if int(p.medium)==3 else Color("55b3df") if int(p.medium)==0 else Color("5985a0"),.35)
+			_add(root,_cylinder(radius*.96,length),metal)
+			for sign_value in [-1.0,1.0]:_add(root,_cylinder(radius,length*.10),dark,Vector3(0,sign_value*length*.45,0),"Port collar")
+			_add(root,_cylinder(radius,length*.12),accent,Vector3.ZERO,"Medium identification band")
 		"coil","solenoid":
 			_add(root,_ring_mesh(float(p.radius)*0.85,float(p.get("bore",float(p.radius)*0.4)),float(p.length)*(0.7 if kind=="solenoid" else 1.0)),dark,Vector3(0,-float(p.length)*0.15 if kind=="solenoid" else 0.0,0))
 			for i in 12:

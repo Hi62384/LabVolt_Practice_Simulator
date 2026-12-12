@@ -1,4 +1,9 @@
 extends Control
+const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
+var fluid_mode:=false
+var fluid_start: Dictionary={}
+const FlexibleArt=preload("res://scripts/campus/facilities/circuit_studio/precision_flexible_art.gd")
+var flexible_nodes: Dictionary={}
 ## One persistent camera, render target and scene per open editor. Geometry
 ## previews are transient; only a confirmed valid proposal changes a blueprint.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
@@ -65,6 +70,7 @@ var ghost_signature: Array=[]
 var subpart_focus:=""
 var preview_pointer:=Vector2.ZERO
 var preview_position_known:=false
+var _placement_cache: Array=[]
 var transform_warning:=""
 var placement_warning:=""
 var proposal_overlap:=""
@@ -79,6 +85,7 @@ var locked:=false
 var viewport: SubViewport
 var camera: Camera3D
 var scene: Node3D
+var liquid_view=preload("res://scripts/campus/facilities/circuit_studio/precision_liquid_view.gd").new()
 var overlay: Control
 var grid_node: MeshInstance3D
 var nodes: Dictionary={}
@@ -172,6 +179,7 @@ func _ready() -> void:
 	if thumbnail_mode:viewport.set_deferred("render_target_update_mode",SubViewport.UPDATE_ONCE)
 
 func set_blueprint(value: Dictionary) -> void:
+	_placement_cache.clear()
 	blueprint=value.duplicate(true)
 	overlap_warnings=P.overlap_warnings(blueprint.get("parts",[]))
 	disconnected=P.unanchored(blueprint) if not blueprint.get("parts",[]).is_empty() else []
@@ -189,6 +197,7 @@ func set_selection(ids: Array) -> void:
 func set_tool(value: String) -> void:
 	if not duplicate_template.is_empty():cancel_action()
 	tool=value
+	fluid_start.clear()
 	hovered_handle.clear()
 	if is_instance_valid(overlay):overlay.queue_redraw()
 	if value=="place":refresh_placement_preview()
@@ -205,6 +214,14 @@ func _part(id: String,source: Dictionary={}) -> Variant:
 	return null
 
 func _sync_nodes(parts: Array) -> void:
+	var crank_rest: Dictionary={}
+	if workspace!="simulate":
+		var lookup: Dictionary={}
+		for part in parts:lookup[part.id]=part
+		for joint in blueprint.get("joints",[]):
+			if joint.kind=="crank" and lookup.has(joint.a):
+				var p: Dictionary=lookup[joint.a].parameters
+				crank_rest[joint.b]=Mechanics.crank_kinematics(deg_to_rad(float(p.get("crank_phase",0.0))),float(p.crank_throw),float(p.rod_length)).x
 	var retained: Dictionary={}
 	var rigid: Dictionary={}
 	var geometry_parts: Array=blueprint.parts if workspace=="simulate" else parts
@@ -270,12 +287,12 @@ func _sync_nodes(parts: Array) -> void:
 		# Whole shafts, gears and coils already arrive with their moving pose.
 		# Only mechanisms with a stationary housing rotate a child spindle.
 		var rotor:=node.get_node_or_null("Rotor") as Node3D
-		if rotor!=null and str(part.get("type","")) in ["dc_motor","generator","servo","hinge","bearing","commutator"]:
+		if rotor!=null and str(part.get("type","")) in ["dc_motor","generator","servo","hinge","bearing","commutator","fluid_turbine"]:
 			rotor.rotation.y=float(simulation_measurements.get(id,{}).get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0))) if workspace=="simulate" else 0.0
 		var plunger:=node.get_node_or_null("Plunger") as Node3D
 		if plunger!=null:
 			if not plunger.has_meta("initial_position"):plunger.set_meta("initial_position",plunger.position)
-			plunger.position=plunger.get_meta("initial_position")+Vector3.UP*(float(simulation_measurements.get(id,{}).get("displacement",0.0)) if workspace=="simulate" else 0.0)
+			plunger.position=plunger.get_meta("initial_position")+Vector3.UP*(float(simulation_measurements.get(id,{}).get("displacement",0.0)) if workspace=="simulate" else float(crank_rest.get(id,0.0)))
 		if workspace=="simulate":
 			if part.get("type")=="electrical":ElectricalArt.update_state(node,simulation_measurements.get(id,{}),simulation_inputs.get(id,{}).get("state",{}))
 	for id in nodes.keys():
@@ -285,6 +302,7 @@ func _sync_nodes(parts: Array) -> void:
 			node.queue_free()
 			nodes.erase(id)
 	_sync_wires(parts)
+	FlexibleArt.sync(scene,flexible_nodes,parts,blueprint.get("joints",[]),simulation_measurements if workspace=="simulate" else {})
 
 func fit_view(only_selection:=false) -> void:
 	var first:=true
@@ -500,11 +518,23 @@ func _draw_box(part: Dictionary,color: Color) -> void:
 func _draw_overlay() -> void:
 	if thumbnail_mode or inspection_only or not is_instance_valid(camera):return
 	_draw_wire_overlay()
+	_draw_fluid_overlay()
 	if marquee_active:
 		var box:=Rect2(marquee_origin,marquee_end-marquee_origin).abs()
 		overlay.draw_rect(box,Color(.30,.85,.78,.16))
 		overlay.draw_rect(box,Color("61e0d1"),false,1.5)
 	if workspace=="simulate":
+		var font:=ThemeDB.fallback_font
+		for part in _display_parts():
+			if part.type!="physical_input" or camera.is_position_behind(P.center(part)):continue
+			var point:=camera.unproject_position(P.center(part))
+			var active: bool=physical_grab.get("id","")==part.id
+			var hot:=point.distance_to(get_local_mouse_position())<=20.0
+			if active or hot:_draw_box(part,Color("61e0d1"))
+			overlay.draw_circle(point,11.0,Color(.08,.24,.29,.85))
+			overlay.draw_arc(point,11.0,0.0,TAU,24,Color("61e0d1"),2.0,true)
+			overlay.draw_string(font,point+Vector2(-6,5),"✋",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color.WHITE)
+			if hot or active:overlay.draw_string(font,point+Vector2(15,-8),"Drag to apply force",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color.WHITE)
 		for id in selection:
 			var simulated:=_display_part(id)
 			if not simulated.is_empty() and simulated.type!="physical_input":_draw_box(simulated,Color("61e0d1"))
@@ -602,21 +632,31 @@ func _placement(at: Vector2,prototype: Dictionary,excluded: Array=[],align:=true
 	var ray:=_ray(at)
 	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align,obstruct_enabled,Input.is_key_pressed(KEY_CTRL))
 
+## Keep a real material override on ghost meshes that already use one.
+## Clearing it after adding surface overrides leaves a material-less shared
+## mesh in the renderer's deferred instance updates, especially on teardown.
+## Never mutate the cached solid material or its shared geometry.
+func _ghost_material(original: Material) -> Material:
+	if original!=null and not original is BaseMaterial3D:return original
+	var preview:=original.duplicate() as BaseMaterial3D if original is BaseMaterial3D else StandardMaterial3D.new()
+	preview.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	var color:=preview.albedo_color;color.a=minf(color.a,.48);preview.albedo_color=color
+	return preview
+
 func _preview_materials(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mesh_node:=node as MeshInstance3D
+		mesh_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mesh_node.mesh!=null:
-			for surface in mesh_node.mesh.get_surface_count():
-				var original:=mesh_node.get_active_material(surface)
-				if original is BaseMaterial3D:
-					var material:=original.duplicate() as BaseMaterial3D
-					material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-					var color:=material.albedo_color;color.a=.48;material.albedo_color=color
-					mesh_node.set_surface_override_material(surface,material)
-			mesh_node.material_override=null
+			if mesh_node.material_override!=null:
+				mesh_node.material_override=_ghost_material(mesh_node.material_override)
+			else:
+				for surface in mesh_node.mesh.get_surface_count():
+					mesh_node.set_surface_override_material(surface,_ghost_material(mesh_node.get_active_material(surface)))
 	for child in node.get_children():_preview_materials(child)
 
 func _clear_ghost() -> void:
+	_placement_cache.clear()
 	ghost.clear()
 	placement_warning=""
 	if is_instance_valid(ghost_art):ghost_art.hide()
@@ -643,7 +683,7 @@ func _update_ghost_art() -> void:
 func _add_actuator_terminals(node: Node3D,part: Dictionary) -> void:
 	var dimensions:=P.dimensions(part)
 	var radius:=minf(dimensions.x,minf(dimensions.y,dimensions.z))*.025
-	for terminal in Electrical.terminals(part,_definitions()):
+	for terminal in Electrical.visible_terminals(part,blueprint,_definitions()):
 		var at: Vector3=terminal.position
 		var pad:=ElectricalArt.sphere(node,radius*1.45,Color("d5bb85"),at)
 		pad.name="Terminal_"+str(terminal.id)
@@ -655,18 +695,30 @@ func refresh_placement_preview() -> void:
 func _placement_preview(at: Vector2) -> void:
 	preview_pointer=at
 	preview_position_known=true
+	var cache_key: Array=[at,camera.global_transform,camera.projection,camera.size,viewport.size,prototype,material_id,placement_multiplier,snap_enabled,snap_step,obstruct_enabled,Input.is_key_pressed(KEY_CTRL)]
+	if cache_key==_placement_cache and not ghost.is_empty():return
+	_placement_cache=cache_key.duplicate(true)
 	var draft:=prototype.duplicate(true) if not prototype.is_empty() else P.block(material_id,Vector3.ZERO,Vector3(.3,.3,.3))
 	draft=P.scaled_part(draft,placement_multiplier)
 	draft.id="part:000000000000000000000000"
-	ghost=_placement(at,draft)
-	if not ghost.is_empty() and snap_enabled and not Input.is_key_pressed(KEY_CTRL) and Mechanics.CATALOG.has(str(ghost.get("type"))):
+	var mechanical_preview: bool=draft.type in Mechanics.GEARS and snap_enabled and not Input.is_key_pressed(KEY_CTRL)
+	var surface_marker: bool=draft.type in ["attachment_hook","physical_input"]
+	if surface_marker:
+		var ray:=_ray(at)
+		var surfaces: Array=blueprint.parts.filter(func(part):return part.type not in ["attachment_hook","physical_input"])
+		ghost=P.placement(ray[0],ray[1],draft,surfaces,0.0,[],true,false,false)
+	elif mechanical_preview:
+		var ray:=_ray(at)
+		ghost=P.placement(ray[0],ray[1],draft,blueprint.parts,snap_step,[],true,false,false)
+	else:ghost=_placement(at,draft)
+	var snapped_mechanism:=false
+	if not ghost.is_empty() and snap_enabled and not Input.is_key_pressed(KEY_CTRL) and not surface_marker and Mechanics.CATALOG.has(str(ghost.get("type"))):
 		var best:=INF
 		var snapped: Dictionary={}
 		var attraction:=maxf(.003,minf(.08,P.dimensions(ghost).length()*.4))
 		var pointer_ray:=_ray(at)
-		var pointed:=P.ray_hit(pointer_ray[0],pointer_ray[1],blueprint.parts)
 		for target in blueprint.parts:
-			if not Mechanics.CATALOG.has(str(target.get("type"))) or target.type=="physical_input" or ghost.type=="physical_input":continue
+			if not Mechanics.CATALOG.has(str(target.get("type"))) or target.type in ["physical_input","attachment_hook"] or ghost.type in ["physical_input","attachment_hook"]:continue
 			var pointed_gear: bool=target.type in Mechanics.GEARS and ghost.type in Mechanics.GEARS
 			if P.world_bounds(target).grow(attraction).intersects(P.world_bounds(ghost)) or pointed_gear:
 				var requested:=ghost
@@ -688,19 +740,22 @@ func _placement_preview(at: Vector2) -> void:
 							limit=maxf(attraction,Mechanics.pitch_radius(ghost)+module*2.0)
 				var candidate:=Mechanics.snap_to(requested,target)
 				if candidate.is_empty() or (Mechanics.engagement(candidate,target).is_empty() if ghost.type in Mechanics.GEARS and target.type in Mechanics.GEARS else not Mechanics.allowed_overlap(candidate,target)):continue
-				var preview_parts: Array=blueprint.parts.duplicate()
-				preview_parts.append(candidate)
-				if obstruct_enabled and not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
 				var gap:=P.center(candidate).distance_to(P.center(requested))
-				if gap<=limit and gap<best:snapped=candidate;best=gap
-		if not snapped.is_empty():ghost=snapped
+				if gap>limit or gap>=best:continue
+				if obstruct_enabled:
+					var preview_parts: Array=blueprint.parts.duplicate()
+					preview_parts.append(candidate)
+					if not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
+				snapped=candidate;best=gap
+		if not snapped.is_empty():ghost=snapped;snapped_mechanism=true
+	if mechanical_preview and not snapped_mechanism and obstruct_enabled and not ghost.is_empty():ghost=_placement(at,draft)
 	if ghost.is_empty():_clear_ghost();proposal_error="No construction surface";overlay.queue_redraw();return
 	var parts: Array=blueprint.parts.duplicate()
 	parts.append(ghost)
-	proposal_error=P.geometry_error(parts,[ghost.id],_definitions(),not obstruct_enabled)
+	proposal_error="" if snapped_mechanism and obstruct_enabled else P.geometry_error(parts,[ghost.id],_definitions(),not obstruct_enabled)
 	placement_warning=P.geometry_error(parts,[ghost.id],_definitions()) if not obstruct_enabled else ""
 	_update_ghost_art()
-	feedback.emit(("Place "+str(ghost.get("name","component"))+(" · ⚠ "+placement_warning+" (placement allowed)" if not placement_warning.is_empty() else "")) if proposal_error.is_empty() else proposal_error)
+	feedback.emit(("Place "+str(ghost.get("name","component"))+(" · Mechanical engagement" if snapped_mechanism else "")+(" · ⚠ "+placement_warning+" (placement allowed)" if not placement_warning.is_empty() else "")) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
 
 func _replace(source: Dictionary,changed: Dictionary) -> void:
@@ -827,7 +882,9 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			if snap_enabled:
 				var width:=maxf(_ring_radius(),P.MIN_DIMENSION)
 				travel=snappedf(travel*width,snap_step)/width
-		var make:=func(fraction):return _scaled(pivot,kind,axis,travel,shift,fraction,planar)
+		var make:=func(fraction):
+			var result:=_scaled(pivot,kind,axis,travel,shift,fraction,planar)
+			return TransformTools.reflow_mesh(start,result,str(selection[0]),true) if selection.size()==1 else result
 		var single: Dictionary=_part(selection[0],scale_reference)
 		if kind in ["scale","plane_scale"]:
 			var requests: Array=[]
@@ -859,8 +916,12 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			candidate=make.call(1.0)
 		if obstruct_enabled and kind=="uniform_scale":
 			var motion:=planar.length()*2.0 if kind=="plane_scale" else absf(travel)*(2.0 if shift else 1.0)*(1.0 if kind=="scale" else _ring_radius()*3.0)
-			var swept:=TransformTools.sweep(start,selection,make,motion,_definitions())
-			candidate=swept.design;transform_warning=swept.warning
+			if selection.size()==1 and _part(selection[0],start).type in Mechanics.GEARS:
+				var issue:=P.transition_error(start.parts,candidate.parts,[],_definitions())
+				if not issue.is_empty():candidate=start;transform_warning=issue
+			else:
+				var swept:=TransformTools.sweep(start,selection,make,motion,_definitions())
+				candidate=swept.design;transform_warning=swept.warning
 	elif kind in ["rotate","trackball"]:
 		var normal:=_axes(start)[axis]
 		var angle: float=(at.x-press_at.x)*.012
@@ -922,7 +983,14 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 				local=P.snap_point(local,snap_step)
 				delta=basis*local
 				delta-=normal*delta.dot(normal)
-		if obstruct_enabled:
+		var early_mesh: Dictionary={}
+		if selection.size()==1 and kind!="axis_move" and snap_enabled and not shift and not ctrl and not changed_mode and _part(selection[0],reference).type in Mechanics.GEARS:
+			var raw_mesh:=_moved(unquantized,reference)
+			var aligned:=_mechanical_move_snap(raw_mesh)
+			if aligned!=raw_mesh:early_mesh=aligned
+		if not early_mesh.is_empty():
+			candidate=early_mesh;drag_unsnapped=candidate.duplicate(true);drag_requested_delta=delta;transform_warning="Mechanical engagement"
+		elif obstruct_enabled:
 			var working: Dictionary=drag_unsnapped if not drag_unsnapped.is_empty() else reference
 			var incremental:=delta-drag_requested_delta
 			if selection.size()==1 and kind!="axis_move":
@@ -941,22 +1009,30 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			var raw:=_moved(delta,reference)
 			var centered:=_center_move_snap(at,raw,ctrl)
 			if centered!=raw:candidate=centered
-		elif selection.size()==1 and kind!="axis_move" and snap_enabled and not changed_mode:
+		elif early_mesh.is_empty() and selection.size()==1 and kind!="axis_move" and snap_enabled and not changed_mode:
 			# Evaluate attraction from the mouse's requested pose, not from
 			# the previous snapped or obstruction-constrained pose.
 			var unsnapped_pose:=_moved(unquantized,reference)
 			var aligned:=_mechanical_move_snap(unsnapped_pose)
 			if aligned!=unsnapped_pose:candidate=aligned;transform_warning="Mechanical engagement"
-	proposal_error=P.transition_error(start.parts,candidate.parts,selection,_definitions()) if obstruct_enabled else P.geometry_error(candidate.parts,selection,_definitions(),true)
+	# Reflowed neighbours, supports and surface-mounted markers are also
+	# part of the proposed edit, not just the selected gear or block.
+	var preview:=P.move_routes(start,candidate)
+	var old_parts: Dictionary={}
+	for part in start.parts:old_parts[part.id]=part
+	var affected: Array=[]
+	for part in preview.parts:
+		if old_parts.get(part.id,{})!=part:affected.append(part.id)
+	proposal_error=P.transition_error(start.parts,preview.parts,affected,_definitions()) if obstruct_enabled else P.geometry_error(preview.parts,affected,_definitions(),true)
 	proposed=candidate
-	proposal_dirty=proposed!=start
+	proposal_dirty=preview!=start
 	var persistent:=blueprint
-	blueprint=P.move_routes(start,proposed)
-	_sync_nodes(proposed.parts)
+	blueprint=preview
+	_sync_nodes(preview.parts)
 	blueprint=persistent
 	var warning:=transform_warning
 	if not obstruct_enabled:
-		proposal_overlap=P.geometry_error(candidate.parts,selection,_definitions())
+		proposal_overlap=P.geometry_error(preview.parts,affected,_definitions())
 		warning=proposal_overlap
 	feedback.emit(("Release to confirm · "+("Right click to cancel" if warning.is_empty() else warning)) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
@@ -1003,17 +1079,18 @@ func _center_move_snap(at: Vector2,candidate: Dictionary,centered: bool=true) ->
 
 func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 	var moved: Dictionary=_part(selection[0],candidate)
-	if moved.is_empty() or not Mechanics.CATALOG.has(str(moved.type)):return candidate
+	if moved.is_empty() or moved.type in ["physical_input","attachment_hook"] or not Mechanics.CATALOG.has(str(moved.type)):return candidate
 	var attraction:=maxf(.002,minf(.035,P.dimensions(moved).length()*.22))
 	var best:=attraction
 	var result:=candidate
+	var moved_bounds:=P.world_bounds(moved)
 	for target in candidate.parts:
 		if target.id==moved.id or not Mechanics.CATALOG.has(str(target.type)):continue
-		if not P.world_bounds(target).grow(attraction).intersects(P.world_bounds(moved)):continue
+		if not P.world_bounds(target).grow(attraction).intersects(moved_bounds):continue
 		var aligned:=Mechanics.snap_to(moved,target)
 		if moved.type in Mechanics.GEARS and target.type in Mechanics.GEARS:
 			if Mechanics.engagement(aligned,target).is_empty():continue
-		elif moved.type=="physical_input" or target.type=="physical_input" or not Mechanics.allowed_overlap(aligned,target):continue
+		elif target.type in ["physical_input","attachment_hook"] or not Mechanics.allowed_overlap(aligned,target):continue
 		var gap:=P.center(aligned).distance_to(P.center(moved))
 		if gap>best:continue
 		var trial:=candidate.duplicate(true)
@@ -1072,6 +1149,10 @@ func _duplicate_preview(at: Vector2) -> void:
 	overlay.queue_redraw()
 
 func cancel_action() -> bool:
+	if not fluid_start.is_empty():
+		fluid_start.clear()
+		if is_instance_valid(overlay):overlay.queue_redraw()
+		return true
 	if not duplicate_template.is_empty():
 		duplicate_template.clear();duplicate_candidate.clear();duplicate_preview_ids.clear()
 		proposal_error=""
@@ -1128,7 +1209,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
-				if event.pressed and (not duplicate_template.is_empty() or marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty()) and cancel_action():accept_event();return
+				if event.pressed and (not duplicate_template.is_empty() or marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty() or not fluid_start.is_empty()) and cancel_action():accept_event();return
 				if event.pressed:_clear_ghost();overlay.queue_redraw()
 				orbiting=event.pressed
 			MOUSE_BUTTON_MIDDLE:panning=event.pressed
@@ -1142,6 +1223,7 @@ func _gui_input(event: InputEvent) -> void:
 				if workspace=="simulate":
 					_simulation_click(event)
 					accept_event();return
+				if fluid_mode and tool=="select" and event.pressed and _fluid_click(event.position):accept_event();return
 				if tool=="wire":
 					_wire_click(event)
 					accept_event();return
@@ -1160,12 +1242,13 @@ func _gui_input(event: InputEvent) -> void:
 							var candidate:=blueprint.duplicate(true)
 							var part:=ghost.duplicate(true)
 							part.id=P.new_id()
-							if part.type=="physical_input":
+							if part.type in ["physical_input","attachment_hook"]:
 								var ray:=_ray(event.position)
-								var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+								var surfaces: Array=blueprint.parts.filter(func(piece):return piece.type not in ["physical_input","attachment_hook"])
+								var hit:=P.ray_hit(ray[0],ray[1],surfaces)
 								if not hit.is_empty():
 									var parent: Dictionary=_part(hit.id)
-									var joint_kind: String="rotor" if parent.type in ["shaft","rotor","hinge","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear"] else "fixed"
+									var joint_kind:=Mechanics.marker_mount_kind(parent,hit.point)
 									if not candidate.has("joints"):candidate.joints=[]
 									candidate.joints.append({"a":hit.id,"b":part.id,"kind":joint_kind})
 							candidate.parts.append(part)
@@ -1223,6 +1306,7 @@ func _gui_input(event: InputEvent) -> void:
 			_:return
 		accept_event()
 	elif event is InputEventMouseMotion:
+		if fluid_mode and not fluid_start.is_empty():overlay.queue_redraw()
 		if orbiting:
 			yaw-=event.relative.x*.009
 			pitch=clampf(pitch+event.relative.y*.009,-1.45,1.45)
@@ -1262,6 +1346,12 @@ func _gui_input(event: InputEvent) -> void:
 		elif workspace=="simulate" and probe_mode:
 			hovered_terminal=_terminal_at(event.position)
 			overlay.queue_redraw()
+		elif workspace=="simulate":
+			mouse_default_cursor_shape=Control.CURSOR_ARROW
+			for part in _display_parts():
+				if part.type=="physical_input" and not camera.is_position_behind(P.center(part)) and camera.unproject_position(P.center(part)).distance_to(event.position)<=20.0:
+					mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;break
+			overlay.queue_redraw()
 		accept_event()
 
 
@@ -1280,6 +1370,7 @@ func set_workspace(value: String) -> void:
 		simulation_measurements.clear()
 		simulation_wire_points.clear()
 		simulation_wire_health.clear()
+		liquid_view.update(scene,{})
 		_sync_nodes(blueprint.parts)
 	overlay.queue_redraw()
 
@@ -1291,6 +1382,7 @@ func set_simulation(snapshot: Dictionary) -> void:
 	simulation_wire_health=snapshot.get("wire_measurements",{})
 	for wire in snapshot.get("wires",[]):simulation_wire_points[wire.id]=wire.points
 	_sync_nodes(simulation_parts)
+	liquid_view.update(scene,snapshot.get("liquid_particles",{}))
 	overlay.queue_redraw()
 
 func _display_parts() -> Array:
@@ -1301,20 +1393,26 @@ func _display_part(id: String) -> Dictionary:
 		if part.id==id:return part
 	return {}
 
-func _wire_route(wire: Dictionary,parts: Array=[]) -> Array[Vector3]:
-	var lookup: Dictionary={}
-	for part in (parts if not parts.is_empty() else _display_parts()):lookup[part.id]=part
+func _wire_route(wire: Dictionary,parts: Array=[],cached_lookup: Dictionary={},cached_definitions: Variant=null) -> Array[Vector3]:
+	var lookup:=cached_lookup
+	if lookup.is_empty():
+		lookup={}
+		for part in (parts if not parts.is_empty() else _display_parts()):lookup[part.id]=part
+	var definitions: Dictionary=_definitions() if cached_definitions==null else cached_definitions
 	if not lookup.has(wire.a.part) or not lookup.has(wire.b.part):return []
-	var route: Array[Vector3]=[Electrical.terminal_position(lookup[wire.a.part],wire.a.pin,_definitions())]
+	var route: Array[Vector3]=[Electrical.terminal_position(lookup[wire.a.part],wire.a.pin,definitions)]
 	for point in simulation_wire_points.get(wire.id,wire.get("points",[])) if workspace=="simulate" else wire.get("points",[]):route.append(P.vector(point))
-	route.append(Electrical.terminal_position(lookup[wire.b.part],wire.b.pin,_definitions()))
+	route.append(Electrical.terminal_position(lookup[wire.b.part],wire.b.pin,definitions))
 	return route
 
 func _sync_wires(parts: Array) -> void:
 	if not is_instance_valid(scene):return
 	var retained: Dictionary={}
+	var lookup: Dictionary={}
+	for part in parts:lookup[part.id]=part
+	var definitions:=_definitions()
 	for wire in blueprint.get("wires",[]):
-		var route:=_wire_route(wire,parts)
+		var route:=_wire_route(wire,parts,lookup,definitions)
 		if route.size()<2:continue
 		retained[wire.id]=true
 		var holder: Node3D=wire_nodes.get(wire.id)
@@ -1322,6 +1420,10 @@ func _sync_wires(parts: Array) -> void:
 			holder=Node3D.new()
 			scene.add_child(holder)
 			wire_nodes[wire.id]=holder
+		var reading: Dictionary=simulation_wire_health.get(wire.id,{}) if workspace=="simulate" else {}
+		var signature: Array=[route,wire.get("thickness",.002),wire.get("color","49cdb8"),float(reading.get("health",1.0)),bool(reading.get("failed",false)),wire.id==selected_wire]
+		if holder.get_meta("wire_signature",[])==signature:continue
+		holder.set_meta("wire_signature",signature)
 		while holder.get_child_count()>route.size()-1:
 			var child:=holder.get_child(holder.get_child_count()-1)
 			holder.remove_child(child);child.queue_free()
@@ -1344,7 +1446,6 @@ func _sync_wires(parts: Array) -> void:
 			var radius:=maxf(float(wire.get("thickness",.002))*.5,.000025)
 			segment.transform=Transform3D(Basis(side*radius,axis*delta.length(),side.cross(axis)*radius),(route[i+1]+route[i])*.5)
 			var material:=segment.material_override as StandardMaterial3D
-			var reading: Dictionary=simulation_wire_health.get(wire.id,{}) if workspace=="simulate" else {}
 			var wear:=1.0-clampf(float(reading.get("health",1.0)),0.0,1.0)
 			var color:=Color(str(wire.get("color","49cdb8"))).lerp(Color("281d1b"),wear)
 			if bool(reading.get("failed",false)):
@@ -1358,11 +1459,69 @@ func _sync_wires(parts: Array) -> void:
 			var holder: Node3D=wire_nodes[id]
 			scene.remove_child(holder);holder.queue_free();wire_nodes.erase(id)
 
+func set_fluid_mode(enabled: bool) -> void:
+	fluid_mode=enabled;fluid_start.clear()
+	if is_instance_valid(overlay):overlay.queue_redraw()
+
+func _fluid_ports() -> Array:
+	var result: Array=[]
+	for part in blueprint.get("parts",[]):
+		if part.type not in Mechanics.FLUID_TYPES:continue
+		for outlet in [false,true]:
+			if part.type in ["fluid_vent","liquid_outlet"] and outlet:continue
+			if part.type=="liquid_collector" and not outlet:continue
+			var point:=Fluid.port_position(part,outlet)
+			if camera.is_position_behind(point):continue
+			result.append({"id":part.id,"outlet":outlet,"world":point,"screen":camera.unproject_position(point)})
+	return result
+
+func _draw_fluid_overlay() -> void:
+	if not fluid_mode or tool!="select" or workspace=="simulate":return
+	var font:=get_theme_default_font()
+	for port in _fluid_ports():
+		var point: Vector2=port.screen
+		var color:=Color("f0b65a") if port.outlet else Color("62b9ef")
+		overlay.draw_circle(point,7.0,color)
+		overlay.draw_arc(point,8.0,0.0,TAU,20,Color.WHITE,1.0,true)
+		overlay.draw_string(font,point+Vector2(10,4),"OUT" if port.outlet else "IN",HORIZONTAL_ALIGNMENT_LEFT,-1,11,color)
+	if not fluid_start.is_empty():
+		var part: Variant=_part(str(fluid_start.id))
+		if part!=null:
+			var point:=Fluid.port_position(part,true)
+			if not camera.is_position_behind(point):overlay.draw_line(camera.unproject_position(point),get_local_mouse_position(),Color("f0b65a"),2.0,true)
+
+func _fluid_click(at: Vector2) -> bool:
+	var picked: Dictionary={}
+	var closest:=12.0
+	for port in _fluid_ports():
+		var distance: float=Vector2(port.screen).distance_to(at)
+		if distance<closest:
+			picked=port;closest=distance
+	if picked.is_empty():
+		if not fluid_start.is_empty():fluid_start.clear();overlay.queue_redraw();return true
+		return false
+	if picked.outlet:
+		fluid_start={"id":picked.id};feedback.emit("Choose the receiving IN port.");overlay.queue_redraw();return true
+	if fluid_start.is_empty():
+		feedback.emit("Choose an OUT port first.");return true
+	if picked.id==fluid_start.id:return true
+	var source: Dictionary=_part(str(fluid_start.id))
+	var target: Dictionary=_part(str(picked.id))
+	var kind: String="turbine_out" if source.type=="fluid_turbine" else "fuel_feed" if source.type=="fuel_injector" and int(target.parameters.medium)==0 else "fluid"
+	var candidate:=blueprint.duplicate(true)
+	if not candidate.has("joints"):candidate.joints=[]
+	candidate.joints.append({"a":source.id,"b":target.id,"kind":kind})
+	var issue:=Mechanics.joint_error(candidate)
+	if not issue.is_empty():feedback.emit(issue);return true
+	fluid_start.clear()
+	committed.emit(P.with_contacts(candidate))
+	overlay.queue_redraw();return true
+
 func _terminal_at(at: Vector2) -> Dictionary:
 	var result: Dictionary={}
 	var closest:=13.0
 	for part in _display_parts():
-		for terminal in Electrical.terminals(part,_definitions()):
+		for terminal in Electrical.visible_terminals(part,blueprint,_definitions()):
 			var world: Vector3=P.pose(part)*terminal.position
 			if camera.is_position_behind(world):continue
 			var screen:=camera.unproject_position(world)
@@ -1395,7 +1554,7 @@ func _draw_wire_overlay() -> void:
 	if workspace!="wire" and tool!="wire" and not (workspace=="simulate" and probe_mode):return
 	var font:=get_theme_default_font()
 	for part in _display_parts():
-		for terminal in Electrical.terminals(part,_definitions()):
+		for terminal in Electrical.visible_terminals(part,blueprint,_definitions()):
 			var world: Vector3=P.pose(part)*terminal.position
 			if camera.is_position_behind(world):continue
 			var at:=camera.unproject_position(world)
@@ -1529,12 +1688,23 @@ func _simulation_click(event: InputEventMouseButton) -> void:
 		return
 	var ray:=_ray(event.position)
 	var hit:=P.ray_hit(ray[0],ray[1],_display_parts())
+	# The visible interaction marker is a screen-space target, even when
+	# its non-solid volume is partly embedded in the mounted component.
+	var nearest:=20.0
+	for input in _display_parts():
+		if input.type!="physical_input" or camera.is_position_behind(P.center(input)):continue
+		var distance_to_marker:=camera.unproject_position(P.center(input)).distance_to(event.position)
+		if distance_to_marker<nearest:
+			nearest=distance_to_marker
+			hit={"id":input.id,"point":P.center(input)}
 	if not hit.is_empty():
 		var part:=_display_part(hit.id)
 		if part.type=="physical_input":
 			var normal:=camera.global_basis.z
 			physical_grab={"id":hit.id,"plane":Plane(normal,normal.dot(hit.point)),"offset":P.center(part)-Vector3(hit.point)}
 			input_requested.emit(hit.id,{"grab_target":P.encode(P.center(part))})
+			mouse_default_cursor_shape=Control.CURSOR_DRAG
+			overlay.queue_redraw()
 			return
 	if hit.is_empty():
 		var cable:=_wire_at(event.position)
@@ -1567,6 +1737,8 @@ func _simulation_click(event: InputEventMouseButton) -> void:
 
 func _release_simulation_input() -> void:
 	if not physical_grab.is_empty():input_requested.emit(physical_grab.id,{"grab_release":true});physical_grab.clear()
+	mouse_default_cursor_shape=Control.CURSOR_ARROW
+	if is_instance_valid(overlay):overlay.queue_redraw()
 	if is_instance_valid(live_input):
 		live_input.pointer_event(live_input_point,false)
 		live_input.release_capture()

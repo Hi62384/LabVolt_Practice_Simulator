@@ -55,6 +55,8 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 	if not error.is_empty():return false
 	design=blueprint.duplicate(true)
 	station=Station.new()
+	station.solver.primitive_limit=384
+	station.solver.reuse_exact_dc=true
 	station.committed=_on_committed
 	station.portable_slot=true
 	station.board=Electrical.to_board(design,definitions)
@@ -92,8 +94,10 @@ func configure(blueprint: Dictionary,library: Dictionary={}) -> bool:
 		_audio_owners[device.id]=relative.split("/")[0]
 		if _audio_owners.size()>=8:break
 	var count: int=expanded.parts.filter(func(p):return p.kind not in ["controller","native_controller","stateful","io_device"]).size()
-	if count>96:
-		error="Invention expands to %d electrical primitives; the shared circuit solver supports 96. Reduce the active circuit size."%count
+	var primitive_limit:=96 if _has_native else 384
+	station.solver.primitive_limit=primitive_limit
+	if count>primitive_limit:
+		error="Invention expands to %d electrical primitives; this simulation supports %d. Reduce the active circuit size."%[count,primitive_limit]
 		close()
 		return false
 	_closed=false
@@ -316,6 +320,17 @@ func _configure_wires() -> void:
 		wire_damage[wire.id].rated_current=rating.current
 		wire_damage[wire.id].resistance=rating.resistance
 		wire_damage[wire.id].current_valid=false
+
+## A mechanical disconnect is latched like thermal failure and is consumed
+## by the next actual station solve. Reset reconstructs the original circuit.
+func break_wire(id: String) -> void:
+	if not wire_damage.has(id) or bool(wire_damage[id].failed):return
+	wire_damage[id].failed=true
+	wire_damage[id].health=0.0
+	wire_damage[id].current=0.0
+	wire_damage[id].current_valid=true
+	wire_damage[id].warning="Failed open · Cable tension"
+	station.failed_wire_pairs[_wire_pairs[id]]=true
 
 func _update_wire_damage(dt: float) -> void:
 	if wire_damage.is_empty() or not station.result.get("ok",false):return

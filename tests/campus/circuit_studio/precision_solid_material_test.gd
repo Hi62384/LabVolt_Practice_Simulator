@@ -10,6 +10,7 @@ func check(ok: bool,label: String) -> void:
 	if not ok:errors.append(label);push_error(label)
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
+	_fatigue_fixture()
 	var size:=Vector3(.1,.04,.04)
 	var solid:=Solid.new()
 	check(solid.configure(size,.3,[{"face":0}]),"Conforming tetrahedra produce a positive definite constrained stiffness")
@@ -55,3 +56,15 @@ func run() -> void:
 	if errors.is_empty():print("PRECISION_SOLID_MATERIAL_PASS ",checks)
 	else:print("PRECISION_SOLID_MATERIAL_FAIL ",checks," ",errors)
 	quit(0 if errors.is_empty() else 1)
+
+func _fatigue_fixture() -> void:
+	var S=preload("res://scripts/campus/facilities/circuit_studio/precision_structural.gd")
+	var steady: Dictionary={}
+	for i in 1000:S.fatigue_step(steady,80.0,100.0)
+	check(float(steady.get("fatigue",0.0))==0.0,"Steady elastic load does not invent fatigue cycles")
+	var cyclic: Dictionary={}
+	for i in 1000:S.fatigue_step(cyclic,80.0 if i%2==0 else -80.0,100.0)
+	check(float(cyclic.get("fatigue",0.0))>.1 and float(cyclic.get("fatigue_cycles",0.0))>100.0,"Reversed stress accumulates Miner fatigue")
+	var gentle: Dictionary={}
+	for i in 1000:S.fatigue_step(gentle,10.0 if i%2==0 else -10.0,100.0)
+	check(float(gentle.get("fatigue",0.0))==0.0,"Small cycles remain below the illustrative endurance threshold")

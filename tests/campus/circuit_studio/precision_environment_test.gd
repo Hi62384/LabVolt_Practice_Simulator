@@ -38,7 +38,29 @@ static func vehicle() -> Dictionary:
 func _init() -> void:call_deferred("run")
 
 func run() -> void:
+	_spatial_body_fixture()
+	_spatial_ccd_fixture()
+	_impact_fracture_fixture()
+	_cable_fixture()
 	var runtime:=R.new()
+	var pendulum:=P.empty("Gravity hinge regression")
+	var gravity_hinge:=M.component("hinge",Vector3(0,.3,0));gravity_hinge.rotation=[0,0,-90]
+	var gravity_arm:=P.block("softwood",Vector3(.05,.3,.08),Vector3(.02,.02,.2))
+	pendulum.parts=[gravity_hinge,gravity_arm];pendulum.joints=[{"a":gravity_hinge.id,"b":gravity_arm.id,"kind":"hinge"}]
+	pendulum.simulation={"fixed":true,"gravity":9.81};pendulum=P.with_contacts(pendulum)
+	var pendulum_error:=runtime.configure(pendulum)
+	check(pendulum_error.is_empty(),"Configure horizontal pendulum: "+pendulum_error)
+	if pendulum_error.is_empty():
+		for i in 10:runtime.advance(.01)
+		check(P.center(runtime.snapshot().parts[1]).y<P.center(gravity_arm).y-.0001,"Off-centre hinge payload swings down under gravity")
+		runtime.close()
+	pendulum.simulation.gravity=0.0
+	var zero_gravity_error:=runtime.configure(pendulum)
+	check(zero_gravity_error.is_empty(),"Configure same pendulum with gravity disabled: "+zero_gravity_error)
+	if zero_gravity_error.is_empty():
+		for i in 10:runtime.advance(.01)
+		check(absf(runtime.mechanical.angular_velocity(gravity_hinge.id))<.000001,"Zero gravity leaves unpowered hinge stationary")
+		runtime.close()
 	var manual:=P.empty("Manual force")
 	var block:=P.block("softwood",Vector3(0,.1,0),Vector3(.1,.1,.1))
 	var input:=M.component("physical_input",Vector3(0,.17,0))
@@ -231,3 +253,116 @@ func run() -> void:
 	if errors.is_empty():print("PRECISION_ENVIRONMENT_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_FAIL ",checks," ",errors)
 	quit(0 if errors.is_empty() else 1)
+
+func _spatial_body_fixture() -> void:
+	var runtime:=R.new()
+	var part:=P.block("steel",Vector3(0,.5,0),Vector3(.08,.16,.12))
+	var design:=P.empty("Spatial inertia")
+	design.parts=[part]
+	design.simulation={"fixed":false,"gravity":0.0,"spatial":true}
+	design=P.with_contacts(design)
+	check(runtime.configure(design).is_empty(),"Spatial setting and free body configure")
+	if runtime._bodies.is_empty():return
+	var body: Dictionary=runtime._bodies[0]
+	check(body.get("spatial",false) and not body.simple,"Spatial bodies do not enter the upright kernel")
+	var rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
+	var mass: float=body.mass
+	var point:=P.center(part)+Vector3(0,.06,0)
+	rigid.impulse(body,point,Vector3(0,0,mass*.1))
+	check(absf(Vector3(body.omega3d).x)>.01,"Off-center impulse induces pitch about X")
+	check(absf(Vector3(body.velocity).z-.1)<1e-6,"Impulse preserves linear momentum")
+	for i in 30:runtime.advance(.01)
+	var pose: Transform3D=runtime._environment.body_transform(body)
+	check(absf(pose.basis.y.z)>.01,"Body actually rotates outside the yaw plane")
+	check(absf(pose.basis.determinant()-1.0)<1e-5,"Rotation stays orthonormal")
+	check(design.parts[0].rotation==part.rotation,"Spatial simulation leaves blueprint immutable")
+	runtime.reset()
+	check(Vector3(runtime._bodies[0].omega3d).is_zero_approx(),"Reset restores spatial angular velocity")
+	runtime.close()
+	design.simulation.gravity=9.81
+	design.parts[0].rotation=[22,0,16]
+	check(runtime.configure(design).is_empty(),"Tilted spatial body configures for floor collision")
+	if runtime._bodies.is_empty():return
+	for i in 150:runtime.advance(.01)
+	var state: Dictionary=runtime.snapshot()
+	check(state.ok and Contact.support_point(state.parts[0],P.pose(state.parts[0]),Vector3.DOWN).y>=-Contact.CONTACT_EPS*2.0,"Spatial floor contact remains above support")
+	check(Vector3(runtime._bodies[0].omega3d).is_finite(),"Spatial angular state remains finite")
+	runtime.close()
+
+func _cable_fixture() -> void:
+	var runtime:=R.new()
+	var source:=E.make_part("battery",Vector3(0,.4,0))
+	var load:=E.make_part("r1000",Vector3(.25,.4,0))
+	var design:=P.empty("Physical cable")
+	design.parts=[source,load]
+	var wire:=E.new_wire({"part":source.id,"pin":"p0"},{"part":load.id,"pin":"p0"},[],"49cdb8",.001)
+	design.wires=[wire]
+	design.simulation={"fixed":true,"gravity":0.0,"physical_cables":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Physical cable configures: "+issue)
+	if not issue.is_empty():return
+	runtime.advance(.008)
+	check(float(runtime.snapshot().wire_measurements[wire.id].tension)==0.0,"Cable slack does not push endpoints")
+	var body: Dictionary=runtime._bodies[runtime._body_for[load.id]]
+	body.offset.x+=.015
+	runtime._environment._sync_simple_body(body)
+	runtime.advance(.008)
+	check(float(runtime.snapshot().wire_measurements[wire.id].tension)>0.0 or body.velocity.x<0.0,"Stretched cable applies a restoring pull")
+	body.offset.x+=.5
+	runtime._environment._sync_simple_body(body)
+	runtime.advance(.008)
+	runtime.advance(.008)
+	check(bool(runtime.snapshot().wire_measurements[wire.id].failed),"Overstretched cable becomes an electrical open circuit")
+	runtime.reset()
+	check(not bool(runtime.snapshot().wire_measurements[wire.id].failed),"Reset restores an intact cable")
+	runtime.close()
+
+func _spatial_ccd_fixture() -> void:
+	var runtime:=R.new()
+	var wall:=P.block("steel",Vector3(0,.5,0),Vector3(.006,.4,.4))
+	var projectile:=P.block("steel",Vector3(-.12,.5,0),Vector3.ONE*.02)
+	var design:=P.empty("Spatial thin wall")
+	design.parts=[wall,projectile];design.simulation={"fixed":true,"gravity":0.0,"spatial":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Configure fast spatial projectile: "+issue)
+	if issue.is_empty():
+		runtime._bodies[1].velocity=Vector3(30,0,0)
+		runtime.advance(.008)
+		check(P.center(runtime.snapshot().parts[1]).x<-.012,"Continuous spatial contact catches a thin component between endpoints")
+		check(float(runtime._bodies[1].velocity.x)<=.0001,"Continuous impact applies actual opposing momentum")
+		runtime.close()
+	var C=preload("res://scripts/campus/facilities/circuit_studio/precision_spatial_ccd.gd")
+	var bar: Dictionary={"center":Vector3.ZERO,"basis":Basis.IDENTITY,"half":Vector3(.1,.005,.005),"round":false}
+	var obstruction: Dictionary={"center":Vector3.ZERO,"basis":Basis.IDENTITY,"half":Vector3.ONE*.012,"round":false}
+	var aa:=Transform3D(Basis.IDENTITY,Vector3.ZERO)
+	var ab:=Transform3D(Basis(Vector3.UP,PI*.5),Vector3.ZERO)
+	var bb:=Transform3D(Basis.IDENTITY,Vector3(.06,0,-.06))
+	var hit:=C.sweep(bar,obstruction,aa,ab,bb,bb)
+	check(not hit.is_empty() and float(hit.fraction)>0.0 and float(hit.fraction)<1.0,"Rotating bar catches intermediate obstacle despite clear endpoints")
+	var floor_shape: Dictionary={"center":Vector3(0,.1,0),"basis":Basis.IDENTITY,"half":Vector3(.1,.1,.1),"round":false}
+	var manifold=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd").floor_points(floor_shape)
+	check(manifold.size()==4,"Flat spatial support uses all four face corners")
+
+func _impact_fracture_fixture() -> void:
+	var runtime:=R.new()
+	var glass:=P.block("glass",Vector3(0,.2,0),Vector3.ONE*.04)
+	var design:=P.empty("Brittle impact")
+	design.parts=[glass];design.simulation={"fixed":false,"gravity":0.0,"fracture_physics":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Brittle fracture fixture configures: "+issue)
+	if not issue.is_empty():return
+	var mass: float=runtime._bodies[0].mass
+	runtime._bodies[0].velocity=Vector3(0,-30,0)
+	runtime.advance(.008)
+	var snapshot:=runtime.snapshot()
+	check(snapshot.parts.size()==2 and runtime._bodies.size()==2,"Brittle impact creates two independently simulated fragments")
+	if runtime._bodies.size()==2:
+		check(absf(float(runtime._bodies[0].mass)+float(runtime._bodies[1].mass)-mass)<1e-6,"Fracture conserves material mass")
+		check(snapshot.fracture_geometry.size()==2,"Both fragment geometries are published")
+	check(design.parts.size()==1 and design.parts[0].dimensions==glass.dimensions,"Fracture never mutates saved construction")
+	runtime.reset()
+	check(runtime.snapshot().parts.size()==1 and runtime.snapshot().fracture_geometry.is_empty(),"Reset restores intact material")
+	runtime.close()

@@ -1,4 +1,6 @@
 extends StaticBody3D
+const FlexibleArt=preload("res://scripts/campus/facilities/circuit_studio/precision_flexible_art.gd")
+var flexible_nodes: Dictionary={}
 ## Host and clients share the same persistent rendering objects. Simulation
 ## messages update poses and observations, never rebuild the invention scene.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
@@ -22,6 +24,11 @@ var parts: Dictionary={}
 var solid: StaticBody3D
 var sound: Node3D
 var wire_points: Dictionary={}
+var wire_health: Dictionary={}
+var fracture_geometry: Dictionary={}
+var last_motion: Dictionary={}
+var liquid_view=preload("res://scripts/campus/facilities/circuit_studio/precision_liquid_view.gd").new()
+var wire_mesh_cache: Dictionary={}
 var pointer_active:=false
 var physical_grab: Dictionary={}
 var active_surface: Node3D
@@ -62,7 +69,7 @@ func build(key: String,item: Dictionary) -> void:
 		var shape:=CollisionShape3D.new();shape.shape=geometry;shape.transform=art.transform;solid.add_child(shape);shapes[part.id]=shape
 		var target:=CollisionShape3D.new();target.shape=geometry;target.transform=art.transform;add_child(target);targets[part.id]=target
 		if part.type=="physical_input":
-			art.hide();shape.disabled=true;target.disabled=true
+			shape.disabled=true;target.disabled=true
 		else:
 			var movers: Array=[]
 			for child_name in ["Rotor","Plunger"]:
@@ -78,10 +85,10 @@ func build(key: String,item: Dictionary) -> void:
 	for wire in blueprint.get("wires",[]):
 		var route:=Node3D.new();route.name="Wire";add_child(route);routes[wire.id]=route
 		var material:=StandardMaterial3D.new();material.albedo_color=Color(str(wire.color));material.roughness=.55
-		for _segment in wire.points.size()+1:
-			var segment:=MeshInstance3D.new();var tube:=CylinderMesh.new();tube.top_radius=float(wire.thickness)*.5;tube.bottom_radius=tube.top_radius;tube.radial_segments=8;tube.height=1.0
-			segment.mesh=tube;segment.material_override=material;route.add_child(segment)
+		route.set_meta("wire_material",material)
+		for _segment in wire.points.size()+1:_append_wire_segment(route,float(wire.thickness))
 	_update_wires()
+	FlexibleArt.sync(self,flexible_nodes,parts.values(),blueprint.get("joints",[]))
 	update_state(item.get("precision_motion",{}))
 
 ## Concave collision is appropriate here: the campus invention is a static
@@ -116,8 +123,57 @@ static func _cached_collision(part: Dictionary,art: Node3D,role: String,definiti
 	if _shape_order.size()>128:_shape_cache.erase(_shape_order.pop_front())
 	return result
 
+func _append_wire_segment(route: Node3D,diameter: float) -> void:
+	if not wire_mesh_cache.has(diameter):
+		var tube:=CylinderMesh.new()
+		tube.top_radius=diameter*.5;tube.bottom_radius=tube.top_radius;tube.radial_segments=8;tube.height=1.0
+		wire_mesh_cache[diameter]=tube
+	var segment:=MeshInstance3D.new()
+	segment.mesh=wire_mesh_cache[diameter];segment.material_override=route.get_meta("wire_material")
+	route.add_child(segment)
+
+func _sync_fracture_geometry(next: Dictionary) -> void:
+	if next==fracture_geometry:return
+	var original: Dictionary={}
+	for part in blueprint.parts:original[part.id]=part
+	for id in fracture_geometry:
+		if next.has(id):continue
+		if original.has(id):
+			var part: Dictionary=original[id]
+			var box:=BoxMesh.new();box.size=P.dimensions(part)
+			nodes[id].mesh=box;nodes[id].set_meta("rest_mesh",box)
+			var collision:=BoxShape3D.new();collision.size=box.size
+			shapes[id].shape=collision;targets[id].shape=collision;parts[id]=part.duplicate(true)
+		else:
+			for collection in [nodes,shapes,targets]:
+				if collection.has(id):
+					var node: Node=collection[id]
+					node.get_parent().remove_child(node);node.queue_free();collection.erase(id)
+			parts.erase(id)
+	for id in next:
+		var part: Dictionary=next[id]
+		if part.get("type","")!="structural_block":continue
+		var dimensions:=P.dimensions(part)
+		if not nodes.has(id):
+			var art:=MeshInstance3D.new();art.material_override=M.surface(str(part.material));add_child(art);nodes[id]=art
+			var collision_node:=CollisionShape3D.new();solid.add_child(collision_node);shapes[id]=collision_node
+			var target:=CollisionShape3D.new();add_child(target);targets[id]=target
+		var box:=BoxMesh.new();box.size=dimensions
+		nodes[id].mesh=box;nodes[id].set_meta("rest_mesh",box)
+		var collision:=BoxShape3D.new();collision.size=dimensions
+		shapes[id].shape=collision;targets[id].shape=collision
+		parts[id]=part.duplicate(true)
+		var transform:=P.pose(part)
+		nodes[id].transform=transform;shapes[id].transform=transform;targets[id].transform=transform
+	fracture_geometry=next.duplicate(true)
+
 func update_state(state: Dictionary) -> void:
+	if is_same(last_motion,state):return
+	last_motion=state
+	liquid_view.update(self,state.get("liquid_particles",{}))
 	wire_points=state.get("wire_points",{})
+	wire_health=state.get("wire_measurements",{})
+	if state.has("fracture_geometry"):_sync_fracture_geometry(state.fracture_geometry)
 	for id in state.get("poses",{}):
 		if not parts.has(id):continue
 		var values: Array=state.poses[id]
@@ -130,7 +186,7 @@ func update_state(state: Dictionary) -> void:
 		var part: Dictionary=parts[id]
 		var readings: Dictionary=state.measurements[id]
 		if part.type=="servo":part.actuator_angle=float(readings.get("angle",0.0))-deg_to_rad(float(part.parameters.initial_angle))
-		elif part.type=="solenoid":part.actuator_displacement=float(readings.get("displacement",0.0))
+		elif part.type=="solenoid" or part.type in ["piston","hydraulic_cylinder","pneumatic_cylinder"]:part.actuator_displacement=float(readings.get("displacement",0.0))
 		if part.type=="structural_block":
 			var mesh_node:=nodes[id] as MeshInstance3D
 			var deformation: Dictionary=readings.get("deformation",{})
@@ -147,7 +203,7 @@ func update_state(state: Dictionary) -> void:
 					shapes[id].shape=collision;targets[id].shape=collision
 					part.deformation=deformation.duplicate(true)
 		var rotor:=nodes[id].get_node_or_null("Rotor") as Node3D
-		if rotor!=null and part.type in ["dc_motor","servo","hinge","bearing","commutator","generator"]:rotor.rotation.y=float(readings.get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0)))
+		if rotor!=null and part.type in ["dc_motor","servo","hinge","bearing","commutator","generator","fluid_turbine"]:rotor.rotation.y=float(readings.get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0)))
 		var plunger:=nodes[id].get_node_or_null("Plunger") as Node3D
 		if plunger!=null:
 			if not plunger.has_meta("rest"):plunger.set_meta("rest",plunger.position)
@@ -165,6 +221,7 @@ func update_state(state: Dictionary) -> void:
 			if parts.has(owner_id):sound.voices[voice_id].position=P.center(parts[owner_id])
 	elif not sound.voices.is_empty():sound.update_circuit({},{})
 	_update_wires()
+	FlexibleArt.sync(self,flexible_nodes,parts.values(),blueprint.get("joints",[]),state.get("measurements",{}))
 
 func _update_wires() -> void:
 	for wire in blueprint.get("wires",[]):
@@ -173,6 +230,16 @@ func _update_wires() -> void:
 		for point in wire_points.get(wire.id,wire.points):points.append(P.vector(point))
 		points.append(E.terminal_position(parts[wire.b.part],wire.b.pin,blueprint.get("definitions",{})))
 		var route: Node3D=routes[wire.id]
+		var health: Dictionary=wire_health.get(wire.id,{})
+		var failed:=bool(health.get("failed",false))
+		var wear:=clampf(1.0-float(health.get("health",1.0)),0.0,1.0)
+		var signature: Array=[points,failed,wear]
+		if route.get_meta("route_signature",[])==signature:continue
+		route.set_meta("route_signature",signature)
+		var material: StandardMaterial3D=route.get_meta("wire_material")
+		material.albedo_color=Color(str(wire.color)).lerp(Color("442923"),wear)
+		while route.get_child_count()<points.size()-1:_append_wire_segment(route,float(wire.thickness))
+		for index in range(points.size()-1,route.get_child_count()):route.get_child(index).visible=false
 		for i in points.size()-1:
 			var segment:=route.get_child(i) as MeshInstance3D
 			var delta: Vector3=points[i+1]-points[i]
@@ -181,7 +248,8 @@ func _update_wires() -> void:
 			if not segment.visible:continue
 			var direction:=delta/length
 			var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
-			segment.transform=Transform3D(Basis(right,direction,right.cross(direction)).scaled(Vector3(1,length,1)),(points[i]+points[i+1])*.5)
+			var visible_length:=length*.82 if failed and i==int((points.size()-2)/2) else length
+			segment.transform=Transform3D(Basis(right,direction,right.cross(direction)).scaled(Vector3(1,visible_length,1)),(points[i]+points[i+1])*.5)
 
 ## The campus caller supplies the player's world ray and owns input permission.
 ## The nearest physical component occludes controls behind it. Nested controls

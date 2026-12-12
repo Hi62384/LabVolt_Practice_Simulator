@@ -16,6 +16,8 @@ var active_bodies: Dictionary={}
 var adjustments: Dictionary={}
 var deformations: Dictionary={}
 var readings: Dictionary={}
+var _solid_cursor:=0
+var deferred_solids:=0
 
 ## Rebuild load paths after a support breaks without discarding plastic set.
 func rebuild(design: Dictionary,bodies: Array,parts: Dictionary,edges: Array) -> void:
@@ -26,7 +28,7 @@ func rebuild(design: Dictionary,bodies: Array,parts: Dictionary,edges: Array) ->
 	for record in records:
 		var old: Dictionary=previous.get(record.id,{})
 		if old.is_empty():continue
-		for key in ["plastic","plastic_extension","solid_plastic"]:
+		for key in ["plastic","plastic_extension","solid_plastic","fatigue","fatigue_prev","fatigue_turn","fatigue_direction","fatigue_axis","fatigue_cycles"]:
 			if old.has(key):record[key]=old[key]
 		if old.failed:record.failed=true
 		if old_readings.has(record.id):readings[record.id]=old_readings[record.id]
@@ -41,6 +43,7 @@ static func pair_key(a: String,b: String) -> String:
 
 func configure(design: Dictionary,bodies: Array,parts: Dictionary,edges: Array) -> void:
 	records.clear();active_bodies.clear();adjustments.clear();deformations.clear();readings.clear()
+	_solid_cursor=0;deferred_solids=0
 	if not design.parts.any(func(part):return part.type=="structural_block" and P.dimensions(part).length_squared()>0.0):return
 	var neighbors: Dictionary={}
 	var links: Dictionary={}
@@ -167,12 +170,61 @@ static func response(size: Vector3,axis: int,sign_axis: float,modulus: float,loa
 	var buckling:=PI*PI*modulus*min_inertia/(4.0*length*length)
 	return {"bend":bend,"extension":extension,"tension":tension,"compression":compression,"equivalent":sqrt(pow(maxf(tension,compression),2.0)+3.0*shear*shear),"shear":shear,"buckling_ratio":maxf(0.0,-force.dot(n))/maxf(buckling,1e-18)}
 
+## Reversal-based Miner damage using an illustrative S-N curve. A steady
+## subcritical load does not accumulate artificial fatigue every frame.
+static func fatigue_step(record: Dictionary,signed_stress: float,strength: float) -> float:
+	var damage:=float(record.get("fatigue",0.0))
+	if strength<=0.0:return damage
+	if not record.has("fatigue_prev"):
+		record.fatigue_prev=signed_stress;record.fatigue_turn=signed_stress;record.fatigue_direction=0.0;record.fatigue_cycles=0.0
+		return damage
+	var previous:=float(record.fatigue_prev)
+	var change:=signed_stress-previous
+	if absf(change)<strength*.0001:return damage
+	var direction:=signf(change)
+	if float(record.fatigue_direction)!=0.0 and direction!=float(record.fatigue_direction):
+		var amplitude:=absf(previous-float(record.fatigue_turn))*.5
+		if amplitude>strength*.2:
+			var life:=maxf(1.0,1000.0*pow(strength*.7/amplitude,5.0))
+			damage=minf(1.0,damage+.5/life)
+			record.fatigue_cycles=float(record.fatigue_cycles)+.5
+		record.fatigue_turn=previous
+	record.fatigue_direction=direction;record.fatigue_prev=signed_stress;record.fatigue=damage
+	return damage
+
+static func load_signature(loads: Array,gravity: Vector3=Vector3.ZERO) -> Vector3:
+	var total:=gravity
+	for load in loads:
+		total+=Vector3(load.get("force",Vector3.ZERO))
+		var arm: Vector3=load.get("arm",load.get("point",Vector3.ZERO))
+		total+=arm.cross(Vector3(load.get("force",Vector3.ZERO)))+Vector3(load.get("torque",Vector3.ZERO))
+	return total
+
+static func _fatigue_ratio(record: Dictionary,stress: float,signature: Vector3,enabled: bool) -> float:
+	if not enabled:return 0.0
+	if signature.length_squared()>1e-16 and not record.has("fatigue_axis"):record.fatigue_axis=signature.normalized()
+	var signed:=stress*signf(signature.dot(Vector3(record.get("fatigue_axis",Vector3.UP))))
+	return fatigue_step(record,signed,float(record.tension))
+
 func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 	adjustments.clear();deformations.clear()
 	if records.is_empty():return
 	var gravity:=float(env.blueprint.get("simulation",{}).get("gravity",9.81))
 	var grounded: Dictionary={}
-	var solve_budget:=MAX_SOLVES_PER_STEP
+	# Reserve a round-robin slice of due solid solves. Traverse the original
+	# structural order below so parent transforms still precede descendants.
+	var scheduled: Dictionary={}
+	deferred_solids=0
+	var next_cursor:=_solid_cursor
+	for offset in records.size():
+		var at:=(_solid_cursor+offset)%records.size()
+		var candidate: Dictionary=records[at]
+		if candidate.failed or candidate.mode!="solid" or float(candidate.solid_elapsed)+dt<SOLID_INTERVAL:continue
+		if scheduled.size()<MAX_SOLVES_PER_STEP:
+			scheduled[candidate.id]=true
+			next_cursor=(at+1)%records.size()
+		else:deferred_solids+=1
+	_solid_cursor=next_cursor
 	for record in records:
 		var id: String=record.id
 		if record.failed:
@@ -203,7 +255,7 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 			var member_pose: Transform3D=env.world_pose(member,poses[member])
 			var f:=Vector3.DOWN*(M.mass(env.parts[member])*gravity if grounded[index] and not supported_elsewhere else 0.0)
 			var torque:=Vector3.ZERO
-			for source in [env.grab_loads,env.magnetic_loads,env.contact_loads]:
+			for source in [env.grab_loads,env.magnetic_loads,env.contact_loads,env.flexible_loads]:
 				if not source.has(member):continue
 				f+=source[member].force
 				torque+=source[member].get("torque",Vector3.ZERO)
@@ -216,17 +268,20 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 				var local_pose: Transform3D=beam_pose.affine_inverse()*env.world_pose(member,poses[member])
 				var f:=Vector3.DOWN*(M.mass(env.parts[member])*gravity if member!=id and grounded[index] and not supported_elsewhere else 0.0)
 				var torque:=Vector3.ZERO
-				for source in [env.grab_loads,env.magnetic_loads,env.contact_loads]:
+				for source in [env.grab_loads,env.magnetic_loads,env.contact_loads,env.flexible_loads]:
 					if source.has(member):f+=source[member].force;torque+=source[member].get("torque",Vector3.ZERO)
 				if f.length_squared()>1e-20 or torque.length_squared()>1e-20:solid_loads.append({"point":local_pose.origin,"force":inverse*f,"torque":inverse*torque})
-			var computed:=_advance_solid(record,env,poses,members,beam_pose,body,gravity_density,solid_loads,dt,solve_budget>0)
-			if computed:solve_budget-=1
+			_advance_solid(record,env,poses,members,beam_pose,body,gravity_density,solid_loads,dt,scheduled.has(id))
 			continue
-		var result:=response(size,int(record.axis),float(record.sign),float(record.modulus),loads)
+		var fatigue_enabled:=bool(env.blueprint.get("simulation",{}).get("fracture_physics",false))
+		var stiffness_factor:=maxf(.25,1.0-.6*float(record.get("fatigue",0.0))) if fatigue_enabled else 1.0
+		var result:=response(size,int(record.axis),float(record.sign),float(record.modulus)*stiffness_factor,loads)
 		var stress:=float(result.equivalent)
 		var ultimate:=maxf(float(result.tension)/float(record.tension),float(result.compression)/float(record.compression))
 		ultimate=maxf(ultimate,float(result.shear)/maxf(1.0,minf(float(record.tension),float(record.compression))*.58))
 		ultimate=maxf(ultimate,float(result.buckling_ratio))
+		var fatigue:=_fatigue_ratio(record,stress,load_signature(loads),fatigue_enabled)
+		ultimate/=maxf(.25,1.0-.75*fatigue)
 		var elastic: Vector3=result.bend
 		var extension:=float(result.extension)
 		var yield_strength:=float(record.yield_strength)
@@ -237,8 +292,12 @@ func advance(env: RefCounted,poses: Dictionary,dt: float) -> void:
 			record.plastic_extension=clampf(float(record.plastic_extension)+extension*flow,-length*.1,length*.1)
 		var bend: Vector3=(elastic+Vector3(record.plastic)).limit_length(length*.25)
 		var stretch:=clampf(extension+float(record.plastic_extension),-length*.12,length*.12)
-		readings[id]={"stress_pa":stress,"strain":extension/length,"deflection":bend.length(),"structural_health":clampf(1.0-maxf(0.0,ultimate-.75)*4.0,0.0,1.0),"yielded":yielded,"structural_failed":false}
-		if ultimate>=1.0:
+		readings[id]={"stress_pa":stress,"strain":extension/length,"deflection":bend.length(),"structural_health":clampf(1.0-maxf(0.0,ultimate-.75)*4.0,0.0,1.0),"yielded":yielded,"structural_failed":false,"fatigue_damage":fatigue,"fatigue_cycles":float(record.get("fatigue_cycles",0.0))}
+		readings[id].structural_health=minf(float(readings[id].structural_health),1.0-fatigue)
+		if ultimate>=1.0 or fatigue>=1.0:
+			if fatigue_enabled and env.fracture_support(record,poses):
+				readings[id].warning="One support fractured; load redistributed"
+				continue
 			if env.fracture_branch(record,members,poses):
 				record.failed=true
 				readings[id].structural_failed=true;readings[id].structural_health=0.0
@@ -277,13 +336,18 @@ func _advance_solid(record: Dictionary,env: RefCounted,poses: Dictionary,members
 			var solver:=Solid.new()
 			if not solver.configure(size,float(record.poisson),record.support_faces):return false
 			record.solid_solver=solver
-		record.solid_result=record.solid_solver.solve(float(record.modulus),gravity_density,loads)
+		var fatigue_enabled:=bool(env.blueprint.get("simulation",{}).get("fracture_physics",false))
+		var stiffness_factor:=maxf(.25,1.0-.6*float(record.get("fatigue",0.0))) if fatigue_enabled else 1.0
+		record.solid_result=record.solid_solver.solve(float(record.modulus)*stiffness_factor,gravity_density,loads)
 		solved=true
 	var result: Dictionary=record.solid_result
 	if result.is_empty():return solved
 	var stress:=float(result.equivalent)
 	var ultimate:=maxf(float(result.tension)/float(record.tension),float(result.compression)/float(record.compression))
 	ultimate=maxf(ultimate,float(result.shear)/maxf(1.0,minf(float(record.tension),float(record.compression))*.58))
+	var fatigue_enabled:=bool(env.blueprint.get("simulation",{}).get("fracture_physics",false))
+	var fatigue:=_fatigue_ratio(record,stress,load_signature(loads,gravity_density*size.x*size.y*size.z),fatigue_enabled) if solved or zero_load else float(record.get("fatigue",0.0))
+	ultimate/=maxf(.25,1.0-.75*fatigue)
 	var yield_strength:=float(record.yield_strength)
 	var yielded:=yield_strength>0.0 and stress>yield_strength
 	var plastic: PackedVector3Array=record.solid_plastic
@@ -298,8 +362,12 @@ func _advance_solid(record: Dictionary,env: RefCounted,poses: Dictionary,members
 		var displacement: Vector3=(elastic+plastic[i]).limit_length(limit)
 		offsets.append(displacement);deflection=maxf(deflection,displacement.length())
 	record.solid_plastic=plastic
-	readings[id]={"stress_pa":stress,"strain":float(result.strain),"deflection":deflection,"structural_health":clampf(1.0-maxf(0.0,ultimate-.75)*4.0,0.0,1.0),"yielded":yielded,"structural_failed":false,"structural_model":"solid"}
-	if ultimate>=1.0:
+	readings[id]={"stress_pa":stress,"strain":float(result.strain),"deflection":deflection,"structural_health":clampf(1.0-maxf(0.0,ultimate-.75)*4.0,0.0,1.0),"yielded":yielded,"structural_failed":false,"structural_model":"solid","fatigue_damage":fatigue,"fatigue_cycles":float(record.get("fatigue_cycles",0.0))}
+	readings[id].structural_health=minf(float(readings[id].structural_health),1.0-fatigue)
+	if ultimate>=1.0 or fatigue>=1.0:
+		if fatigue_enabled and env.fracture_support(record,poses):
+			readings[id].warning="One support fractured; load redistributed"
+			return solved
 		if env.fracture_branch(record,members,poses):
 			record.failed=true
 			readings[id].structural_failed=true;readings[id].structural_health=0.0

@@ -2,6 +2,7 @@ extends RefCounted
 # Per-fabricated-copy passive controls. Never mutate a shared blueprint or save
 # transient electrical history. Only the host's real mounted runtime writes these.
 const Passive=preload("res://scripts/electronics/component_values/adjustable_passive.gd")
+const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
 
 static func valid(profile: Dictionary) -> bool:
 	var saved: Variant=profile.get("invention_passive_settings",{})
@@ -15,6 +16,12 @@ static func valid(profile: Dictionary) -> bool:
 		var slots: Variant=saved[id]
 		var count := int(profile.get("invention_copies",{}).get(id,0))
 		if not slots is Dictionary or slots.size()>count:return false
+		var precision=load("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+		if designs[id].get("version",1)==precision.VERSION:
+			for slot in slots:
+				if not slot is String or not slot.is_valid_int() or str(int(slot))!=slot or int(slot)<0 or int(slot)>=count:return false
+				if not Fluid.valid_inventory(designs[id],slots[slot]):return false
+			continue
 		var mounted: Array=model.flattened(id,designs,definitions).filter(func(part):return part.type=="pcb" and part.has("pin_map"))
 		if mounted.size()!=1:return false
 		var bp: Dictionary=definitions.get(mounted[0].ref,{})

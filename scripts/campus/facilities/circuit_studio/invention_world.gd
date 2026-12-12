@@ -14,7 +14,7 @@ const STRUCTURE_CHUNK_TARGET := 32768
 const MAX_PRECISION_TRANSFER_BYTES := 2097152
 const INTEREST_ENTER_DISTANCE_SQUARED := 42.0*42.0
 const INTEREST_LEAVE_DISTANCE_SQUARED := 50.0*50.0
-const PRECISION_MOTION_MAPS := ["poses","measurements","inputs","wire_points"]
+const PRECISION_MOTION_MAPS := ["poses","measurements","inputs","wire_points","wire_measurements","fracture_geometry"]
 signal placement_finished(blueprint_id: String, message: String)
 var game: Node
 var placed: Dictionary={}
@@ -35,6 +35,8 @@ var sync_clock:=0.0
 var pending_motion: Dictionary={}
 var pending_passives: Dictionary={}
 var passive_clock:=0.0
+var fluid_checkpoint_clock:=0.0
+var saved_fluid: Dictionary={}
 var sent_structure: Dictionary={}
 var precision_motion_baselines: Dictionary={}
 var precision_motion_join_baselines: Dictionary={}
@@ -47,7 +49,7 @@ func build(owner_game: Node) -> void:
 	game=owner_game
 	game.session.restarted.connect(func():
 		checkpoint_passives()
-		pending_passives.clear()
+		pending_passives.clear();saved_fluid.clear()
 		placed.clear()
 		local_hold.clear()
 		_finish_precision_pointer()
@@ -96,9 +98,11 @@ func _roster_changed() -> void:
 	_sync()
 
 func _remove_placed(key: String) -> void:
+	_capture_fluid_settings(key)
 	if precision_pointer_key==key:_finish_precision_pointer()
 	if pending_passives.has(key):checkpoint_passives()
 	placed.erase(key)
+	saved_fluid.erase(key)
 	_forget_precision_motion(key)
 	if simulators.has(key) and is_instance_valid(simulators[key].runtime) and simulators[key].runtime.has_method("close"):
 		simulators[key].runtime.close()
@@ -286,6 +290,7 @@ func _apply(peer: int,action: Dictionary) -> void:
 			if not values.revision is int or values.revision<0 or values.revision>2147483647:return
 			values.erase("revision")
 		if not precision_simulators[key].set_input(input_id,values):return
+		if values.get("refill",false)==true:_capture_fluid_settings(key)
 		var momentary: bool=kind in ["button","io_keypad","xpt2046","io_joystick"] and values.get("pressed",false)==true
 		momentary=momentary or (kind=="io_joystick" and values.get("op","")=="move")
 		if values.has("grab_target") or momentary or (values.has("torque") and float(values.torque)!=0.0):
@@ -309,6 +314,7 @@ func _apply(peer: int,action: Dictionary) -> void:
 		return
 	if op=="pickup":
 		if peer!=int(item.owner):return
+		_capture_fluid_settings(key)
 		if pending_passives.has(key):
 			checkpoint_passives()
 			if pending_passives.has(key):notice("Could not save the invention settings; retrieve it again after saving succeeds.");return
@@ -390,6 +396,11 @@ func _place_precision(peer: int,id: String,slot: int,design: Dictionary) -> void
 	var position:=_placement(_pose(peer),peer,bounds)
 	if position==Vector3.INF:runtime.close();_placement_result(peer,"Not enough clear space to place this invention.");return
 	var key:=_key(peer,id,slot)
+	if not runtime.fluid.nodes.is_empty():
+		var stored: Dictionary=_profile(peer).get("invention_passive_settings",{}).get(id,{}).get(str(slot),{})
+		if not stored.is_empty() and not runtime.restore_fluid_inventory(stored):
+			runtime.close();_placement_result(peer,"Could not restore the fabricated copy fluid inventory.");return
+		saved_fluid[key]=runtime.fluid_inventory()
 	var snapshot:=runtime.snapshot()
 	placed[key]={"owner":peer,"id":id,"slot":slot,"name":str(design.name),"parts":parts,"precision":design.duplicate(true),"precision_inputs":snapshot.inputs,"precision_motion":_precision_motion(snapshot),"bounds":bounds,"features":{"battery":false,"wheel":false},"controls":{"A":"hold","B":"toggle"},"drive":{"A":"manual","B":"manual"},"state":{"A":false,"B":false},"effective":{"A":false,"B":false},"pcb_voltage":{"A":0.0,"B":0.0},"pcb_error":"","pcb_inputs":[],"pcb_controls":{},"expiry":{"A":0,"B":0},"holder":{"A":0,"B":0},"position":position,"yaw":0.0,"angle":0.0,"hinge_angles":{}}
 	precision_simulators[key]=runtime
@@ -418,7 +429,7 @@ func _precision_space_clear(bounds: AABB,key: String) -> bool:
 static func _precision_motion(snapshot: Dictionary) -> Dictionary:
 	var poses: Dictionary={}
 	for part in snapshot.get("parts",[]):poses[part.id]=[part.position.duplicate(),part.rotation.duplicate()]
-	return {"poses":poses,"measurements":snapshot.get("measurements",{}).duplicate(true),"inputs":snapshot.get("inputs",{}).duplicate(true),"audio":snapshot.get("audio",{}).duplicate(true),"wire_points":snapshot.get("wire_points",{}).duplicate(true),"warnings":snapshot.get("warnings",[]).duplicate(),"time":float(snapshot.get("time",0.0))}
+	return {"poses":poses,"measurements":snapshot.get("measurements",{}).duplicate(true),"inputs":snapshot.get("inputs",{}).duplicate(true),"audio":snapshot.get("audio",{}).duplicate(true),"wire_points":snapshot.get("wire_points",{}).duplicate(true),"wire_measurements":snapshot.get("wire_measurements",{}).duplicate(true),"fracture_geometry":snapshot.get("fracture_geometry",{}).duplicate(true),"liquid_particles":snapshot.get("liquid_particles",{}).duplicate(true),"warnings":snapshot.get("warnings",[]).duplicate(),"time":float(snapshot.get("time",0.0))}
 
 ## Only the 10 Hz broadcast path compares observations. A changed map entry is
 ## a complete part reading/pose/input/route; null removes an obsolete entry.
@@ -881,8 +892,25 @@ func _release_pcb(holder_key: String) -> void:
 				pending_motion[holder.key]=true
 	pcb_holders.erase(holder_key)
 
-func checkpoint_passives() -> void:
-	if pending_passives.is_empty() or not is_instance_valid(game) or not multiplayer.is_server():return
+## Save only changed consumable state, using the existing authenticated
+## host profile transaction. Never trust a client-supplied inventory.
+func _capture_fluid_settings(only_key: String="") -> void:
+	if not multiplayer.is_server():return
+	var keys: Array=[only_key] if not only_key.is_empty() else precision_simulators.keys()
+	for key in keys:
+		if not precision_simulators.has(key) or not placed.has(key) or not saved_fluid.has(key):continue
+		var current: Dictionary=precision_simulators[key].fluid_inventory()
+		if current==saved_fluid[key]:
+			pending_passives.erase(key);continue
+		var item: Dictionary=placed[key]
+		pending_passives[key]={"peer":int(item.owner),"id":str(item.id),"slot":int(item.slot),"settings":current}
+
+func checkpoint_passives(refresh_fluid: bool=true) -> void:
+	if not is_instance_valid(game) or not multiplayer.is_server():return
+	# Explicit world-save requests must include the latest inventory, even
+	# when the periodic five-second capture has not elapsed yet.
+	if refresh_fluid:_capture_fluid_settings()
+	if pending_passives.is_empty():return
 	var peers := {}
 	for key in pending_passives:
 		var entry: Dictionary=pending_passives[key]
@@ -895,16 +923,22 @@ func checkpoint_passives() -> void:
 			updates.append({"id":entry.id,"slot":entry.slot,"settings":entry.settings})
 		var error: String=game.electronics_trade.authority.save_invention_passives(int(peer),updates)
 		if error.is_empty():
-			for key in peers[peer]:pending_passives.erase(key)
+			for key in peers[peer]:
+				if saved_fluid.has(key):saved_fluid[key]=pending_passives[key].settings.duplicate(true)
+				pending_passives.erase(key)
 		else:notice(error)
 
 func _physics_process(delta: float) -> void:
 	if not is_instance_valid(game) or not multiplayer.is_server():return
+	if not saved_fluid.is_empty():
+		fluid_checkpoint_clock+=delta
+		if fluid_checkpoint_clock>=5.0:
+			fluid_checkpoint_clock=0.0;_capture_fluid_settings()
 	if not pending_passives.is_empty():
 		passive_clock+=delta
 		if passive_clock>=1.0:
 			passive_clock=0.0
-			checkpoint_passives()
+			checkpoint_passives(false)
 	var now:=Time.get_ticks_msec()
 	for hold_id in precision_holders.keys():
 		var hold: Dictionary=precision_holders[hold_id]
@@ -925,7 +959,7 @@ func _physics_process(delta: float) -> void:
 		var changed:=false
 		if precision_simulators.has(key):
 			var runtime: RefCounted=precision_simulators[key]
-			runtime.advance(delta)
+			runtime.advance(delta,maxi(500,6000/maxi(1,precision_simulators.size())))
 			var snapshot: Dictionary=runtime.snapshot()
 			item.precision_motion=_precision_motion(snapshot)
 			item.bounds=_bounds(snapshot.parts)
