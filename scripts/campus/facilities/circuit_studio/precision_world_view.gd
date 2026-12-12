@@ -62,7 +62,7 @@ func build(key: String,item: Dictionary) -> void:
 		var shape:=CollisionShape3D.new();shape.shape=geometry;shape.transform=art.transform;solid.add_child(shape);shapes[part.id]=shape
 		var target:=CollisionShape3D.new();target.shape=geometry;target.transform=art.transform;add_child(target);targets[part.id]=target
 		if part.type=="physical_input":
-			art.hide();shape.disabled=true;target.disabled=true
+			shape.disabled=true;target.disabled=true
 		else:
 			var movers: Array=[]
 			for child_name in ["Rotor","Plunger"]:

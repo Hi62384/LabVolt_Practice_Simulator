@@ -57,7 +57,7 @@ var library_rebuilding:=false
 var layout_splits: Array[SplitContainer]=[]
 var layout_timer: Timer
 const LAYOUT_PATH="user://precision_editor_layout.cfg"
-const LAYOUT_VERSION:=2
+const LAYOUT_VERSION:=3
 var active_buttons: Dictionary={}
 var tree_sync:=false
 var field_sync:=false
@@ -311,17 +311,6 @@ func _ready() -> void:
 	_panel_heading(side,"ASSEMBLY")
 	var assembly_filter:=LineEdit.new();assembly_filter.placeholder_text="Find in assembly";side.add_child(assembly_filter)
 	assembly_filter.text_changed.connect(func(value):assembly_search=value;_filter_tree())
-	if not assembly_library.is_empty():
-		var insert:=OptionButton.new()
-		insert.fit_to_longest_item=false
-		insert.add_item("Insert saved assembly…")
-		for id in assembly_library:
-			if assembly_library[id].get("version",1)!=P.VERSION:continue
-			insert.add_item(str(assembly_library[id].name)+" · "+str(id).right(6))
-			insert.set_item_metadata(insert.item_count-1,id)
-		insert.item_selected.connect(func(index):
-			if index>0:_insert(str(insert.get_item_metadata(index)));insert.select(0))
-		side.add_child(insert)
 	tree=Tree.new()
 	tree.hide_root=true
 	tree.set_column_clip_content(0,true)
@@ -337,7 +326,7 @@ func _ready() -> void:
 	tree_menu=PopupMenu.new();tree.add_child(tree_menu)
 	tree_menu.id_pressed.connect(_tree_action)
 	inspector_panel=VBoxContainer.new()
-	inspector_panel.custom_minimum_size.x=185
+	inspector_panel.custom_minimum_size.x=230
 	inspector_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	inspector_panel.size_flags_stretch_ratio=.64
 	inspector_panel.clip_contents=true
@@ -439,7 +428,6 @@ func _glyph(id: String) -> Texture2D:
 		"obstruct":"M12 2L21 6V13C21 17 16 21 12 23C8 21 3 17 3 13V6ZM8 12L16 12",
 		"axes":"M12 12V3M12 12L21 16M12 12L3 19M9 6L12 3L15 6",
 		"view":"M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22",
-		"folder":"M2 6H10L12 8H22V20H2Z",
 		"structural":"M12 2L22 8V17L12 23L2 17V8ZM2 8L12 14L22 8M12 14V23",
 		"mechanical":"M9 2H15L16 6L20 5L23 10L20 13L21 18L16 22L12 20L8 22L3 18L4 13L1 10L4 5L8 6ZM12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8",
 		"electrical":"M13 2L4 14H11L10 22L20 10H13Z"}
@@ -447,7 +435,7 @@ func _glyph(id: String) -> Texture2D:
 	var body: String=_category_art(id)
 	if body.is_empty():
 		var color: String=str(colors.get(id,"a1c2d6"))
-		body='<path d="'+str(paths.get(id,paths.folder))+'" fill="'+("#"+color if id in ["select","place","obstruct","structural","mechanical","electrical"] else "none")+'" fill-opacity=".22" stroke="#'+color+'" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+		body='<path d="'+str(paths.get(id,paths.structural))+'" fill="'+("#"+color if id in ["select","place","obstruct","structural","mechanical","electrical"] else "none")+'" fill-opacity=".22" stroke="#'+color+'" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
 		if id=="axes":body='<path d="M12 13V3" stroke="#76d29d" stroke-width="3"/><path d="M12 13L3 19" stroke="#ef827f" stroke-width="3"/><path d="M12 13L22 18" stroke="#7daaff" stroke-width="3"/><circle cx="12" cy="13" r="2.5" fill="#e3e8ee"/>'
 		if id=="snap":body='<path d="M5 3H10V13A2 2 0 0 0 14 13V3H19V13A7 7 0 0 1 5 13Z" fill="#b75862" stroke="#ef9599" stroke-width="1.1"/><path d="M5 3H10V8H5ZM14 3H19V8H14Z" fill="#a8c8e9"/>'
 	var image:=Image.new()
@@ -465,8 +453,9 @@ func _category_art(id: String) -> String:
 		"glass & ceramics":return '<path d="M3 5L15 2V19L3 22Z" fill="#70c2df" fill-opacity=".65" stroke="#b2e8f8"/><path d="M9 6L5 12M12 9L5 18" stroke="#e1f7fb"/><path d="M15 8H22L21 20H15Z" fill="#ede2c7" stroke="#aeb5a8"/>'
 		"composites":return '<rect x="2" y="2" width="20" height="20" rx="2" fill="#344a59"/><path d="M3 5H9V11H3ZM9 11H15V17H9ZM15 5H21V11H15ZM3 17H9V21H3ZM15 17H21V21H15Z" fill="#8da4ae"/><path d="M9 5H15V11H9ZM3 11H9V17H3ZM15 11H21V17H15Z" fill="#526b7d"/>'
 		"magnetic materials":return '<path d="M3 3H9V13A3 3 0 0 0 15 13V3H21V13A9 9 0 0 1 3 13Z" fill="#c65d67" stroke="#ee9794"/><path d="M3 3H9V8H3ZM15 3H21V8H15Z" fill="#8cb3e1"/>'
+		"manual controls","physical_input":return '<path d="M7 13V5A1.5 1.5 0 0 1 10 5V11V3A1.5 1.5 0 0 1 13 3V10V4A1.5 1.5 0 0 1 16 4V11V7A1.5 1.5 0 0 1 19 7V16Q19 22 13 22Q8 22 5 17L2 13Q2 10 5 11L7 13Z" fill="#dfbb85" stroke="#f5dfb5" stroke-width="1.2" stroke-linejoin="round"/>'
 		"hinges & shafts":return '<path d="M2 15L14 3L21 10L9 22Z" fill="#94a9b8" stroke="#dbe7eb"/><path d="M5 12L12 19M10 7L17 14" stroke="#526779" stroke-width="3"/><circle cx="6" cy="18" r="2" fill="#e4bb6b"/><circle cx="17" cy="7" r="2" fill="#e4bb6b"/>'
-		"spur gears","helical gears","bevel gears","internal gears","worm drives","rack & pinion":
+		"spur gears","helical gears","bevel gears","face gears","internal gears","worm drives","rack & pinion":
 			var gear:='<path d="M9 2H15L16 6L20 5L23 10L20 13L21 18L16 22L12 20L8 22L3 18L4 13L1 10L4 5L8 6Z" fill="#c9ab6d" stroke="#f4d6a2"/><circle cx="12" cy="12" r="4.5" fill="#233949"/>'
 			match id:
 				"helical gears":return gear+'<path d="M3 11L8 6M14 21L20 15M17 6L21 10" stroke="#8c7045" stroke-width="2"/>'
@@ -558,9 +547,6 @@ func _fill_library() -> void:
 		entries.append({"id":"material:"+id,"name":info.name,"category":"Structural","subcategory":info.category,"color":info.color})
 	entries.append_array(Mechanics.catalogue())
 	entries.append_array(Electrical.catalogue(_definitions()))
-	for id in assembly_library:
-		if assembly_library[id].get("version",1)==P.VERSION:
-			entries.append({"id":id,"name":str(assembly_library[id].name)+" · "+str(id).right(6),"category":"Custom components","subcategory":"Saved assemblies","assembly":true})
 	var grouped: Dictionary={}
 	var needle:=search_text.strip_edges().to_lower()
 	for entry in entries:
@@ -605,7 +591,8 @@ func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	var key:=kind+":"+color
 	if icon_cache.has(key):return icon_cache[key]
 	var body:=""
-	if kind=="block":body='<path d="M3 8L13 3L23 8V20L13 24L3 20Z" fill="#'+color+'"/><path d="M3 8L13 13L23 8M13 13V24" fill="none" stroke="#edf5f5" opacity=".55"/>'
+	if kind=="physical_input":body=_category_art("physical_input")
+	elif kind=="block":body='<path d="M3 8L13 3L23 8V20L13 24L3 20Z" fill="#'+color+'"/><path d="M3 8L13 13L23 8M13 13V24" fill="none" stroke="#edf5f5" opacity=".55"/>'
 	elif kind in ["R","D","LED","C","polar_cap","L","variable_resistor","variable_cap","variable_inductor"]:
 		body='<path d="M1 13H7M19 13H25" stroke="#c9d4da" stroke-width="2"/><rect x="6" y="8" width="14" height="10" rx="3" fill="#c6a878"/>'
 		if kind in ["R","variable_resistor"]:body+='<path d="M10 8V18M14 8V18M17 8V18" stroke="#664b39" stroke-width="2"/>'
@@ -649,7 +636,6 @@ func _choose_catalogue(id: String) -> void:
 	library_info.text=str(entry.get("name",id))+" · "+str(entry.get("subcategory",""))
 	favorite_button.disabled=false
 	favorite_button.text="★" if library_favorites.has(id) else "☆"
-	if entry.get("assembly",false):_insert(id);return
 	if id.begins_with("material:"):_choose(id.trim_prefix("material:"));return
 	var component: Dictionary
 	if entry.get("category")=="Mechanical" or entry.get("mechanical",false):component=Mechanics.component(id)
@@ -899,20 +885,28 @@ func _refresh_inspector() -> void:
 	var transform:=_inspector_section(inspector,"Transform","inspector.transform","move",true)
 	var table:=GridContainer.new()
 	table.columns=4
+	table.add_theme_constant_override("h_separation",4)
+	table.add_theme_constant_override("v_separation",5)
+	table.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	transform.add_child(table)
-	_label(table,"")
+	_label(table,"").autowrap_mode=TextServer.AUTOWRAP_OFF
 	for axis in 3:
 		var axis_label:=_label(table,["X","Y","Z"][axis])
 		axis_label.modulate=[Color("f2918e"),Color("82d5ac"),Color("8eb8f3")][axis]
+		axis_label.autowrap_mode=TextServer.AUTOWRAP_OFF
 		axis_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 		axis_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for field in ["position","rotation","dimensions"]:
 		var caption:=_label(table,{"position":"Pos mm","rotation":"Rot °","dimensions":"Size mm"}[field])
 		caption.theme_type_variation="MutedLabel"
+		caption.autowrap_mode=TextServer.AUTOWRAP_OFF
+		caption.custom_minimum_size.x=55
+		caption.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		for axis in 3:
 			var number:=LineEdit.new()
 			number.name=field.capitalize()+str(axis)
-			number.custom_minimum_size.x=34
+			number.custom_minimum_size=Vector2(38,28)
+			number.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			number.expand_to_text_length=false
 			number.text=_display_number(float(part[field][axis])*(1.0 if field=="rotation" else 1000.0))
@@ -1623,6 +1617,12 @@ func _workspace(kind: String) -> void:
 	_status()
 
 func _process(delta: float) -> void:
+	if workspace=="build" and is_instance_valid(view) and is_instance_valid(hint_label):
+		var hint: String={"select":"Drag to move · Rings rotate · Face handles resize · Shift for multi-select","move":"Drag to move · Axis and plane handles constrain motion","rotate":"Drag to rotate · Rings constrain axis","scale":"Drag to resize · Shift for symmetric scale","place":"Click to place · Escape cancels"}.get(view.tool,"Build components")
+		if view.dragging and str(view.handle.get("kind",""))=="move":
+			var active:= " · Centered surface snap ACTIVE" if Input.is_key_pressed(KEY_CTRL) else " · Surface snap ACTIVE" if Input.is_key_pressed(KEY_SHIFT) else ""
+			hint="Hold Shift: snap to surface · Hold Ctrl: center on surface"+active
+		if hint_label.text!=hint:hint_label.text=hint
 	if workspace!="simulate" or simulation==null:return
 	if running:simulation.advance(minf(delta,.1)*simulation_speed)
 	simulation_clock+=delta
@@ -1734,7 +1734,10 @@ func _functional_inspector(part: Dictionary) -> void:
 			var maximum:=float(field.get("maximum",field.get("max",1e15)))*multiplier
 			number.tooltip_text=("mm" if unit=="m" else unit)+" · "+str(minimum)+" … "+str(maximum)
 			row.add_child(number)
-			if not unit.is_empty():_label(row,"mm" if unit=="m" else unit)
+			if not unit.is_empty():
+				var unit_label:=_label(row,"mm" if unit=="m" else unit)
+				unit_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+				unit_label.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 			_bind_numeric_commit(number,"functional."+str(field.key),func(raw):
 				if field_sync:return
 				if not raw.is_valid_float() or not is_finite(float(raw)):
@@ -1977,9 +1980,15 @@ func _update_readout() -> void:
 	var source: Dictionary=last_snapshot.get("inputs",{}).get(selection[0],{}).get("state",{})
 	if source.has("source_voltage"):lines.append("Output setting: "+_quantity(float(source.source_voltage),"V"))
 	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","magnetic_force":"N","external_field":"T","external_emf":"V","stress_pa":"Pa","strain":"","deflection":"m","structural_health":"%","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
-	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","magnetic_force":"Magnetic force","external_field":"External field","external_emf":"Induced voltage","stress_pa":"Structural stress","strain":"Axial strain","deflection":"Beam deflection","structural_health":"Structural condition","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
+	var labels: Dictionary={"rpm":"Speed","torque":"Local drive torque","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","magnetic_force":"Magnetic force","external_field":"External field","external_emf":"Induced voltage","stress_pa":"Structural stress","strain":"Axial strain","deflection":"Beam deflection","structural_health":"Structural condition","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
+	if str(part.get("type","")) in Mechanics.ROTARY:
+		if values.has("available_torque"):lines.append("Estimated available torque: "+_quantity(absf(float(values.available_torque)),"N·m"))
+		if values.has("load"):
+			lines.append("Resisting torque: "+_quantity(float(values.load),"N·m"))
+			lines.append("Resisting-load power: "+_quantity(absf(float(values.load)*float(values.get("omega",0.0))),"W"))
+		if values.has("torque"):lines.append("Local drive power: "+_quantity(float(values.torque)*float(values.get("omega",0.0)),"W"))
 	for key in units:
 		if not values.has(key):continue
 		if key=="angle" and values.has("angle_degrees"):continue

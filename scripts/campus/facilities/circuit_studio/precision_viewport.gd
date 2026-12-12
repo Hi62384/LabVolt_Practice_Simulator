@@ -505,6 +505,17 @@ func _draw_overlay() -> void:
 		overlay.draw_rect(box,Color(.30,.85,.78,.16))
 		overlay.draw_rect(box,Color("61e0d1"),false,1.5)
 	if workspace=="simulate":
+		var font:=ThemeDB.fallback_font
+		for part in _display_parts():
+			if part.type!="physical_input" or camera.is_position_behind(P.center(part)):continue
+			var point:=camera.unproject_position(P.center(part))
+			var active: bool=physical_grab.get("id","")==part.id
+			var hot:=point.distance_to(get_local_mouse_position())<=20.0
+			if active or hot:_draw_box(part,Color("61e0d1"))
+			overlay.draw_circle(point,11.0,Color(.08,.24,.29,.85))
+			overlay.draw_arc(point,11.0,0.0,TAU,24,Color("61e0d1"),2.0,true)
+			overlay.draw_string(font,point+Vector2(-6,5),"✋",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color.WHITE)
+			if hot or active:overlay.draw_string(font,point+Vector2(15,-8),"Drag to apply force",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color.WHITE)
 		for id in selection:
 			var simulated:=_display_part(id)
 			if not simulated.is_empty() and simulated.type!="physical_input":_draw_box(simulated,Color("61e0d1"))
@@ -1262,6 +1273,12 @@ func _gui_input(event: InputEvent) -> void:
 		elif workspace=="simulate" and probe_mode:
 			hovered_terminal=_terminal_at(event.position)
 			overlay.queue_redraw()
+		elif workspace=="simulate":
+			mouse_default_cursor_shape=Control.CURSOR_ARROW
+			for part in _display_parts():
+				if part.type=="physical_input" and not camera.is_position_behind(P.center(part)) and camera.unproject_position(P.center(part)).distance_to(event.position)<=20.0:
+					mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND;break
+			overlay.queue_redraw()
 		accept_event()
 
 
@@ -1529,12 +1546,23 @@ func _simulation_click(event: InputEventMouseButton) -> void:
 		return
 	var ray:=_ray(event.position)
 	var hit:=P.ray_hit(ray[0],ray[1],_display_parts())
+	# The visible interaction marker is a screen-space target, even when
+	# its non-solid volume is partly embedded in the mounted component.
+	var nearest:=20.0
+	for input in _display_parts():
+		if input.type!="physical_input" or camera.is_position_behind(P.center(input)):continue
+		var distance_to_marker:=camera.unproject_position(P.center(input)).distance_to(event.position)
+		if distance_to_marker<nearest:
+			nearest=distance_to_marker
+			hit={"id":input.id,"point":P.center(input)}
 	if not hit.is_empty():
 		var part:=_display_part(hit.id)
 		if part.type=="physical_input":
 			var normal:=camera.global_basis.z
 			physical_grab={"id":hit.id,"plane":Plane(normal,normal.dot(hit.point)),"offset":P.center(part)-Vector3(hit.point)}
 			input_requested.emit(hit.id,{"grab_target":P.encode(P.center(part))})
+			mouse_default_cursor_shape=Control.CURSOR_DRAG
+			overlay.queue_redraw()
 			return
 	if hit.is_empty():
 		var cable:=_wire_at(event.position)
@@ -1567,6 +1595,8 @@ func _simulation_click(event: InputEventMouseButton) -> void:
 
 func _release_simulation_input() -> void:
 	if not physical_grab.is_empty():input_requested.emit(physical_grab.id,{"grab_release":true});physical_grab.clear()
+	mouse_default_cursor_shape=Control.CURSOR_ARROW
+	if is_instance_valid(overlay):overlay.queue_redraw()
 	if is_instance_valid(live_input):
 		live_input.pointer_event(live_input_point,false)
 		live_input.release_capture()
