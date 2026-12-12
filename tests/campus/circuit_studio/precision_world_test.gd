@@ -232,7 +232,7 @@ func consumable_deployment(host: TestWorld,client: TestWorld,client_id: int) -> 
 	host.accounts[1].inventions[id]=design
 	host.accounts[1].invention_copies[id]=2
 	host._apply(1,{"op":"place","id":id})
-	var key:=World._key(1,id,0)
+	var key:=host._key(1,id,0)
 	check(host.placed.has(key),"Host deploys fabricated pressure reservoir")
 	if not host.placed.has(key):return
 	var runtime: RefCounted=host.precision_simulators[key]
@@ -260,7 +260,7 @@ func consumable_deployment(host: TestWorld,client: TestWorld,client_id: int) -> 
 	runtime=host.precision_simulators[key]
 	check(absf(float(runtime.fluid.nodes[tank.id].quantity)-depleted)<1e-9 and absf(float(runtime.fluid.nodes[tank.id].seal_health)-health)<1e-9,"Redeployment restores quantity and seal damage")
 	host._apply(1,{"op":"place","id":id})
-	var second_key:=World._key(1,id,1)
+	var second_key:=host._key(1,id,1)
 	check(host.placed.has(second_key),"Second fabricated reservoir can be deployed independently")
 	if host.placed.has(second_key):
 		check(absf(float(host.precision_simulators[second_key].fluid.nodes[tank.id].quantity)-initial)<1e-9,"Independent copy starts at configured full inventory")
