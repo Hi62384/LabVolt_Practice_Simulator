@@ -62,6 +62,10 @@ func run() -> void:
 	check(retained.ok and retained.receipt.authored_focuses[0].focus==invalid_role.beats[0].focus,"Pacing retains every original role reference for downstream validation even when the active view changes")
 	var invalid_result:=Semantic.compile(invalid_role)
 	check(not invalid_result.get("ok",false) and str(invalid_result.get("field","")).begins_with("beats[0].focus"),"An invalid qualified focus cannot disappear during otherwise valid view selection")
+	var shared_name: Dictionary={"title":"Current and its calculation","director":{"panels":[{"id":"two_amps","tool":"flux_meter","options":{}},{"id":"current_ratio","tool":"ratio","options":{}}]},"beats":[{"say":"This is what we call electric current. The more charge that passes through the wire each second, the greater the current.","focus":["two_amps"],"intent":"process","actions":[{"op":"demonstrate_flow","target":"two_amps"}]},{"say":"To calculate current, divide the charge by the elapsed time.","focus":["current_ratio"],"intent":"inspect","actions":[]}]}
+	var shared_name_result:=Pacing.expand(shared_name)
+	check(shared_name_result.ok and shared_name_result.source.beats[0].focus==["two_amps"],"A generic quantity name does not steal focus from the running experiment")
+	check(shared_name_result.ok and shared_name_result.source.beats.back().focus==["current_ratio"],"The calculation remains a distinct narrated step")
 	var shared_update: Dictionary={"title":"Charge crosses a plane","director":{"panels":[{"id":"meter","tool":"flux_meter","options":{}}]},"beats":[{"say":"Two packets cross the counting plane as the charge increases.","focus":["meter"],"intent":"process","actions":[{"op":"demonstrate_flow","target":"meter"},{"op":"sweep","quantity":"charge","to":2.}]}]}
 	var shared_result:=Pacing.expand(shared_update)
 	check(shared_result.ok and shared_result.source.beats.size()==1 and shared_result.source.beats[0].actions==shared_update.beats[0].actions,"A targetless shared-model sweep stays with the visible mechanism rather than requiring another panel")

@@ -162,8 +162,14 @@ static func _select_focus(original: Array,part: Dictionary,catalog: Dictionary,d
 			var named: Array=[];var best_named:=0;var authored_named:=0
 			for id in original:
 				if id is String and catalog.has(_panel(id,catalog)):authored_named=maxi(authored_named,_score(tokens,catalog[_panel(id,catalog)].get("named_tokens",[])))
+			var authored_panels: Array=original.filter(func(id):return id is String).map(func(id):return _panel(id,catalog))
+			var calculation: bool=tokens.any(func(word):return word in ["ratio","calculate","calculating","calculation","divide","dividing","division","formula","equation"])
 			for id in catalog:
-				if catalog[id].raw.get("tool","")=="assembly":continue
+				var tool: String=catalog[id].raw.get("tool","")
+				if tool=="assembly":continue
+				# A shared quantity name (e.g. current) is not an instruction
+				# to replace a running measurement with its static ratio card.
+				if tool=="ratio" and id not in authored_panels and not calculation:continue
 				var rank:=_score(tokens,catalog[id].get("named_tokens",[]))
 				if rank>best_named:named=[id];best_named=rank
 				elif rank>0 and rank==best_named:named.append(id)
