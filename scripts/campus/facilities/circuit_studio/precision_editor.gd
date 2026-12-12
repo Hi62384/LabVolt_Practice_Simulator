@@ -2077,6 +2077,12 @@ func _update_readout() -> void:
 			lines.append("Resisting torque: "+_quantity(float(values.load),"N·m"))
 			lines.append("Resisting-load power: "+_quantity(absf(float(values.load)*float(values.get("omega",0.0))),"W"))
 		if values.has("torque"):lines.append("Local drive power: "+_quantity(float(values.torque)*float(values.get("omega",0.0)),"W"))
+	if values.has("transmission_estimated"):
+		for field in [["transmitted_torque","Modeled transmitted effort","N" if part.type=="rack" else "N·m"],["mechanical_input_power","Mechanical input","W"],["mechanical_output_power","Mechanical output","W"],["mesh_loss_power","Mesh loss","W"],["friction_loss_power","Bearing / drag loss","W"],["kinetic_power","Inertia energy rate","W"],["train_loss_power","Train modeled losses","W"]]:
+			if values.has(field[0]):lines.append(str(field[1])+": "+_quantity(float(values[field[0]]),str(field[2])))
+		if values.has("path_efficiency"):lines.append("Path efficiency: "+_display_number(float(values.path_efficiency)*100.0)+"%")
+		if values.has("useful_efficiency"):lines.append("Useful output / drive: "+_display_number(float(values.useful_efficiency)*100.0)+"%")
+		if values.get("stalled",false):lines.append("⚠ Drive stalled under load or a constraint")
 	if part.type in Mechanics.FLUID_TYPES:
 		if values.has("cycle_stage"):lines.append("Engine phase: "+str(values.cycle_stage)+" · "+_display_number(float(values.get("cycle_angle",0.0)))+"°")
 		if values.has("effective_opening"):lines.append("Actual valve opening: "+_display_number(float(values.effective_opening)*100.0)+"%")

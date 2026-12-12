@@ -321,6 +321,15 @@ func _run() -> void:
 	_check(input_speed>.01 and absf(output_speed-input_speed*.25)<1e-6,"Three gears preserve final 4:1 reduction")
 	_check(absf(absf(float(power_state[output_gear.id].available_torque))-expected_torque)<1e-7,"Final available torque includes both mesh losses independent of UUID")
 	_check(absf(float(power_state[output_gear.id].available_torque)*output_speed)<=absf(float(power_state[power_motor.id].torque)*input_speed)+1e-8,"Available output power cannot exceed motor shaft power")
+	_check(float(power_state[output_gear.id].transmitted_torque)>0.0 and float(power_state[output_gear.id].mechanical_input_power)>0.0,"Accelerating output has modeled transmitted torque and power")
+	_check(float(power_state[output_gear.id].mesh_loss_power)>=0.0 and absf(float(power_state[output_gear.id].path_efficiency)-.64)<1e-8,"Power report exposes cumulative mesh efficiency and local losses")
+	var stalled_train:=power_train.duplicate(true)
+	stalled_train.parts[2].parameters.load_torque=10.0
+	_check(runtime.configure(stalled_train).is_empty(),"Overloaded train configures")
+	for step in 20:runtime.advance(.001,{power_motor.id:{"current":1.0,"voltage":5.0}})
+	var stalled_state: Dictionary=runtime.snapshot().parts
+	_check(stalled_state[output_gear.id].stalled and absf(float(stalled_state[output_gear.id].omega))<1e-6,"Overloaded transmission reports stall")
+	_check(absf(float(stalled_state[output_gear.id].mechanical_input_power))<1e-9 and float(stalled_state[output_gear.id].transmitted_torque)>0.0,"Stalled shaft transmits static torque but no mechanical power")
 	# Offset gears bonded to a parent face must be real torque outputs, not
 	# independent stationary rotors whose rendering merely follows the parent.
 	var stack_parent:=_part("spur_gear",Vector3(0,.2,0),{"teeth":32})

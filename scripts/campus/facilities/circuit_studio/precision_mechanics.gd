@@ -3,6 +3,7 @@ extends RefCounted
 ## SI units throughout. Gear teeth use an educational involute approximation;
 ## ideal constraints, lumped inertia, viscous/Coulomb friction and copper losses
 ## are simulated. Tooth elasticity, wear and finite-element fields are not.
+const TransmissionReport=preload("res://scripts/campus/facilities/circuit_studio/precision_transmission_report.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const MU0:=1.2566370614359173e-6
@@ -1190,6 +1191,7 @@ func _compile_groups() -> void:
 		if visited.has(start_id):continue
 		var ratios:={start_id:1.0}
 		var efficiencies:={start_id:1.0}
+		var parents: Dictionary={}
 		var queue: Array=[start_id]
 		var locked:=false
 		var cursor:=0
@@ -1207,11 +1209,13 @@ func _compile_groups() -> void:
 				else:
 					ratios[neighbor.id]=ratio
 					efficiencies[neighbor.id]=float(efficiencies[id])*float(neighbor.efficiency)
+					parents[neighbor.id]=id
 					queue.append(neighbor.id)
 		var total_inertia:=0.0
 		var damping:=0.0
 		var friction:=0.0
 		var worms: Array=[]
+		var member_inertia: Dictionary={};var member_damping: Dictionary={};var member_friction: Dictionary={}
 		for id in ratios:
 			_member_group[id]=groups.size()
 			var part: Dictionary=parts[id]
@@ -1221,9 +1225,10 @@ func _compile_groups() -> void:
 			# Average reflected reciprocating mass in the ideal crank model.
 			for cylinder in _cranks:
 				if _cranks[cylinder]==id:rotational_inertia+=.5*_cylinder_mass(cylinder)*pow(float(p.crank_throw),2.0)
+			member_inertia[id]=rotational_inertia;member_damping[id]=float(p.get("damping",0.0));member_friction[id]=float(p.get("friction",0.0))
 			total_inertia+=rotational_inertia*ratio*ratio
-			damping+=float(p.get("damping",0.0))*ratio*ratio
-			friction+=float(p.get("friction",0.0))*absf(ratio)
+			damping+=float(member_damping[id])*ratio*ratio
+			friction+=float(member_friction[id])*absf(ratio)
 			_states[id].ratio=ratio
 			if _locked_rotors.has(id):locked=true
 			_states[id].locked=locked
@@ -1235,11 +1240,12 @@ func _compile_groups() -> void:
 				var bearing: String=edge.b if rotating==edge.a else edge.a
 				if ratios.has(rotating) and parts.has(bearing):
 					var p: Dictionary=parts[bearing].parameters
+					member_friction[rotating]+=float(p.get("friction",0.0));member_damping[rotating]+=float(p.get("damping",0.0))
 					friction+=float(p.get("friction",0.0))*absf(float(ratios[rotating]))
 					damping+=float(p.get("damping",0.0))*pow(float(ratios[rotating]),2.0)
 		if locked:diagnostics.append("Locked gear loop: incompatible rotation constraints")
 		var servos: Array=queue.filter(func(id):return parts[id].type=="servo")
-		groups.append({"ids":queue,"ratios":ratios,"efficiencies":efficiencies,"inertia":maxf(total_inertia,1e-10),"damping":damping,"friction":friction,"omega":0.0,"position":0.0,"locked":locked,"worms":worms,"servos":servos})
+		groups.append({"ids":queue,"ratios":ratios,"efficiencies":efficiencies,"parents":parents,"member_inertia":member_inertia,"member_damping":member_damping,"member_friction":member_friction,"inertia":maxf(total_inertia,1e-10),"damping":damping,"friction":friction,"omega":0.0,"position":0.0,"locked":locked,"worms":worms,"servos":servos})
 
 func reset() -> void:
 	configure(blueprint)
@@ -1525,6 +1531,9 @@ func snapshot() -> Dictionary:
 	_sync_fast_states()
 	var observations:={}
 	for id in _observed_ids:observations[id]=_states[id].duplicate(true)
+	var transmission:=TransmissionReport.observe(groups,_states,parts)
+	for id in transmission:
+		if observations.has(id):observations[id].merge(transmission[id],true)
 	return {"parts":observations,"diagnostics":diagnostics.duplicate(),"time":time,"paused":paused,"connections":edges.duplicate(true),"followers":_followers.duplicate(true)}
 
 ## World transforms for moving payloads, without changing saved construction data.
