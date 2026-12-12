@@ -8,6 +8,8 @@ const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precisi
 const ContactEnvironment=preload("res://scripts/campus/facilities/circuit_studio/precision_environment.gd")
 const Rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
 const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
+const OpenFluid=preload("res://scripts/campus/facilities/circuit_studio/precision_open_fluid.gd")
+var open_fluid:=OpenFluid.new()
 const Circuit=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical_runtime.gd")
 const STEP:=0.0005
 const MECHANICAL_STEP:=0.002
@@ -78,7 +80,7 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 var _grabs: Dictionary={}
 
 func close() -> void:
-	_grabs.clear()
+	_grabs.clear();open_fluid.clear()
 	if is_instance_valid(electrical):electrical.close()
 	if is_instance_valid(_environment):_environment.release_native()
 	if is_instance_valid(mechanical):mechanical.release_native()
@@ -179,6 +181,7 @@ func _gravity(delta: float) -> void:
 		for id in electrical.wire_damage:
 			if bool(electrical.wire_damage[id].failed):_environment.disabled_cables[id]=true
 	_environment.advance(delta)
+	if not fluid.open_liquid_ids.is_empty():open_fluid.advance(fluid,_environment,mechanical.poses(),delta)
 	if _has_circuit:
 		for id in _environment.cable_readings:
 			if bool(_environment.cable_readings[id].mechanically_broken):electrical.break_wire(id)
@@ -323,6 +326,7 @@ func snapshot() -> Dictionary:
 		wire_points[wire.id]=wire.points.duplicate(true)
 	var warnings: Array=mechanical_state.diagnostics.duplicate()
 	warnings.append_array(_environment.warnings)
+	if open_fluid.limited:warnings.append("Open liquid particle budget reached; outlet backpressure preserves remaining inventory.")
 	for id in electrical_state.get("wire_measurements",{}):
 		var reading: Dictionary=electrical_state.wire_measurements[id]
 		if not str(reading.get("warning","")).is_empty():warnings.append("Cable "+str(id).right(4)+" · "+str(reading.warning))
@@ -334,7 +338,7 @@ func snapshot() -> Dictionary:
 	if not _disconnected.is_empty():warnings.append("%d loose components are free to fall onto the floor."%_disconnected.size())
 	var inputs: Dictionary=electrical_state.get("inputs",{}).duplicate(true)
 	inputs.merge(fluid.input_records(),true)
-	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":inputs,"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections,"fracture_geometry":_environment.fracture_geometry.duplicate(true),"performance":{"work_usec":last_work_usec,"budget_usec":last_budget_usec,"queued_seconds":_clock,"dropped_seconds":dropped_time,"limited":_slow}}
+	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":inputs,"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections,"fracture_geometry":_environment.fracture_geometry.duplicate(true),"liquid_particles":open_fluid.snapshot(),"performance":{"work_usec":last_work_usec,"budget_usec":last_budget_usec,"queued_seconds":_clock,"dropped_seconds":dropped_time,"limited":_slow}}
 	return _last_snapshot.duplicate(true)
 
 func fluid_inventory() -> Dictionary:

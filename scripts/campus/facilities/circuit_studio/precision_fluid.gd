@@ -3,8 +3,10 @@ extends RefCounted
 ## chamber work; liquids use a finite bulk modulus. Internal transfers
 ## conserve modeled fluid inventory. Pumps are explicitly externally powered.
 const CYLINDERS=["piston","hydraulic_cylinder","pneumatic_cylinder"]
-const RESERVOIRS=["fluid_tank","fuel_tank","air_reservoir"]
-const TYPES=["fluid_turbine","fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","piston","hydraulic_cylinder","pneumatic_cylinder","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector"]
+const RESERVOIRS=["fluid_tank","fuel_tank","air_reservoir","liquid_collector"]
+const OPEN_LIQUID_TYPES=["liquid_outlet","liquid_collector"]
+const MAX_PENDING_LIQUID:=.000016
+const TYPES=["fluid_turbine","fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","piston","hydraulic_cylinder","pneumatic_cylinder","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector","liquid_outlet","liquid_collector"]
 const TIMING_JOINTS=["intake_cam","exhaust_cam","fuel_cam","spark"]
 const CYCLE=TAU*2.0
 const AMBIENT=101325.0
@@ -22,6 +24,8 @@ var cylinder_stiffness: Dictionary={}
 var turbine_torques: Dictionary={}
 var timing: Array=[]
 var advanced_flow:=false
+var advanced_combustion:=false
+var open_liquid_ids: Array=[]
 var _reverse_links:=false
 
 static func defaults(kind: String) -> Dictionary:
@@ -35,9 +39,11 @@ static func defaults(kind: String) -> Dictionary:
 		"fluid_valve","fuel_injector":p.merge({"radius":.012,"length":.035,"opening":1.0},true)
 		"fluid_pump":p.merge({"radius":.025,"length":.04,"opening":1.0,"pump_head":200000.0},true)
 		"fluid_vent":p.merge({"radius":.008,"length":.025,"opening":1.0},true)
+		"liquid_outlet":p.merge({"radius":.008,"length":.025,"opening":1.0,"medium":1},true)
+		"liquid_collector":p.merge({"radius":.045,"length":.05,"medium":1,"initial_fill":0.0},true)
 		"combustion_chamber":p.merge({"radius":.025,"length":.04},true)
 	if kind in ["piston","combustion_chamber"]:p.seal_temperature=2800.0
-	if kind in RESERVOIRS:p.initial_fill=1.0
+	if kind in RESERVOIRS and not p.has("initial_fill"):p.initial_fill=1.0
 	if kind=="fuel_injector":p.medium=3
 	if kind in CYLINDERS:
 		p.merge({"radius":.018,"length":.07,"stroke":.025,"mass":.1,"spring":40.0,"damping":8.0,"load_force":0.0},true)
@@ -48,6 +54,7 @@ static func parameter_error(kind: String,p: Dictionary) -> String:
 	var medium:=int(p.medium)
 	if kind in ["air_reservoir","combustion_chamber","pneumatic_cylinder","fluid_vent"] and medium!=0:return "This component requires gas (medium 0)"
 	if kind in ["fuel_tank","fuel_injector"] and medium!=3:return "This component requires liquid fuel (medium 3)"
+	if kind in OPEN_LIQUID_TYPES and medium not in [1,2]:return "Open liquid components require water or oil"
 	if kind=="hydraulic_cylinder" and medium not in [1,2]:return "Hydraulic cylinders require water (1) or oil (2)"
 	if kind in CYLINDERS and float(p.stroke)>float(p.length):return "Stroke must not exceed housing length"
 	if medium!=0 and float(p.fuel_fraction)>0.0:return "Fuel-vapor fraction applies to gas only"
@@ -56,6 +63,7 @@ static func parameter_error(kind: String,p: Dictionary) -> String:
 static func connection_error(a: Dictionary,b: Dictionary,kind: String) -> String:
 	if a.type not in TYPES or b.type not in TYPES:return "Select two fluid components"
 	var am:=int(a.parameters.medium);var bm:=int(b.parameters.medium)
+	if a.type=="liquid_outlet" or b.type=="liquid_collector":return "Connect a collector OUT to a circuit IN, or a circuit OUT to a liquid outlet IN"
 	if kind=="fuel_feed":
 		if a.type!="fuel_injector" or am!=3 or bm!=0 or b.type not in ["combustion_chamber","piston"]:return "Connect a liquid-fuel injector first, then a gas combustion chamber or piston"
 	elif am!=bm:return "Connected fluid components must use the same medium"
@@ -104,6 +112,8 @@ static func _density(medium: int) -> float:
 func configure(design: Dictionary,mechanical: RefCounted=null) -> void:
 	nodes.clear();links.clear();readings.clear();cylinder_forces.clear();cylinder_stiffness.clear();timing.clear();turbine_torques.clear()
 	advanced_flow=bool(design.get("simulation",{}).get("advanced_flow",false))
+	advanced_combustion=bool(design.get("simulation",{}).get("advanced_combustion",false))
+	open_liquid_ids.clear()
 	_reverse_links=false
 	var sources: Dictionary={}
 	for part in design.get("parts",[]):
@@ -115,8 +125,13 @@ func configure(design: Dictionary,mechanical: RefCounted=null) -> void:
 		var medium:=int(p.medium)
 		var t:=float(p.initial_temperature)
 		var quantity:=float(p.initial_pressure)*v/(R*t)*float(p.get("initial_fill",1.0)) if medium==0 else v*maxf(0.0,1.0+(float(p.initial_pressure)-AMBIENT)/_bulk(medium))*float(p.get("initial_fill",1.0))
+		if part.type=="liquid_outlet":quantity=0.0
+		if part.type in OPEN_LIQUID_TYPES:open_liquid_ids.append(part.id)
 		var fuel:=quantity*float(p.fuel_fraction) if medium==0 else 0.0
 		nodes[part.id]={"part":part.duplicate(true),"medium":medium,"volume":v,"quantity":quantity,"energy":quantity*CV*t if medium==0 else 0.0,"temperature":t,"fuel":fuel,"oxygen":.21*maxf(0.0,quantity-fuel) if medium==0 else 0.0,"opening":float(p.get("opening",1.0)),"effective_opening":float(p.get("opening",1.0)),"burn_time":0.0,"burned_fuel":0.0,"flow":0.0,"pump_power":0.0,"initial_quantity":quantity,"seal_health":1.0,"leaked_mass":0.0,"turbine_power":0.0,"turbine_pressure_drop":0.0}
+		var node: Dictionary=nodes[part.id]
+		node.co2=0.0;node.steam=0.0;node.jet_speed=0.0
+		if advanced_combustion and medium==0:node.energy=_gas_energy(node,t)
 	for joint in design.get("joints",[]):
 		if joint.kind in ["fluid","fuel_feed","turbine_out"] and nodes.has(joint.a) and nodes.has(joint.b):links.append(joint.duplicate())
 		elif joint.kind in TIMING_JOINTS and sources.has(joint.a) and nodes.has(joint.b):
@@ -127,8 +142,33 @@ func configure(design: Dictionary,mechanical: RefCounted=null) -> void:
 			if joint.kind!="spark":n.effective_opening=0.0
 	_refresh()
 
+# Reduced-order species thermochemistry: molar heat capacity increases
+# with temperature. Track conserved species and energy, not a prescribed
+# explosion force or an externally assigned engine torque.
+static func _capacity_coefficients(n: Dictionary) -> Vector2:
+	var fuel:=float(n.fuel);var oxygen:=float(n.oxygen)
+	var co2:=float(n.get("co2",0.0));var steam:=float(n.get("steam",0.0))
+	var inert:=maxf(0.0,float(n.quantity)-fuel-oxygen-co2-steam)
+	return Vector2(20.8*inert+21.0*oxygen+95.0*fuel+28.0*co2+25.0*steam,.001*inert+.0015*oxygen+.02*fuel+.006*co2+.004*steam)
+
+static func _gas_energy(n: Dictionary,t: float) -> float:
+	var coefficients:=_capacity_coefficients(n)
+	return coefficients.x*t+.5*coefficients.y*t*t
+
+static func _gas_mass(n: Dictionary) -> float:
+	var fuel:=float(n.fuel);var oxygen:=float(n.oxygen)
+	var co2:=float(n.get("co2",0.0));var steam:=float(n.get("steam",0.0))
+	return fuel*FUEL_MOLAR_MASS+oxygen*.032+co2*.044+steam*.018+maxf(0.0,float(n.quantity)-fuel-oxygen-co2-steam)*.028
+
+func _molar_cv(n: Dictionary) -> float:
+	if not advanced_combustion:return CV
+	var coefficients:=_capacity_coefficients(n)
+	return maxf(10.0,(coefficients.x+coefficients.y*_temperature(n))/maxf(1e-20,float(n.quantity)))
+
 func _pressure(n: Dictionary) -> float:
-	if n.medium==0:return maxf(0.0,float(n.energy)*R/(CV*float(n.volume)))
+	if n.medium==0:return maxf(0.0,float(n.quantity)*R*_temperature(n)/float(n.volume))
+	if n.part.type=="liquid_outlet":return AMBIENT
+	if n.part.type=="liquid_collector":return AMBIENT+_density(int(n.medium))*9.81*float(n.part.parameters.length)*clampf(float(n.quantity)/float(n.volume),0.0,1.0)
 	var fill:=float(n.quantity)/float(n.volume)
 	if n.part.type in RESERVOIRS and fill<1.0:
 		# Partly filled reservoirs have a free liquid surface.
@@ -136,10 +176,15 @@ func _pressure(n: Dictionary) -> float:
 	return maxf(0.0,AMBIENT+_bulk(int(n.medium))*(fill-1.0))
 
 func _temperature(n: Dictionary) -> float:
-	return float(n.energy)/(CV*float(n.quantity)) if n.medium==0 and float(n.quantity)>1e-15 else float(n.temperature)
+	if n.medium!=0 or float(n.quantity)<=1e-15:return float(n.temperature)
+	if not advanced_combustion:return float(n.energy)/(CV*float(n.quantity))
+	var coefficients:=_capacity_coefficients(n)
+	var energy:=maxf(0.0,float(n.energy))
+	return 2.0*energy/maxf(1e-30,coefficients.x+sqrt(coefficients.x*coefficients.x+2.0*coefficients.y*energy))
 
 func _slope(n: Dictionary) -> float:
-	if n.part.type=="fluid_vent":return 0.0
+	if n.part.type in ["fluid_vent","liquid_outlet"]:return 0.0
+	if n.part.type=="liquid_collector":return _density(int(n.medium))*9.81*float(n.part.parameters.length)/float(n.volume)
 	if n.medium==0:return R*maxf(1.0,_temperature(n))/float(n.volume)
 	if n.part.type in RESERVOIRS and float(n.quantity)<float(n.volume):return maxf(1.0,float(n.part.parameters.initial_pressure)-AMBIENT)/float(n.volume)
 	return _bulk(int(n.medium))/float(n.volume)
@@ -147,23 +192,26 @@ func _slope(n: Dictionary) -> float:
 func _update_volume(n: Dictionary,x: float) -> void:
 	var v:=_volume(n.part,x)
 	if v==float(n.volume):return
-	if n.medium==0:n.energy*=pow(float(n.volume)/v,R/CV)
+	if n.medium==0:
+		if advanced_combustion:n.energy=_gas_energy(n,_temperature(n)*pow(float(n.volume)/v,R/_molar_cv(n)))
+		else:n.energy*=pow(float(n.volume)/v,R/CV)
 	n.volume=v
 
 func _reset_vent(n: Dictionary) -> void:
 	if n.part.type!="fluid_vent":return
 	n.quantity=AMBIENT*float(n.volume)/(R*float(n.temperature))
-	n.fuel=0.0;n.oxygen=.21*float(n.quantity)
-	n.energy=float(n.quantity)*CV*float(n.temperature)
+	n.fuel=0.0;n.oxygen=.21*float(n.quantity);n.co2=0.0;n.steam=0.0
+	n.energy=_gas_energy(n,float(n.temperature)) if advanced_combustion else float(n.quantity)*CV*float(n.temperature)
 
 func _transfer(a: Dictionary,b: Dictionary,quantity: float) -> void:
 	if quantity<=0.0:return
 	if a.medium==0:
 		var fraction:=quantity/maxf(float(a.quantity),1e-30)
-		for key in ["fuel","oxygen","energy"]:
+		var temperature:=_temperature(a)
+		for key in ["fuel","oxygen","co2","steam","energy"]:
 			var delta:=float(a[key])*fraction
 			# Flow work crosses a gas control-volume boundary as enthalpy.
-			if advanced_flow and key=="energy":delta=minf(float(a.energy),delta*(1.0+R/CV))
+			if (advanced_flow or advanced_combustion) and key=="energy":delta=minf(float(a.energy),delta+quantity*R*temperature)
 			a[key]-=delta;b[key]+=delta
 	a.quantity-=quantity;b.quantity+=quantity
 	_reset_vent(a);_reset_vent(b)
@@ -210,32 +258,37 @@ func _move(link: Dictionary,dt: float,mechanical: RefCounted) -> void:
 		moles=minf(moles,maxf(0.0,.10*float(b.quantity)-float(b.fuel)))
 		injected=moles*FUEL_MOLAR_MASS/FUEL_DENSITY
 		a.quantity-=injected;b.quantity+=moles;b.fuel+=moles
-		b.energy+=moles*CV*float(a.temperature)
+		b.energy+=moles*(95.0*float(a.temperature)+.01*pow(float(a.temperature),2.0)) if advanced_combustion else moles*CV*float(a.temperature)
 		a.flow-=injected/dt;b.flow+=injected/dt
 		return
 	var head:=float(a.part.parameters.get("pump_head",0.0))*float(a.effective_opening) if a.part.type=="fluid_pump" else 0.0
 	var dp:=_pressure(a)-_pressure(b)+head
 	if absf(dp)<.01:return
-	if (a.part.type=="fluid_pump" or link.kind=="turbine_out") and dp<0.0:return
+	if (a.part.type in ["fluid_pump","liquid_collector"] or b.part.type=="liquid_outlet" or link.kind=="turbine_out") and dp<0.0:return
 	var source: Dictionary=a if dp>0.0 else b
 	var target: Dictionary=b if dp>0.0 else a
 	var q_per_volume:=float(source.quantity)/float(source.volume) if source.medium==0 else 1.0
 	var amount:=absf(dp)*.001*conductance*dt*q_per_volume
-	if advanced_flow:
+	if advanced_flow or (advanced_combustion and source.medium==0) or target.part.type=="liquid_outlet":
 		if source.medium==0:
-			var molar_mass:=lerpf(.029,FUEL_MOLAR_MASS,clampf(float(source.fuel)/maxf(float(source.quantity),1e-30),0.0,1.0))
+			var molar_mass:=_gas_mass(source)/maxf(1e-30,float(source.quantity)) if advanced_combustion else lerpf(.029,FUEL_MOLAR_MASS,clampf(float(source.fuel)/maxf(float(source.quantity),1e-30),0.0,1.0))
 			amount=gas_moles_per_second(_pressure(target)+absf(dp),_pressure(target),_temperature(source),conductance,molar_mass)*dt
 		else:amount=liquid_volume_per_second(absf(dp),conductance,_density(int(source.medium)))*dt
 	amount=minf(amount,float(source.quantity)*.20)
 	# Bound a step by the pressure equalization amount. Avoid sign-flipping
 	# flow and extreme explicit liquid-compressibility oscillation.
 	var slope:=_slope(source)+_slope(target)
-	if advanced_flow and source.medium==0:
+	if (advanced_flow or advanced_combustion) and source.medium==0:
 		# Both volumes see the source enthalpy rather than their local temperature.
 		var source_temperature:=maxf(80.0,_temperature(source))
-		var enthalpy_slope:=R*(1.0+R/CV)*source_temperature
+		var enthalpy_slope:=R*(1.0+R/_molar_cv(source))*source_temperature
 		slope=enthalpy_slope/float(source.volume)+(0.0 if target.part.type=="fluid_vent" else enthalpy_slope/float(target.volume))
 	amount=minf(amount,absf(dp)*.45/maxf(1e-12,slope))
+	if target.part.type=="liquid_outlet":
+		amount=minf(amount,maxf(0.0,MAX_PENDING_LIQUID-float(target.quantity)))
+		if amount>0.0:
+			var speed:=minf(12.0,sqrt(2.0*absf(dp)/_density(int(source.medium))))
+			target.jet_speed=(float(target.jet_speed)*float(target.quantity)+speed*amount)/maxf(1e-20,float(target.quantity)+amount)
 	if amount<=0.0:return
 	_transfer(source,target,amount)
 	var q:=amount/maxf(q_per_volume,1e-30)/dt
@@ -268,6 +321,8 @@ func _burn(n: Dictionary,dt: float) -> void:
 	n.fuel-=amount;n.oxygen-=amount*OXYGEN_PER_FUEL
 	# Generic vapor oxidation: products remain in the gas until exhausted.
 	n.quantity+=3.5*amount
+	if advanced_combustion:
+		n.co2+=8.0*amount;n.steam+=9.0*amount
 	n.energy+=amount*HEAT_PER_MOLE
 	n.burned_fuel+=amount*FUEL_MOLAR_MASS
 
@@ -307,10 +362,10 @@ func _update_timing(mechanical: RefCounted) -> void:
 ## overload. Gas leakage transports its mixture and internal energy;
 ## pressure-driven liquid loss removes the actual fluid inventory.
 func _thermal_and_leak(n: Dictionary,dt: float) -> void:
-	if n.part.type=="fluid_vent":return
+	if n.part.type in ["fluid_vent","liquid_outlet"]:return
 	var p: Dictionary=n.part.parameters
 	if n.medium==0:
-		var target:=float(n.quantity)*CV*293.15
+		var target:=_gas_energy(n,293.15) if advanced_combustion else float(n.quantity)*CV*293.15
 		n.energy=lerpf(float(n.energy),target,1.0-exp(-float(p.get("heat_loss",.05))*dt))
 	var pressure:=_pressure(n)
 	var rating:=float(p.get("pressure_rating",10000000.0))
@@ -325,8 +380,8 @@ func _thermal_and_leak(n: Dictionary,dt: float) -> void:
 	if amount<=0.0:return
 	if n.medium==0:
 		var fraction:=amount/maxf(float(n.quantity),1e-30)
-		n.leaked_mass+=float(n.fuel)*fraction*FUEL_MOLAR_MASS+(amount-float(n.fuel)*fraction)*.029
-		for field in ["fuel","oxygen","energy"]:n[field]*=1.0-fraction
+		n.leaked_mass+=_gas_mass(n)*fraction if advanced_combustion else float(n.fuel)*fraction*FUEL_MOLAR_MASS+(amount-float(n.fuel)*fraction)*.029
+		for field in ["fuel","oxygen","co2","steam","energy"]:n[field]*=1.0-fraction
 	else:n.leaked_mass+=amount*_density(int(n.medium))
 	n.quantity-=amount
 
@@ -363,11 +418,15 @@ func _refresh() -> void:
 			reading.fuel_mass=float(n.fuel)*FUEL_MOLAR_MASS
 			reading.oxygen_fraction=float(n.oxygen)/maxf(float(n.quantity),1e-30)
 			reading.fuel_burned=float(n.burned_fuel)
+			if advanced_combustion:
+				reading.co2_fraction=float(n.co2)/maxf(1e-30,float(n.quantity))
+				reading.steam_fraction=float(n.steam)/maxf(1e-30,float(n.quantity))
+				reading.gas_mass=_gas_mass(n)
 		else:
 			reading.fluid_mass=float(n.quantity)*_density(int(n.medium))
 			if n.medium==3:reading.fuel_mass=reading.fluid_mass
 		reading.seal_health=float(n.seal_health);reading.leaked_mass=float(n.leaked_mass)
-		if n.part.type in RESERVOIRS:reading.fill_fraction=clampf(float(n.quantity)/maxf(1e-20,float(n.initial_quantity)),0.0,1.0)
+		if n.part.type in RESERVOIRS:reading.fill_fraction=clampf(float(n.quantity)/maxf(1e-20,float(n.volume)),0.0,1.0)
 		if n.part.type=="fluid_turbine":
 			reading.turbine_torque=float(turbine_torques.get(id,0.0));reading.turbine_power=float(n.turbine_power);reading.turbine_pressure_drop=float(n.turbine_pressure_drop)
 		if pressure>float(n.part.parameters.get("pressure_rating",10000000.0)):reading.warning="Pressure exceeds seal rating; seal integrity is falling."
@@ -375,7 +434,7 @@ func _refresh() -> void:
 		if n.part.type in CYLINDERS:
 			var piston_area:=area(n.part.parameters)
 			cylinder_forces[id]=clampf(pressure-AMBIENT,-AMBIENT,10000000.0)*piston_area
-			cylinder_stiffness[id]=piston_area*piston_area*(pressure*(1.0+R/CV) if n.medium==0 else _bulk(int(n.medium)))/float(n.volume)
+			cylinder_stiffness[id]=piston_area*piston_area*(pressure*(1.0+R/_molar_cv(n)) if n.medium==0 else _bulk(int(n.medium)))/float(n.volume)
 			reading.fluid_force=cylinder_forces[id]
 		readings[id]=reading
 
@@ -389,7 +448,8 @@ func set_input(id: String,values: Dictionary) -> bool:
 		if n.medium==0:
 			n.fuel=float(n.quantity)*float(p.fuel_fraction)
 			n.oxygen=.21*(float(n.quantity)-float(n.fuel))
-			n.energy=float(n.quantity)*CV*float(n.temperature)
+			n.co2=0.0;n.steam=0.0
+			n.energy=_gas_energy(n,float(n.temperature)) if advanced_combustion else float(n.quantity)*CV*float(n.temperature)
 		_refresh();return true
 	if values.has("fluid_opening") and n.part.parameters.has("opening"):
 		var value: Variant=values.fluid_opening
@@ -416,25 +476,27 @@ func inventory_state() -> Dictionary:
 		var initial_oxygen:=.21*(float(n.initial_quantity)-initial_fuel) if n.medium==0 else 0.0
 		if absf(quantity-float(n.initial_quantity))<=maxf(1e-16,absf(float(n.initial_quantity))*1e-8) and absf(float(n.fuel)-initial_fuel)<1e-12 and absf(float(n.oxygen)-initial_oxygen)<1e-12 and absf(temperature-float(p.initial_temperature))<.01 and float(n.seal_health)>.999999 and float(n.burned_fuel)<1e-12 and float(n.leaked_mass)<1e-12:continue
 		saved[id]=[quantity,temperature,float(n.fuel),float(n.oxygen),float(n.seal_health),float(n.burned_fuel),float(n.leaked_mass)]
+		if advanced_combustion:saved[id].append_array([float(n.co2),float(n.steam)])
 	return {"fluid_v":1,"nodes":saved}
 
 static func valid_inventory(design: Dictionary,record: Variant) -> bool:
 	if not record is Dictionary or record.size()!=2 or record.get("fluid_v")!=1 or not record.get("nodes") is Dictionary:return false
 	var stored: Dictionary=record.nodes
-	if stored.size()>512:return false
+	if stored.size()>1024:return false
 	var allowed: Dictionary={}
 	for part in design.get("parts",[]):
 		if part.type in TYPES and part.type!="fluid_vent":allowed[part.id]=int(part.parameters.medium)
 	for id in stored:
 		if not id is String or not allowed.has(id):return false
 		var row: Variant=stored[id]
-		if not row is Array or row.size()!=7:return false
+		if not row is Array or row.size() not in [7,9]:return false
+		if row.size()==9 and not bool(design.get("simulation",{}).get("advanced_combustion",false)):return false
 		for value in row:
 			if not (value is float or value is int) or not is_finite(float(value)) or float(value)<0.0:return false
 		if float(row[0])>1e9 or float(row[1])<1.0 or float(row[1])>1e7 or float(row[4])>1.0 or float(row[5])>1e9 or float(row[6])>1e9:return false
 		if allowed[id]==0:
-			if float(row[2])+float(row[3])>float(row[0])+1e-12:return false
-		elif float(row[2])!=0.0 or float(row[3])!=0.0:return false
+			if float(row[2])+float(row[3])+(float(row[7])+float(row[8]) if row.size()==9 else 0.0)>float(row[0])+1e-12:return false
+		elif float(row[2])!=0.0 or float(row[3])!=0.0 or (row.size()==9 and (float(row[7])!=0.0 or float(row[8])!=0.0)):return false
 	return true
 
 func restore_inventory(design: Dictionary,record: Variant) -> bool:
@@ -443,7 +505,8 @@ func restore_inventory(design: Dictionary,record: Variant) -> bool:
 		if not nodes.has(id):return false
 		var n: Dictionary=nodes[id];var row: Array=record.nodes[id]
 		n.quantity=float(row[0]);n.temperature=float(row[1]);n.fuel=float(row[2]);n.oxygen=float(row[3])
-		n.energy=float(n.quantity)*CV*float(n.temperature) if n.medium==0 else 0.0
+		n.co2=float(row[7]) if row.size()==9 else 0.0;n.steam=float(row[8]) if row.size()==9 else 0.0
+		n.energy=(_gas_energy(n,float(n.temperature)) if advanced_combustion else float(n.quantity)*CV*float(n.temperature)) if n.medium==0 else 0.0
 		n.seal_health=float(row[4]);n.burned_fuel=float(row[5]);n.leaked_mass=float(row[6])
 	_refresh()
 	return true

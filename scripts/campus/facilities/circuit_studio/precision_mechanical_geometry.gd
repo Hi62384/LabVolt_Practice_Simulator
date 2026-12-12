@@ -348,6 +348,14 @@ static func build(part: Dictionary) -> Node3D:
 			_add(root,_ring_mesh(radius,radius*.4,length*.08),dark,Vector3(0,-length*.46,0),"End cap")
 			var plunger:=Node3D.new();plunger.name="Plunger";root.add_child(plunger)
 			_add(plunger,_cylinder(radius*.35,length*.9),steel,Vector3(0,length*.05,0),"Piston rod")
+		"liquid_collector":
+			var radius:=float(p.radius);var length:=float(p.length)
+			_add(root,_ring_mesh(radius,radius*.86,length),metal)
+			_add(root,_cylinder(radius,length*.09),dark,Vector3(0,-length*.455,0),"Collector base")
+		"liquid_outlet":
+			var radius:=float(p.radius)
+			var nozzle:=_add(root,_ring_mesh(radius,radius*.45,float(p.length)),metal)
+			nozzle.rotation.z=-PI*.5
 		"fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector":
 			var radius:=float(p.radius);var length:=float(p.length)
 			var accent:=_mat(Color("cf9d46") if int(p.medium)==3 else Color("55b3df") if int(p.medium)==0 else Color("5985a0"),.35)

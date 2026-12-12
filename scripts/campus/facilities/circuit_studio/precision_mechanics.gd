@@ -34,6 +34,8 @@ const CATALOG={
 	"fluid_valve":["Flow control valve","Mechanical","Fluid & Gas",8],
 	"fluid_pump":["Externally powered pump","Mechanical","Fluid & Gas",18],
 	"fluid_vent":["Atmospheric intake / exhaust","Mechanical","Fluid & Gas",5],
+	"liquid_outlet":["Open liquid nozzle","Mechanical","Fluid & Gas",8],
+	"liquid_collector":["Open liquid collector","Mechanical","Fluid & Gas",10],
 	"fuel_injector":["Fuel injector","Mechanical","Fluid & Gas",12],
 	"physical_input":["Physical input box","Mechanical","Manual controls",1],
 	"attachment_hook":["Universal attachment hook","Mechanical","Flexible drives",3],

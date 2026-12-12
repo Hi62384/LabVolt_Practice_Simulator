@@ -85,6 +85,7 @@ var locked:=false
 var viewport: SubViewport
 var camera: Camera3D
 var scene: Node3D
+var liquid_view=preload("res://scripts/campus/facilities/circuit_studio/precision_liquid_view.gd").new()
 var overlay: Control
 var grid_node: MeshInstance3D
 var nodes: Dictionary={}
@@ -1369,6 +1370,7 @@ func set_workspace(value: String) -> void:
 		simulation_measurements.clear()
 		simulation_wire_points.clear()
 		simulation_wire_health.clear()
+		liquid_view.update(scene,{})
 		_sync_nodes(blueprint.parts)
 	overlay.queue_redraw()
 
@@ -1380,6 +1382,7 @@ func set_simulation(snapshot: Dictionary) -> void:
 	simulation_wire_health=snapshot.get("wire_measurements",{})
 	for wire in snapshot.get("wires",[]):simulation_wire_points[wire.id]=wire.points
 	_sync_nodes(simulation_parts)
+	liquid_view.update(scene,snapshot.get("liquid_particles",{}))
 	overlay.queue_redraw()
 
 func _display_parts() -> Array:
@@ -1465,7 +1468,8 @@ func _fluid_ports() -> Array:
 	for part in blueprint.get("parts",[]):
 		if part.type not in Mechanics.FLUID_TYPES:continue
 		for outlet in [false,true]:
-			if part.type=="fluid_vent" and outlet:continue
+			if part.type in ["fluid_vent","liquid_outlet"] and outlet:continue
+			if part.type=="liquid_collector" and not outlet:continue
 			var point:=Fluid.port_position(part,outlet)
 			if camera.is_position_behind(point):continue
 			result.append({"id":part.id,"outlet":outlet,"world":point,"screen":camera.unproject_position(point)})

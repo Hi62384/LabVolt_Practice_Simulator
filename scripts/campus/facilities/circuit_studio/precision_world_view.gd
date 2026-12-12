@@ -27,6 +27,7 @@ var wire_points: Dictionary={}
 var wire_health: Dictionary={}
 var fracture_geometry: Dictionary={}
 var last_motion: Dictionary={}
+var liquid_view=preload("res://scripts/campus/facilities/circuit_studio/precision_liquid_view.gd").new()
 var wire_mesh_cache: Dictionary={}
 var pointer_active:=false
 var physical_grab: Dictionary={}
@@ -169,6 +170,7 @@ func _sync_fracture_geometry(next: Dictionary) -> void:
 func update_state(state: Dictionary) -> void:
 	if is_same(last_motion,state):return
 	last_motion=state
+	liquid_view.update(self,state.get("liquid_particles",{}))
 	wire_points=state.get("wire_points",{})
 	wire_health=state.get("wire_measurements",{})
 	if state.has("fracture_geometry"):_sync_fracture_geometry(state.fracture_geometry)

@@ -133,7 +133,7 @@ func _refresh() -> void:
 		elif part.type in ["solenoid","piston","hydraulic_cylinder","pneumatic_cylinder"]:part.actuator_displacement=float(reading.get("displacement",0.0))
 		var deformation: Dictionary=state.get("measurements",{}).get(part.id,{}).get("deformation",{})
 		if not deformation.is_empty():part.deformation=deformation
-	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{}),"wire_measurements":state.get("wire_measurements",{})})
+	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{}),"wire_measurements":state.get("wire_measurements",{}),"liquid_particles":state.get("liquid_particles",{})})
 	var text:="Host simulation · %.3f s\n"%float(state.get("time",0.0))
 	var reading: Dictionary=state.get("measurements",{}).get(selected,{})
 	if reading.is_empty():text+="Select a component to inspect its measurements."

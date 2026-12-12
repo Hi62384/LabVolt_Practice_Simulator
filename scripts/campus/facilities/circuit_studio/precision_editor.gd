@@ -1706,6 +1706,7 @@ func _simulation_environment() -> void:
 	_physics_toggle("Compressible / orifice flow","advanced_flow","Use compressible gas flow with choking, enthalpy transport and pressure-dependent liquid restrictions.")
 	_physics_toggle("Colliding ropes and cables","strand_physics","Simulate sag, mass, tension and bounded strand collision. Guided pulley routes retain their exact analytic solver.")
 	_physics_toggle("Progressive material failure","fracture_physics","Enable cyclic fatigue, progressive support failure and impact fracture of isolated brittle blocks.")
+	_physics_toggle("Species thermochemistry","advanced_combustion","Track combustion products, gas mass, temperature-dependent heat capacity and enthalpy.")
 
 func _physics_toggle(label: String,key: String,description: String) -> void:
 	var toggle:=CheckBox.new()
@@ -2129,7 +2130,7 @@ func _update_readout() -> void:
 		if values.has("ignitions"):lines.append("Ignition events: "+str(values.ignitions))
 		if values.has("seal_health"):lines.append("Seal integrity: "+_display_number(float(values.seal_health)*100.0)+"%")
 		if values.has("fill_fraction"):lines.append("Reservoir fill: "+_display_number(float(values.fill_fraction)*100.0)+"%")
-		for field in [["fluid_pressure","Pressure (absolute)","Pa"],["fluid_temperature","Gas / liquid temperature","K"],["fluid_flow","Net volumetric flow","m³/s"],["fluid_volume","Chamber volume","m³"],["fuel_mass","Fuel remaining","kg"],["fuel_burned","Fuel consumed","kg"],["pump_power","External pump power","W"],["fluid_force","Pressure force","N"],["leaked_mass","Fluid lost through seal","kg"],["turbine_torque","Pressure-driven torque","N·m"],["turbine_power","Turbine shaft power","W"],["turbine_pressure_drop","Turbine pressure drop","Pa"]]:
+		for field in [["fluid_pressure","Pressure (absolute)","Pa"],["fluid_temperature","Gas / liquid temperature","K"],["fluid_flow","Net volumetric flow","m³/s"],["fluid_volume","Chamber volume","m³"],["fuel_mass","Fuel remaining","kg"],["fuel_burned","Fuel consumed","kg"],["gas_mass","Gas mixture mass","kg"],["co2_fraction","CO₂ mole fraction",""],["steam_fraction","Water vapor mole fraction",""],["open_liquid_volume","Discharged liquid","m³"],["pump_power","External pump power","W"],["fluid_force","Pressure force","N"],["leaked_mass","Fluid lost through seal","kg"],["turbine_torque","Pressure-driven torque","N·m"],["turbine_power","Turbine shaft power","W"],["turbine_pressure_drop","Turbine pressure drop","Pa"]]:
 			if values.has(field[0]):lines.append(str(field[1])+": "+_quantity(float(values[field[0]]),str(field[2])))
 	for key in units:
 		if not values.has(key):continue

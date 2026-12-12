@@ -78,6 +78,8 @@ func _sustained_engine() -> void:
 func run() -> void:
 	_strand_fixture()
 	_advanced_flow_fixture()
+	_species_fixture()
+	_open_liquid_fixture()
 	var nominal:=M.component("fluid_pipe")
 	var restricted:=nominal.duplicate(true)
 	restricted.parameters.radius*=.5;restricted.parameters.length*=2.0
@@ -363,3 +365,40 @@ func _strand_fixture() -> void:
 	var count:=0
 	while solver.add("extra"+str(count),[a,b],.38,.002,.018,200.0,100.0,1000.0):count+=1
 	check(solver.node_count<=S.MAX_NODES and solver.capacity_limited,"Strand allocation retains a hard global node budget")
+
+func _species_fixture() -> void:
+	var chamber:=M.component("combustion_chamber",Vector3(0,.3,0))
+	chamber.parameters.fuel_fraction=.015;chamber.parameters.heat_loss=0.0
+	var design:=fixture([chamber],[])
+	design.simulation.advanced_combustion=true
+	var f:=F.new();f.configure(design)
+	var n: Dictionary=f.nodes[chamber.id]
+	var mass:=F._gas_mass(n)
+	var energy:=float(n.energy)
+	check(f.set_input(chamber.id,{"ignite":true}),"Advanced gas mixture accepts spark")
+	for i in 60:f.advance(.002,null)
+	check(float(n.co2)>0.0 and float(n.steam)>0.0 and float(n.energy)>energy,"Combustion creates conserved product species and heat")
+	check(absf(F._gas_mass(n)-mass)<1e-9,"Reaction conserves gas mass")
+	var saved:=f.inventory_state()
+	var restored:=F.new();restored.configure(design)
+	check(restored.restore_inventory(design,saved),"Species inventory restores from compatible save record")
+	check(absf(float(restored.nodes[chamber.id].co2)-float(n.co2))<1e-12 and absf(restored._temperature(restored.nodes[chamber.id])-f._temperature(n))<1e-4,"Saved product inventory and temperature round trip")
+
+func _open_liquid_fixture() -> void:
+	var source:=M.component("fluid_tank",Vector3(-.2,.3,0))
+	var outlet:=M.component("liquid_outlet",Vector3(0,.3,0))
+	source.parameters.initial_pressure=500000.0;source.parameters.conductance=.00001;outlet.parameters.conductance=.00001
+	var design:=fixture([source,outlet],[link(source,outlet)])
+	var run:=R.new()
+	var issue:=run.configure(design)
+	check(issue.is_empty(),"Open liquid outlet fixture validates: "+issue)
+	if not issue.is_empty():return
+	var initial:=float(run.fluid.nodes[source.id].quantity)
+	for i in 100:run.advance(.01)
+	var network:=float(run.fluid.nodes[source.id].quantity)+float(run.fluid.nodes[outlet.id].quantity)
+	var outside: float=run.open_fluid.volume(1)
+	check(outside>0.0,"Pressure-driven nozzle emits finite liquid parcels")
+	check(absf(network+outside-initial)<1e-9,"Network plus free liquid conserves volume")
+	check(run.open_fluid.particles.size()<=run.open_fluid.MAX_PARTICLES,"Open liquid work is bounded")
+	check(not run.snapshot().get("liquid_particles",{}).is_empty(),"Free liquid publishes compact instanced render data")
+	run.close()
