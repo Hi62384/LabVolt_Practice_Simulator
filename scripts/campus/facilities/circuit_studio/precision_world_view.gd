@@ -150,7 +150,7 @@ func update_state(state: Dictionary) -> void:
 					shapes[id].shape=collision;targets[id].shape=collision
 					part.deformation=deformation.duplicate(true)
 		var rotor:=nodes[id].get_node_or_null("Rotor") as Node3D
-		if rotor!=null and part.type in ["dc_motor","servo","hinge","bearing","commutator","generator"]:rotor.rotation.y=float(readings.get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0)))
+		if rotor!=null and part.type in ["dc_motor","servo","hinge","bearing","commutator","generator","fluid_turbine"]:rotor.rotation.y=float(readings.get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0)))
 		var plunger:=nodes[id].get_node_or_null("Plunger") as Node3D
 		if plunger!=null:
 			if not plunger.has_meta("rest"):plunger.set_meta("rest",plunger.position)

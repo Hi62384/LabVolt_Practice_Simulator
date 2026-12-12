@@ -128,6 +128,7 @@ func advance(delta: float) -> void:
 			_apply_grabs(_mechanical_clock)
 			fluid.advance(_mechanical_clock,mechanical)
 			mechanical.fluid_forces=fluid.cylinder_forces
+			mechanical.fluid_drive_torques=fluid.turbine_torques
 			mechanical.fluid_stiffness=fluid.cylinder_stiffness
 			mechanical.advance(_mechanical_clock,average)
 			_mechanical_clock=0.0;_integrated_signals.clear()

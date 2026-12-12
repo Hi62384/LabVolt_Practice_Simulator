@@ -272,7 +272,7 @@ func _sync_nodes(parts: Array) -> void:
 		# Whole shafts, gears and coils already arrive with their moving pose.
 		# Only mechanisms with a stationary housing rotate a child spindle.
 		var rotor:=node.get_node_or_null("Rotor") as Node3D
-		if rotor!=null and str(part.get("type","")) in ["dc_motor","generator","servo","hinge","bearing","commutator"]:
+		if rotor!=null and str(part.get("type","")) in ["dc_motor","generator","servo","hinge","bearing","commutator","fluid_turbine"]:
 			rotor.rotation.y=float(simulation_measurements.get(id,{}).get("angle",0.0))-deg_to_rad(float(part.get("parameters",{}).get("initial_angle",0.0))) if workspace=="simulate" else 0.0
 		var plunger:=node.get_node_or_null("Plunger") as Node3D
 		if plunger!=null:

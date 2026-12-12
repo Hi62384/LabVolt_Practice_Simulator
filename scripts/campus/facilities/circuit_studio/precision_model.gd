@@ -141,7 +141,7 @@ static func collision_shapes(part: Dictionary,transform: Transform3D=Transform3D
 			shape.center=t*(Vector3(local.center)+offset);shape.basis=t.basis*local.basis
 			result.append(shape)
 		if not result.is_empty():return result
-	if kind in ["dc_motor","generator","servo"]:
+	if kind in ["dc_motor","generator","servo","fluid_turbine"]:
 		var length:=float(p.length)
 		var shaft_length:=float(p.shaft_length)
 		var radius:=float(p.radius)
@@ -319,7 +319,7 @@ static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
 	var hole:=float(ring.get("parameters",{}).get("bore",0.0))
 	if ring.type=="internal_gear":hole=Mechanics.pitch_radius(ring)-float(ring.parameters.module)
 	if hole<=0.0:return false
-	if ring.type in ["shaft","hinge","dc_motor","servo","generator"]:return false
+	if ring.type in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:return false
 	var axis:=orientation(ring).y
 	for shape in collision_shapes(other,Transform3D.IDENTITY,false,false):
 		var delta: Vector3=shape.center-center(ring)
@@ -547,7 +547,7 @@ static func unanchored(design: Dictionary) -> Array:
 	var adjacent: Dictionary={}
 	var links: Array=design.attachments.duplicate()
 	for edge in design.get("joints",[]):
-		if edge.kind in ["shaft","fixed","rotor","hinge","belt","chain","rope","spring","damper","fluid","fuel_feed","slider","crank"]:links.append(edge)
+		if edge.kind in ["shaft","fixed","rotor","hinge","belt","chain","rope","spring","damper","fluid","fuel_feed","turbine_out","slider","crank"]:links.append(edge)
 	for edge in Mechanics.physical_connections(design.parts,design.get("joints",[])):
 		if edge.get("kind","") in ["shaft","hinge","fixed","bearing","slider"]:links.append(edge)
 	for edge in links:

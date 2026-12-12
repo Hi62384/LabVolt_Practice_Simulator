@@ -864,7 +864,7 @@ func _refresh_inspector() -> void:
 			var joints:=OptionButton.new()
 			joints.fit_to_longest_item=false
 			joints.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			for kind in (["fluid","fuel_feed","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper","fluid","fuel_feed","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark"]):joints.add_item(kind.replace("_"," ").capitalize());joints.set_item_metadata(joints.item_count-1,kind)
+			for kind in (["fluid","fuel_feed","turbine_out","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper","fluid","fuel_feed","turbine_out","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark"]):joints.add_item(kind.replace("_"," ").capitalize());joints.set_item_metadata(joints.item_count-1,kind)
 			joints.tooltip_text="Mount two hooks, then select them for rope, spring or damper. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets. Fluid connects equal media; fuel feed connects injector to combustion chamber. Slider attaches a cylinder payload."
 			inspector.add_child(joints)
 			var ordered:=_ordered_joint_selection()
@@ -1707,6 +1707,7 @@ func _functional_inspector(part: Dictionary) -> void:
 		_rotational_support(part)
 		if int(part.parameters.get("teeth",24))<17:
 			_label(inspector,"⚠ Low tooth count: conventional involute teeth may undercut. Educational mesh only.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if part.type in Mechanics.WHEELS or part.type in ["crankshaft","fluid_turbine"]:_rotational_support(part)
 	var groups: Dictionary={}
 	var advanced_keys: Array=["friction","damping","inertia","load_torque","load_force","efficiency","gain","max_current","off_resistance","saturation","permeability","spring","mass"]
 	var gear_keys: Array=["teeth","module","pressure_angle","helix_angle","handedness","cone_angle","starts","pitch_diameter","face_width","bore"]
@@ -1801,7 +1802,7 @@ func _rotational_support(part: Dictionary) -> void:
 	shafts.fit_to_longest_item=false
 	shafts.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	for target in blueprint.parts:
-		if target.id!=part.id and target.type in ["shaft","hinge","dc_motor","servo","generator"]:
+		if target.id!=part.id and target.type in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:
 			shafts.add_item(str(target.name)+" · "+str(target.id).right(5))
 			shafts.set_item_metadata(shafts.item_count-1,target.id)
 	if shafts.item_count>0:
@@ -1937,7 +1938,7 @@ func _connect_joint(kind: String) -> void:
 	for part in candidate.parts:lookup[part.id]=part
 	var first: Dictionary=lookup[ordered[0]];var second: Dictionary=lookup[ordered[1]]
 	# A typed source is unambiguous regardless of the selection order.
-	if (kind in ["crank","intake_cam","exhaust_cam","fuel_cam","spark"] and second.type=="crankshaft" and first.type!="crankshaft") or (kind=="fuel_feed" and second.type=="fuel_injector" and first.type!="fuel_injector") or (kind=="slider" and second.type in Mechanics.CYLINDERS and first.type not in Mechanics.CYLINDERS) or (kind=="magnetic" and second.type=="coil" and first.type!="coil") or (kind in ["rotor","hinge","fixed"] and first.type=="attachment_hook" and second.type!="attachment_hook"):
+	if (kind in ["crank","intake_cam","exhaust_cam","fuel_cam","spark"] and second.type=="crankshaft" and first.type!="crankshaft") or (kind=="turbine_out" and second.type=="fluid_turbine" and first.type!="fluid_turbine") or (kind=="fuel_feed" and second.type=="fuel_injector" and first.type!="fuel_injector") or (kind=="slider" and second.type in Mechanics.CYLINDERS and first.type not in Mechanics.CYLINDERS) or (kind=="magnetic" and second.type=="coil" and first.type!="coil") or (kind in ["rotor","hinge","fixed"] and first.type=="attachment_hook" and second.type!="attachment_hook"):
 		ordered.reverse()
 	if kind=="crank":
 		var crank: Dictionary={};var cylinder: Dictionary={};var cylinder_index:=-1
@@ -2087,7 +2088,9 @@ func _update_readout() -> void:
 		if values.has("cycle_stage"):lines.append("Engine phase: "+str(values.cycle_stage)+" · "+_display_number(float(values.get("cycle_angle",0.0)))+"°")
 		if values.has("effective_opening"):lines.append("Actual valve opening: "+_display_number(float(values.effective_opening)*100.0)+"%")
 		if values.has("ignitions"):lines.append("Ignition events: "+str(values.ignitions))
-		for field in [["fluid_pressure","Pressure (absolute)","Pa"],["fluid_temperature","Gas / liquid temperature","K"],["fluid_flow","Net volumetric flow","m³/s"],["fluid_volume","Chamber volume","m³"],["fuel_mass","Fuel remaining","kg"],["fuel_burned","Fuel consumed","kg"],["pump_power","External pump power","W"],["fluid_force","Pressure force","N"]]:
+		if values.has("seal_health"):lines.append("Seal integrity: "+_display_number(float(values.seal_health)*100.0)+"%")
+		if values.has("fill_fraction"):lines.append("Reservoir fill: "+_display_number(float(values.fill_fraction)*100.0)+"%")
+		for field in [["fluid_pressure","Pressure (absolute)","Pa"],["fluid_temperature","Gas / liquid temperature","K"],["fluid_flow","Net volumetric flow","m³/s"],["fluid_volume","Chamber volume","m³"],["fuel_mass","Fuel remaining","kg"],["fuel_burned","Fuel consumed","kg"],["pump_power","External pump power","W"],["fluid_force","Pressure force","N"],["leaked_mass","Fluid lost through seal","kg"],["turbine_torque","Pressure-driven torque","N·m"],["turbine_power","Turbine shaft power","W"],["turbine_pressure_drop","Turbine pressure drop","Pa"]]:
 			if values.has(field[0]):lines.append(str(field[1])+": "+_quantity(float(values[field[0]]),str(field[2])))
 	for key in units:
 		if not values.has(key):continue

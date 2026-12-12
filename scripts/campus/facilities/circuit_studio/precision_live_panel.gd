@@ -56,7 +56,7 @@ func open_invention(owner_game: Node,invention_key: String) -> void:
 			var heading:=Label.new();heading.text=str(record.get("name",id));heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;controls.add_child(heading)
 			Inputs.build(controls,id,record.get("schema",record),record,_submit)
 		for part in item.precision.parts:
-			if part.type not in ["hinge","shaft","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","rotor","generator","coil"]:continue
+			if part.type not in ["hinge","shaft","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rotor","generator","coil","crankshaft","pulley","sprocket","fluid_turbine"]:continue
 			var heading:=Label.new();heading.text=str(part.name);heading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;controls.add_child(heading)
 			Inputs.rotary(controls,part.id,_submit)
 	popup_centered()

@@ -302,6 +302,19 @@ static func build(part: Dictionary) -> Node3D:
 				var angle:=TAU*float(i)/teeth
 				var tooth:=_add(root,_box(Vector3(radius*.18,length*.7,radius*.9*TAU/teeth*.42)),steel,_point(radius*.91,angle,0),"Tooth")
 				tooth.rotation.y=-angle
+		"fluid_turbine":
+			var radius:=float(p.radius);var length:=float(p.length);var shaft_length:=float(p.shaft_length)
+			var center:=-shaft_length*.5
+			_add(root,_cylinder(radius,length),metal,Vector3(0,center,0),"Pressure casing")
+			_add(root,_cylinder(radius,length*.12),dark,Vector3(0,center+length*.44,0),"End cover")
+			_add(rotor,_cylinder(float(p.shaft_radius),shaft_length),steel,Vector3(0,length*.5,0),"Output shaft")
+			for i in 8:
+				var angle:=TAU*float(i)/8.0
+				var fin:=_add(rotor,_box(Vector3(radius*.48,length*.05,radius*.09)),steel,_point(radius*.46,angle,center+length*.5),"Impeller")
+				fin.rotation.y=-angle
+			for side in [-1.0,1.0]:
+				var port:=_add(root,_cylinder(radius*.22,radius*.12),dark,Vector3(side*radius*.94,center,0),"Flow port")
+				port.rotation.z=PI*.5
 		"dc_motor","generator":
 			var center:=-float(p.shaft_length)*0.5
 			_add(root,_cylinder(float(p.radius),float(p.length)),metal,Vector3(0,center,0))

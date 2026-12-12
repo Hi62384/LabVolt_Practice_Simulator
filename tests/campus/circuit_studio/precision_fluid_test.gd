@@ -130,6 +130,33 @@ func run() -> void:
 	timing_runtime.advance(.002,mech)
 	check(int(timing_runtime.readings[timed_chamber.id].ignitions)==1,"Reverse crossing does not trigger spark")
 	mech.release_native()
+	# Pressure-driven rotary output with a physically connected outlet.
+	var pressure_source:=M.component("air_reservoir",Vector3(0,.6,0))
+	pressure_source.parameters.initial_pressure=800000.0
+	var turbine:=M.component("fluid_turbine",Vector3(.2,.6,0))
+	var exhaust_vent:=M.component("fluid_vent",Vector3(.4,.6,0))
+	var turbine_design:=fixture([pressure_source,turbine,exhaust_vent],[link(pressure_source,turbine),link(turbine,exhaust_vent,"turbine_out")])
+	issue=runtime.configure(turbine_design)
+	check(issue.is_empty(),"Pressure-driven turbine configures: "+issue)
+	if issue.is_empty():
+		for i in 100:runtime.advance(.01)
+		var turbine_state: Dictionary=runtime.snapshot().measurements[turbine.id]
+		check(float(turbine_state.turbine_torque)>0.0 and runtime.mechanical.angular_velocity(turbine.id)>0.0,"Pressure drop and flow drive actual shaft rotation")
+		check(float(turbine_state.turbine_power)<=float(turbine_state.turbine_torque)*absf(float(turbine_state.omega))+.1,"Turbine reports finite shaft power")
+		runtime.close()
+	pressure_source.parameters.pressure_rating=200000.0
+	pressure_source.parameters.seal_leak=.000001
+	issue=runtime.configure(fixture([pressure_source],[]))
+	check(issue.is_empty(),"Rated leaking reservoir configures")
+	if issue.is_empty():
+		var initial_quantity: float=runtime.fluid.nodes[pressure_source.id].quantity
+		for i in 40:runtime.advance(.01)
+		var observation: Dictionary=runtime.snapshot().measurements[pressure_source.id]
+		check(float(observation.leaked_mass)>0.0 and float(runtime.fluid.nodes[pressure_source.id].quantity)<initial_quantity,"Leak removes modeled gas inventory")
+		check(float(observation.seal_health)<1.0,"Pressure overload damages seal")
+		check(runtime.set_input(pressure_source.id,{"refill":true}),"Owner refill command accepted")
+		check(absf(float(runtime.fluid.nodes[pressure_source.id].quantity)-initial_quantity)<1e-9,"Refill restores reservoir inventory without restoring damaged seal")
+		runtime.close()
 	# Real rope body integration: taut link accelerates free payload while
 	# identical slack link has no effect. Mounts are explicit fixed joints.
 	var anchor:=P.block("steel",Vector3(0,.4,0),Vector3(.04,.04,.04))

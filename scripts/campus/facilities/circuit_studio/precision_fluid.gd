@@ -3,7 +3,8 @@ extends RefCounted
 ## chamber work; liquids use a finite bulk modulus. Internal transfers
 ## conserve modeled fluid inventory. Pumps are explicitly externally powered.
 const CYLINDERS=["piston","hydraulic_cylinder","pneumatic_cylinder"]
-const TYPES=["fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","piston","hydraulic_cylinder","pneumatic_cylinder","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector"]
+const RESERVOIRS=["fluid_tank","fuel_tank","air_reservoir"]
+const TYPES=["fluid_turbine","fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","piston","hydraulic_cylinder","pneumatic_cylinder","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector"]
 const TIMING_JOINTS=["intake_cam","exhaust_cam","fuel_cam","spark"]
 const CYCLE=TAU*2.0
 const AMBIENT=101325.0
@@ -18,11 +19,13 @@ var links: Array=[]
 var readings: Dictionary={}
 var cylinder_forces: Dictionary={}
 var cylinder_stiffness: Dictionary={}
+var turbine_torques: Dictionary={}
 var timing: Array=[]
 
 static func defaults(kind: String) -> Dictionary:
-	var p: Dictionary={"radius":.025,"length":.06,"medium":0,"initial_pressure":AMBIENT,"initial_temperature":293.15,"conductance":.0000001,"fuel_fraction":0.0}
+	var p: Dictionary={"radius":.025,"length":.06,"medium":0,"initial_pressure":AMBIENT,"initial_temperature":293.15,"conductance":.0000001,"fuel_fraction":0.0,"pressure_rating":10000000.0,"seal_leak":0.0,"heat_loss":.05}
 	match kind:
+		"fluid_turbine":p.merge({"radius":.025,"length":.04,"shaft_radius":.004,"shaft_length":.012,"efficiency":.75,"rated_rpm":1800.0,"friction":.00001,"damping":.00001,"load_torque":0.0,"inertia":0.0,"initial_angle":0.0},true)
 		"fluid_tank":p.merge({"radius":.04,"length":.10,"medium":1},true)
 		"air_reservoir":p.merge({"radius":.035,"length":.12,"initial_pressure":250000.0},true)
 		"fuel_tank":p.merge({"radius":.035,"length":.08,"medium":3},true)
@@ -31,6 +34,7 @@ static func defaults(kind: String) -> Dictionary:
 		"fluid_pump":p.merge({"radius":.025,"length":.04,"opening":1.0,"pump_head":200000.0},true)
 		"fluid_vent":p.merge({"radius":.008,"length":.025,"opening":1.0},true)
 		"combustion_chamber":p.merge({"radius":.025,"length":.04},true)
+	if kind in RESERVOIRS:p.initial_fill=1.0
 	if kind=="fuel_injector":p.medium=3
 	if kind in CYLINDERS:
 		p.merge({"radius":.018,"length":.07,"stroke":.025,"mass":.1,"spring":40.0,"damping":8.0,"load_force":0.0},true)
@@ -52,6 +56,8 @@ static func connection_error(a: Dictionary,b: Dictionary,kind: String) -> String
 	if kind=="fuel_feed":
 		if a.type!="fuel_injector" or am!=3 or bm!=0 or b.type not in ["combustion_chamber","piston"]:return "Connect a liquid-fuel injector first, then a gas combustion chamber or piston"
 	elif am!=bm:return "Connected fluid components must use the same medium"
+	elif kind=="turbine_out" and a.type!="fluid_turbine":return "Connect turbine outlet first, then its exhaust component"
+	elif kind=="fluid" and a.type=="fluid_turbine":return "Use Turbine outlet for the downstream connection"
 	return ""
 
 ## Game-scale four-stroke control, with the linked piston at minimum
@@ -70,6 +76,15 @@ static func cycle_stage(theta: float) -> String:
 	if phase<3.0*PI:return "Intake"
 	return "Compression"
 
+## Two visible port roles on opposite sides of a fluid component.
+static func port_position(part: Dictionary,outlet: bool) -> Vector3:
+	var p: Dictionary=part.parameters
+	var raw: Array=part.rotation
+	var basis:=Basis.from_euler(Vector3(float(raw[0]),float(raw[1]),float(raw[2]))*PI/180.0)
+	var pos: Array=part.position
+	var center:=Vector3(float(pos[0]),float(pos[1]),float(pos[2]))
+	return center+basis.x*float(p.radius)*(1.0 if outlet else -1.0)
+
 static func area(p: Dictionary) -> float:
 	return PI*pow(float(p.radius)*.70,2.0)
 
@@ -84,7 +99,7 @@ static func _density(medium: int) -> float:
 	return 1000.0 if medium==1 else 860.0 if medium==2 else FUEL_DENSITY
 
 func configure(design: Dictionary) -> void:
-	nodes.clear();links.clear();readings.clear();cylinder_forces.clear();cylinder_stiffness.clear();timing.clear()
+	nodes.clear();links.clear();readings.clear();cylinder_forces.clear();cylinder_stiffness.clear();timing.clear();turbine_torques.clear()
 	var sources: Dictionary={}
 	for part in design.get("parts",[]):
 		if part.type=="crankshaft":sources[part.id]=deg_to_rad(float(part.parameters.initial_angle))
@@ -94,11 +109,11 @@ func configure(design: Dictionary) -> void:
 		var v:=_volume(part)
 		var medium:=int(p.medium)
 		var t:=float(p.initial_temperature)
-		var quantity:=float(p.initial_pressure)*v/(R*t) if medium==0 else v*maxf(0.0,1.0+(float(p.initial_pressure)-AMBIENT)/_bulk(medium))
+		var quantity:=float(p.initial_pressure)*v/(R*t) if medium==0 else v*maxf(0.0,1.0+(float(p.initial_pressure)-AMBIENT)/_bulk(medium))*float(p.get("initial_fill",1.0))
 		var fuel:=quantity*float(p.fuel_fraction) if medium==0 else 0.0
-		nodes[part.id]={"part":part.duplicate(true),"medium":medium,"volume":v,"quantity":quantity,"energy":quantity*CV*t if medium==0 else 0.0,"temperature":t,"fuel":fuel,"oxygen":.21*maxf(0.0,quantity-fuel) if medium==0 else 0.0,"opening":float(p.get("opening",1.0)),"effective_opening":float(p.get("opening",1.0)),"burn_time":0.0,"burned_fuel":0.0,"flow":0.0,"pump_power":0.0}
+		nodes[part.id]={"part":part.duplicate(true),"medium":medium,"volume":v,"quantity":quantity,"energy":quantity*CV*t if medium==0 else 0.0,"temperature":t,"fuel":fuel,"oxygen":.21*maxf(0.0,quantity-fuel) if medium==0 else 0.0,"opening":float(p.get("opening",1.0)),"effective_opening":float(p.get("opening",1.0)),"burn_time":0.0,"burned_fuel":0.0,"flow":0.0,"pump_power":0.0,"initial_quantity":quantity,"seal_health":1.0,"leaked_mass":0.0,"turbine_power":0.0,"turbine_pressure_drop":0.0}
 	for joint in design.get("joints",[]):
-		if joint.kind in ["fluid","fuel_feed"] and nodes.has(joint.a) and nodes.has(joint.b):links.append(joint.duplicate())
+		if joint.kind in ["fluid","fuel_feed","turbine_out"] and nodes.has(joint.a) and nodes.has(joint.b):links.append(joint.duplicate())
 		elif joint.kind in TIMING_JOINTS and sources.has(joint.a) and nodes.has(joint.b):
 			timing.append({"source":joint.a,"target":joint.b,"kind":joint.kind,"offset":sources[joint.a],"last":0.0})
 			var n: Dictionary=nodes[joint.b]
@@ -108,7 +123,11 @@ func configure(design: Dictionary) -> void:
 
 func _pressure(n: Dictionary) -> float:
 	if n.medium==0:return maxf(0.0,float(n.energy)*R/(CV*float(n.volume)))
-	return maxf(0.0,AMBIENT+_bulk(int(n.medium))*(float(n.quantity)/float(n.volume)-1.0))
+	var fill:=float(n.quantity)/float(n.volume)
+	if n.part.type in RESERVOIRS and fill<1.0:
+		# Partly filled reservoirs have a free liquid surface.
+		return AMBIENT+maxf(0.0,float(n.part.parameters.initial_pressure)-AMBIENT)*maxf(0.0,fill)
+	return maxf(0.0,AMBIENT+_bulk(int(n.medium))*(fill-1.0))
 
 func _temperature(n: Dictionary) -> float:
 	return float(n.energy)/(CV*float(n.quantity)) if n.medium==0 and float(n.quantity)>1e-15 else float(n.temperature)
@@ -116,6 +135,7 @@ func _temperature(n: Dictionary) -> float:
 func _slope(n: Dictionary) -> float:
 	if n.part.type=="fluid_vent":return 0.0
 	if n.medium==0:return R*maxf(1.0,_temperature(n))/float(n.volume)
+	if n.part.type in RESERVOIRS and float(n.quantity)<float(n.volume):return maxf(1.0,float(n.part.parameters.initial_pressure)-AMBIENT)/float(n.volume)
 	return _bulk(int(n.medium))/float(n.volume)
 
 func _update_volume(n: Dictionary,x: float) -> void:
@@ -143,7 +163,7 @@ func _transfer(a: Dictionary,b: Dictionary,quantity: float) -> void:
 func _conductance(a: Dictionary,b: Dictionary) -> float:
 	return minf(float(a.part.parameters.conductance),float(b.part.parameters.conductance))*minf(float(a.effective_opening),float(b.effective_opening))
 
-func _move(link: Dictionary,dt: float) -> void:
+func _move(link: Dictionary,dt: float,mechanical: RefCounted) -> void:
 	var a: Dictionary=nodes[link.a];var b: Dictionary=nodes[link.b]
 	var conductance:=_conductance(a,b)
 	if conductance<=0.0:return
@@ -162,7 +182,7 @@ func _move(link: Dictionary,dt: float) -> void:
 	var head:=float(a.part.parameters.get("pump_head",0.0))*float(a.effective_opening) if a.part.type=="fluid_pump" else 0.0
 	var dp:=_pressure(a)-_pressure(b)+head
 	if absf(dp)<.01:return
-	if a.part.type=="fluid_pump" and dp<0.0:return
+	if (a.part.type=="fluid_pump" or link.kind=="turbine_out") and dp<0.0:return
 	var source: Dictionary=a if dp>0.0 else b
 	var target: Dictionary=b if dp>0.0 else a
 	var q_per_volume:=float(source.quantity)/float(source.volume) if source.medium==0 else 1.0
@@ -175,6 +195,23 @@ func _move(link: Dictionary,dt: float) -> void:
 	var q:=amount/maxf(q_per_volume,1e-30)/dt
 	source.flow-=q;target.flow+=q
 	if head>0.0:a.pump_power+=head*q
+	if link.kind=="turbine_out" and dp>0.0:
+		# A bounded torque-speed characteristic, driven only by modeled
+		# through-flow and positive pressure drop. No flow means no drive.
+		var p: Dictionary=a.part.parameters
+		var omega: float=mechanical.angular_velocity(link.a)
+		var rated:=maxf(.01,float(p.rated_rpm)*TAU/60.0)
+		var available:=dp*q*float(p.efficiency)
+		var torque:=available/maxf(rated,absf(omega))*clampf(1.0-absf(omega)/(rated*2.0),0.0,1.0)
+		if a.medium==0:
+			var work:=maxf(0.0,torque*omega)*dt
+			var reserve:=maxf(0.0,float(b.energy)-float(b.quantity)*CV*80.0)
+			if work>reserve and work>0.0:torque*=reserve/work
+			b.energy=maxf(0.0,float(b.energy)-maxf(0.0,torque*omega)*dt)
+			_reset_vent(b)
+		turbine_torques[link.a]=float(turbine_torques.get(link.a,0.0))+torque
+		a.turbine_power+=maxf(0.0,torque*omega)
+		a.turbine_pressure_drop=maxf(float(a.turbine_pressure_drop),dp)
 
 func _burn(n: Dictionary,dt: float) -> void:
 	if float(n.burn_time)<=0.0:return
@@ -208,16 +245,43 @@ func _update_timing(mechanical: RefCounted) -> void:
 		var active: bool=forward and ((record.kind=="exhaust_cam" and stage=="Exhaust") or (record.kind in ["intake_cam","fuel_cam"] and stage=="Intake"))
 		n.effective_opening=float(n.opening) if active else 0.0
 
+## A rated seal can leak by configuration or lose integrity under
+## overload. Gas leakage transports its mixture and internal energy;
+## pressure-driven liquid loss removes the actual fluid inventory.
+func _thermal_and_leak(n: Dictionary,dt: float) -> void:
+	if n.part.type=="fluid_vent":return
+	var p: Dictionary=n.part.parameters
+	if n.medium==0:
+		var target:=float(n.quantity)*CV*293.15
+		n.energy=lerpf(float(n.energy),target,1.0-exp(-float(p.get("heat_loss",.05))*dt))
+	var pressure:=_pressure(n)
+	var rating:=float(p.get("pressure_rating",10000000.0))
+	if pressure>rating:n.seal_health=maxf(0.0,float(n.seal_health)-(pressure/rating-1.0)*dt)
+	var leak:=float(p.get("seal_leak",0.0))+(1.0-float(n.seal_health))*1e-8
+	if leak<=0.0 or pressure<=AMBIENT or float(n.quantity)<=0.0:return
+	var density_factor:=float(n.quantity)/float(n.volume) if n.medium==0 else 1.0
+	var amount:=minf((pressure-AMBIENT)*.001*leak*dt*density_factor,float(n.quantity)*.2)
+	amount=minf(amount,(pressure-AMBIENT)*.45/maxf(1e-12,_slope(n)))
+	if amount<=0.0:return
+	if n.medium==0:
+		var fraction:=amount/maxf(float(n.quantity),1e-30)
+		n.leaked_mass+=float(n.fuel)*fraction*FUEL_MOLAR_MASS+(amount-float(n.fuel)*fraction)*.029
+		for field in ["fuel","oxygen","energy"]:n[field]*=1.0-fraction
+	else:n.leaked_mass+=amount*_density(int(n.medium))
+	n.quantity-=amount
+
 func advance(dt: float,mechanical: RefCounted) -> void:
 	if nodes.is_empty() or not is_finite(dt) or dt<=0.0:return
 	_update_timing(mechanical)
+	turbine_torques.clear()
 	for id in nodes:
 		var n: Dictionary=nodes[id]
-		n.flow=0.0;n.pump_power=0.0
+		n.flow=0.0;n.pump_power=0.0;n.turbine_power=0.0;n.turbine_pressure_drop=0.0
 		if n.part.type in CYLINDERS:_update_volume(n,float(mechanical.linear_position(id)))
 		_reset_vent(n)
 		_burn(n,dt)
-	for link in links:_move(link,dt)
+		_thermal_and_leak(n,dt)
+	for link in links:_move(link,dt,mechanical)
 	_refresh()
 
 func _refresh() -> void:
@@ -238,7 +302,12 @@ func _refresh() -> void:
 		else:
 			reading.fluid_mass=float(n.quantity)*_density(int(n.medium))
 			if n.medium==3:reading.fuel_mass=reading.fluid_mass
-		if pressure>10000000.0:reading.warning="Pressure exceeds the supported 10 MPa force range; reduce pressure."
+		reading.seal_health=float(n.seal_health);reading.leaked_mass=float(n.leaked_mass)
+		if n.part.type in RESERVOIRS:reading.fill_fraction=clampf(float(n.quantity)/maxf(1e-20,float(n.initial_quantity)),0.0,1.0)
+		if n.part.type=="fluid_turbine":
+			reading.turbine_torque=float(turbine_torques.get(id,0.0));reading.turbine_power=float(n.turbine_power);reading.turbine_pressure_drop=float(n.turbine_pressure_drop)
+		if pressure>float(n.part.parameters.get("pressure_rating",10000000.0)):reading.warning="Pressure exceeds seal rating; seal integrity is falling."
+		elif float(n.seal_health)<.99:reading.warning="Damaged seal is leaking fluid."
 		if n.part.type in CYLINDERS:
 			var piston_area:=area(n.part.parameters)
 			cylinder_forces[id]=clampf(pressure-AMBIENT,-AMBIENT,10000000.0)*piston_area
@@ -249,6 +318,15 @@ func _refresh() -> void:
 func set_input(id: String,values: Dictionary) -> bool:
 	if not nodes.has(id) or values.size()!=1:return false
 	var n: Dictionary=nodes[id]
+	if values.get("refill",false)==true and n.part.type in RESERVOIRS:
+		var p: Dictionary=n.part.parameters
+		n.quantity=float(n.initial_quantity)
+		n.temperature=float(p.initial_temperature)
+		if n.medium==0:
+			n.fuel=float(n.quantity)*float(p.fuel_fraction)
+			n.oxygen=.21*(float(n.quantity)-float(n.fuel))
+			n.energy=float(n.quantity)*CV*float(n.temperature)
+		_refresh();return true
 	if values.has("fluid_opening") and n.part.parameters.has("opening"):
 		var value: Variant=values.fluid_opening
 		if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0.0 or float(value)>1.0:return false
@@ -265,5 +343,5 @@ func input_records() -> Dictionary:
 		var n: Dictionary=nodes[id]
 		var opening: bool=n.part.parameters.has("opening")
 		var ignition: bool=n.medium==0 and n.part.type in ["piston","combustion_chamber"]
-		if opening or ignition:result[id]={"kind":"fluid","schema":{"kind":"fluid","opening":opening,"ignition":ignition,"timed":str(n.get("timed",""))},"state":{"fluid_opening":float(n.opening)},"name":str(n.part.name)}
+		if opening or ignition or n.part.type in RESERVOIRS:result[id]={"kind":"fluid","schema":{"kind":"fluid","opening":opening,"ignition":ignition,"refill":n.part.type in RESERVOIRS,"timed":str(n.get("timed",""))},"state":{"fluid_opening":float(n.opening)},"name":str(n.part.name)}
 	return result

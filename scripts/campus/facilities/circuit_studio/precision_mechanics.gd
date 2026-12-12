@@ -10,7 +10,7 @@ const MU0:=1.2566370614359173e-6
 const MAX_PARTS:=512
 const MAX_JOINTS:=1024
 const MAX_STEP:=1.0/240.0
-const ROTARY=["crankshaft","hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil","pulley","sprocket"]
+const ROTARY=["fluid_turbine","crankshaft","hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil","pulley","sprocket"]
 const WHEELS=["pulley","sprocket"]
 const GEARS=["spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]
 const DRIVE_TYPES=["dc_motor","servo","generator","coil","solenoid"]
@@ -18,6 +18,7 @@ const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fl
 const FLUID_TYPES=Fluid.TYPES
 const CYLINDERS=Fluid.CYLINDERS
 const CATALOG={
+	"fluid_turbine":["Pressure-driven turbine","Mechanical","Fluid & Gas",24],
 	"crankshaft":["Crank disk / crankshaft","Mechanical","Engine mechanisms",16],
 	"fluid_tank":["Liquid reservoir","Mechanical","Fluid & Gas",12],
 	"air_reservoir":["Compressed gas reservoir","Mechanical","Fluid & Gas",14],
@@ -199,6 +200,11 @@ static func schema(part: Dictionary) -> Array:
 	var definitions:={
 		"crank_throw":["Crank throw (half stroke)",.0001,1.0,.001,"m"],
 		"rod_length":["Connecting rod length",.0002,5.0,.001,"m"],
+		"pressure_rating":["Seal pressure rating",101325.0,10000000.0,1000.0,"Pa"],
+		"seal_leak":["Seal leakage",0.0,.001,1e-9,"m³/s/kPa"],
+		"heat_loss":["Thermal relaxation",0.0,100.0,.01,"s⁻¹"],
+		"initial_fill":["Initial reservoir fill",0.0,1.0,.01,""],
+		"rated_rpm":["Turbine rated speed",1.0,60000.0,10.0,"RPM"],
 		"medium":["Medium (0 gas / 1 water / 2 oil / 3 fuel)",0,3,1,"",true],
 		"initial_pressure":["Initial absolute pressure",0.0,10000000.0,1000.0,"Pa"],
 		"initial_temperature":["Initial temperature",150.0,1000.0,1.0,"K"],
@@ -239,7 +245,9 @@ static func schema(part: Dictionary) -> Array:
 			var row: Array=definitions[key]
 			if key=="mass" and part.get("type")=="solenoid" and Subparts.enabled(part):
 				out.append(_number_schema(key,"Moving mass override (0 = material)",0.0,row[2],row[3],row[4]))
-			else:out.append(_number_schema(key,row[0],row[1],row[2],row[3],row[4],row.size()>5 and row[5]))
+			else:
+				var field:=_number_schema(key,row[0],row[1],row[2],row[3],row[4],row.size()>5 and row[5])
+				field.default=p[key];out.append(field)
 	return out
 
 static func property_schema(kind: String) -> Array:
@@ -251,12 +259,15 @@ static func part_error(part: Dictionary) -> String:
 	if not part.get("parameters") is Dictionary:return "Missing functional parameters"
 	var expected:=defaults(kind)
 	var p: Dictionary=part.parameters
-	if p.size()!=expected.size():return "Unknown or missing functional parameter"
+	# Newly introduced ratings have defaults for existing saved components.
+	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill"]
+	for key in expected:
+		if not p.has(key) and key not in optional:return "Unknown or missing functional parameter"
 	for key in p:
 		if not expected.has(key):return "Unknown functional parameter"
 	if p.has("ke") and (not (p.ke is float or p.ke is int) or not is_finite(float(p.ke)) or not is_equal_approx(float(p.ke),float(p.get("kt",0.0)))):return "Motor SI torque and back EMF constants must match"
 	for field in schema(part):
-		var value: Variant=p.get(field.key)
+		var value: Variant=p.get(field.key,expected.get(field.key))
 		if field.type=="bool":
 			if not value is bool:return "Invalid "+str(field.label)
 		else:
@@ -385,7 +396,7 @@ static func _shaft_radius(part: Dictionary) -> float:
 static func _shaft_interval(part: Dictionary) -> Vector2:
 	var p: Dictionary=part.parameters
 	var half:=_width(part)*0.5
-	if str(part.type) in ["dc_motor","servo","generator"]:return Vector2(half-float(p.shaft_length),half)
+	if str(part.type) in ["dc_motor","servo","generator","fluid_turbine"]:return Vector2(half-float(p.shaft_length),half)
 	return Vector2(-half,half)
 
 ## Face-bonded coaxial discs form one rotor, unlike meshing teeth.
@@ -413,8 +424,8 @@ static func coaxial_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	var ak:=str(a.get("type",""))
 	var bk:=str(b.get("type",""))
-	if ak not in ["shaft","hinge","dc_motor","servo","generator"]:
-		if bk not in ["shaft","hinge","dc_motor","servo","generator"]:return coaxial_connection(a,b)
+	if ak not in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:
+		if bk not in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:return coaxial_connection(a,b)
 		var reverse:=shaft_connection(b,a)
 		return {} if reverse.is_empty() else _edge(a,b,str(reverse.kind),float(reverse.ratio),float(reverse.efficiency))
 	if bk not in ROTARY and bk not in ["bearing","commutator"]:return {}
@@ -425,7 +436,7 @@ static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	if absf(alignment)<0.999:return {}
 	var radial_error:=(offset-aa*axial).length()
 	var shaft_radius:=_shaft_radius(a)
-	var receiving_bore:=bk not in ["shaft","hinge","dc_motor","servo","generator"]
+	var receiving_bore:=bk not in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]
 	# Allow assembly-scale alignment error, bounded by actual bore clearance.
 	# For two solid shafts retain the original strict coaxial tolerance.
 	var bore:=float(b.parameters.get("bore",0.0))
@@ -433,13 +444,13 @@ static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	var radial_limit:=minf(maxf(0.00005,shaft_radius*0.1),maxf(0.0,bore-shaft_radius)+allowance) if receiving_bore else 0.00005
 	if radial_error>radial_limit:return {}
 	var ai:=_shaft_interval(a)
-	var bi:=_shaft_interval(b) if bk in ["shaft","hinge","dc_motor","servo","generator"] else Vector2(-_width(b)*0.5,_width(b)*0.5)
+	var bi:=_shaft_interval(b) if bk in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"] else Vector2(-_width(b)*0.5,_width(b)*0.5)
 	if alignment<0.0:bi=Vector2(-bi.y,-bi.x)
 	bi+=Vector2.ONE*axial
 	if ai.y<bi.x-0.00005 or bi.y<ai.x-0.00005:return {}
 	# Bore permission is confined to the output shaft, never the motor housing.
-	if ak in ["dc_motor","servo","generator"] and bi.x<ai.x-0.00005:return {}
-	if bk in ["dc_motor","servo","generator"]:
+	if ak in ["dc_motor","servo","generator","fluid_turbine"] and bi.x<ai.x-0.00005:return {}
+	if bk in ["dc_motor","servo","generator","fluid_turbine"]:
 		if alignment>=0.0 and ai.x<bi.x-0.00005:return {}
 		if alignment<0.0 and ai.y>bi.y+0.00005:return {}
 	if receiving_bore:
@@ -461,9 +472,9 @@ static func allowed_overlap(a: Dictionary,b: Dictionary) -> bool:
 ## Place a bore over the actual output interval, not the motor centre.
 ## Preserve the nearest permissible axial position and keep it out of the housing.
 static func _snap_bore(part: Dictionary,target: Dictionary) -> Dictionary:
-	if str(target.type) not in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+	if str(target.type) not in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:return {}
 	if str(part.type) not in ROTARY and str(part.type) not in ["bearing","commutator"]:return {}
-	if str(part.type) in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+	if str(part.type) in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:return {}
 	var shaft_radius:=_shaft_radius(target)
 	if shaft_radius>float(part.parameters.get("bore",0.0)):return {}
 	var result:=part.duplicate(true)
@@ -471,7 +482,7 @@ static func _snap_bore(part: Dictionary,target: Dictionary) -> Dictionary:
 	var half:=_width(part)*0.5
 	var insertion:=minf(half,minf(shaft_radius,interval.y-interval.x)*0.5)
 	var lower:=interval.x-half+insertion
-	if str(target.type) in ["dc_motor","servo","generator"]:lower=interval.x+half
+	if str(target.type) in ["dc_motor","servo","generator","fluid_turbine"]:lower=interval.x+half
 	var upper:=interval.y+half-insertion
 	if lower>upper:return {}
 	var axis_vector:=axis(target)
@@ -491,7 +502,7 @@ static func resize_gear_preserve_module(part: Dictionary,diameter: float) -> Dic
 	return result if part_error(result).is_empty() else {}
 
 static func fit_bore_to_shaft(part: Dictionary,target: Dictionary) -> Dictionary:
-	if not part.get("parameters",{}).has("bore") or target.get("type","") not in ["shaft","hinge","dc_motor","servo","generator"]:return {}
+	if not part.get("parameters",{}).has("bore") or target.get("type","") not in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:return {}
 	var next:=part.duplicate(true)
 	next.parameters.bore=_shaft_radius(target)
 	next=normalize(next)
@@ -656,7 +667,7 @@ static func joint_error(design: Dictionary) -> String:
 				if not issue.is_empty():return issue
 				if crank_owners.has(b.id) or crank_owners.has(a.id):return "Each piston and crank disk must have a single connecting rod"
 				crank_owners[b.id]=a.id;crank_owners[a.id]=b.id
-			"fluid","fuel_feed":
+			"fluid","fuel_feed","turbine_out":
 				var fluid_error:=Fluid.connection_error(a,b,str(joint.kind))
 				if not fluid_error.is_empty():return fluid_error
 				if joint.kind=="fluid" and used.has("fluid:"+str(joint.b)+":"+str(joint.a)):return "Duplicate fluid connection"
@@ -808,7 +819,7 @@ static func marker_mount_kind(parent: Dictionary,contact: Vector3) -> String:
 	var kind:=str(parent.type)
 	var local:=orientation(parent).inverse()*(contact-_v(parent.position))
 	var radial:=Vector2(local.x,local.z).length()
-	if kind in ["dc_motor","generator","servo"]:
+	if kind in ["dc_motor","generator","servo","fluid_turbine"]:
 		var p: Dictionary=parent.parameters
 		var housing_end: float=(float(p.length)-float(p.shaft_length))*.5
 		return "rotor" if local.y>housing_end+.000001 and radial<=float(p.shaft_radius)*1.1 else "fixed"
@@ -834,7 +845,7 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 		# bonds are rigid payloads, not free independently rotating gears.
 		if face==3 and payload.type!="rack" and kind!="rack" and _cap_intersects(source,payload,_v(source.dimensions).x*.5):return "rotor"
 		return ""
-	if kind in ["dc_motor","generator","servo"] and face==3 and _cap_intersects(source,payload,_shaft_radius(source)):return "rotor"
+	if kind in ["dc_motor","generator","servo","fluid_turbine"] and face==3 and _cap_intersects(source,payload,_shaft_radius(source)):return "rotor"
 	if (kind=="solenoid" or kind in CYLINDERS) and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*0.35):return "slider"
 	# Positive spindle end rotates, while the negative mounting end and collars stay fixed.
 	if kind=="hinge" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*.55):return "hinge"
@@ -872,7 +883,7 @@ static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	var kinds:={}
 	for part in parts:kinds[part.id]=part.type
 	for joint in joints:
-		if joint.get("kind") not in ["magnetic","belt","chain","rope","spring","damper","fluid","fuel_feed"]+Fluid.TIMING_JOINTS:result.append(joint.duplicate(true))
+		if joint.get("kind") not in ["magnetic","belt","chain","rope","spring","damper","fluid","fuel_feed","turbine_out"]+Fluid.TIMING_JOINTS:result.append(joint.duplicate(true))
 		elif joint.kind=="magnetic" and kinds.get(joint.b,"")=="magnetic_core":result.append({"a":joint.a,"b":joint.b,"kind":"slider"})
 	return result
 
@@ -919,6 +930,7 @@ var _last_signals: Dictionary={}
 var _manual_torque: Dictionary={}
 var external_torques: Dictionary={}
 var fluid_forces: Dictionary={}
+var fluid_drive_torques: Dictionary={}
 var _cranks: Dictionary={}
 var _crank_torques: Dictionary={}
 var fluid_stiffness: Dictionary={}
@@ -951,7 +963,7 @@ func _notification(what: int) -> void:
 func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
-	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear()
+	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_drive_torques.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear()
 	time=0.0
 	paused=false
 	_kernel_ready=false
@@ -1044,7 +1056,7 @@ func _step_fast(dt: float,signals: Dictionary) -> void:
 		_fast_input[offset]=float(electrical.get("current",0.0))
 		_fast_input[offset+1]=float(electrical.get("voltage",0.0))
 		_fast_input[offset+2]=deg_to_rad(float(electrical.target_angle)) if electrical.has("target_angle") and electrical.get("signal_valid",true) else NAN
-		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0)))
+		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0)))
 		_fast_input[offset+4]=_magnetic_constant(id) if _magnetic.has(id) else 0.0
 	_fast_output=_kernel.call("Advance",_fast_input,dt)
 	_state_dirty=true
@@ -1180,7 +1192,7 @@ func _compile_groups() -> void:
 	# deliver the same torque irrespective of creation order.
 	var priority:=func(id):
 		var kind:=str(parts[id].type)
-		if kind in ["dc_motor","servo","coil","crankshaft"]:return 0
+		if kind in ["dc_motor","servo","coil","crankshaft","fluid_turbine"]:return 0
 		if kind=="generator":return 1
 		return 2
 	var ordered:=adjacent.keys()
@@ -1336,7 +1348,7 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 		for id in group.ids:
 			var p: Dictionary=parts[id].parameters
 			var ratio:=float(group.ratios[id])
-			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0)))
+			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0))+float(fluid_drive_torques.get(id,0.0)))
 			input_by_id[id]=applied
 			# Each mesh path dissipates power. Ratios preserve kinematic motion;
 			# efficiency reduces delivered drive and increases reflected load.
