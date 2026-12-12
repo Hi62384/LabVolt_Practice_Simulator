@@ -145,8 +145,28 @@ static func _error(before: Dictionary,design: Dictionary,ids: Array,definitions:
 ## For rotations and shape changes, sample the actual transform path rather
 ## than merely testing its end. Never jump beyond the checked interval when
 ## the safety budget is exhausted. Translation uses the exact SAT above.
+static func _safe_axial_spin(before: Dictionary,after: Dictionary,ids: Array) -> bool:
+	if ids.size()!=1:return false
+	var original: Dictionary={};var target: Dictionary={}
+	for part in before.parts:
+		if part.id==ids[0]:original=part;break
+	for part in after.parts:
+		if part.id==ids[0]:target=part;break
+	if original.is_empty() or target.is_empty() or original.type not in ["spur_gear","helical_gear","internal_gear","worm_wheel","worm","bevel_gear","face_gear"]:return false
+	if not P.center(original).is_equal_approx(P.center(target)) or original.parameters!=target.parameters or Mechanics.axis(original).dot(Mechanics.axis(target))<.999999:return false
+	var radius:=P.dimensions(original).x*.5
+	var envelope: Dictionary=original.duplicate(true)
+	# A solid cylinder bounds every angular orientation of the teeth.
+	envelope.type="rotor";envelope.parameters={"radius":radius,"length":P.dimensions(original).y,"bore":0.0}
+	for other in before.parts:
+		if other.id==original.id or Mechanics.allowed_overlap(original,other) and Mechanics.allowed_overlap(target,other):continue
+		if not P.world_bounds(envelope).grow(P.EPS).intersects(P.world_bounds(other)):continue
+		if P.intersects(envelope,other):return false
+	return true
+
 static func sweep(before: Dictionary,ids: Array,make_candidate: Callable,motion: float,definitions: Dictionary={}) -> Dictionary:
 	var end: Dictionary=make_candidate.call(1.0)
+	if _safe_axial_spin(before,end,ids) and _error(before,end,ids,definitions).is_empty():return {"design":end,"warning":"","fraction":1.0}
 	var moving_bounds:=AABB()
 	var found:=false
 	var feature:=INF
@@ -343,6 +363,48 @@ static func _gear_pinned(part: Dictionary,design: Dictionary,own_support: Array)
 			if not connection.is_empty() and connection.kind=="shaft":return true
 	return false
 
+## Reconstruct each previously engaged pair in its original shaft frames.
+## Do not use the placement snap to change axes or overwrite tooth settings.
+static func _reflow_pair(source: Dictionary,target: Dictionary,old_source: Dictionary,old_target: Dictionary,kind: String) -> Dictionary:
+	var next:=target.duplicate(true)
+	var axis:=Mechanics.axis(source)
+	var offset:=P.center(old_target)-P.center(old_source)
+	var pa:=Mechanics.pitch_radius(source);var pb:=Mechanics.pitch_radius(target)
+	if kind in ["gear","internal"]:
+		var radial:=offset-axis*offset.dot(axis)
+		if radial.length_squared()<1e-12:return {}
+		var distance:=absf(pa-pb) if kind=="internal" else pa+pb
+		next.position=P.encode(P.center(source)+axis*offset.dot(axis)+radial.normalized()*distance)
+		if source.type=="spur_gear" and target.type=="spur_gear" and Mechanics.axis(target).dot(axis)>.999:
+			var phased:=Mechanics.snap_to(next,source)
+			if not Mechanics.engagement(phased,source).is_empty():next.rotation=phased.rotation
+	elif kind=="bevel":
+		var apex:=P.center(source)+axis*pa/tan(deg_to_rad(float(source.parameters.cone_angle)))
+		next.position=P.encode(apex-Mechanics.axis(target)*pb/tan(deg_to_rad(float(target.parameters.cone_angle))))
+	elif kind=="worm":
+		var normal:=axis.cross(Mechanics.axis(target)).normalized()
+		if normal.length_squared()<.5:return {}
+		next.position=P.encode(P.center(source)+offset-normal*offset.dot(normal)+normal*signf(offset.dot(normal))*(pa+pb))
+	elif kind=="face":
+		if source.type=="face_gear":
+			var radial:=offset-axis*offset.dot(axis)
+			if radial.length_squared()<1e-12:return {}
+			next.position=P.encode(P.center(source)+radial.normalized()*pa+axis*(float(source.parameters.face_width)*.5+pb))
+		else:
+			var face_axis:=Mechanics.axis(target)
+			var outward: Vector3=-offset+face_axis*offset.dot(face_axis)
+			if outward.length_squared()<1e-12:return {}
+			next.position=P.encode(P.center(source)-outward.normalized()*pb-face_axis*(float(target.parameters.face_width)*.5+pa))
+	elif kind=="rack":
+		if source.type=="rack":
+			var n:=P.orientation(source).y
+			next.position=P.encode(P.center(source)+offset-n*offset.dot(n)+n*(float(source.parameters.height)*.5+pb))
+		else:
+			var n:=P.orientation(target).y
+			next.position=P.encode(P.center(source)+offset-n*offset.dot(n)-n*(float(target.parameters.height)*.5+pa))
+	else:return {}
+	return next if not Mechanics.engagement(source,next).is_empty() else {}
+
 ## Reflow a connected external gear train, preserving its old centre-line
 ## directions and moving generated bearings with their gears. A diameter
 ## gizmo can quantize to whole teeth at the established module; an explicit
@@ -353,14 +415,14 @@ static func reflow_mesh(before: Dictionary,after: Dictionary,id: String,preserve
 	for part in after.parts:current[part.id]=part
 	var original: Dictionary=previous.get(id,{})
 	var edited: Dictionary=current.get(id,{})
-	var supported: Array=["spur_gear","helical_gear"]
+	var supported: Array=Mechanics.GEARS
 	if original.is_empty() or edited.is_empty() or original.type not in supported or original.parameters==edited.parameters:return after
 	var old_p: Dictionary=original.parameters;var new_p: Dictionary=edited.parameters
-	var geometry_changed: bool=not P.dimensions(original).is_equal_approx(P.dimensions(edited)) or not Mechanics._module_match(original,edited) or old_p.get("helix_angle")!=new_p.get("helix_angle") or old_p.get("handedness")!=new_p.get("handedness")
+	var geometry_changed: bool=not P.dimensions(original).is_equal_approx(P.dimensions(edited)) or not Mechanics._module_match(original,edited) or old_p.get("helix_angle")!=new_p.get("helix_angle") or old_p.get("handedness")!=new_p.get("handedness") or old_p.get("cone_angle")!=new_p.get("cone_angle")
 	if not geometry_changed:return after
 	var adjacent: Dictionary={}
 	for edge in Mechanics.connections(before.parts,before.get("joints",[])).edges:
-		if edge.kind!="gear" or previous[edge.a].type not in supported or previous[edge.b].type not in supported:continue
+		if edge.kind not in ["gear","internal","bevel","worm","face","rack"] or previous[edge.a].type not in supported or previous[edge.b].type not in supported:continue
 		if not adjacent.has(edge.a):adjacent[edge.a]=[]
 		if not adjacent.has(edge.b):adjacent[edge.b]=[]
 		adjacent[edge.a].append(edge.b);adjacent[edge.b].append(edge.a)
@@ -374,12 +436,40 @@ static func reflow_mesh(before: Dictionary,after: Dictionary,id: String,preserve
 	if preserve_pitch and not is_equal_approx(float(old_p.module),float(new_p.module)):
 		var requested: Dictionary=edited.duplicate(true)
 		requested.parameters.module=old_p.module
-		requested.parameters.teeth=clampi(roundi(P.dimensions(edited).x/float(old_p.module)-2.0),3,256)
+		if original.type=="worm":
+			requested.parameters.pitch_diameter=maxf(.0001,P.dimensions(edited).x-2.0*float(old_p.module))
+		elif original.type=="rack":
+			requested.parameters.teeth=clampi(roundi(P.dimensions(edited).x/(PI*float(old_p.module))),3,256)
+		else:
+			var addendum: float=5.0 if original.type=="internal_gear" else 2.0
+			requested.parameters.teeth=clampi(roundi(P.dimensions(edited).x/float(old_p.module)-addendum),3,256)
 		# A diameter change must not shrink a fitted shaft bore or change its pitch.
-		requested.parameters.bore=old_p.bore
+		if old_p.has("bore"):requested.parameters.bore=old_p.bore
 		requested=Mechanics.normalize(requested)
 		if not Mechanics.part_error(requested).is_empty():return before
 		edited=requested;current[id]=edited
+	# Bevel pitch cones share one apex. For diameter/tooth-count changes
+	# recompute both cones at their original included shaft angle.
+	var adjusted: Dictionary={}
+	for member in component:
+		for neighbor in adjacent.get(member,[]):
+			if str(member)>str(neighbor):continue
+			var a: Dictionary=current[member];var b: Dictionary=current[neighbor]
+			if a.type!="bevel_gear" or b.type!="bevel_gear" or not Mechanics._module_match(a,b):continue
+			if is_equal_approx(Mechanics.pitch_radius(a),Mechanics.pitch_radius(previous[member])) and is_equal_approx(Mechanics.pitch_radius(b),Mechanics.pitch_radius(previous[neighbor])):continue
+			if a.parameters.cone_angle!=previous[member].parameters.cone_angle or b.parameters.cone_angle!=previous[neighbor].parameters.cone_angle:continue
+			var angle:=acos(clampf(Mechanics.axis(a).dot(Mechanics.axis(b)),-1.0,1.0))
+			var ra:=Mechanics.pitch_radius(a);var rb:=Mechanics.pitch_radius(b)
+			var cone_a:=rad_to_deg(atan2(ra*sin(angle),rb+ra*cos(angle)))
+			var cone_b:=rad_to_deg(angle)-cone_a
+			for item in [[member,cone_a],[neighbor,cone_b]]:
+				var key: String=item[0];var cone: float=item[1]
+				if adjusted.has(key) and absf(float(adjusted[key])-cone)>.001:return before
+				var replacement: Dictionary=current[key].duplicate(true)
+				replacement.parameters.cone_angle=cone
+				replacement=Mechanics.normalize(replacement)
+				if not Mechanics.part_error(replacement).is_empty():return before
+				current[key]=replacement;adjusted[key]=cone
 	var supports: Dictionary={};var pinned: Dictionary={}
 	for member in component:
 		supports[member]=_gear_support(before,member)
@@ -401,25 +491,29 @@ static func reflow_mesh(before: Dictionary,after: Dictionary,id: String,preserve
 		for neighbor in adjacent.get(parent,[]):
 			if solved.has(neighbor):continue
 			var source: Dictionary=solved[parent];var target: Dictionary=current[neighbor].duplicate(true)
-			var axis:=Mechanics.axis(source)
-			var old_offset:=P.center(previous[neighbor])-P.center(previous[parent])
-			var radial:=old_offset-axis*old_offset.dot(axis)
-			if radial.length_squared()<1e-12:return after
-			var direction:=radial.normalized()
-			var axial: float=(P.center(target)-P.center(current[parent])).dot(axis)
-			var pitch_distance:=Mechanics.pitch_radius(source)+Mechanics.pitch_radius(target)
-			target.position=P.encode(P.center(source)+axis*axial+direction*pitch_distance)
-			var compatible:=not Mechanics.engagement(source,target).is_empty()
-			if compatible:
-				# Keep the old mounting axis and phase a compatible spur tooth.
-				if source.type=="spur_gear" and target.type=="spur_gear" and Mechanics.axis(target).dot(axis)>.999:
-					var phased:=Mechanics.snap_to(target,source)
-					if not Mechanics.engagement(phased,source).is_empty():target.rotation=phased.rotation
+			var old_source: Dictionary=previous[parent];var old_target: Dictionary=previous[neighbor]
+			var kind: String=Mechanics.engagement(old_source,old_target).kind
+			var aligned:=_reflow_pair(source,target,old_source,old_target,kind)
+			var compatible:=not aligned.is_empty()
+			if compatible:target=aligned
 			else:
-				var separation:=maxf(radial.length(),(P.dimensions(source).x+P.dimensions(target).x)*.5+P.EPS*4.0)
-				target.position=P.encode(P.center(source)+axis*axial+direction*separation)
+				# Never leave incompatible teeth intersecting. A deliberately
+				# changed pitch/hand/cone may disengage, whereas a requested
+				# pitch-preserving edit must not silently break a transmission.
+				if preserve_pitch:return before
+				var offset:=P.center(old_target)-P.center(old_source)
+				if offset.length_squared()<1e-12:return before
+				var distance:=maxf(offset.length(),(P.dimensions(source).length()+P.dimensions(target).length())*.5+P.EPS*4.0)
+				# Ordinary external gears need only their radial outside diameters.
+				if kind=="gear":
+					var n:=Mechanics.axis(source)
+					var radial:=offset-n*offset.dot(n)
+					distance=maxf(radial.length(),(P.dimensions(source).x+P.dimensions(target).x)*.5+P.EPS*4.0)
+					target.position=P.encode(P.center(source)+n*offset.dot(n)+radial.normalized()*distance)
+				else:target.position=P.encode(P.center(source)+offset.normalized()*distance)
 			if pinned[neighbor]:
-				if compatible and Mechanics.engagement(source,current[neighbor]).is_empty():return before if preserve_pitch else after
+				if compatible and Mechanics.engagement(source,current[neighbor]).is_empty():return before
+				if not compatible and P.intersects(source,current[neighbor]):return before
 				target=current[neighbor]
 			solved[neighbor]=target;pending.append(neighbor)
 	# Do not break a compatible loop merely because it was traversed along
@@ -438,7 +532,7 @@ static func reflow_mesh(before: Dictionary,after: Dictionary,id: String,preserve
 		# Translate the generated support laterally from its pre-edit gear centre.
 		# An axial size edit must not lift the bearing off its foundation.
 		var support_axis:=Mechanics.axis(previous[member])
-		delta-=support_axis*delta.dot(support_axis)
+		if solved[member].type in ["spur_gear","helical_gear","internal_gear"] and adjacent[member].all(func(n):return previous[n].type in ["spur_gear","helical_gear","internal_gear"]):delta-=support_axis*delta.dot(support_axis)
 		updates[member]=target
 		for support_id in supports[member]:
 			if support_id==member or not current.has(support_id) or updates.has(support_id):continue

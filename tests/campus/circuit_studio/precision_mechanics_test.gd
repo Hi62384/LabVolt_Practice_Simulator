@@ -226,6 +226,18 @@ func _run() -> void:
 	for n in 40:
 		var other:=rack.duplicate(true);other.parameters.mass=.1+float(n)*.01
 		_check(Art.mesh(other)==rack_mesh,"Rack geometry cache ignores nongeometry properties")
+	# Every supported non-parallel mesh retains its original shaft axes.
+	for spec in [[ring,inner,60],[face,face_pinion,60],[worm,wheel,0],[bevel_a,_part("bevel_gear",Vector3(-.024,.224,0)),30]]:
+		var a: Dictionary=spec[0];var b: Dictionary=spec[1]
+		if a.type=="bevel_gear":b.rotation=[0,0,-90]
+		var initial:=P.with_contacts(_design([a,b]))
+		var changed:=initial.duplicate(true)
+		if a.type=="worm":changed.parts[0].parameters.pitch_diameter=.024
+		else:changed.parts[0].parameters.teeth=spec[2]
+		changed.parts[0]=M.normalize(changed.parts[0])
+		changed=Transform.reflow_mesh(initial,changed,a.id)
+		_check(changed.parts[0].parameters!=a.parameters and not M.engagement(changed.parts[0],changed.parts[1]).is_empty(),"Resize preserves "+str(a.type)+" engagement")
+		_check(M.axis(changed.parts[0]).dot(M.axis(a))>.99999 and M.axis(changed.parts[1]).dot(M.axis(b))>.99999,"Reflow preserves original shaft directions "+str(a.type))
 	var rack_many: Array=[]
 	for n in 40:rack_many.append(_part("rack",Vector3(float(n)*.04,.2,0)))
 	var rack_started:=Time.get_ticks_msec()
@@ -238,6 +250,15 @@ func _run() -> void:
 	for pair in [[_part("bevel_gear"),bevel_a],[_part("worm"),wheel],[_part("worm_wheel"),worm],[_part("spur_gear"),rack],[_part("rack"),pinion]]:
 		var snapped:=M.snap_to(pair[0],pair[1])
 		_check(not M.engagement(snapped,pair[1]).is_empty(),"Functional snapping "+str(pair[0].type))
+	var rack_train:=P.with_contacts(_design([rack,rack_pinion]))
+	var rack_resize:=rack_train.duplicate(true)
+	rack_resize.parts[1].parameters.teeth=18;rack_resize.parts[1]=M.normalize(rack_resize.parts[1])
+	rack_resize=Transform.reflow_mesh(rack_train,rack_resize,rack_pinion.id)
+	_check(not M.engagement(rack_resize.parts[0],rack_resize.parts[1]).is_empty(),"Pinion resize preserves rack engagement")
+	var spin_train:=P.with_contacts(_design([pinion,driven]))
+	var spin_end:=spin_train.duplicate(true)
+	spin_end.parts[0].rotation=[0,360,0]
+	_check(Transform._safe_axial_spin(spin_train,spin_end,[pinion.id]),"Axial tooth spin uses conservative envelope fast path")
 	var shaft:=_part("shaft",Vector3(0,0.2,0),{"radius":0.004})
 	var gear_on_shaft:=_part("spur_gear")
 	_check(not M.shaft_connection(shaft,gear_on_shaft).is_empty(),"Aligned shaft fits gear bore")
