@@ -48,7 +48,6 @@ var last_placement_result := ""
 func build(owner_game: Node) -> void:
 	game=owner_game
 	game.session.restarted.connect(func():
-		_capture_fluid_settings()
 		checkpoint_passives()
 		pending_passives.clear();saved_fluid.clear()
 		placed.clear()
@@ -291,6 +290,7 @@ func _apply(peer: int,action: Dictionary) -> void:
 			if not values.revision is int or values.revision<0 or values.revision>2147483647:return
 			values.erase("revision")
 		if not precision_simulators[key].set_input(input_id,values):return
+		if values.get("refill",false)==true:_capture_fluid_settings(key)
 		var momentary: bool=kind in ["button","io_keypad","xpt2046","io_joystick"] and values.get("pressed",false)==true
 		momentary=momentary or (kind=="io_joystick" and values.get("op","")=="move")
 		if values.has("grab_target") or momentary or (values.has("torque") and float(values.torque)!=0.0):
@@ -905,8 +905,12 @@ func _capture_fluid_settings(only_key: String="") -> void:
 		var item: Dictionary=placed[key]
 		pending_passives[key]={"peer":int(item.owner),"id":str(item.id),"slot":int(item.slot),"settings":current}
 
-func checkpoint_passives() -> void:
-	if pending_passives.is_empty() or not is_instance_valid(game) or not multiplayer.is_server():return
+func checkpoint_passives(refresh_fluid: bool=true) -> void:
+	if not is_instance_valid(game) or not multiplayer.is_server():return
+	# Explicit world-save requests must include the latest inventory, even
+	# when the periodic five-second capture has not elapsed yet.
+	if refresh_fluid:_capture_fluid_settings()
+	if pending_passives.is_empty():return
 	var peers := {}
 	for key in pending_passives:
 		var entry: Dictionary=pending_passives[key]
@@ -934,7 +938,7 @@ func _physics_process(delta: float) -> void:
 		passive_clock+=delta
 		if passive_clock>=1.0:
 			passive_clock=0.0
-			checkpoint_passives()
+			checkpoint_passives(false)
 	var now:=Time.get_ticks_msec()
 	for hold_id in precision_holders.keys():
 		var hold: Dictionary=precision_holders[hold_id]

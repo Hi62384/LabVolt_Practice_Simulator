@@ -11,6 +11,7 @@ const PhysicalView=preload("res://scripts/campus/facilities/circuit_studio/preci
 const LivePanel=preload("res://scripts/campus/facilities/circuit_studio/precision_live_panel.gd")
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Runtime=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
+const Settings=preload("res://scripts/electronics/component_values/invention_settings.gd")
 
 class TestSession extends Node:
 	var online:=true
@@ -20,12 +21,23 @@ class TestSession extends Node:
 	signal roster_changed
 	func connected_peers() -> Array:return Array(multiplayer.get_peers())
 
+# Only storage is substituted, as with the existing world fixture.
+# The host's actual settings validator is used for every update.
+class TestInventory extends RefCounted:
+	var accounts: Dictionary={}
+	var fail_save:=false
+	func save_invention_passives(peer: int,updates: Array) -> String:
+		if fail_save:return "Fixture storage unavailable"
+		if not accounts.has(peer):return "Profile not bound"
+		return Settings.apply_updates(accounts[peer],updates)
+
 class TestGame extends Node3D:
 	var session:=TestSession.new()
 	var player:=Node3D.new()
 	var front: Dictionary={"in_game":true}
 	var ui: Node
 	var invention_world: Node
+	var electronics_trade: Dictionary={}
 	func release_mouse() -> void:pass
 	func capture() -> void:pass
 
@@ -195,6 +207,7 @@ func run() -> void:
 	check(runtime._closed,"retrieval stops electrical workers")
 	check(await wait_for(func():return client.placed.is_empty() and late.placed.is_empty()),"retrieval removes all synchronized copies")
 	check(host.precision_motion_baselines.is_empty() and host.precision_motion_join_baselines.is_empty(),"retrieval clears all motion baselines and pending interest snapshots")
+	await consumable_deployment(host,client,client_id)
 	host.precision_motion_baselines={"restart-fixture":{}}
 	host.precision_motion_join_baselines={client_id:{"restart-fixture":{}}}
 	host.game.session.restarted.emit()
@@ -204,6 +217,61 @@ func run() -> void:
 	await process_frame
 	if failures.is_empty():print("PRECISION_WORLD_PASS ",checks);quit(0)
 	else:print("PRECISION_WORLD_FAIL ",failures);quit(1)
+
+func consumable_deployment(host: TestWorld,client: TestWorld,client_id: int) -> void:
+	var authority:=TestInventory.new()
+	authority.accounts=host.accounts
+	host.game.electronics_trade={"authority":authority}
+	var tank:=Mechanics.component("air_reservoir",Vector3(0,.06,0))
+	tank.parameters.initial_pressure=800000.0
+	tank.parameters.pressure_rating=200000.0
+	tank.parameters.seal_leak=.000001
+	var design:=P.empty("Deployable pressure reservoir")
+	design.parts=[tank];design=P.with_contacts(design)
+	var id: String="inv:fluid-world"
+	host.accounts[1].inventions[id]=design
+	host.accounts[1].invention_copies[id]=2
+	host._apply(1,{"op":"place","id":id})
+	var key:=World._key(1,id,0)
+	check(host.placed.has(key),"Host deploys fabricated pressure reservoir")
+	if not host.placed.has(key):return
+	var runtime: RefCounted=host.precision_simulators[key]
+	var initial:=float(runtime.fluid.nodes[tank.id].quantity)
+	for i in 40:runtime.advance(.01)
+	var depleted:=float(runtime.fluid.nodes[tank.id].quantity)
+	check(depleted<initial and float(runtime.fluid.nodes[tank.id].seal_health)<1.0,"Actual deployed reservoir loses gas and seal condition")
+	host.checkpoint_passives()
+	var stored: Dictionary=host.accounts[1].get("invention_passive_settings",{}).get(id,{}).get("0",{})
+	check(not stored.is_empty() and absf(float(stored.get("nodes",{}).get(tank.id,[0])[0])-depleted)<1e-9,"Explicit host checkpoint saves latest depletion")
+	for i in 20:runtime.advance(.01)
+	depleted=float(runtime.fluid.nodes[tank.id].quantity)
+	var health:=float(runtime.fluid.nodes[tank.id].seal_health)
+	authority.fail_save=true
+	host._apply(1,{"op":"pickup","key":key})
+	check(host.placed.has(key) and host.pending_passives.has(key),"Failed save blocks retrieval rather than losing inventory")
+	authority.fail_save=false
+	host._apply(1,{"op":"pickup","key":key})
+	check(not host.placed.has(key) and runtime._closed,"Successful save permits normal retrieval")
+	if host.placed.has(key):return
+	host.accounts[1].invention_passive_settings=JSON.parse_string(JSON.stringify(host.accounts[1].invention_passive_settings))
+	host._apply(1,{"op":"place","id":id})
+	check(host.placed.has(key),"Reloaded per-copy fluid state permits redeployment")
+	if not host.placed.has(key):return
+	runtime=host.precision_simulators[key]
+	check(absf(float(runtime.fluid.nodes[tank.id].quantity)-depleted)<1e-9 and absf(float(runtime.fluid.nodes[tank.id].seal_health)-health)<1e-9,"Redeployment restores quantity and seal damage")
+	host._apply(1,{"op":"place","id":id})
+	var second_key:=World._key(1,id,1)
+	check(host.placed.has(second_key),"Second fabricated reservoir can be deployed independently")
+	if host.placed.has(second_key):
+		check(absf(float(host.precision_simulators[second_key].fluid.nodes[tank.id].quantity)-initial)<1e-9,"Independent copy starts at configured full inventory")
+		host._apply(1,{"op":"pickup","key":second_key})
+	host._apply(client_id,{"op":"precision_input","key":key,"id":tank.id,"values":{"refill":true}})
+	check(absf(float(runtime.fluid.nodes[tank.id].quantity)-depleted)<1e-9,"Nonowner cannot refill a deployed reservoir")
+	host._apply(1,{"op":"precision_input","key":key,"id":tank.id,"values":{"refill":true}})
+	check(absf(float(runtime.fluid.nodes[tank.id].quantity)-initial)<1e-9 and absf(float(runtime.fluid.nodes[tank.id].seal_health)-health)<1e-9,"Owner refill restores inventory but not damaged seals")
+	host._apply(1,{"op":"pickup","key":key})
+	check(not host.placed.has(key) and Settings.valid(host.accounts[1]),"Refilled state persists and remains valid")
+	await wait_for(func():return not client.placed.has(key))
 
 func motion_deltas(host: TestWorld,client: TestWorld,late: TestWorld) -> void:
 	var design:=P.empty("512 independent shafts")
