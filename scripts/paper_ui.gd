@@ -347,7 +347,7 @@ func _unmount_paper_calculator() -> void:
 		drawer_saved=calculator_drawer.snapshot_state()
 		calculator_drawer.hide()
 		# Remove immediately so old controls cannot receive input or cover the new drawer.
-		surface.remove_child(calculator_drawer)
+		calculator_drawer.get_parent().remove_child(calculator_drawer)
 		calculator_drawer.queue_free()
 	calculator_drawer=null
 	calculator_widget=null
@@ -363,7 +363,9 @@ func _mount_paper_calculator(id: String, reveal: bool = false) -> void:
 	calculator_widget.graph_storage_key=id
 	calculator_widget.equipment_options=CalculatorSupplies.supply_configuration(game.electronics.profile.data.get("dorm",{}),id)
 	calculator_drawer=preload("res://scripts/ui/paper_workspace/calculator/drawer.gd").new()
-	surface.add_child(calculator_drawer)
+	# Keep the drawer below the toolbar, including when a narrow window wraps it.
+	calculator_drawer.anchor_y=24.0
+	workspace_view.add_child(calculator_drawer)
 	calculator_drawer.configure(calculator_widget)
 	mounted_calculator_id=id
 	var entry=calculator_widget.display
@@ -459,7 +461,7 @@ func _build_reader() -> void:
 	rendered_mark=paper.mark.duplicate(true)
 	rendered_grading_pending=bool(paper.get("grading_pending",false))
 	rendered_grading_paused=bool(paper.get("grading_retry_paused",false))
-	var toolbar := HFlowContainer.new();toolbar.add_theme_constant_override("h_separation",8);column.add_child(toolbar)
+	var toolbar := HFlowContainer.new();toolbar.name="PaperToolbar";toolbar.add_theme_constant_override("h_separation",8);column.add_child(toolbar)
 	var document_title := str(paper.project.get("title","Worksheet"))
 	if paper.get("printed",false) and paper.owner==multiplayer.get_unique_id():document_title=preload("res://scripts/campus/items/printed_document_store.gd").title(str(game.characters.selected) if game.characters.selected!="" else "__default__",paper)
 	var document := _label(toolbar, document_title, 18)
@@ -468,6 +470,14 @@ func _build_reader() -> void:
 	document.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	document.custom_minimum_size.x = 180
 	save_status = _label(toolbar, "Grading needs retry" if paper.get("grading_retry_paused",false) else "Awaiting grading" if paper.get("grading_pending",false) else "Autosaved" if _editable(paper) else "Notes only" if _can_mark(paper) else "Read only", 14)
+	save_status.name="PaperSaveStatus"
+	save_status.autowrap_mode=TextServer.AUTOWRAP_OFF
+	save_status.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	save_status.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	# Reserve the longest status so saving/grading never changes the layout.
+	var status_font := save_status.get_theme_font("font")
+	for status in ["Grading needs retry","Awaiting grading","Autosaved","Saving…","Notes only","Read only"]:
+		save_status.custom_minimum_size.x=maxf(save_status.custom_minimum_size.x,ceilf(status_font.get_string_size(status,HORIZONTAL_ALIGNMENT_LEFT,-1,14).x))
 	save_status.modulate = Color("a9c2cf")
 	if not paper.get("mark",{}).is_empty():
 		var badge := UI.badge("%.1f%%"%float(paper.mark.get("score",0)),"check")
@@ -477,7 +487,7 @@ func _build_reader() -> void:
 		toolbar.add_child(badge)
 	page_index=clampi(page_index,0,_page_count(paper)-1)
 	var previous := _button(toolbar,"‹",func():turn_page(-1));previous.disabled=page_index==0
-	page_label=_label(toolbar,"%d / %d"%[page_index+1,_page_count(paper)]);page_label.custom_minimum_size.x=65;page_label.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	page_label=_label(toolbar,"%d / %d"%[page_index+1,_page_count(paper)]);page_label.custom_minimum_size.x=65;page_label.autowrap_mode=TextServer.AUTOWRAP_OFF;page_label.size_flags_horizontal=Control.SIZE_SHRINK_CENTER;page_label.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	var next := _button(toolbar,"›",func():turn_page(1));next.disabled=page_index>=_page_count(paper)-1
 	if paper.get("notebook",false) and _editable(paper) and _page_count(paper)<int(paper.get("notebook_page_limit",100)):
 		_button(toolbar,"Add page",func():
@@ -487,6 +497,7 @@ func _build_reader() -> void:
 		page_type_control=OptionButton.new()
 		page_type_control.name="NotebookPageType"
 		page_type_control.custom_minimum_size=Vector2(118,40)
+		page_type_control.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		page_type_control.tooltip_text="Paper type · change only this page (Hybrid notebook)"
 		for ruling in NotebookEquipment.NOTEBOOK_PAGE_TYPES:page_type_control.add_item(ruling.capitalize())
 		page_type_control.select(NotebookEquipment.NOTEBOOK_PAGE_TYPES.find(NotebookEquipment.notebook_page_ruling(paper,source_page)))
@@ -498,18 +509,31 @@ func _build_reader() -> void:
 			# Display the authoritative type until a remote request is acknowledged.
 			if _reader_current(generation,source_id):_sync_notebook_ruling(school.papers[source_id]))
 		toolbar.add_child(page_type_control)
+	# The slot stays fixed even when the selector is hidden (zero/one calculator).
+	# The popup may grow to fit long model names, never the toolbar or paper.
+	var calculator_slot := Control.new()
+	calculator_slot.name="PaperCalculatorSlot"
+	calculator_slot.custom_minimum_size=Vector2(180,40)
+	calculator_slot.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	calculator_slot.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	toolbar.add_child(calculator_slot)
 	calculator_selector=OptionButton.new()
 	calculator_selector.name="PaperCalculatorSelector"
-	calculator_selector.custom_minimum_size=Vector2(180,40)
+	calculator_selector.fit_to_longest_item=false
+	calculator_selector.clip_text=true
+	calculator_selector.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	calculator_selector.tooltip_text="Choose a calculator from your hotbar"
 	calculator_selector.accessibility_name="Calculator from hotbar"
+	calculator_slot.add_child(calculator_selector)
+	calculator_slot.custom_minimum_size.y=maxf(40.0,calculator_selector.get_combined_minimum_size().y)
+	calculator_selector.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	calculator_selector.hide()
 	calculator_selector.item_selected.connect(_calculator_selected)
-	toolbar.add_child(calculator_selector)
 	view_zoom=float(view_states.get(_reader_key(paper),{}).get("zoom",1.0))
 	zoom_control = MenuButton.new()
 	zoom_control.text = "%d%%" % roundi(view_zoom * 100.0)
 	zoom_control.custom_minimum_size = Vector2(76, 40)
+	zoom_control.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 	zoom_control.tooltip_text = "Paper zoom · Home fits the page"
 	toolbar.add_child(zoom_control)
 	var zoom_menu := zoom_control.get_popup()
@@ -553,10 +577,10 @@ func _build_reader() -> void:
 	if pencil_case_carried and _can_mark(paper):
 		var tool_anchor := Control.new()
 		tool_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		surface.add_child(tool_anchor)
+		workspace_view.add_child(tool_anchor)
 		tool_anchor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		tool_anchor.offset_left = 0
-		tool_anchor.offset_top = 64
+		tool_anchor.offset_top = 4
 		tool_anchor.offset_bottom = 0
 		tool_case=load("res://scripts/ui/paper_workspace/tools/case.gd").new();tool_anchor.add_child(tool_case)
 		tool_case.configure("text" if paper_tool=="equation" else paper_tool,{"color":pencil_color.to_html(false),"pencil_width":pencil_width,"eraser_radius":eraser_radius,"equation":paper_tool=="equation"})

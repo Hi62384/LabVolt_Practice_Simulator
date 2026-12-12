@@ -1,6 +1,6 @@
-# M111 Printer Room
+# M214 Printer Room
 
-M111 is a new ground-floor room beyond Lost and Found, below the north-west upper-floor lecture room. The original ground hallway is extended from z=68 to z=82; no preexisting room is removed or resized.
+M214 is in a dedicated second-floor annex beyond the north lecture classrooms. The upper hallway extends from z=96 to z=110. The original ground hallway ends at z=68 and connects to the unchanged residence wing; all existing room and dorm coordinates remain intact. The internal printer_room identity and saved printouts are unchanged.
 
 Use the interact key at one of the three printers. With an empty hand and a free hotbar slot, select **Browse computer and print**. The native file picker opens on your own computer. A successful job creates one personal, ungraded paper, with one reader page per converted page. Use the usual paper controls to turn pages and annotate; saved printouts can be collected again in a later session.
 

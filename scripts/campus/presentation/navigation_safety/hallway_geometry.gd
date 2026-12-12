@@ -14,9 +14,6 @@ const EDGE_GAPS := [
 	[0, 25.0, 27.0, 10.0],
 	[0, 39.0, 41.0, 10.0],
 	[0, 53.0, 54.0],
-	[0, 68.0, 69.0, 10.0],
-	[0, 68.0, 82.0, 16.0],
-	[0, 81.0, 82.0, 10.0],
 	[1, -4.0, -3.0],
 	[1, 9.0, 13.0],
 	[1, 25.0, 27.0],
@@ -27,7 +24,9 @@ const EDGE_GAPS := [
 	[1, 53.0, 54.0, 16.0],
 	[1, 68.0, 69.0],
 	[1, 81.0, 83.0],
-	[1, 95.0, 96.0],
+	[1, 95.0, 97.0, 10.0],
+	[1, 95.0, 110.0, 16.0],
+	[1, 109.0, 110.0, 10.0],
 ]
 
 const CORRIDOR_X_MIN := 10.0
@@ -52,8 +51,8 @@ static func edge_closures() -> Array[Dictionary]:
 
 static func protected_walkable_bounds() -> Dictionary:
 	return {
-		"ground_corridor": AABB(Vector3(10.0, -0.25, -14.0), Vector3(6.0, 1.0, 96.0)),
-		"upper_corridor": AABB(Vector3(10.0, 4.75, -4.0), Vector3(6.0, 1.0, 100.0)),
+		"ground_corridor": AABB(Vector3(10.0, -0.25, -14.0), Vector3(6.0, 1.0, 82.0)),
+		"upper_corridor": AABB(Vector3(10.0, 4.75, -4.0), Vector3(6.0, 1.0, 114.0)),
 		"stairs": AABB(Vector3(10.0, -0.25, 50.0), Vector3(3.0, 5.5, 12.0)),
 		"elevator_entrance": AABB(Vector3(15.75, -0.25, 56.0), Vector3(8.25, 5.5, 4.0)),
 	}

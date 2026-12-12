@@ -6,6 +6,10 @@ const CACHE_BUDGET := 16 * 1024 * 1024
 var rasterizer: RefCounted
 var masks := {}
 var mask_bytes := 0
+# CanvasItem draw commands hold RIDs, not the Texture2D resources. Keep every
+# texture referenced by the current command list alive, including uncached
+# previews and masks evicted from the lookup cache during a redraw.
+var _draw_textures: Array[Texture2D]=[]
 signal area_erased(point: Vector2, radius: Vector2, from: Vector2)
 var eraser := false
 signal stroke_finished(stroke: Dictionary)
@@ -26,10 +30,40 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what!=NOTIFICATION_PREDELETE:return
 	masks.clear()
+	_draw_textures.clear()
 	if is_instance_valid(rasterizer):rasterizer.Release()
 	rasterizer=null
+func _input(event: InputEvent) -> void:
+	# Pressing Shift halfway through a gesture straightens the existing
+	# stroke immediately, even when the pointer is stationary.
+	if not editable or eraser or current.is_empty():return
+	if event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_SHIFT or event.physical_keycode==KEY_SHIFT):
+		_straight_endpoint(current.back())
+		queue_redraw()
+
+func _straight_endpoint(point: Vector2) -> void:
+	var start: Vector2=current.front()
+	current=[start]
+	if not start.is_equal_approx(point):current.append(point)
+
+func _extend_stroke(point: Vector2, straight: bool, pressure: float=0.0) -> void:
+	if current.is_empty():return
+	var moved := not point.is_equal_approx(current.back())
+	if straight:
+		_straight_endpoint(point)
+	elif moved:
+		current.append(point)
+	if moved and pressure>0.0:
+		pressure_sum+=clampf(pressure,0.05,1.0)
+		pressure_samples+=1
+	if current.size()>=MAX_STROKE_POINTS:
+		var sampled: Array=[]
+		for index in range(0,current.size()-1,2):sampled.append(current[index])
+		sampled.append(current.back())
+		current=sampled
+
 func _gui_input(event: InputEvent) -> void:
-	if not editable:return
+	if not editable or size.x<=0.0 or size.y<=0.0:return
 	if eraser:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:
 			erase_at(event.position);accept_event()
@@ -40,20 +74,13 @@ func _gui_input(event: InputEvent) -> void:
 		if event.pressed:
 			current=[(event.position/size).clamp(Vector2.ZERO,Vector2.ONE)]
 			pressure_sum=0.0;pressure_samples=0
-		else:finish()
+		else:
+			_extend_stroke((event.position/size).clamp(Vector2.ZERO,Vector2.ONE),event.shift_pressed)
+			finish()
 		queue_redraw();accept_event()
 	elif event is InputEventMouseMotion and event.button_mask & MOUSE_BUTTON_MASK_LEFT and not current.is_empty():
 		var point: Vector2=(event.position/size).clamp(Vector2.ZERO,Vector2.ONE)
-		if (point-current.back()).length()>.001:
-			current.append(point)
-			if event.pressure>0.0:
-				pressure_sum+=clampf(event.pressure,0.05,1.0)
-				pressure_samples+=1
-		if current.size()>=MAX_STROKE_POINTS:
-			var sampled: Array=[]
-			for index in range(0,current.size()-1,2):sampled.append(current[index])
-			sampled.append(current.back())
-			current=sampled
+		_extend_stroke(point,event.shift_pressed,event.pressure)
 		queue_redraw();accept_event()
 func finish() -> void:
 	if current.is_empty():return
@@ -62,12 +89,17 @@ func finish() -> void:
 	pressure_sum=0.0;pressure_samples=0
 	strokes.append(stroke);current.clear();stroke_finished.emit(stroke);queue_redraw()
 func _draw() -> void:
+	# The renderer clears the old command list before invoking _draw.
+	# Retain its resources until the replacement commands have been queued.
+	var previous_textures := _draw_textures
+	_draw_textures=[]
 	if background:draw_rect(Rect2(Vector2.ZERO,size),Color("fcfaf2"))
 	for item in strokes:
 		_paint_stroke(item,true)
 	if not current.is_empty():
 		var width := pencil_width*(pressure_sum/pressure_samples if pressure_samples>0 else 1.0)
 		_paint_stroke({"points":current,"color":pencil_color.to_html(false),"width":width,"hardness":pencil_hardness,"opacity":pencil_opacity},false)
+	previous_textures.clear()
 
 # The same lazy rasterization entry point is used by the drawing path and tests.
 func rasterize_stroke(points: PackedVector2Array, dimensions: Vector2, width: float, hardness: float) -> Dictionary:
@@ -102,7 +134,10 @@ func _paint_stroke(item: Variant, cache: bool) -> void:
 				mask.bytes=bytes
 				masks[key]=mask
 				mask_bytes+=bytes
-	draw_texture(mask.texture,mask.origin,color)
+	var texture: Texture2D=mask.get("texture")
+	if not is_instance_valid(texture):return
+	_draw_textures.append(texture)
+	draw_texture(texture,mask.origin,color)
 
 func erase_at(point: Vector2, previous := Vector2.INF) -> void:
 	if size.x<=0 or size.y<=0:return

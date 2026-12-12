@@ -13,10 +13,10 @@ func _initialize() -> void:
 func run() -> void:
 	var registry=preload("res://scripts/campus/world/room_registry.gd").new()
 	check(registry.rooms.size()==24,"24 uniquely registered purpose-built rooms")
-	check(registry.get_room("printer_room").number=="M111","dedicated printer room")
-	check(registry.locate(Vector3(0,0,75))=="printer_room","printer room ground floor")
+	check(registry.get_room("printer_room").number=="M214","dedicated printer room")
+	check(registry.locate(Vector3(0,5,103))=="printer_room","printer room in separate upper annex")
 	check(registry.locate(Vector3(0,5,75))=="lecture_north_west","existing upper classroom preserved")
-	check(registry.route("exterior","printer_room").has(Vector3(13,0,75)),"printer room route reaches new hallway")
+	check(registry.route("exterior","printer_room").has(Vector3(13,5,103)),"printer room route reaches new hallway")
 	var numbers: Array=[]
 	for room in registry.rooms.values():
 		check(not numbers.has(room.number),"unique number "+str(room.number))
@@ -54,6 +54,24 @@ func run() -> void:
 	await physics_frame
 	await physics_frame
 	check(campus.room_roots.size()==registry.rooms.size(),"all shells built")
+	# The live game mounts the capacity-driven DormHall in addition to Campus.
+	# Testing Campus alone previously allowed the printer shell to overlap it.
+	var dorm_layout = preload("res://scripts/campus/dorms/world/dorm_layout.gd")
+	var dorm = preload("res://scripts/campus/dorms/world/dorm_hall.gd").new()
+	campus.add_child(dorm)
+	dorm.build(dorm_layout.CURRENT_PLAYER_CAPACITY)
+	check(dorm.room_contracts.size()==8,"all eight dorm bays preserved")
+	check(float(registry.data.corridor.z_max)==dorm_layout.ENTRY_Z,"campus ends at original residence portal")
+	var printer: Dictionary=registry.get_room("printer_room")
+	var printer_min: Vector3=registry.vector(printer.bounds_min)
+	var printer_bounds := AABB(printer_min,registry.vector(printer.bounds_max)-printer_min)
+	check(not printer_bounds.intersects(dorm_layout.hall_bounds(8)),"printer shell does not overlap dorm corridor")
+	var opened_bays := {}
+	for contract in dorm.room_contracts:
+		check(not printer_bounds.intersects(AABB(contract.bounds_min,contract.bounds_max-contract.bounds_min)),"printer shell clear of "+str(contract.dorm_id))
+		opened_bays[contract.dorm_id]=true
+	dorm.apply_open_doors(opened_bays)
+	await physics_frame
 	check(campus.room_roots.circuit_studio != campus.room_roots.campus_store and registry.search("M208").size()==1, "M208 has one separate retail shell")
 	check(campus.materials.size()<70,"shared materials bounded")
 	check(campus.solid_count<370,"modest static collision count")
@@ -77,8 +95,17 @@ func run() -> void:
 		query.collision_mask=1
 		var fraction: PackedFloat32Array=physics.cast_motion(query)
 		check(fraction[0]>.99,"walkable door "+str(room.id))
-	# Continuous ground hall and upper bypass are clear of solid walls.
-	for segment in [[Vector3(14.5,.9,-18),Vector3(0,0,83)],[Vector3(14.5,.9,65),Vector3(0,0,14)],[Vector3(14.5,5.9,-3),Vector3(0,0,97)]]:
+	# Every residence doorway must remain walkable in the combined physics world.
+	for contract in dorm.room_contracts:
+		var inward := -1.0 if contract.side=="west" else 1.0
+		var query := PhysicsShapeQueryParameters3D.new()
+		query.shape=capsule
+		query.transform=Transform3D(Basis.IDENTITY,contract.door+Vector3(-inward*1.3,.9,0))
+		query.motion=Vector3(inward*2.6,0,0)
+		query.collision_mask=1
+		check(physics.intersect_shape(query).is_empty() and physics.cast_motion(query)[0]>.99,"walkable dorm door "+str(contract.dorm_id))
+	# Full residence and upper annex, not just the first two bays.
+	for segment in [[Vector3(14.5,.9,-18),Vector3(0,0,83)],[Vector3(13,.9,65),Vector3(0,0,45)],[Vector3(14.5,5.9,-3),Vector3(0,0,111)]]:
 		var query := PhysicsShapeQueryParameters3D.new()
 		query.shape=capsule
 		query.transform=Transform3D(Basis.IDENTITY,segment[0])
