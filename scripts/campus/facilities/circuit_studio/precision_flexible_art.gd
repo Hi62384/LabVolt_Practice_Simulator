@@ -28,6 +28,12 @@ static func path(a: Dictionary,b: Dictionary,kind: String) -> Array[Vector3]:
 			var t:=float(i)/8.0
 			rope_points.append(ca.lerp(cb,t)+Vector3.DOWN*minf(distance*.5,sqrt(slack*distance*.5))*sin(PI*t))
 		return rope_points
+	if kind=="crank":
+		var basis:=Basis.from_euler(_v(a.rotation)*PI/180.0)
+		var cylinder_basis:=Basis.from_euler(_v(b.rotation)*PI/180.0)
+		var pin:=ca+basis.y*float(a.parameters.length)*.35+basis.x*float(a.parameters.crank_throw)
+		var cap:=cb+cylinder_basis.y*(float(b.parameters.length)*.5+float(b.get("actuator_displacement",0.0)))
+		return [pin,cap]
 	if kind not in ["belt","chain"]:return [ca,cb]
 	var ra:=float(a.parameters.radius);var rb:=float(b.parameters.radius)
 	if distance<=ra+rb:return []
@@ -53,7 +59,7 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array) 
 	for part in parts:lookup[part.id]=part
 	for joint in joints:
 		var kind:=str(joint.kind)
-		if kind not in ["belt","chain","rope","spring","damper","fluid","fuel_feed"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
+		if kind not in ["belt","chain","rope","spring","damper","fluid","fuel_feed","crank"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
 		var id:=kind+":"+str(joint.a)+":"+str(joint.b)
 		var points:=path(lookup[joint.a],lookup[joint.b],kind)
 		if points.size()<2:continue

@@ -552,7 +552,7 @@ func _fill_library() -> void:
 	var needle:=search_text.strip_edges().to_lower()
 	for entry in entries:
 		catalogue[entry.id]=entry
-		if workspace=="fluid" and entry.id not in Mechanics.FLUID_TYPES:continue
+		if workspace=="fluid" and entry.id not in Mechanics.FLUID_TYPES+["crankshaft"]:continue
 		var is_material:=str(entry.id).begins_with("material:")
 		if library_filter=="Materials" and not is_material:continue
 		if library_filter=="Components" and is_material:continue
@@ -858,7 +858,7 @@ func _refresh_inspector() -> void:
 			var joints:=OptionButton.new()
 			joints.fit_to_longest_item=false
 			joints.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			for kind in (["fluid","fuel_feed","slider","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper","fluid","fuel_feed","slider"]):joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
+			for kind in (["fluid","fuel_feed","crank","slider","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper","fluid","fuel_feed","crank","slider"]):joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
 			joints.tooltip_text="Mount two hooks, then select them for rope, spring or damper. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets. Fluid connects equal media; fuel feed connects injector to combustion chamber. Slider attaches a cylinder payload."
 			inspector.add_child(joints)
 			_button(inspector,"Connect selected parts",func():_connect_joint(str(joints.get_item_metadata(joints.selected))))
@@ -1908,6 +1908,14 @@ func _connect_joint(kind: String) -> void:
 	if not candidate.has("joints"):candidate.joints=[]
 	var ordered:=P.leaves(blueprint,raw_selection)
 	if ordered.size()!=2:ordered=selection
+	if kind=="crank":
+		var crank: Dictionary={};var cylinder: Dictionary={};var cylinder_index:=-1
+		for i in candidate.parts.size():
+			if candidate.parts[i].id==ordered[0]:crank=candidate.parts[i]
+			if candidate.parts[i].id==ordered[1]:cylinder=candidate.parts[i];cylinder_index=i
+		if crank.get("type")!="crankshaft" or cylinder.get("type") not in Mechanics.CYLINDERS:
+			status.text="Select a crankshaft first, then a pressure cylinder";return
+		candidate.parts[cylinder_index]=Mechanics.align_crank(crank,cylinder)
 	candidate.joints.append({"a":ordered[0],"b":ordered[1],"kind":kind})
 	_apply(candidate,"",true)
 

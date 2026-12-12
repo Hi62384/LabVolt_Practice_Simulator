@@ -219,6 +219,9 @@ static func _mechanical(part: Dictionary,out: Array) -> void:
 	var kind:=str(part.type)
 	var radius:=float(p.radius);var length:=float(p.length)
 	match kind:
+		"crankshaft":
+			_ring(out,radius,float(p.bore),-length*.5,length*.1)
+			out.append(_cylinder(radius*.13,length*.4,Vector3(float(p.crank_throw),length*.30,0)))
 		"hinge":
 			_ring(out,radius,radius*.55,-length*.5,-length*.25)
 			_ring(out,radius,radius*.55,length*.25,length*.38)
@@ -284,13 +287,13 @@ static func _electrical(part: Dictionary,out: Array) -> void:
 		out.append(_box(size*Vector3(.84,.10,.78),Vector3(0,size.y*.34,0)))
 
 static func has_detail(part: Dictionary) -> bool:
-	return part.type in ["rack","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","face_gear","hinge","solenoid","contact","piston","hydraulic_cylinder","pneumatic_cylinder"] or (part.type=="electrical" and not str(part.get("parameters",{}).get("catalog_id","")).begins_with("ic:")) or (part.type in ["shaft","rotor","bearing","coil","commutator","pulley","sprocket","attachment_hook"] and float(part.get("parameters",{}).get("bore",0.0))>0.0)
+	return part.type in ["crankshaft","rack","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","face_gear","hinge","solenoid","contact","piston","hydraulic_cylinder","pneumatic_cylinder"] or (part.type=="electrical" and not str(part.get("parameters",{}).get("catalog_id","")).begins_with("ic:")) or (part.type in ["shaft","rotor","bearing","coil","commutator","pulley","sprocket","attachment_hook"] and float(part.get("parameters",{}).get("bore",0.0))>0.0)
 
 static func local_shapes(part: Dictionary) -> Array:
 	var p: Dictionary=part.get("parameters",{})
 	var key:=str(part.type)
 	if part.type=="electrical":key+="|"+str(p.get("catalog_id",""))+"|"+str(part.dimensions)
-	for field in ["height","module","teeth","face_width","pressure_angle","helix_angle","handedness","cone_angle","bore","radius","length","pitch_diameter","starts"]:
+	for field in ["height","module","teeth","face_width","pressure_angle","helix_angle","handedness","cone_angle","bore","radius","length","pitch_diameter","starts","crank_throw"]:
 		if p.has(field):key+="|"+str(p[field])
 	if _cache.has(key):return _cache[key]
 	var out: Array=[]

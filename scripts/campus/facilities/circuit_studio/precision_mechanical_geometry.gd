@@ -286,6 +286,10 @@ static func build(part: Dictionary) -> Node3D:
 			_add(root,mesh(part),marker,Vector3.ZERO,"Manual grab volume")
 		"attachment_hook":
 			_add(root,_ring_mesh(float(p.radius),float(p.bore),float(p.length)),steel)
+		"crankshaft":
+			var radius:=float(p.radius);var length:=float(p.length)
+			_add(root,_ring_mesh(radius,float(p.bore),length*.6),metal,Vector3(0,-length*.2,0),"Crank web")
+			_add(root,_cylinder(radius*.13,length*.4),steel,Vector3(float(p.crank_throw),length*.30,0),"Eccentric pin")
 		"pulley":
 			var radius:=float(p.radius);var length:=float(p.length)
 			_add(root,_ring_mesh(radius*.84,float(p.bore),length),metal)

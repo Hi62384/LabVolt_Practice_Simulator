@@ -78,7 +78,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		flexible_links.append({"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force)})
 	var edges: Array=blueprint.attachments.duplicate()
 	for edge in M.physical_connections(blueprint.parts,blueprint.get("joints",[])):
-		if edge.get("kind","") in ["shaft","bearing","fixed","rotor","hinge","slider"]:edges.append(edge)
+		if edge.get("kind","") in ["shaft","bearing","fixed","rotor","hinge","slider","crank"]:edges.append(edge)
 	for edge in edges:
 		adjacent[edge.a].append(edge.b);adjacent[edge.b].append(edge.a)
 	var visited:={}

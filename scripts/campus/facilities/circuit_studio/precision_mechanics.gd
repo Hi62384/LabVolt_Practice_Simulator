@@ -9,7 +9,7 @@ const MU0:=1.2566370614359173e-6
 const MAX_PARTS:=512
 const MAX_JOINTS:=1024
 const MAX_STEP:=1.0/240.0
-const ROTARY=["hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil","pulley","sprocket"]
+const ROTARY=["crankshaft","hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil","pulley","sprocket"]
 const WHEELS=["pulley","sprocket"]
 const GEARS=["spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]
 const DRIVE_TYPES=["dc_motor","servo","generator","coil","solenoid"]
@@ -17,6 +17,7 @@ const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fl
 const FLUID_TYPES=Fluid.TYPES
 const CYLINDERS=Fluid.CYLINDERS
 const CATALOG={
+	"crankshaft":["Crank disk / crankshaft","Mechanical","Engine mechanisms",16],
 	"fluid_tank":["Liquid reservoir","Mechanical","Fluid & Gas",12],
 	"air_reservoir":["Compressed gas reservoir","Mechanical","Fluid & Gas",14],
 	"fuel_tank":["Fuel tank","Mechanical","Fluid & Gas",14],
@@ -71,6 +72,7 @@ static func defaults(kind: String) -> Dictionary:
 	match kind:
 		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
 		"attachment_hook":p={"radius":.007,"length":.014,"bore":.004,"link_length":0.0,"spring":250.0,"damping":2.0,"max_force":150.0}
+		"crankshaft":p.merge({"radius":.02,"length":.018,"bore":.004,"crank_throw":.009,"rod_length":.05},true)
 		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95},true)
 		"sprocket":p.merge({"radius":.035,"length":.014,"bore":.006,"teeth":20,"efficiency":.97},true)
 		"hinge":p.merge({"length":0.08,"radius":0.008,"bore":0.0,"limited":false,"min_angle":-180.0,"max_angle":180.0},true)
@@ -183,7 +185,7 @@ static func resized(part: Dictionary,new_dimensions: Vector3) -> Dictionary:
 ## ratings, configured inertia, tooth counts or transmission constants.
 static func scaled(part: Dictionary,factor: float) -> Dictionary:
 	var result:=normalize(part)
-	for key in ["width","depth","module","face_width","bore","radius","length","height","pitch_diameter","shaft_radius","shaft_length","travel","stroke","gap","link_length"]:
+	for key in ["width","depth","module","face_width","bore","radius","length","height","pitch_diameter","shaft_radius","shaft_length","travel","stroke","gap","link_length","crank_throw","rod_length"]:
 		if result.parameters.has(key):result.parameters[key]=float(result.parameters[key])*factor
 	return normalize(result)
 
@@ -194,6 +196,8 @@ static func schema(part: Dictionary) -> Array:
 	var p:=defaults(str(part.get("type","")))
 	var out: Array=[]
 	var definitions:={
+		"crank_throw":["Crank throw (half stroke)",.0001,1.0,.001,"m"],
+		"rod_length":["Connecting rod length",.0002,5.0,.001,"m"],
 		"medium":["Medium (0 gas / 1 water / 2 oil / 3 fuel)",0,3,1,"",true],
 		"initial_pressure":["Initial absolute pressure",0.0,10000000.0,1000.0,"Pa"],
 		"initial_temperature":["Initial temperature",150.0,1000.0,1.0,"K"],
@@ -268,6 +272,7 @@ static func part_error(part: Dictionary) -> String:
 	if kind in GEARS and kind not in ["rack","worm"]:outer=pitch_radius(part)-1.25*float(p.module)
 	if p.has("bore") and float(p.bore)>=outer:return "Bore must fit inside the component root diameter"
 	if p.has("shaft_radius") and float(p.shaft_radius)>=float(p.radius):return "Output shaft must fit inside its housing"
+	if kind=="crankshaft" and (float(p.crank_throw)>float(p.radius)*.75 or float(p.crank_throw)<float(p.bore)*1.2 or float(p.rod_length)<=float(p.crank_throw)*1.1):return "Crank throw must clear its bore and fit the disk; connecting rod must exceed the throw"
 	if kind in FLUID_TYPES:
 		var fluid_error:=Fluid.parameter_error(kind,p)
 		if not fluid_error.is_empty():return fluid_error
@@ -384,7 +389,7 @@ static func _shaft_interval(part: Dictionary) -> Vector2:
 
 ## Face-bonded coaxial discs form one rotor, unlike meshing teeth.
 static func coaxial_connection(a: Dictionary,b: Dictionary) -> Dictionary:
-	var discs:=["rotor","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"]
+	var discs:=["rotor","pulley","sprocket","crankshaft","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"]
 	if a.get("type","") not in discs or b.get("type","") not in discs:return {}
 	var aa:=axis(a)
 	var alignment:=aa.dot(axis(b))
@@ -626,6 +631,7 @@ static func joint_error(design: Dictionary) -> String:
 	var follower_parent:={}
 	var hook_mounts: Dictionary={}
 	var flexible_pairs: Dictionary={}
+	var crank_owners: Dictionary={}
 	for joint in joints:
 		if not joint is Dictionary or joint.size()!=3 or not joint.get("a") is String or not joint.get("b") is String or not joint.get("kind") is String:return "Invalid mechanical joint"
 		if joint.a==joint.b or not parts.has(joint.a) or not parts.has(joint.b):return "Mechanical joint has a missing component"
@@ -638,6 +644,11 @@ static func joint_error(design: Dictionary) -> String:
 			if a.type=="attachment_hook" or hook_mounts.has(b.id):return "A hook needs a single physical mounting component"
 			hook_mounts[b.id]=a.id
 		match str(joint.kind):
+			"crank":
+				var issue:=crank_error(a,b)
+				if not issue.is_empty():return issue
+				if crank_owners.has(b.id) or crank_owners.has(a.id):return "Each piston and crank disk must have a single connecting rod"
+				crank_owners[b.id]=a.id;crank_owners[a.id]=b.id
 			"fluid","fuel_feed":
 				var fluid_error:=Fluid.connection_error(a,b,str(joint.kind))
 				if not fluid_error.is_empty():return fluid_error
@@ -687,6 +698,38 @@ static func joint_error(design: Dictionary) -> String:
 	return ""
 
 ## Ideal no-slip open belt / roller-chain transmission.
+## Ideal slider crank: the piston extends toward the crank, with a
+## constant-length connecting rod and a defined outer dead centre.
+static func align_crank(crank: Dictionary,cylinder: Dictionary) -> Dictionary:
+	if crank.type!="crankshaft" or cylinder.type not in CYLINDERS:return {}
+	var result:=cylinder.duplicate(true)
+	var basis:=orientation(crank)
+	var p: Dictionary=crank.parameters
+	var direction:=basis.x
+	var y: Vector3=-direction
+	var x: Vector3=basis.y
+	var z:=x.cross(y).normalized()
+	var rotation:=Basis(x,y,z).orthonormalized()
+	var plane:=_v(crank.position)+basis.y*float(p.length)*.35
+	var cap:=plane+direction*(float(p.rod_length)+float(p.crank_throw))
+	result.position=_enc(cap-y*float(cylinder.parameters.length)*.5)
+	result.rotation=_enc(rotation.get_euler()*180.0/PI)
+	return result
+
+static func crank_error(a: Dictionary,b: Dictionary) -> String:
+	if a.type!="crankshaft" or b.type not in CYLINDERS:return "Connect crankshaft first, then a pressure piston"
+	if float(b.parameters.stroke)+1e-8<2.0*float(a.parameters.crank_throw):return "Piston stroke must accommodate twice the crank throw"
+	var aligned:=align_crank(a,b)
+	if _v(aligned.position).distance_to(_v(b.position))>.00005 or axis(aligned).dot(axis(b))<.99999:return "Align piston to the crank rod plane and outer dead centre"
+	return ""
+
+## Return extension and dx/dtheta. Virtual work reflects pressure force
+## into crank torque; the rigid rod length is enforced at every step.
+static func crank_kinematics(theta: float,throw_radius: float,rod: float) -> Vector2:
+	var sine:=sin(theta);var cosine:=cos(theta)
+	var root:=sqrt(maxf(1e-16,rod*rod-throw_radius*throw_radius*sine*sine))
+	return Vector2(rod+throw_radius-throw_radius*cosine-root,throw_radius*sine+throw_radius*throw_radius*sine*cosine/root)
+
 static func flexible_drive(a: Dictionary,b: Dictionary,kind: String) -> Dictionary:
 	var expected: String="pulley" if kind=="belt" else "sprocket"
 	if a.type!=expected or b.type!=expected:return {}
@@ -775,7 +818,7 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 		if absf(local.y)+span<=_width(source)*0.23+0.00005:return "hinge"
 	# An exposed upper disc face can carry a rigid payload, while its lower
 	# mounting face remains available for a stationary support.
-	if kind in ["shaft","rotor","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ["bearing","hinge","dc_motor","servo","generator","coil"]:
+	if kind in ["shaft","rotor","pulley","sprocket","crankshaft","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ["bearing","hinge","dc_motor","servo","generator","coil"]:
 		var radius:=_v(source.dimensions).x*0.5
 		if _cap_intersects(source,payload,radius):return "rotor"
 	return ""
@@ -848,6 +891,8 @@ var _last_signals: Dictionary={}
 var _manual_torque: Dictionary={}
 var external_torques: Dictionary={}
 var fluid_forces: Dictionary={}
+var _cranks: Dictionary={}
+var _crank_torques: Dictionary={}
 var fluid_stiffness: Dictionary={}
 var external_emfs: Dictionary={}
 var _fast_ids: Array=[]
@@ -878,7 +923,7 @@ func _notification(what: int) -> void:
 func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
-	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_stiffness.clear()
+	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear()
 	time=0.0
 	paused=false
 	_kernel_ready=false
@@ -891,7 +936,7 @@ func configure(design: Dictionary) -> String:
 	for part in design.get("parts",[]):
 		parts[str(part.id)]=part.duplicate(true)
 		_rest_poses[str(part.id)]=Transform3D(orientation(part),_v(part.position))
-		if str(part.type) in GEARS or str(part.type) in ["shaft","rotor","coil","pulley","sprocket","magnetic_core"]:_moving_pose_ids.append(str(part.id))
+		if str(part.type) in GEARS or str(part.type) in ["shaft","rotor","coil","pulley","sprocket","crankshaft","magnetic_core"]:_moving_pose_ids.append(str(part.id))
 		if CATALOG.has(str(part.type)):_observed_ids.append(str(part.id))
 		if CATALOG.has(str(part.type)):
 			error=part_error(part)
@@ -904,6 +949,7 @@ func configure(design: Dictionary) -> String:
 	edges=compiled.edges
 	diagnostics=compiled.diagnostics
 	for joint in design.get("joints",[]):
+		if joint.kind=="crank":_cranks[joint.b]=joint.a
 		match str(joint.kind):
 			"magnetic":
 				if parts[joint.b].type=="magnetic_core":
@@ -970,7 +1016,7 @@ func _step_fast(dt: float,signals: Dictionary) -> void:
 		_fast_input[offset]=float(electrical.get("current",0.0))
 		_fast_input[offset+1]=float(electrical.get("voltage",0.0))
 		_fast_input[offset+2]=deg_to_rad(float(electrical.target_angle)) if electrical.has("target_angle") and electrical.get("signal_valid",true) else NAN
-		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0)))
+		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0)))
 		_fast_input[offset+4]=_magnetic_constant(id) if _magnetic.has(id) else 0.0
 	_fast_output=_kernel.call("Advance",_fast_input,dt)
 	_state_dirty=true
@@ -1065,7 +1111,7 @@ func _append_payload_transmissions(graph: Array) -> void:
 		if joint.kind=="slider" or not parts.has(joint.a) or not parts.has(joint.b):continue
 		var parent: Dictionary=parts[joint.a]
 		var child: Dictionary=parts[joint.b]
-		if parent.type not in ROTARY or child.type not in ["shaft","rotor","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:continue
+		if parent.type not in ROTARY or child.type not in ["shaft","rotor","pulley","sprocket","crankshaft","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:continue
 		var alignment:=axis(parent).dot(axis(child))
 		if absf(alignment)<.99999:continue
 		if graph.any(func(e):return e.kind=="shaft" and ((e.a==joint.a and e.b==joint.b) or (e.a==joint.b and e.b==joint.a))):continue
@@ -1135,6 +1181,9 @@ func _compile_groups() -> void:
 			var p: Dictionary=part.parameters
 			var ratio:=float(ratios[id])
 			var rotational_inertia:=mass(part) if str(part.type)=="rack" else inertia(part)+_payload_inertia(id)
+			# Average reflected reciprocating mass in the ideal crank model.
+			for cylinder in _cranks:
+				if _cranks[cylinder]==id:rotational_inertia+=.5*_cylinder_mass(cylinder)*pow(float(p.crank_throw),2.0)
 			total_inertia+=rotational_inertia*ratio*ratio
 			damping+=float(p.get("damping",0.0))*ratio*ratio
 			friction+=float(p.get("friction",0.0))*absf(ratio)
@@ -1219,6 +1268,7 @@ func advance(delta: float,electrical_by_id: Dictionary={}) -> void:
 		remaining-=dt
 
 func _step_once(dt: float,signals: Dictionary) -> void:
+	_prepare_cranks()
 	if _kernel_ready and _kernel!=null:
 		_step_fast(dt,signals)
 		return
@@ -1243,7 +1293,7 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 		for id in group.ids:
 			var p: Dictionary=parts[id].parameters
 			var ratio:=float(group.ratios[id])
-			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0)))
+			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0))+float(_crank_torques.get(id,0.0)))
 			input_by_id[id]=applied
 			# Each mesh path dissipates power. Ratios preserve kinematic motion;
 			# efficiency reduces delivered drive and increases reflected load.
@@ -1331,7 +1381,36 @@ func _same_shaft(a: String,b: String) -> bool:
 			if not next.is_empty() and not visited.has(next):visited[next]=true;queue.append(next)
 	return false
 
+func _cylinder_mass(id: String) -> float:
+	var result:=float(parts[id].parameters.mass)
+	for joint in _followers:
+		if joint.kind=="slider" and joint.a==id:
+			for payload in _payload_members.get(joint.b,[joint.b]):result+=mass(parts[payload])
+	return result
+
+func _crank_coordinates(id: String) -> Vector2:
+	var crank: String=_cranks[id]
+	var p: Dictionary=parts[crank].parameters
+	return crank_kinematics(angular_position(crank)-deg_to_rad(float(p.initial_angle)),float(p.crank_throw),float(p.rod_length))
+
+func _prepare_cranks() -> void:
+	_crank_torques.clear()
+	for id in _cranks:
+		var crank: String=_cranks[id]
+		var coordinates:=_crank_coordinates(id)
+		var p: Dictionary=parts[id].parameters
+		var v:=coordinates.y*angular_velocity(crank)
+		var force:=float(fluid_forces.get(id,0.0))-float(p.spring)*coordinates.x-float(p.damping)*v-float(p.load_force)*signf(v)
+		_crank_torques[crank]=float(_crank_torques.get(crank,0.0))+force*coordinates.y
+
 func _step_fluid_cylinder(id: String,dt: float) -> void:
+	if _cranks.has(id):
+		var coordinates:=_crank_coordinates(id)
+		var crank: String=_cranks[id]
+		_states[id].displacement=coordinates.x
+		_states[id].velocity=coordinates.y*angular_velocity(crank)
+		_states[id].force=float(fluid_forces.get(id,0.0))
+		return
 	var part: Dictionary=parts[id]
 	var p: Dictionary=part.parameters
 	var state: Dictionary=_states[id]
@@ -1424,7 +1503,7 @@ func poses() -> Dictionary:
 			var coil: Dictionary=parts[_core_drivers[id][0]]
 			var direction:=axis(coil)*signf((position-_v(coil.position)).dot(axis(coil)))
 			position-=direction*float(_states[id].displacement)
-		elif str(part.type) in GEARS or part.type in ["shaft","rotor","coil","pulley","sprocket"]:basis=basis*Basis(Vector3.UP,float(_states[id].angle)-deg_to_rad(float(part.parameters.get("initial_angle",0.0))))
+		elif str(part.type) in GEARS or part.type in ["shaft","rotor","coil","pulley","sprocket","crankshaft"]:basis=basis*Basis(Vector3.UP,float(_states[id].angle)-deg_to_rad(float(part.parameters.get("initial_angle",0.0))))
 		result[id]=Transform3D(basis,position)
 	var remaining:=_followers.duplicate()
 	var done:={}
@@ -1438,7 +1517,7 @@ func poses() -> Dictionary:
 			var moved: Transform3D=result[joint.a]
 			if joint.kind=="slider":
 				moved.origin+=moved.basis.y*float(_states[joint.a].displacement)
-			elif str(source.type) not in GEARS and source.type not in ["shaft","rotor","coil","pulley","sprocket"]:moved=moved*Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
+			elif str(source.type) not in GEARS and source.type not in ["shaft","rotor","coil","pulley","sprocket","crankshaft"]:moved=moved*Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
 			var delta:=moved*original.affine_inverse()
 			for member in _payload_members.get(joint.b,[joint.b]):
 				# Direct rotor payload follows the parent's pose, not a second spin.
@@ -1471,7 +1550,7 @@ func posed_parts() -> Array:
 func rotor_owner(id: String) -> String:
 	for joint in _followers:
 		if joint.kind!="slider" and id in _payload_members.get(joint.b,[joint.b]):return str(joint.a)
-	if parts.has(id) and str(parts[id].type) in ["shaft","rotor","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:return id
+	if parts.has(id) and str(parts[id].type) in ["shaft","rotor","pulley","sprocket","crankshaft","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:return id
 	return ""
 
 func angular_velocity(id: String) -> float:
@@ -1516,6 +1595,18 @@ func stop_at_displacement(id: String,value: float) -> void:
 	if parts[id].type=="rack":
 		stop_at_angle(id,value)
 	elif parts[id].type in ["solenoid","magnetic_core"]+CYLINDERS:
+		if _cranks.has(id):
+			var crank: String=_cranks[id]
+			var p: Dictionary=parts[crank].parameters
+			var theta:=angular_position(crank)-deg_to_rad(float(p.initial_angle))
+			var phase:=fposmod(theta,TAU)
+			var lo:=0.0;var hi:=PI
+			for iteration in 32:
+				var middle: float=(lo+hi)*.5
+				if crank_kinematics(middle,float(p.crank_throw),float(p.rod_length)).x<value:lo=middle
+				else:hi=middle
+			var target:=lo if phase<=PI else TAU-lo
+			stop_at_angle(crank,theta-phase+target+deg_to_rad(float(p.initial_angle)))
 		var state: Dictionary=_states[id]
 		state.displacement=clampf(value,0.0,float(parts[id].parameters.stroke))
 		state.velocity=0.0;state.locked=true

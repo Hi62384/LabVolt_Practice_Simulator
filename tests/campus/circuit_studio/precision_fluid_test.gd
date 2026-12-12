@@ -81,6 +81,26 @@ func run() -> void:
 		check(float(hot.fuel_burned)>0.0 and float(hot.fuel_mass)<float(reading[chamber.id].fuel_mass),"Ignition consumes fuel and oxygen")
 		check(float(hot.fluid_pressure)>cold_pressure and float(hot.fluid_temperature)>293.15,"Combustion raises chamber pressure and temperature")
 		runtime.close()
+	# A loaded piston transfers work to a rotary shaft through the rigid rod.
+	var crank:=M.component("crankshaft",Vector3(0,.4,0))
+	var drive_cylinder:=M.component("piston",Vector3(.2,.4,0))
+	drive_cylinder.parameters.initial_pressure=600000.0
+	drive_cylinder=M.align_crank(crank,drive_cylinder)
+	var crank_fixture:=fixture([crank,drive_cylinder],[link(crank,drive_cylinder,"crank")])
+	issue=runtime.configure(crank_fixture)
+	check(issue.is_empty(),"Aligned pressure crank validates: "+issue)
+	if issue.is_empty():
+		check(runtime.set_input(crank.id,{"torque":.04}),"Manual crank starter accepted")
+		for i in 10:runtime.advance(.002)
+		runtime.set_input(crank.id,{"torque":0.0})
+		var initial_angle: float=runtime.mechanical.angular_position(crank.id)
+		for i in 10:runtime.advance(.002)
+		var angle: float=runtime.mechanical.angular_position(crank.id)
+		var state:=M.crank_kinematics(angle,float(crank.parameters.crank_throw),float(crank.parameters.rod_length))
+		check(absf(angle-initial_angle)>.0001,"Pressurized crank continues rotating")
+		check(absf(runtime.mechanical.linear_position(drive_cylinder.id)-state.x)<1e-6,"Slider-crank imposes exact piston displacement")
+		check(absf(M.crank_kinematics(PI,float(crank.parameters.crank_throw),float(crank.parameters.rod_length)).x-2.0*float(crank.parameters.crank_throw))<1e-6,"Full crank stroke equals twice throw")
+		runtime.close()
 	# Real rope body integration: taut link accelerates free payload while
 	# identical slack link has no effect. Mounts are explicit fixed joints.
 	var anchor:=P.block("steel",Vector3(0,.4,0),Vector3(.04,.04,.04))
