@@ -1,0 +1,109 @@
+extends SceneTree
+const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
+const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const R=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
+const F=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
+var failures: Array=[]
+var checks:=0
+
+func _init() -> void:call_deferred("run")
+
+func check(ok: bool,label: String) -> void:
+	checks+=1
+	if not ok:failures.append(label);push_error(label)
+
+func fixture(parts: Array,joints: Array) -> Dictionary:
+	var d:=P.empty("Fluid test")
+	d.parts=parts;d.joints=joints;d.simulation={"fixed":true,"gravity":0.0}
+	return P.with_contacts(d)
+
+func link(a: Dictionary,b: Dictionary,kind: String="fluid") -> Dictionary:
+	return {"a":a.id,"b":b.id,"kind":kind}
+
+func run() -> void:
+	var runtime:=R.new()
+	var tank:=M.component("air_reservoir",Vector3(0,.4,0))
+	var valve:=M.component("fluid_valve",Vector3(.2,.4,0))
+	var cylinder:=M.component("pneumatic_cylinder",Vector3(.4,.4,0))
+	var d:=fixture([tank,valve,cylinder],[link(tank,valve),link(valve,cylinder)])
+	var issue:=runtime.configure(d)
+	check(issue.is_empty(),"Compressed air circuit validates: "+issue)
+	if issue.is_empty():
+		var initial_moles:=0.0
+		for n in runtime.fluid.nodes.values():initial_moles+=float(n.quantity)
+		check(runtime.set_input(valve.id,{"fluid_opening":0.0}),"Close inline valve")
+		for i in 20:runtime.advance(.01)
+		check(runtime.mechanical.linear_position(cylinder.id)<1e-6,"Closed valve isolates pressure-driven cylinder")
+		check(not runtime.set_input(valve.id,{"fluid_opening":2.0}),"Reject invalid valve state")
+		check(runtime.set_input(valve.id,{"fluid_opening":1.0}),"Open inline valve")
+		for i in 200:runtime.advance(.01)
+		var observation: Dictionary=runtime.snapshot().measurements[cylinder.id]
+		check(runtime.mechanical.linear_position(cylinder.id)>.001,"Actual pressure drives piston stroke")
+		check(float(observation.fluid_pressure)>F.AMBIENT and float(observation.fluid_force)>0.0,"Pressure and force measurements are positive")
+		check(runtime.mechanical.linear_position(cylinder.id)<=float(cylinder.parameters.stroke),"Piston respects configured stroke")
+		var final_moles:=0.0
+		for n in runtime.fluid.nodes.values():final_moles+=float(n.quantity)
+		check(absf(final_moles-initial_moles)<1e-9,"Sealed gas network conserves moles")
+		runtime.close()
+	var liquid:=M.component("fluid_tank",Vector3(0,.4,0))
+	var hydraulic:=M.component("hydraulic_cylinder",Vector3(.2,.4,0))
+	check(not M.joint_error(fixture([liquid,hydraulic],[link(liquid,hydraulic)])).is_empty(),"Reject mismatched hydraulic media")
+	liquid.parameters.medium=2;liquid.parameters.initial_pressure=500000.0
+	liquid=M.normalize(liquid)
+	issue=runtime.configure(fixture([liquid,hydraulic],[link(liquid,hydraulic)]))
+	check(issue.is_empty(),"Oil pressure circuit validates: "+issue)
+	if issue.is_empty():
+		var amount:=0.0
+		for n in runtime.fluid.nodes.values():amount+=float(n.quantity)
+		for i in 50:runtime.advance(.01)
+		var after:=0.0
+		for n in runtime.fluid.nodes.values():after+=float(n.quantity)
+		check(absf(after-amount)<1e-10,"Closed hydraulic network conserves uncompressed liquid volume")
+		check(is_finite(runtime.mechanical.linear_position(hydraulic.id)) and runtime.mechanical.linear_position(hydraulic.id)>=0.0,"Liquid stiffness integration remains finite")
+		runtime.close()
+	var fuel:=M.component("fuel_tank",Vector3(0,.4,0))
+	var injector:=M.component("fuel_injector",Vector3(.2,.4,0))
+	var chamber:=M.component("combustion_chamber",Vector3(.4,.4,0))
+	issue=runtime.configure(fixture([fuel,injector,chamber],[link(fuel,injector),link(injector,chamber,"fuel_feed")]))
+	check(issue.is_empty(),"Fuel tank / injector / combustion chamber validates: "+issue)
+	if issue.is_empty():
+		var start_mass: float=float(runtime.snapshot().measurements[injector.id].fuel_mass)+float(runtime.snapshot().measurements[fuel.id].fuel_mass)
+		for i in 20:runtime.advance(.01)
+		var reading: Dictionary=runtime.snapshot().measurements
+		var remaining: float=float(reading[injector.id].fuel_mass)+float(reading[fuel.id].fuel_mass)
+		check(remaining<start_mass and float(reading[chamber.id].fuel_mass)>0.0,"Finite liquid fuel inventory feeds vapor")
+		check(absf(start_mass-remaining-float(reading[chamber.id].fuel_mass))<1e-8,"Metering conserves modeled fuel mass")
+		check(runtime.set_input(injector.id,{"fluid_opening":0.0}),"Close fuel injector")
+		var cold_pressure:=float(reading[chamber.id].fluid_pressure)
+		check(runtime.set_input(chamber.id,{"ignite":true}),"Spark command accepted")
+		for i in 20:runtime.advance(.01)
+		var hot: Dictionary=runtime.snapshot().measurements[chamber.id]
+		check(float(hot.fuel_burned)>0.0 and float(hot.fuel_mass)<float(reading[chamber.id].fuel_mass),"Ignition consumes fuel and oxygen")
+		check(float(hot.fluid_pressure)>cold_pressure and float(hot.fluid_temperature)>293.15,"Combustion raises chamber pressure and temperature")
+		runtime.close()
+	# Real rope body integration: taut link accelerates free payload while
+	# identical slack link has no effect. Mounts are explicit fixed joints.
+	var anchor:=P.block("steel",Vector3(0,.4,0),Vector3(.04,.04,.04))
+	var payload:=P.block("steel",Vector3(.22,.4,0),Vector3(.04,.04,.04))
+	var a:=M.component("attachment_hook",Vector3(0,.427,0))
+	var b:=M.component("attachment_hook",Vector3(.22,.427,0))
+	a.parameters.link_length=.1
+	var rope:=fixture([anchor,payload,a,b],[link(anchor,a,"fixed"),link(payload,b,"fixed"),link(a,b,"rope")])
+	issue=runtime.configure(rope)
+	check(issue.is_empty(),"Taut rope with mounted hooks validates: "+issue)
+	if issue.is_empty():
+		for i in 5:runtime.advance(.008)
+		check(P.center(runtime.snapshot().parts[1]).x<.219,"Tension moves a free body toward its anchor")
+		check(float(runtime.snapshot().measurements[a.id].link_force)>0.0,"Taut rope reports force")
+		runtime.close()
+	rope.parts[2].parameters.link_length=.4
+	issue=runtime.configure(rope)
+	check(issue.is_empty(),"Slack rope validates: "+issue)
+	if issue.is_empty():
+		for i in 5:runtime.advance(.008)
+		check(absf(P.center(runtime.snapshot().parts[1]).x-.22)<1e-6,"Slack rope does not pull or push")
+		check(absf(float(runtime.snapshot().measurements[a.id].link_force))<1e-6,"Slack rope reports zero tension")
+		runtime.close()
+	if failures.is_empty():print("PRECISION_FLUID_PASS ",checks)
+	else:print("PRECISION_FLUID_FAIL ",checks," ",failures)
+	quit(0 if failures.is_empty() else 1)
