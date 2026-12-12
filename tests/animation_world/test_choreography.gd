@@ -91,6 +91,11 @@ func run() -> void:
 	var recap_audit:=Choreography.probe(recap,recap_options)
 	check(recap_audit.errors.is_empty() and recap_audit.beats[1].first_instructional_reveals==["shot.resistance_unit"] and recap_audit.beats[1].revealed.has("shot.resistance_unit"),"A persistent narration-linked unit label is credited when first taught even if reused in a later recap")
 	check(not recap_audit.beats[3].revealed.has("shot.resistance_unit") and recap_audit.beats[3].first_instructional_reveals.is_empty(),"The repeated recap of that same unit is not a second new concept")
+	var short_unit:=recap.duplicate(true)
+	short_unit.elements[0].scene.objects[-1].text="R: ohm (Ω)"
+	for beat in short_unit.beats:beat.narration="We measure resistance in ohms."
+	var short_unit_audit:=Choreography.probe(short_unit,recap_options)
+	check(short_unit_audit.errors.is_empty() and short_unit_audit.beats[1].first_instructional_reveals==["shot.resistance_unit"] and short_unit_audit.beats[3].first_instructional_reveals.is_empty(),"A compact unit caption still teaches its narrated three-letter unit exactly once")
 	var flashing:=recap.duplicate(true)
 	flashing.elements[0].scene.objects[-1].erase("tracks")
 	flashing.elements[0].scene.objects[-1].bindings={"alpha":"clampf(sin(tau*t/2),0,1)"}

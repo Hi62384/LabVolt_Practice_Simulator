@@ -106,7 +106,9 @@ static func _assembly(root: String,panel: Dictionary,beats: Array) -> Dictionary
 
 static func _graph(root: String,options: Dictionary) -> Dictionary:
 	if not _known(options,["quantity","argument","range","x_label","y_label"]) or not options.get("quantity") is String or not options.get("argument") is String or not options.get("range") is Array or options.range.size()!=2 or not _number(options.range[0],-5000.,5000.) or not _number(options.range[1],float(options.range[0]),5000.) or float(options.range[1])==float(options.range[0]) or not options.get("x_label") is String or not options.get("y_label") is String:return _fail("graph","Shared graph needs names, finite increasing range and axis labels.")
-	return {"ok":true,"objects":[{"id":root+"_plot","type":"graph","parent":root,"x":35.,"y":15.,"width":770.,"height":320.,"model":{"quantity":options.quantity,"argument":options.argument,"auto_y":true},"x_min":options.range[0],"x_max":options.range[1],"x_label":options.x_label,"y_label":options.y_label,"color":"59e3d0","stroke":4.}],"main":root+"_plot","roles":{},"features":["shared_model_graph","synchronized_cursor"],"operations":[]}
+	# Preserve the outer plot region while giving built-in ticks/axis labels
+	# enough physical pixels in the actual 800×350 educational renderer.
+	return {"ok":true,"objects":[{"id":root+"_plot","type":"graph","parent":root,"x":35.,"y":15.,"width":770./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":options.quantity,"argument":options.argument,"auto_y":true},"x_min":options.range[0],"x_max":options.range[1],"x_label":options.x_label,"y_label":options.y_label,"color":"59e3d0","stroke":4./1.5}],"main":root+"_plot","roles":{},"features":["shared_model_graph","synchronized_cursor"],"operations":[]}
 
 static func _build(root: String,panel: Dictionary,beats: Array,first: int,duration: float) -> Dictionary:
 	var opt: Dictionary=panel.options
@@ -171,8 +173,9 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			for item: Dictionary in made.objects:
 				if item.id!=made.main:continue
 				item.x=0.;item.y=0.
-				item.width=400. if panels[name].tool=="assembly" else 430.
-				item.height=350. if panels[name].tool=="assembly" else 320.
+				var object_scale:=float(item.get("scale",1.))
+				item.width=(400. if panels[name].tool=="assembly" else 430.)/object_scale
+				item.height=(350. if panels[name].tool=="assembly" else 320.)/object_scale
 		var group: Dictionary={"id":root,"type":"group","x":60.,"y":98.,"alpha":0.,"scale":1.,"presentation_group":true}
 		scene.objects.append(group);index[root]=group
 		for item: Dictionary in made.objects:

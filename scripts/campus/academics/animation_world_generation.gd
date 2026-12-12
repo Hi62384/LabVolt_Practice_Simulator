@@ -214,6 +214,7 @@ class RequestCapture extends Node:
 		if not draft.is_empty():retain_candidate(draft,"structurally_valid" if accepted and phase=="structure" else "approved" if accepted else "rejected_"+phase)
 		var issues:=Repair.structured_issues(errors,draft,"scene_"+str(scene_index),phase)
 		validation_history.append({"scene_id":"scene_"+str(scene_index),"candidate_id":last_candidate_id,"request_index":requests.size(),"phase":phase,"ok":accepted,"errors":errors.duplicate(true),"issues":issues,"at_ms":Time.get_ticks_msec()})
+		if outcome.get("rendered_review_budget") is Dictionary:validation_history.back().rendered_review_budget=outcome.rendered_review_budget.duplicate(true)
 		checkpoint("validation",validation_history.back())
 		# A rejected patch is evidence about that attempt, not a structural
 		# failure of the still-selected renderable candidate.

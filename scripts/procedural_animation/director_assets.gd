@@ -10,6 +10,9 @@ const GOLD="ffd285"
 const BLUE="87baff"
 const MUTED="92b7cb"
 const DARK="19374a"
+## Focused art maps 427 logical pixels into 288 pixels in the production
+## 800×350 review frame. A 27px label remains above 18 actual pixels there.
+const MINIMUM_LABEL_FONT:=27
 
 static func rect(id: String,parent: String,x: float,y: float,w: float,h: float,fill: String,color: String=INK,layer: int=2,radius: float=9.) -> Dictionary:
 	return {"id":id,"type":"round_rect","parent":parent,"x":x,"y":y,"width":w,"height":h,"radius":radius,"fill":fill,"color":color,"stroke":1.8,"layer":layer}
@@ -20,7 +23,7 @@ static func oval(id: String,parent: String,x: float,y: float,w: float,h: float,f
 static func line(id: String,parent: String,x1: float,y1: float,x2: float,y2: float,color: String=INK,stroke: float=3.,layer: int=4) -> Dictionary:
 	return {"id":id,"type":"line","parent":parent,"x":x1,"y":y1,"width":x2-x1,"height":y2-y1,"color":color,"stroke":stroke,"layer":layer}
 static func label(id: String,parent: String,text: String,x: float,y: float,size: int=28,color: String=INK) -> Dictionary:
-	return {"id":id,"type":"text","parent":parent,"text":text,"x":x,"y":y,"font":size,"width":780.,"color":color,"layer":24,"label_orientation":"screen"}
+	return {"id":id,"type":"text","parent":parent,"text":text,"x":x,"y":y,"font":maxi(MINIMUM_LABEL_FONT,size),"width":780.,"color":color,"layer":24,"label_orientation":"screen"}
 static func value(id: String,parent: String,x: float,y: float,expression: String,unit: String="",size: int=35,color: String=CYAN,precision: int=2) -> Dictionary:
 	return {"id":id,"type":"value","parent":parent,"x":x,"y":y,"font":size,"width":220.,"color":color,"unit":unit,"precision":precision,"bindings":{"value":expression},"layer":25,"label_orientation":"screen"}
 static func group(id: String,parent: String,x: float=0.,y: float=0.) -> Dictionary:
@@ -201,8 +204,8 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 		objects.append(value(root+"_energy_result",energy_group,558,234,voltage,"V",40,CYAN))
 	else:
 		objects.append(label(root+"_energy_relation",energy_group,"V = E / Q",559,169,33,CYAN))
-		objects.append(label(root+"_energy_units",energy_group,"1 volt = 1 joule / coulomb",551,224,20,INK))
-		objects.append(label(root+"_energy_caption",energy_group,"Energy is transferred",551,259,20,GOLD))
+		objects.append(label(root+"_energy_units",energy_group,"1 V = 1 J / C",551,224,27,INK))
+		objects.append(label(root+"_energy_caption",energy_group,"Energy transferred",551,265,27,GOLD))
 	# Short emitted paths come from the load, so energy transfer is a
 	# visible process rather than only a fraction card or another pulse.
 	var heat_group:=root+"_heat";objects.append(group(heat_group,energy_group))
@@ -218,17 +221,17 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 	var current: String=str(opt.get("current",""))
 	if current.is_empty() and opt.has("resistance") and opt.has("voltage"):
 		current=root+"_current_model";definitions[current]={"expression":voltage+"/("+str(opt.resistance)+")","unit":"A"}
-	objects.append(label(root+"_state_title",state_group,"Current and resistance",550,111,23,INK))
+	objects.append(label(root+"_state_title",state_group,"Relative change" if qualitative else "Electrical values",550,111,27,INK))
 	if not qualitative and not current.is_empty():
 		objects.append(label(root+"_current_label",state_group,"Current",551,153,23,CYAN))
 		objects.append(value(root+"_current_value",state_group,551,196,current,"A",35,CYAN))
 	else:
-		objects.append(label(root+"_current_label",state_group,"Relative charge flow" if qualitative else "Current: charge flow",550,157,23,CYAN))
+		objects.append(label(root+"_current_label",state_group,"Charge flow",550,157,27,CYAN))
 	if not qualitative and opt.has("resistance"):
 		objects.append(value(root+"_resistance_value",state_group,551,253,str(opt.resistance),"Ω",30,GOLD))
 	else:
-		objects.append(label(root+"_resistance_label",state_group,"Relative resistance" if qualitative else "Resistance opposes flow",550,224,21,GOLD))
-		objects.append(label(root+"_resistance_note",state_group,"At the same voltage",550,274 if qualitative else 258,21,MUTED))
+		objects.append(label(root+"_resistance_label",state_group,"Resistance",550,224,27,GOLD))
+		objects.append(label(root+"_resistance_note",state_group,"Same voltage",550,277 if qualitative else 265,27,MUTED))
 	var relative_flow: String=root+"_flow_relative" if qualitative else ""
 	var relative_resistance: String=root+"_r_relative" if qualitative else ""
 	if qualitative:
@@ -239,10 +242,10 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 			objects.append(rect(str(row[0]),state_group,550,float(row[1]),246,10,row[2],row[2],12,4.))
 	var units_group:=root+"_units";objects.append(group(units_group,root));objects[-1].alpha=0.
 	objects.append(rect(root+"_units_card",units_group,538,78,274,207,"243e53",MUTED,10,12.))
-	objects.append(label(root+"_units_title",units_group,"Electrical quantities",551,111,23,INK))
-	objects.append(label(root+"_voltage_unit",units_group,"Voltage → volt (V)",551,159,23,GOLD));objects[-1].alpha=0.
-	objects.append(label(root+"_current_unit",units_group,"Current → ampere (A)",551,203,23,CYAN));objects[-1].alpha=0.
-	objects.append(label(root+"_resistance_unit",units_group,"Resistance → ohm (Ω)",551,247,23,INK));objects[-1].alpha=0.
+	objects.append(label(root+"_units_title",units_group,"Quantity → unit",551,111,27,INK))
+	objects.append(label(root+"_voltage_unit",units_group,"V: volt (V)",551,159,27,GOLD));objects[-1].alpha=0.
+	objects.append(label(root+"_current_unit",units_group,"I: ampere (A)",551,203,27,CYAN));objects[-1].alpha=0.
+	objects.append(label(root+"_resistance_unit",units_group,"R: ohm (Ω)",551,247,27,INK));objects[-1].alpha=0.
 	var operations: Array=["demonstrate_flow","transfer_energy"]
 	if not generated_parameters.is_empty():operations.append("increase_resistance")
 	if not qualitative:operations.append_array(["measure_between","reverse_probes"])
@@ -506,7 +509,7 @@ static func ac_circuit(root: String,opt: Dictionary,at: float) -> Dictionary:
 	var circuit:=root+"_circuit";var plot_group:=root+"_waveform";var source:=root+"_source";var load:=root+"_load"
 	var objects: Array=[label(root+"_title",root,title,42,43,32),group(circuit,root),group(plot_group,root)]
 	objects[1].presentation_group=true
-	objects.append({"id":source,"type":"component","symbol":"ac_source","parent":circuit,"x":98.,"y":178.,"width":122.,"height":64.,"rotation":90.,"pivot":[61.,32.],"color":GOLD,"stroke":4.,"layer":8,"bindings":{"polarity":voltage+"/"+str(peak),"alpha":mode_name}})
+	objects.append({"id":source,"type":"component","symbol":"ac_source","parent":circuit,"x":98.,"y":178.,"width":122.,"height":64.,"rotation":90.,"pivot":[61.,32.],"color":GOLD,"font":MINIMUM_LABEL_FONT,"stroke":4.,"layer":8,"bindings":{"polarity":voltage+"/"+str(peak),"alpha":mode_name}})
 	var dc_source: Dictionary=objects[-1].duplicate(true);dc_source.id=root+"_dc_source";dc_source.symbol="battery";dc_source.bindings={"polarity":"1","alpha":"1-"+mode_name};objects.append(dc_source)
 	objects.append({"id":load,"type":"component","symbol":"resistor","parent":circuit,"x":300.,"y":178.,"width":122.,"height":64.,"rotation":90.,"pivot":[61.,32.],"color":INK,"stroke":4.,"layer":8,"alpha":0.})
 	objects.append(rect(root+"_resistor_body",circuit,278,146,44,64,"ae9170",INK,8,12.))
@@ -537,6 +540,6 @@ static func ac_circuit(root: String,opt: Dictionary,at: float) -> Dictionary:
 	var arrow: Dictionary=line(root+"_direction",circuit,170,102,225,102,GOLD,3.,6);arrow.type="arrow";arrow.bindings={"width":"55*("+voltage+")/"+str(peak)}
 	objects.append(arrow)
 	objects.append(label(root+"_direction_label",circuit,"Conventional current",142,82,22,GOLD))
-	objects.append({"id":root+"_graph","type":"graph","parent":plot_group,"x":390.,"y":68.,"width":430.,"height":280.,"model":{"quantity":current,"argument":phase,"auto_y":true},"x_min":0.,"x_max":period,"x_label":"Display cycle (s)","y_label":"Relative current" if qualitative else "Current (A)","color":CYAN,"stroke":4.})
-	objects.append(label(root+"_note",root,"Normalized signals • no physical values assumed" if qualitative else "Illustrative display cycle • purely resistive circuit",43,389,20,MUTED))
+	objects.append({"id":root+"_graph","type":"graph","parent":plot_group,"x":390.,"y":50.,"width":430./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":current,"argument":phase,"auto_y":true},"x_min":0.,"x_max":period,"x_label":"Cycle (s)","y_label":"Relative current" if qualitative else "Current (A)","color":CYAN,"stroke":4./1.5})
+	objects.append(label(root+"_note",root,"Normalized signals • not measurements" if qualitative else "Illustrative cycle • resistive load",43,389,27,MUTED))
 	return {"ok":true,"objects":objects,"main":source,"roles":{"waveform":plot_group,"circuit":circuit,"source":source,"dc_source":root+"_dc_source","ac_source":source,"dc_flow":dc_flow,"ac_flow":ac_flow,"load":root+"_resistor_body","flow":flow_group},"features":["connected_ac_circuit" if mode=="ac" else "connected_dc_circuit","alternating_terminal_polarity" if mode=="ac" else "fixed_terminal_polarity","oscillating_electrons" if mode=="ac" else "directed_electrons","shared_voltage_current","synchronized_graph_cursor","staged_waveform","current_direction"],"operations":["show_waveform","demonstrate_flow","set_mode"],"mode_name":mode_name,"derived":definitions,"topology":{"closed":true,"components":[source,load],"connections":wires},"qualitative":qualitative,"cues":{"source":[source,root+"_dc_source",root+"_source_label",root+"_dc_source_label"],"polarity":[source,root+"_dc_source"],"voltage":[source,root+"_voltage"],"load":[root+"_resistor_body"],"resistor":[root+"_resistor_body"],"resistance":[root+"_resistor_body"],"electron":[flow,root+"_dc_electrons"],"flow":[flow,root+"_dc_electrons"],"direction":[root+"_direction"],"current":[root+"_direction",root+"_current"],"waveform":[root+"_graph"],"wave":[root+"_graph"],"graph":[root+"_graph"]}}

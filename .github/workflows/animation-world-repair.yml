@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/animation-world-visual-director-20261211, dev/animation-world-resilient-authoring-20261210, dev/animation-annotation-contract-20261209, dev/animation-particle-contract-20261209, dev/intelligent-semantic-animation-20261209, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/animator-engine-reliability-20261212, dev/animation-world-visual-director-20261211, dev/animation-world-resilient-authoring-20261210, dev/animation-annotation-contract-20261209, dev/animation-particle-contract-20261209, dev/intelligent-semantic-animation-20261209, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -42,7 +42,7 @@ jobs:
           cp -a scripts/procedural_animation "$PROJECT/scripts/"
           cp scripts/math_ui/expression_view.gd "$PROJECT/scripts/math_ui/"
           cp scripts/mth147/parser.gd "$PROJECT/scripts/mth147/"
-          cp tests/procedural_animation/test_semantic_plan.gd tests/procedural_animation/test_visual_director.gd tests/procedural_animation/recorded_live_semantic_plans.json "$PROJECT/tests/procedural_animation/"
+          cp tests/procedural_animation/*.gd tests/procedural_animation/*.json "$PROJECT/tests/procedural_animation/"
           printf '%s\n' 'config_version=5' '[application]' 'config/name="LabVolt semantic compiler verification"' '[rendering]' 'renderer/rendering_method="gl_compatibility"' > "$PROJECT/project.godot"
           curl -fL --retry 2 -o "$RUNNER_TEMP/semantic-godot.zip" https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/Godot_v4.5.1-stable_linux.x86_64.zip
           unzip -q "$RUNNER_TEMP/semantic-godot.zip" -d "$RUNNER_TEMP/semantic-godot"
@@ -54,7 +54,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          for file in director_assets visual_director semantic_authoring_contract semantic_recovery semantic_assets semantic_spatial semantic_mechanical semantic_spatial_layout semantic_layout semantic_plan; do
+          for file in director_assets visual_director semantic_authoring_contract semantic_repair semantic_recipe_lifting semantic_blueprints semantic_model_names semantic_flux_states semantic_pacing semantic_recovery semantic_assets semantic_spatial semantic_mechanical semantic_spatial_layout semantic_layout semantic_plan; do
             "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --check-only --script "res://scripts/procedural_animation/$file.gd" 2>&1 | tee "$RUNNER_TEMP/semantic-logs/check-$file.log"
             if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/check-$file.log"; then exit 1; fi
           done
@@ -72,6 +72,15 @@ jobs:
           "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --script res://tests/procedural_animation/test_semantic_plan.gd 2>&1 | tee "$RUNNER_TEMP/semantic-logs/headless.log"
           grep -q 'SEMANTIC_PLAN PASS' "$RUNNER_TEMP/semantic-logs/headless.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/headless.log"; then exit 1; fi
+      - name: Engine pacing, authoring repairs and original provider regressions
+        shell: bash
+        run: |
+          set -euo pipefail
+          for case in semantic_pacing authoring_reliability director_assets director_reliability illustrative_flow director_shared_view recorded_director_replay; do
+            "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --script "res://tests/procedural_animation/test_$case.gd" 2>&1 | tee "$RUNNER_TEMP/semantic-logs/$case.log"
+            grep -q 'PASS' "$RUNNER_TEMP/semantic-logs/$case.log"
+            if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/$case.log"; then exit 1; fi
+          done
       - name: Native semantic scenes and artifacts
         shell: bash
         run: |
@@ -123,7 +132,10 @@ jobs:
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_semantic_plan.gd
           "$GODOT" --headless --path . --script res://tests/animation_world/test_semantic_generation.gd
+          XDG_DATA_HOME="$RUNNER_TEMP/animation-recorded-director-profile" LABVOLT_ANIMATION_TEST_OUTPUT="$RUNNER_TEMP/animation-logs/recorded-director-generation" "$GODOT" --headless --path . --script res://tests/animation_world/test_recorded_director_generation.gd
           "$GODOT" --headless --path . --script res://tests/animation_world/test_choreography.gd
+          "$GODOT" --headless --path . --script res://tests/animation_world/test_paced_speech.gd
+          LABVOLT_REPLAY_CHOREOGRAPHY=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/animation-logs/recorded-director" "$GODOT" --headless --path . --script res://tests/procedural_animation/test_recorded_director_replay.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_models.gd
           XDG_DATA_HOME="$RUNNER_TEMP/animation-live-reliability-profile" "$GODOT" --headless --path . --script res://tests/animation_world/test_live_reliability.gd
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_engine_correctness.gd
@@ -165,6 +177,8 @@ jobs:
       - name: Original recorded failures and native diagnostic frame evidence
         run: |
           xvfb-run -a -s "-screen 0 1600x1000x24" python tests/procedural_animation/run_native_checks.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/evidence" --cases test_rendering_diagnostics test_recorded_rendering test_shared_state_native test_semantic_composition test_presentation_evidence test_presentation_layout test_latest_recorded_rendering
+          LABVOLT_REPLAY_CHOREOGRAPHY=1 xvfb-run -a -s "-screen 0 1600x1000x24" python tests/procedural_animation/run_native_checks.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/director-native" --cases test_director_shared_view test_recorded_director_replay
+          XDG_DATA_HOME="$RUNNER_TEMP/animation-recorded-director-native-profile" LABVOLT_ANIMATION_TEST_OUTPUT="$RUNNER_TEMP/animation-logs/recorded-director-native-generation" xvfb-run -a -s "-screen 0 1600x1000x24" "$GODOT" --path . --rendering-method gl_compatibility --script res://tests/animation_world/test_recorded_director_generation.gd
           "$GODOT" --headless --path . --script res://tests/campus/ai/test_speech_transcript.gd
       - name: Full ZIP safety and fresh-instance 2D and 3D replay
         run: |

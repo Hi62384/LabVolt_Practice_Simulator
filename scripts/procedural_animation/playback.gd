@@ -877,10 +877,11 @@ func visual_bounds(item: Dictionary) -> Rect2:
 			bounds=bounds.merge((head.get("bounds",Rect2()) as Rect2).grow(outline))
 	if kind=="component" and item.get("symbol","") in ["ac_source","battery"] and (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):
 		var font: Font=ThemeDB.fallback_font
-		var glyph_width:=maxf(font.get_string_size("+",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x,font.get_string_size("−",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x)
+		var glyph_size:=clampi(roundi(property(item,"font",24.)),18,48)
+		var glyph_width:=maxf(font.get_string_size("+",HORIZONTAL_ALIGNMENT_LEFT,-1.,glyph_size).x,font.get_string_size("−",HORIZONTAL_ALIGNMENT_LEFT,-1.,glyph_size).x)
 		# Polarity glyphs remain upright while terminals rotate. A local square
 		# enclosing their circumcircle conservatively covers every world angle.
-		var side:=Vector2(glyph_width,font.get_height(24)).length()+6.
+		var side:=Vector2(glyph_width,font.get_height(glyph_size)).length()+6.
 		for x in [-16.,property(item,"width")+16.]:bounds=bounds.merge(Rect2(Vector2(x,property(item,"height")*.5)-Vector2.ONE*side*.5,Vector2.ONE*side))
 	return bounds
 

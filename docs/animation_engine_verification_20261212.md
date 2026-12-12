@@ -3,7 +3,8 @@
 Development branch: `dev/animator-engine-reliability-20261212`, based on
 `3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68` (`windows-launcher`). The first
 published and independently fetched checkpoint is
-`45232a0ed533cfe45c6d834cc77fcf36415bbd89`.
+`45232a0ed533cfe45c6d834cc77fcf36415bbd89`. The verified native-engine checkpoint is
+`002cc8af0c2b4f201b0f6997f640d65672a23a50`.
 
 ## Result
 
@@ -48,11 +49,11 @@ The two resistance utterances last 46.65 seconds, and the playable copper exampl
 lasts 42.3 seconds. No later successful retry substitutes for a failed primary.
 The corpus contains no cue longer than 17 words after compilation.
 
-Local compilation and checks took **149.46–366.76 ms per source**, with a
-**274.80 ms median**, in the final diagnostic run. The complete native test took
-29.68 seconds, including writing all frames. These timings exclude AI inference
+Local compilation and checks took **145.68–364.24 ms per source**, with a
+**264.66 ms median**, in the final diagnostic run. The complete native test took
+29.53 seconds, including writing all frames. These timings exclude AI inference
 and speech generation. Source JSON ranged from 1,300 to 3,627 bytes; the engine
-expanded it into 31–77 objects and 7,642–15,729 bytes of renderer instructions.
+expanded it into 31–77 objects and 7,730–15,729 bytes of renderer instructions.
 
 Machine-readable results are in
 [native-replay-summary.json](verification/animator-engine-20261212/native-replay-summary.json).
@@ -86,6 +87,50 @@ The exact original inputs remain in
 - Temporal validation rejects long unchanged explanations and repeated particle
   fields. It credits the first persistent teaching reveal once and rejects
   repeated blinking as progress. The next cue cannot disguise a static prior cue.
+- Typography is checked through the actual 800 × 350 workbench renderer and its
+  compressed reviewer image. Reusable labels, polarity signs and graph axes retain
+  readable physical sizes after scaling; short labels and reflowed cards preserve
+  the available space without relaxing the layout thresholds.
+- Review packets use reversible tables for repeated engine geometry, exact cue
+  narration, semantic identities and complete frame evidence. This avoids paying
+  to repeat identical fields while preserving every value and diagnostic. The
+  existing 22,000 encoded-character and 262,144 image-byte caps are unchanged.
+  When a captured director scene still cannot fit, it remains a complete,
+  unapproved preview with an explicit review-budget diagnostic; the engine does
+  not silently replace available image review with source-only approval.
+
+## Full workbench and review transport
+
+The production generation path was also exercised in exact-script segment mode
+with all ten first responses. The synthetic provider supplies only the original
+composition, then deliberately rejects independent approval. Every case uses
+one composition request, one local compile attempt, and one review request,
+without a patch or replacement composition. Every original word survives in the
+complete playable preview, and the deliberate rejection grants no approval.
+
+The final headless suite passed **162 checks**. Its native counterpart passed
+**218 checks** across **80 production frames**, including actual JPEG delivery
+for every case. Review packets
+decode back to the exact candidate and slide, and the complete frame evidence
+matches its SHA-256 in the canonical JSON transport representation. A retained
+fixture with real readability failures checks that compression also preserves
+diagnostics when findings are present. Native frames have no layout errors, and
+nonfinal endpoint captures remain inside their own narration windows.
+
+Native review prompts span **17,878–21,955 encoded characters**, within the
+unchanged **22,000** cap. JPEGs span **193,187–224,786 bytes**, within the unchanged
+**262,144** cap. These are measured packet sizes from recorded-source replay,
+not live-model token invoices. The separate overflow regression checks that an
+oversized rendered review keeps its complete unapproved preview, makes no
+substitute text-review request, and saves the budget diagnosis in the flushed
+recovery journal.
+
+The largest passing packet has 45 encoded characters of headroom. Larger
+complete plans can still exceed the bounded review context; this is an explicit
+unapproved-preview outcome, not a guarantee that every future plan fits.
+
+The full-workbench summary is in
+[workbench-replay-summary.json](verification/animator-engine-20261212/workbench-replay-summary.json).
 
 ## Verification completed locally
 
@@ -98,18 +143,22 @@ All listed engine tests used Godot 4.5.1 Mono.
 | Visual director mechanism regression | 201 checks passed |
 | Authoring reliability | 83 checks passed |
 | Semantic pacing | 58 checks passed |
-| Choreography | 23 checks passed |
+| Choreography | 24 checks passed |
 | Extended cue tracks and staging edge cases | 95 checks passed |
 | Continuous illustrative flow and shared relative indicators | 59 checks passed |
 | Director assets | 77 checks passed |
 | Shared mechanism/graph, attachment, contact and node-budget tests | 100 checks passed |
-| Native shared mechanism/graph fixture | 3 captured and inspected frames |
+| Native shared mechanism/graph fixture | 111 checks passed; 3 captured and inspected frames |
+| Actual 800 × 350 workbench captures of current, voltage, AC and a generic mechanism/graph | 32 frames; zero layout findings; inspected compressed JPEGs |
 | Paced speech batching | 15 checks passed |
 | Presentation speech contract | 70 checks passed |
 | Existing workbench transport/generation/playback/UI/reliability and semantic suites | 1,113 checks passed across 10 suites |
+| First-response production generation, headless / native | 162 / 218 checks passed; all ten cases; exact transport round trips |
+| Final semantic generation / semantic validation / segment plan after review changes | 85 / 85 checks passed; segment plan passed |
 | Models / engine correctness / construction / line-label layout / composition | 126 / 293 / 96 / 71 / 124 checks passed |
 | Reference packages / presentation evidence / presentation layout | 182 / 32 / 19 checks passed |
 | Shared lecture, slide, speech-caller and speech-continuity suites | All five suites passed |
+| Animation document transport through a real loopback HTTP provider fixture | Passed |
 | Full C# build | 0 errors; 5 existing warnings |
 | Main menu Singleplayer and Host Game, isolated profile and real local relay | Passed |
 | Whitespace validation | `git diff --check` passed |

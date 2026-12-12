@@ -169,8 +169,10 @@ static func _first_instructional_reveal(id: String,event: Dictionary,initial: Di
 	# A label first introduced for a narrated concept remains a new teaching
 	# event when it is legitimately revisited in a later recap. Short pulses,
 	# initially visible captions and subsequent appearances receive no credit.
-	var ignored: Array=["this","that","with","from","into","then","have","will","your","their","what","when","where","which","same","unit","units"]
-	for token: RegExMatch in RegEx.create_from_string("[a-z]{4,}").search_all(str(event.first_label).to_lower()):
+	var ignored: Array=["the","and","for","are","was","has","its","our","not","but","can","you","one","two","per","this","that","with","from","into","then","have","will","your","their","what","when","where","which","same","unit","units"]
+	# Short technical words such as ohm, amp, ion and gas still identify a
+	# narrated concept when typography uses a compact label like "R: ohm".
+	for token: RegExMatch in RegEx.create_from_string("[a-z]{3,}").search_all(str(event.first_label).to_lower()):
 		var word:=token.get_string()
 		if word in ignored:continue
 		if RegEx.create_from_string("\\b"+word+"(?:s|es)?\\b").search(narration.to_lower())!=null:return true

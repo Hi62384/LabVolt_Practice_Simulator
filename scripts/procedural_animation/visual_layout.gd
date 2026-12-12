@@ -204,7 +204,7 @@ static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Di
 			continue
 		units[_root_id(id,player.objects)]=true
 		if item.type=="component" and item.get("symbol","") in ["ac_source","battery"] and (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):
-			var entries:=Annotations.polarity(Vector2(player.property(item,"width"),player.property(item,"height")),player.property(item,"polarity"),transform,font)
+			var entries:=Annotations.polarity(Vector2(player.property(item,"width"),player.property(item,"height")),player.property(item,"polarity"),transform,font,roundi(player.property(item,"font",24.)))
 			for index in entries.size():
 				var entry: Dictionary=entries[index]
 				var generated:=_label(id+"::polarity::"+str(index),id,entry.rect,entry.transform,float(entry.font)*(entry.transform as Transform2D).x.length(),"terminal_polarity",str(entry.text))

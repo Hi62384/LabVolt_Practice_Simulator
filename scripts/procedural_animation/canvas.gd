@@ -495,7 +495,7 @@ func _draw_label(caption: String,baseline: Vector2,font_size: int,ink: Color,ite
 
 func _draw_polarity(item: Dictionary,dims: Vector2,alpha: float) -> void:
 	var style: Dictionary={"label_background":"0b2030","label_padding":3.,"outline_width":1.,"outline_color":"0b2030"}
-	for entry: Dictionary in AnnotationGeometry.polarity(dims,player.property(item,"polarity"),object_transform,font):
+	for entry: Dictionary in AnnotationGeometry.polarity(dims,player.property(item,"polarity"),object_transform,font,roundi(player.property(item,"font",24.))):
 		surface.draw_set_transform_matrix(entry.transform)
 		var ink:=Color(str(entry.color));ink.a*=alpha
 		_draw_label(str(entry.text),entry.baseline,int(entry.font),ink,style,alpha)

@@ -166,7 +166,7 @@ func run() -> void:
 	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Shared view loads in production playback")
 	var native: Dictionary=player.objects.d1_native
 	var plot: Dictionary=player.objects.d2_plot
-	check(player.property(native,"width")>=390. and player.property(plot,"width")>=420.,"Mechanism and graph receive real side-by-side viewports")
+	check(player.property(native,"width")>=390. and player.property(plot,"width")*player.property(plot,"scale")>=420.,"Mechanism and graph receive real side-by-side viewports")
 	for at in [.35,1.4,2.7,3.9,4.8,5.8,7.9]:
 		player.seek(float(at))
 		var angle:=expected_angle(float(at));var expected_height:=1.6*sin(deg_to_rad(angle))
@@ -179,13 +179,13 @@ func run() -> void:
 		check(player.graph_cursor(plot).is_equal_approx(Vector2(angle,expected_height)),"Graph cursor and native marker use the same model at "+str(at))
 		var native_pose: Transform2D=player.object_pose(native).transform
 		var graph_pose: Transform2D=player.object_pose(plot).transform
-		check(is_equal_approx(native_pose.x.length(),1.) and is_equal_approx(graph_pose.x.length(),1.),"Paired view preserves full-size typography and geometry")
+		check(is_equal_approx(native_pose.x.length(),1.) and graph_pose.x.length()>=1.5,"Paired view preserves geometry and readable graph typography")
 		var native_rect:=native_pose*Rect2(0.,0.,player.property(native,"width"),player.property(native,"height"))
 		var plot_rect:=graph_pose*Rect2(0.,0.,player.property(plot,"width"),player.property(plot,"height"))
 		check(not native_rect.intersects(plot_rect),"Mechanism viewport and graph do not overlap")
 		var layout:=InkLayout.sample(player,Transform2D.IDENTITY,Rect2(0.,76.,960.,427.))
 		var graph_labels: Array=layout.labels.filter(func(item):return item.owner=="d2_plot")
-		check(not graph_labels.is_empty() and graph_labels.all(func(item):return float(item.font_pixels)>=18.),"Graph axes remain readable after all presentation transforms")
+		check(not graph_labels.is_empty() and graph_labels.all(func(item):return float(item.font_pixels)>=27.),"Graph axes retain enough pixels for the actual scaled production view")
 		var projected:=SpatialLayout.projected(player,"d1_native")
 		var bounds:=Rect2()
 		for region in projected.get("nodes",{}).values():
