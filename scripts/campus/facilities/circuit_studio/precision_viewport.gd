@@ -657,7 +657,7 @@ func _update_ghost_art() -> void:
 func _add_actuator_terminals(node: Node3D,part: Dictionary) -> void:
 	var dimensions:=P.dimensions(part)
 	var radius:=minf(dimensions.x,minf(dimensions.y,dimensions.z))*.025
-	for terminal in Electrical.terminals(part,_definitions()):
+	for terminal in Electrical.visible_terminals(part,blueprint,_definitions()):
 		var at: Vector3=terminal.position
 		var pad:=ElectricalArt.sphere(node,radius*1.45,Color("d5bb85"),at)
 		pad.name="Terminal_"+str(terminal.id)
@@ -1192,12 +1192,12 @@ func _gui_input(event: InputEvent) -> void:
 							var candidate:=blueprint.duplicate(true)
 							var part:=ghost.duplicate(true)
 							part.id=P.new_id()
-							if part.type=="physical_input":
+							if part.type in ["physical_input","attachment_hook"]:
 								var ray:=_ray(event.position)
 								var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
 								if not hit.is_empty():
 									var parent: Dictionary=_part(hit.id)
-									var joint_kind: String="rotor" if parent.type in ["shaft","rotor","hinge","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear"] else "fixed"
+									var joint_kind: String="rotor" if parent.type in ["shaft","rotor","hinge","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear"] else "fixed"
 									if not candidate.has("joints"):candidate.joints=[]
 									candidate.joints.append({"a":hit.id,"b":part.id,"kind":joint_kind})
 							candidate.parts.append(part)
@@ -1400,7 +1400,7 @@ func _terminal_at(at: Vector2) -> Dictionary:
 	var result: Dictionary={}
 	var closest:=13.0
 	for part in _display_parts():
-		for terminal in Electrical.terminals(part,_definitions()):
+		for terminal in Electrical.visible_terminals(part,blueprint,_definitions()):
 			var world: Vector3=P.pose(part)*terminal.position
 			if camera.is_position_behind(world):continue
 			var screen:=camera.unproject_position(world)
@@ -1433,7 +1433,7 @@ func _draw_wire_overlay() -> void:
 	if workspace!="wire" and tool!="wire" and not (workspace=="simulate" and probe_mode):return
 	var font:=get_theme_default_font()
 	for part in _display_parts():
-		for terminal in Electrical.terminals(part,_definitions()):
+		for terminal in Electrical.visible_terminals(part,blueprint,_definitions()):
 			var world: Vector3=P.pose(part)*terminal.position
 			if camera.is_position_behind(world):continue
 			var at:=camera.unproject_position(world)

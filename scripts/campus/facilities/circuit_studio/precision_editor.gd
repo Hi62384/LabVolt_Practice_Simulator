@@ -453,7 +453,7 @@ func _category_art(id: String) -> String:
 		"glass & ceramics":return '<path d="M3 5L15 2V19L3 22Z" fill="#70c2df" fill-opacity=".65" stroke="#b2e8f8"/><path d="M9 6L5 12M12 9L5 18" stroke="#e1f7fb"/><path d="M15 8H22L21 20H15Z" fill="#ede2c7" stroke="#aeb5a8"/>'
 		"composites":return '<rect x="2" y="2" width="20" height="20" rx="2" fill="#344a59"/><path d="M3 5H9V11H3ZM9 11H15V17H9ZM15 5H21V11H15ZM3 17H9V21H3ZM15 17H21V21H15Z" fill="#8da4ae"/><path d="M9 5H15V11H9ZM3 11H9V17H3ZM15 11H21V17H15Z" fill="#526b7d"/>'
 		"magnetic materials":return '<path d="M3 3H9V13A3 3 0 0 0 15 13V3H21V13A9 9 0 0 1 3 13Z" fill="#c65d67" stroke="#ee9794"/><path d="M3 3H9V8H3ZM15 3H21V8H15Z" fill="#8cb3e1"/>'
-		"flexible drives","pulley","sprocket":return '<circle cx="7" cy="12" r="4" stroke="#f5dfb5" stroke-width="2" fill="none"/><circle cx="17" cy="12" r="4" stroke="#f5dfb5" stroke-width="2" fill="none"/><path d="M7 8H17M7 16H17" stroke="#dfbb85" stroke-width="1.6"/>'
+		"flexible drives","pulley","sprocket","attachment_hook":return '<circle cx="7" cy="12" r="4" stroke="#f5dfb5" stroke-width="2" fill="none"/><circle cx="17" cy="12" r="4" stroke="#f5dfb5" stroke-width="2" fill="none"/><path d="M7 8H17M7 16H17" stroke="#dfbb85" stroke-width="1.6"/>'
 		"manual controls","physical_input":return '<path d="M7 13V5A1.5 1.5 0 0 1 10 5V11V3A1.5 1.5 0 0 1 13 3V10V4A1.5 1.5 0 0 1 16 4V11V7A1.5 1.5 0 0 1 19 7V16Q19 22 13 22Q8 22 5 17L2 13Q2 10 5 11L7 13Z" fill="#dfbb85" stroke="#f5dfb5" stroke-width="1.2" stroke-linejoin="round"/>'
 		"hinges & shafts":return '<path d="M2 15L14 3L21 10L9 22Z" fill="#94a9b8" stroke="#dbe7eb"/><path d="M5 12L12 19M10 7L17 14" stroke="#526779" stroke-width="3"/><circle cx="6" cy="18" r="2" fill="#e4bb6b"/><circle cx="17" cy="7" r="2" fill="#e4bb6b"/>'
 		"spur gears","helical gears","bevel gears","face gears","internal gears","worm drives","rack & pinion":
@@ -593,7 +593,7 @@ func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	if icon_cache.has(key):return icon_cache[key]
 	var body:=""
 	if kind=="physical_input":body=_category_art("physical_input")
-	elif kind in Mechanics.WHEELS:body=_category_art(kind)
+	elif kind in Mechanics.WHEELS or kind=="attachment_hook":body=_category_art(kind)
 	elif kind=="block":body='<path d="M3 8L13 3L23 8V20L13 24L3 20Z" fill="#'+color+'"/><path d="M3 8L13 13L23 8M13 13V24" fill="none" stroke="#edf5f5" opacity=".55"/>'
 	elif kind in ["R","D","LED","C","polar_cap","L","variable_resistor","variable_cap","variable_inductor"]:
 		body='<path d="M1 13H7M19 13H25" stroke="#c9d4da" stroke-width="2"/><rect x="6" y="8" width="14" height="10" rx="3" fill="#c6a878"/>'

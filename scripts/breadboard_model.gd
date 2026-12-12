@@ -116,7 +116,7 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 	# Precision terminal graphs are constructed only after invention-authority
 	# validation. A bench upload cannot opt into that internal adapter or inject
 	# unvalidated electromechanical companion sources.
-	for private_field in ["precision_network","precision_components","precision_feedback"]:
+	for private_field in ["precision_network","precision_components","precision_feedback","precision_hook_resistors"]:
 		if board.has(private_field):return "Precision networks require the invention authority"
 	if int(board.get("rows",0)) not in [10,20,30,40,50,60]:return "Board size must be between 10 and 60 rows."
 	if not board.get("expanded",false) is bool:return "Invalid board expansion"

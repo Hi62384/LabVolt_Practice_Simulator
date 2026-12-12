@@ -96,6 +96,7 @@ static func entry(part: Dictionary,definitions: Dictionary={}) -> Dictionary:
 	if kind=="electrical":
 		var id:=str(part.get("parameters",{}).get("catalog_id",""))
 		return Custom.catalog_entry(definitions.get(id)) if id.begins_with("ic:") else Catalog.simulation_entry(id)
+	if kind=="attachment_hook":return {"name":"Attachment hook","kind":"material_hook","pins":["Hook"],"rating":"Conducts through its mounted material"}
 	if kind in ACTUATORS:
 		var pins: Array=["+","−"]
 		if kind=="servo":pins=["VCC","GND","SIGNAL"]
@@ -220,7 +221,8 @@ static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
 	var physical: bool=kind=="module" and preload("res://scripts/package_editor/package_geometry.gd").explicit_pins(package)
 	for i in names.size():
 		var position: Vector3
-		if physical:
+		if kind=="material_hook":position=Vector3(0,size.y*.5,0)
+		elif physical:
 			var pin: Vector2i=preload("res://scripts/package_editor/package_geometry.gd").position(package.pins[i])
 			position=Vector3((float(pin.x+.5)/maxf(1,float(package.footprint.width))-.5)*size.x,size.y*.25,(float(pin.y+.5)/maxf(1,float(package.footprint.height))-.5)*size.z)
 		elif names.size()==2:
@@ -235,6 +237,53 @@ static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
 			position=Vector3((float(index+.5)/maxf(count,1)-.5)*size.x,size.y*-.1,size.z*(-.5 if side==0 else .5))
 		out.append({"id":"p%d"%i,"label":str(names[i]),"position":position,"index":i})
 	return out
+
+## Preserve existing wired bulk terminals, without offering new bulk pins.
+static func visible_terminals(part: Dictionary,design: Dictionary,definitions: Dictionary={}) -> Array:
+	var pins:=terminals(part,definitions)
+	if part.type!="structural_block":return pins
+	var used: Dictionary={}
+	for wire in design.get("wires",[]):
+		for endpoint in [wire.a,wire.b]:
+			if endpoint.part==part.id:used[endpoint.pin]=true
+	return pins.filter(func(t):return used.has(t.id))
+
+## Approximate conduction through a homogeneous structural block. Two
+## contacts use a direct distance-based resistance; three or more use a
+## shared lumped body node. Hooks on different objects are not shorted.
+static func hook_resistors(design: Dictionary) -> Array:
+	var lookup: Dictionary={}
+	var mounts: Dictionary={}
+	var used:=wired_ids(design)
+	for part in design.get("parts",[]):lookup[part.id]=part
+	for joint in design.get("joints",[]):
+		if joint.kind not in ["fixed","rotor","hinge"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
+		if lookup[joint.b].type!="attachment_hook" or not used.has(joint.b):continue
+		if lookup[joint.a].type!="structural_block":continue
+		if not mounts.has(joint.a):mounts[joint.a]=[]
+		mounts[joint.a].append(joint.b)
+	var result: Array=[]
+	for parent_id in mounts:
+		var parent: Dictionary=lookup[parent_id]
+		var conductivity:=Materials.property_value(str(parent.material),"Conductivity")
+		if not is_finite(conductivity) or conductivity<=0.0:continue
+		var size:=_vector(parent.dimensions)
+		var volume:=size.x*size.y*size.z
+		var ids: Array=mounts[parent_id]
+		if ids.size()==2:
+			var a: Dictionary=lookup[ids[0]];var b: Dictionary=lookup[ids[1]]
+			var distance:=maxf(_vector(a.position).distance_to(_vector(b.position)),.0001)
+			var area:=minf(volume/distance,minf(size.x*size.y,minf(size.x*size.z,size.y*size.z)))
+			var resistance:=clampf(distance/maxf(1e-30,conductivity*area),.000001,1e9)
+			result.append({"id":str(parent_id)+"/hook_pair","a":str(a.id)+"/p0","b":str(b.id)+"/p0","value":resistance})
+		elif ids.size()>2:
+			for id in ids:
+				var hook: Dictionary=lookup[id]
+				var distance:=maxf(_vector(hook.position).distance_to(_vector(parent.position)),.0001)
+				var area:=minf(volume/(2.0*distance),minf(size.x*size.y,minf(size.x*size.z,size.y*size.z)))
+				var resistance:=clampf(distance/maxf(1e-30,conductivity*area),.000001,1e9)
+				result.append({"id":str(id)+"/mount","a":str(id)+"/p0","b":str(parent_id)+"/hook_body","value":resistance})
+	return result
 
 static func terminal_position(part: Dictionary,pin: String,definitions: Dictionary={}) -> Vector3:
 	for terminal in terminals(part,definitions):
@@ -316,6 +365,7 @@ static func to_board(design: Dictionary,definitions: Dictionary={}) -> Dictionar
 		var id:=str(part.get("parameters",{}).get("catalog_id",""))
 		if id.begins_with("ic:"):used.merge(capture_definitions(id,defs),true)
 	var board: Dictionary={"version":1,"rows":60,"parts":[],"wires":[],"ports":["P1","N1","A1","F1"],"precision_network":true,"precision_components":[],"definitions":used,"controls":{},"io_controls":{},"precision_feedback":{}}
+	board.precision_hook_resistors=hook_resistors(design)
 	var wired:=wired_ids(design)
 	for part in design.get("parts",[]):
 		if not is_electrical(part) and not (wired.has(part.id) and not material_model(part).is_empty()):continue
@@ -360,6 +410,8 @@ static func expand_board(board: Dictionary,prefix: String,voltages: Dictionary={
 			if nodes.size()==2 and not model.is_empty():
 				parts.append({"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":float(model.resistance)})
 		else:parts.append_array(_actuator_parts(part,id,nodes,board.get("precision_feedback",{}).get(part.id,{})))
+	for resistor in board.get("precision_hook_resistors",[]):
+		parts.append({"id":prefix+str(resistor.id),"kind":"R","a":prefix+str(resistor.a),"b":prefix+str(resistor.b),"value":float(resistor.value)})
 	for wire in board.wires:wires.append([prefix+str(wire[0]),prefix+str(wire[1])])
 	return {"parts":parts,"wires":wires}
 

@@ -1162,6 +1162,24 @@ static func move_routes(before: Dictionary,after: Dictionary) -> Dictionary:
 	var current: Dictionary={}
 	for part in before.parts:previous[part.id]=part
 	for part in after.parts:current[part.id]=part
+	# Keep an unchanged hook on its parent's moving/resized mounting surface.
+	for joint in result.get("joints",[]):
+		if joint.kind not in ["fixed","rotor","hinge"] or not previous.has(joint.a) or not previous.has(joint.b) or not current.has(joint.a) or not current.has(joint.b):continue
+		var old_hook: Dictionary=previous[joint.b];var new_hook: Dictionary=current[joint.b]
+		if old_hook.type!="attachment_hook" or old_hook.position!=new_hook.position or old_hook.rotation!=new_hook.rotation:continue
+		var old_parent: Dictionary=previous[joint.a];var new_parent: Dictionary=current[joint.a]
+		if old_parent.position==new_parent.position and old_parent.rotation==new_parent.rotation and old_parent.dimensions==new_parent.dimensions:continue
+		var old_pose:=pose(old_parent);var new_pose:=pose(new_parent)
+		var contact:=center(old_hook)-orientation(old_hook).y*dimensions(old_hook).y*.5
+		var anchor: Vector3=old_pose.affine_inverse()*contact
+		anchor*=dimensions(new_parent)/dimensions(old_parent)
+		var basis: Basis=new_pose.basis*old_pose.basis.inverse()*orientation(old_hook)
+		var updated: Dictionary=new_hook.duplicate(true)
+		updated.position=encode(new_pose*anchor+basis.y*dimensions(new_hook).y*.5)
+		updated.rotation=encode(basis.get_euler()*180.0/PI)
+		for i in result.parts.size():
+			if result.parts[i].id==joint.b:result.parts[i]=updated;break
+		current[joint.b]=updated
 	for wire in result.get("wires",[]):
 		var a: String=wire.a.part
 		var b: String=wire.b.part

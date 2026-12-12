@@ -284,6 +284,8 @@ static func build(part: Dictionary) -> Node3D:
 			marker.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 			marker.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 			_add(root,mesh(part),marker,Vector3.ZERO,"Manual grab volume")
+		"attachment_hook":
+			_add(root,_ring_mesh(float(p.radius),float(p.bore),float(p.length)),steel)
 		"pulley":
 			var radius:=float(p.radius);var length:=float(p.length)
 			_add(root,_ring_mesh(radius*.84,float(p.bore),length),metal)
