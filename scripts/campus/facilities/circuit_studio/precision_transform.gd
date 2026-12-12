@@ -356,7 +356,7 @@ static func reflow_mesh(before: Dictionary,after: Dictionary,id: String,preserve
 	var supported: Array=["spur_gear","helical_gear"]
 	if original.is_empty() or edited.is_empty() or original.type not in supported or original.parameters==edited.parameters:return after
 	var old_p: Dictionary=original.parameters;var new_p: Dictionary=edited.parameters
-	var geometry_changed:=not P.dimensions(original).is_equal_approx(P.dimensions(edited)) or not Mechanics._module_match(original,edited) or old_p.get("helix_angle")!=new_p.get("helix_angle") or old_p.get("handedness")!=new_p.get("handedness")
+	var geometry_changed: bool=not P.dimensions(original).is_equal_approx(P.dimensions(edited)) or not Mechanics._module_match(original,edited) or old_p.get("helix_angle")!=new_p.get("helix_angle") or old_p.get("handedness")!=new_p.get("handedness")
 	if not geometry_changed:return after
 	var adjacent: Dictionary={}
 	for edge in Mechanics.connections(before.parts,before.get("joints",[])).edges:

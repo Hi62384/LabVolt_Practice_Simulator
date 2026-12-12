@@ -283,6 +283,23 @@ func _run() -> void:
 	_check(float(snapshot.parts[pinion.id].omega)>0.0,"Passive gear responds to torque")
 	_check(is_equal_approx(float(snapshot.parts[driven.id].omega),-float(snapshot.parts[pinion.id].omega)*0.5),"Constraint graph enforces speed ratio")
 	_check(absf(float(snapshot.parts[driven.id].available_torque))>absf(float(snapshot.parts[pinion.id].available_torque))*1.8,"Reduction increases supported output torque")
+	# Deliberately give the motor an ID that sorts after every gear. The
+	# input shaft must still be the efficiency reference of the train.
+	var power_motor:=_part("dc_motor",Vector3(0,.2,0))
+	power_motor.id="part:"+"f".repeat(24)
+	var input_gear:=M.snap_to(_part("spur_gear",Vector3(0,.24,0),{"teeth":12,"efficiency":.8}),power_motor)
+	var middle_gear:=_part("spur_gear",P.center(input_gear)+Vector3(.036,0,0),{"teeth":24,"efficiency":.8})
+	var output_gear:=_part("spur_gear",P.center(input_gear)+Vector3(.108,0,0),{"teeth":48,"efficiency":.8})
+	var power_train:=_design([input_gear,middle_gear,output_gear,power_motor])
+	_check(runtime.configure(power_train).is_empty(),"Three-gear motor train configures")
+	for step in 50:runtime.advance(.001,{power_motor.id:{"current":1.0,"voltage":5.0}})
+	var power_state: Dictionary=runtime.snapshot().parts
+	var input_speed:=float(power_state[power_motor.id].omega)
+	var output_speed:=float(power_state[output_gear.id].omega)
+	var expected_torque:=float(power_motor.parameters.kt)*4.0*.8*.8
+	_check(input_speed>.01 and absf(output_speed-input_speed*.25)<1e-6,"Three gears preserve final 4:1 reduction")
+	_check(absf(absf(float(power_state[output_gear.id].available_torque))-expected_torque)<1e-7,"Final available torque includes both mesh losses independent of UUID")
+	_check(absf(float(power_state[output_gear.id].available_torque)*output_speed)<=absf(float(power_state[power_motor.id].torque)*input_speed)+1e-8,"Available output power cannot exceed motor shaft power")
 	# Offset gears bonded to a parent face must be real torque outputs, not
 	# independent stationary rotors whose rendering merely follows the parent.
 	var stack_parent:=_part("spur_gear",Vector3(0,.2,0),{"teeth":32})

@@ -2070,7 +2070,9 @@ func _update_readout() -> void:
 	if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
 	if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
 	if str(part.get("type","")) in Mechanics.ROTARY:
-		if values.has("available_torque"):lines.append("Estimated available torque: "+_quantity(absf(float(values.available_torque)),"N·m"))
+		if values.has("available_torque"):
+			lines.append("Estimated available torque: "+_quantity(absf(float(values.available_torque)),"N·m"))
+			lines.append("Estimated available shaft power: "+_quantity(absf(float(values.available_torque)*float(values.get("omega",0.0))),"W"))
 		if values.has("load"):
 			lines.append("Resisting torque: "+_quantity(float(values.load),"N·m"))
 			lines.append("Resisting-load power: "+_quantity(absf(float(values.load)*float(values.get("omega",0.0))),"W"))

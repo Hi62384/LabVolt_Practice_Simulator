@@ -1174,8 +1174,18 @@ func _compile_groups() -> void:
 		adjacent[edge.a].append({"id":edge.b,"ratio":float(edge.ratio),"efficiency":float(edge.efficiency)})
 		adjacent[edge.b].append({"id":edge.a,"ratio":1.0/float(edge.ratio),"efficiency":float(edge.efficiency)})
 	var visited:={}
+	# Anchor single-drive losses to the power-producing shaft, not a
+	# randomly assigned component UUID. A motor driving a reduction should
+	# deliver the same torque irrespective of creation order.
+	var priority:=func(id):
+		var kind:=str(parts[id].type)
+		if kind in ["dc_motor","servo","coil","crankshaft"]:return 0
+		if kind=="generator":return 1
+		return 2
 	var ordered:=adjacent.keys()
-	ordered.sort()
+	ordered.sort_custom(func(a,b):
+		var pa: int=priority.call(a);var pb: int=priority.call(b)
+		return pa<pb if pa!=pb else str(a)<str(b))
 	for start_id in ordered:
 		if visited.has(start_id):continue
 		var ratios:={start_id:1.0}
