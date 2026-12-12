@@ -1367,6 +1367,8 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 		_status()
 		return
 	var limited_message:=""
+	if selection.size()==1 and (key.begins_with("dimensions") or key.begins_with("functional.")):
+		candidate=Transforms.reflow_mesh(blueprint,candidate,str(selection[0]))
 	if view.obstruct_enabled and selection.size()==1 and numeric_fields.has(key):
 		var limit:=Transforms.inspector_limit(blueprint,candidate,str(selection[0]),key,_definitions())
 		candidate=limit.design
@@ -1785,6 +1787,38 @@ func _rotational_support(part: Dictionary) -> void:
 		panel.add_child(shafts)
 		_button(panel,"Center on shaft",func():_mount_gear(str(part.id),str(shafts.get_item_metadata(shafts.selected))))
 	else:shafts.free()
+	var gears:=OptionButton.new()
+	gears.fit_to_longest_item=false
+	gears.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	for target in blueprint.parts:
+		if target.id==part.id or target.type not in Mechanics.GEARS:continue
+		gears.add_item(str(target.name)+" · "+str(target.id).right(5))
+		gears.set_item_metadata(gears.item_count-1,target.id)
+	if gears.item_count>0:
+		panel.add_child(gears)
+		_button(panel,"Match teeth & mesh",func():_mesh_gear(str(part.id),str(gears.get_item_metadata(gears.selected))))
+	else:gears.free()
+
+func _mesh_gear(id: String,target_id: String) -> void:
+	var candidate:=blueprint.duplicate(true)
+	var source: Dictionary={}
+	var target: Dictionary={}
+	for part in candidate.parts:
+		if part.id==id:source=part
+		elif part.id==target_id:target=part
+	if source.is_empty() or target.is_empty():return
+	var matched:=Mechanics.match_gear(source,target)
+	if matched.is_empty():status.text="These gear types or dimensions cannot be matched.";return
+	var aligned:=Mechanics.snap_to(matched,target)
+	if Mechanics.engagement(aligned,target).is_empty():status.text="Cannot mesh: check gear type, axis and tooth spacing.";return
+	var support:=Transforms._gear_support(blueprint,id)
+	if Transforms._gear_pinned(source,blueprint,support):status.text="Move the other gear; this gear is mounted to a fixed shaft.";return
+	var delta:=P.center(aligned)-P.center(source)
+	for i in candidate.parts.size():
+		var member: Dictionary=candidate.parts[i]
+		if member.id==id:candidate.parts[i]=aligned
+		elif member.id in support:member.position=P.encode(P.center(member)+delta)
+	_apply(candidate,"",true)
 
 func _create_rotational_support(id: String) -> void:
 	var candidate:=blueprint.duplicate(true)
@@ -1843,6 +1877,11 @@ func _connections_inspector(part: Dictionary) -> void:
 	var automatic: Array=Mechanics.inferred_attachments(blueprint).filter(func(joint):return joint.a==part.id or joint.b==part.id)
 	var graph:=Mechanics.connections(blueprint.parts,blueprint.get("joints",[]))
 	var edges: Array=graph.get("edges",[]).filter(func(edge):return edge.get("a")==part.id or edge.get("b")==part.id)
+	if part.type in Mechanics.GEARS:
+		var meshed:=edges.filter(func(edge):return edge.kind in ["gear","internal","worm","bevel","face","rack"])
+		_label(inspector,"Gear mesh: "+("Engaged (%d)"%meshed.size() if not meshed.is_empty() else "Not engaged")).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		for message in graph.get("diagnostics",[]):
+			if str(part.name) in str(message):_label(inspector,str(message)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if wires.is_empty() and joints.is_empty() and edges.is_empty() and automatic.is_empty():return
 	_label(inspector,"Connections")
 	for joint in automatic:

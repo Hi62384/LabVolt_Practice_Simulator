@@ -3,6 +3,7 @@ const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechan
 const Art=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanical_geometry.gd")
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const S=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
+const Transform=preload("res://scripts/campus/facilities/circuit_studio/precision_transform.gd")
 var checks:=0
 var errors: Array=[]
 var sequence:=0
@@ -43,6 +44,18 @@ func _run() -> void:
 		var rendered:=Art.build(complex)
 		_check(rendered.find_children("*","MeshInstance3D",true,false).size()==S.specs(complex).size(),"Physical render geometry follows descriptors "+kind)
 		rendered.free()
+	var resize_a:=_part("spur_gear",Vector3(0,.2,0),{"teeth":20})
+	var resize_b:=_part("spur_gear",Vector3(.06,.2,0),{"teeth":40})
+	var resize_design:=P.empty("Mesh resize regression")
+	resize_design.parts=[resize_a,resize_b];resize_design=P.with_contacts(resize_design)
+	var bigger:=resize_design.duplicate(true)
+	bigger.parts[1].parameters.teeth=60;bigger.parts[1]=M.normalize(bigger.parts[1])
+	bigger=Transform.reflow_mesh(resize_design,bigger,resize_b.id)
+	_check(not M.engagement(bigger.parts[0],bigger.parts[1]).is_empty() and absf(P.center(bigger.parts[1]).x-.08)<.00001,"Tooth count resize preserves engagement and correct centre distance")
+	var incompatible:=bigger.duplicate(true)
+	incompatible.parts[1].parameters.module=.0025;incompatible.parts[1]=M.normalize(incompatible.parts[1])
+	incompatible=Transform.reflow_mesh(bigger,incompatible,resize_b.id)
+	_check(M.engagement(incompatible.parts[0],incompatible.parts[1]).is_empty() and not P.intersects(incompatible.parts[0],incompatible.parts[1]),"Incompatible module detaches without tooth penetration")
 	var first:=_part("spur_gear",Vector3(0,.2,0))
 	var stacked:=_part("spur_gear",Vector3(0,.212,0),{"teeth":32})
 	var stack_edge:=M.shaft_connection(first,stacked)

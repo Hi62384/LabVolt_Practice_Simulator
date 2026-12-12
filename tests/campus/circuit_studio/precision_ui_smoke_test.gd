@@ -39,6 +39,7 @@ func _run() -> void:
 	design=P.with_contacts(design)
 	var editor:=Editor.new()
 	editor.blueprint=design
+	editor.assembly_library={"old_saved":P.demonstration()}
 	editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(editor)
 	for i in 3:await process_frame
@@ -51,6 +52,7 @@ func _run() -> void:
 		var configured:=E.configure_property(resistor,"value",1100.0)
 		check(configured.get("ok",false) and is_equal_approx(float(E.entry(configured.get("part",resistor)).value),1100.0),"deduplicated resistor uses real configurable catalogue ID")
 	check(editor.library is Tree and editor.library.get_root()!=null,"component library is a compact hierarchical tree")
+	check(not editor.catalogue.has("old_saved") and _find_item(editor.library.get_root(),"old_saved")==null,"Saved assembly insertion is not exposed in construction catalogue")
 	var library_item:=_find_item(editor.library.get_root(),"material:steel")
 	check(library_item!=null and library_item.get_icon(0).get_width()<=26,"material row uses a compact icon, not a full-size texture")
 	var persistent_viewport:=editor.view.viewport.get_instance_id()

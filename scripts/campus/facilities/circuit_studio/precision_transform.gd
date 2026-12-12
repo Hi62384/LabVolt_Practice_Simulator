@@ -205,8 +205,14 @@ static func resize_faces(before: Dictionary,id: String,requests: Array,definitio
 		var make:=func(fraction: float)->Dictionary:
 			var candidate:=working.duplicate(true)
 			candidate.parts[index]=P.face_resize(origin,int(request.axis),bool(request.positive),float(request.travel)*fraction,bool(request.get("symmetric",false)))
-			return candidate
+			return reflow_mesh(working,candidate,id)
 		if obstruct:
+			if origin.type in Mechanics.GEARS:
+				var final_gear: Dictionary=make.call(1.0)
+				var issue:=P.transition_error(working.parts,final_gear.parts,[],definitions)
+				if issue.is_empty():working=final_gear
+				else:warning=issue
+				continue
 			# A single-face box resize is monotonic: a valid endpoint proves
 			# that its nested intermediate volumes cannot introduce overlap.
 			if origin.type=="structural_block":
@@ -317,6 +323,68 @@ static func preserve_mount(original: Dictionary,target: Dictionary,design: Dicti
 	if deficit>P.EPS:next.position=P.encode(P.center(next)+Vector3.UP*deficit)
 	return next
 
+## A generated support can be translated as a unit without dragging
+## unrelated assemblies, the foundation, or a motor housing.
+static func _gear_support(design: Dictionary,id: String) -> Array:
+	for group in design.get("groups",[]):
+		if group.kind!="assembly" or group.name!="Rotational support":continue
+		var ids:=P.leaves(design,[group.id])
+		if id not in ids:continue
+		if design.parts.filter(func(part):return part.id in ids and part.id!=id and part.type not in ["shaft","bearing"]).is_empty():return ids
+	return [id]
+
+static func _gear_pinned(part: Dictionary,design: Dictionary,own_support: Array) -> bool:
+	for other in design.parts:
+		if other.id in own_support:continue
+		var connection:=Mechanics.shaft_connection(part,other)
+		if not connection.is_empty() and connection.kind=="shaft":return true
+	return false
+
+## Reflow an existing external mesh after a geometry edit. Preserve
+## compatible tooth spacing; incompatible modules separate physically.
+static func reflow_mesh(before: Dictionary,after: Dictionary,id: String) -> Dictionary:
+	var original: Dictionary={}
+	var edited: Dictionary={}
+	for part in before.parts:
+		if part.id==id:original=part;break
+	for part in after.parts:
+		if part.id==id:edited=part;break
+	if original.is_empty() or edited.is_empty() or original.type not in ["spur_gear","helical_gear"] or original.parameters==edited.parameters:return after
+	if P.dimensions(original).is_equal_approx(P.dimensions(edited)) and Mechanics._module_match(original,edited):return after
+	var target: Dictionary={}
+	for other in before.parts:
+		if other.id==id or other.type not in ["spur_gear","helical_gear"]:continue
+		if not Mechanics.engagement(original,other).is_empty():target=other;break
+	if target.is_empty():return after
+	var support:=_gear_support(before,id)
+	var moving:=edited
+	var anchor:=target
+	if _gear_pinned(original,before,support):
+		support=_gear_support(before,target.id)
+		if _gear_pinned(target,before,support):return after
+		moving=target;anchor=edited
+	var axis:=Mechanics.axis(anchor)
+	var offset:=P.center(moving)-P.center(anchor)
+	var axial:=offset.dot(axis)
+	var radial:=offset-axis*axial
+	if radial.length_squared()<1e-12:return after
+	var next: Dictionary=moving.duplicate(true)
+	if Mechanics._module_match(moving,anchor):
+		next=Mechanics.snap_to(next,anchor)
+		# Keep existing mounting height when it is compatible with the mesh.
+		next.position=P.encode(P.center(next)+axis*axial)
+		if Mechanics.engagement(next,anchor).is_empty():return after
+	else:
+		var distance:=maxf(radial.length(),(P.dimensions(moving).x+P.dimensions(anchor).x)*.5+P.EPS*4.0)
+		next.position=P.encode(P.center(anchor)+axis*axial+radial.normalized()*distance)
+	var delta:=P.center(next)-P.center(moving)
+	var result:=after.duplicate(true)
+	for i in result.parts.size():
+		var part: Dictionary=result.parts[i]
+		if part.id==moving.id:result.parts[i]=next
+		elif part.id in support:part.position=P.encode(P.center(part)+delta)
+	return result
+
 ## Apply typed inspector geometry edits with the same swept rules as gizmos.
 ## Discrete functional settings must be accepted or rejected as a whole.
 static func inspector_limit(before: Dictionary,after: Dictionary,id: String,key: String,definitions: Dictionary={}) -> Dictionary:
@@ -331,6 +399,9 @@ static func inspector_limit(before: Dictionary,after: Dictionary,id: String,key:
 	var motion:=P.center(original).distance_to(P.center(target))+P.dimensions(original).distance_to(P.dimensions(target))
 	motion+=deg_to_rad(P.vector(original.rotation).distance_to(P.vector(target.rotation)))*maxf(P.dimensions(original).length(),P.dimensions(target).length())
 	if motion<=1e-12:return {"design":after,"warning":""}
+	# Discrete gear changes, including an automatic support reposition, are
+	# validated together as one edit, not interpolated into invalid teeth.
+	if original.type in Mechanics.GEARS and (key.begins_with("functional.") or key.begins_with("dimensions")):return {"design":after,"warning":""}
 	if key.begins_with("position"):
 		var delta:=P.center(target)-P.center(original)
 		var limit:=translation_limit(before.parts,[id],delta)

@@ -669,13 +669,17 @@ func _placement_preview(at: Vector2) -> void:
 	var draft:=prototype.duplicate(true) if not prototype.is_empty() else P.block(material_id,Vector3.ZERO,Vector3(.3,.3,.3))
 	draft=P.scaled_part(draft,placement_multiplier)
 	draft.id="part:000000000000000000000000"
-	ghost=_placement(at,draft)
+	var mechanical_preview: bool=draft.type in Mechanics.GEARS and snap_enabled and not Input.is_key_pressed(KEY_CTRL)
+	if mechanical_preview:
+		var ray:=_ray(at)
+		ghost=P.placement(ray[0],ray[1],draft,blueprint.parts,snap_step,[],true,false,false)
+	else:ghost=_placement(at,draft)
+	var snapped_mechanism:=false
 	if not ghost.is_empty() and snap_enabled and not Input.is_key_pressed(KEY_CTRL) and Mechanics.CATALOG.has(str(ghost.get("type"))):
 		var best:=INF
 		var snapped: Dictionary={}
 		var attraction:=maxf(.003,minf(.08,P.dimensions(ghost).length()*.4))
 		var pointer_ray:=_ray(at)
-		var pointed:=P.ray_hit(pointer_ray[0],pointer_ray[1],blueprint.parts)
 		for target in blueprint.parts:
 			if not Mechanics.CATALOG.has(str(target.get("type"))) or target.type=="physical_input" or ghost.type=="physical_input":continue
 			var pointed_gear: bool=target.type in Mechanics.GEARS and ghost.type in Mechanics.GEARS
@@ -704,14 +708,15 @@ func _placement_preview(at: Vector2) -> void:
 				if obstruct_enabled and not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
 				var gap:=P.center(candidate).distance_to(P.center(requested))
 				if gap<=limit and gap<best:snapped=candidate;best=gap
-		if not snapped.is_empty():ghost=snapped
+		if not snapped.is_empty():ghost=snapped;snapped_mechanism=true
+	if mechanical_preview and not snapped_mechanism and obstruct_enabled and not ghost.is_empty():ghost=_placement(at,draft)
 	if ghost.is_empty():_clear_ghost();proposal_error="No construction surface";overlay.queue_redraw();return
 	var parts: Array=blueprint.parts.duplicate()
 	parts.append(ghost)
 	proposal_error=P.geometry_error(parts,[ghost.id],_definitions(),not obstruct_enabled)
 	placement_warning=P.geometry_error(parts,[ghost.id],_definitions()) if not obstruct_enabled else ""
 	_update_ghost_art()
-	feedback.emit(("Place "+str(ghost.get("name","component"))+(" · ⚠ "+placement_warning+" (placement allowed)" if not placement_warning.is_empty() else "")) if proposal_error.is_empty() else proposal_error)
+	feedback.emit(("Place "+str(ghost.get("name","component"))+(" · Mechanical engagement" if snapped_mechanism else "")+(" · ⚠ "+placement_warning+" (placement allowed)" if not placement_warning.is_empty() else "")) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
 
 func _replace(source: Dictionary,changed: Dictionary) -> void:
@@ -838,7 +843,9 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			if snap_enabled:
 				var width:=maxf(_ring_radius(),P.MIN_DIMENSION)
 				travel=snappedf(travel*width,snap_step)/width
-		var make:=func(fraction):return _scaled(pivot,kind,axis,travel,shift,fraction,planar)
+		var make:=func(fraction):
+			var result:=_scaled(pivot,kind,axis,travel,shift,fraction,planar)
+			return TransformTools.reflow_mesh(start,result,str(selection[0])) if selection.size()==1 else result
 		var single: Dictionary=_part(selection[0],scale_reference)
 		if kind in ["scale","plane_scale"]:
 			var requests: Array=[]
@@ -870,8 +877,12 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			candidate=make.call(1.0)
 		if obstruct_enabled and kind=="uniform_scale":
 			var motion:=planar.length()*2.0 if kind=="plane_scale" else absf(travel)*(2.0 if shift else 1.0)*(1.0 if kind=="scale" else _ring_radius()*3.0)
-			var swept:=TransformTools.sweep(start,selection,make,motion,_definitions())
-			candidate=swept.design;transform_warning=swept.warning
+			if selection.size()==1 and _part(selection[0],start).type in Mechanics.GEARS:
+				var issue:=P.transition_error(start.parts,candidate.parts,[],_definitions())
+				if not issue.is_empty():candidate=start;transform_warning=issue
+			else:
+				var swept:=TransformTools.sweep(start,selection,make,motion,_definitions())
+				candidate=swept.design;transform_warning=swept.warning
 	elif kind in ["rotate","trackball"]:
 		var normal:=_axes(start)[axis]
 		var angle: float=(at.x-press_at.x)*.012
@@ -933,7 +944,14 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 				local=P.snap_point(local,snap_step)
 				delta=basis*local
 				delta-=normal*delta.dot(normal)
-		if obstruct_enabled:
+		var early_mesh: Dictionary={}
+		if selection.size()==1 and kind!="axis_move" and snap_enabled and not shift and not ctrl and not changed_mode and _part(selection[0],reference).type in Mechanics.GEARS:
+			var raw_mesh:=_moved(unquantized,reference)
+			var aligned:=_mechanical_move_snap(raw_mesh)
+			if aligned!=raw_mesh:early_mesh=aligned
+		if not early_mesh.is_empty():
+			candidate=early_mesh;drag_unsnapped=candidate.duplicate(true);drag_requested_delta=delta;transform_warning="Mechanical engagement"
+		elif obstruct_enabled:
 			var working: Dictionary=drag_unsnapped if not drag_unsnapped.is_empty() else reference
 			var incremental:=delta-drag_requested_delta
 			if selection.size()==1 and kind!="axis_move":
@@ -952,7 +970,7 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			var raw:=_moved(delta,reference)
 			var centered:=_center_move_snap(at,raw,ctrl)
 			if centered!=raw:candidate=centered
-		elif selection.size()==1 and kind!="axis_move" and snap_enabled and not changed_mode:
+		elif early_mesh.is_empty() and selection.size()==1 and kind!="axis_move" and snap_enabled and not changed_mode:
 			# Evaluate attraction from the mouse's requested pose, not from
 			# the previous snapped or obstruction-constrained pose.
 			var unsnapped_pose:=_moved(unquantized,reference)
