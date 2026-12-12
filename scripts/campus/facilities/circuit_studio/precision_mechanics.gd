@@ -632,6 +632,7 @@ static func joint_error(design: Dictionary) -> String:
 	var hook_mounts: Dictionary={}
 	var flexible_pairs: Dictionary={}
 	var crank_owners: Dictionary={}
+	var timing_targets: Dictionary={}
 	for joint in joints:
 		if not joint is Dictionary or joint.size()!=3 or not joint.get("a") is String or not joint.get("b") is String or not joint.get("kind") is String:return "Invalid mechanical joint"
 		if joint.a==joint.b or not parts.has(joint.a) or not parts.has(joint.b):return "Mechanical joint has a missing component"
@@ -644,6 +645,11 @@ static func joint_error(design: Dictionary) -> String:
 			if a.type=="attachment_hook" or hook_mounts.has(b.id):return "A hook needs a single physical mounting component"
 			hook_mounts[b.id]=a.id
 		match str(joint.kind):
+			"intake_cam","exhaust_cam","fuel_cam","spark":
+				var timing_error:=Fluid.timing_error(a,b,str(joint.kind))
+				if not timing_error.is_empty():return timing_error
+				if timing_targets.has(b.id):return "Each timed device has exactly one crank timing source"
+				timing_targets[b.id]=true
 			"crank":
 				var issue:=crank_error(a,b)
 				if not issue.is_empty():return issue
@@ -844,7 +850,7 @@ static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	var kinds:={}
 	for part in parts:kinds[part.id]=part.type
 	for joint in joints:
-		if joint.get("kind") not in ["magnetic","belt","chain","rope","spring","damper","fluid","fuel_feed"]:result.append(joint.duplicate(true))
+		if joint.get("kind") not in ["magnetic","belt","chain","rope","spring","damper","fluid","fuel_feed"]+Fluid.TIMING_JOINTS:result.append(joint.duplicate(true))
 		elif joint.kind=="magnetic" and kinds.get(joint.b,"")=="magnetic_core":result.append({"a":joint.a,"b":joint.b,"kind":"slider"})
 	return result
 

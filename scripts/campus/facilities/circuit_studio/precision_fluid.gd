@@ -4,6 +4,8 @@ extends RefCounted
 ## conserve modeled fluid inventory. Pumps are explicitly externally powered.
 const CYLINDERS=["piston","hydraulic_cylinder","pneumatic_cylinder"]
 const TYPES=["fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","piston","hydraulic_cylinder","pneumatic_cylinder","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector"]
+const TIMING_JOINTS=["intake_cam","exhaust_cam","fuel_cam","spark"]
+const CYCLE=TAU*2.0
 const AMBIENT=101325.0
 const R=8.314462618
 const CV=20.8
@@ -16,6 +18,7 @@ var links: Array=[]
 var readings: Dictionary={}
 var cylinder_forces: Dictionary={}
 var cylinder_stiffness: Dictionary={}
+var timing: Array=[]
 
 static func defaults(kind: String) -> Dictionary:
 	var p: Dictionary={"radius":.025,"length":.06,"medium":0,"initial_pressure":AMBIENT,"initial_temperature":293.15,"conductance":.0000001,"fuel_fraction":0.0}
@@ -51,6 +54,22 @@ static func connection_error(a: Dictionary,b: Dictionary,kind: String) -> String
 	elif am!=bm:return "Connected fluid components must use the same medium"
 	return ""
 
+## Game-scale four-stroke control, with the linked piston at minimum
+## chamber volume at zero crank angle. Timing belongs to explicit joints.
+static func timing_error(a: Dictionary,b: Dictionary,kind: String) -> String:
+	if a.type!="crankshaft":return "Select a crankshaft as the timing source"
+	if kind in ["intake_cam","exhaust_cam"] and (b.type!="fluid_valve" or int(b.parameters.medium)!=0):return "Intake and exhaust timing require a gas valve"
+	if kind=="fuel_cam" and b.type!="fuel_injector":return "Fuel timing requires a fuel injector"
+	if kind=="spark" and (b.type not in ["piston","combustion_chamber"] or int(b.parameters.medium)!=0):return "Ignition timing requires a gas piston or combustion chamber"
+	return ""
+
+static func cycle_stage(theta: float) -> String:
+	var phase:=fposmod(theta,CYCLE)
+	if phase<PI:return "Power"
+	if phase<TAU:return "Exhaust"
+	if phase<3.0*PI:return "Intake"
+	return "Compression"
+
 static func area(p: Dictionary) -> float:
 	return PI*pow(float(p.radius)*.70,2.0)
 
@@ -65,7 +84,10 @@ static func _density(medium: int) -> float:
 	return 1000.0 if medium==1 else 860.0 if medium==2 else FUEL_DENSITY
 
 func configure(design: Dictionary) -> void:
-	nodes.clear();links.clear();readings.clear();cylinder_forces.clear();cylinder_stiffness.clear()
+	nodes.clear();links.clear();readings.clear();cylinder_forces.clear();cylinder_stiffness.clear();timing.clear()
+	var sources: Dictionary={}
+	for part in design.get("parts",[]):
+		if part.type=="crankshaft":sources[part.id]=deg_to_rad(float(part.parameters.initial_angle))
 	for part in design.get("parts",[]):
 		if part.type not in TYPES:continue
 		var p: Dictionary=part.parameters
@@ -74,9 +96,14 @@ func configure(design: Dictionary) -> void:
 		var t:=float(p.initial_temperature)
 		var quantity:=float(p.initial_pressure)*v/(R*t) if medium==0 else v*maxf(0.0,1.0+(float(p.initial_pressure)-AMBIENT)/_bulk(medium))
 		var fuel:=quantity*float(p.fuel_fraction) if medium==0 else 0.0
-		nodes[part.id]={"part":part.duplicate(true),"medium":medium,"volume":v,"quantity":quantity,"energy":quantity*CV*t if medium==0 else 0.0,"temperature":t,"fuel":fuel,"oxygen":.21*maxf(0.0,quantity-fuel) if medium==0 else 0.0,"opening":float(p.get("opening",1.0)),"burn_time":0.0,"burned_fuel":0.0,"flow":0.0,"pump_power":0.0}
+		nodes[part.id]={"part":part.duplicate(true),"medium":medium,"volume":v,"quantity":quantity,"energy":quantity*CV*t if medium==0 else 0.0,"temperature":t,"fuel":fuel,"oxygen":.21*maxf(0.0,quantity-fuel) if medium==0 else 0.0,"opening":float(p.get("opening",1.0)),"effective_opening":float(p.get("opening",1.0)),"burn_time":0.0,"burned_fuel":0.0,"flow":0.0,"pump_power":0.0}
 	for joint in design.get("joints",[]):
 		if joint.kind in ["fluid","fuel_feed"] and nodes.has(joint.a) and nodes.has(joint.b):links.append(joint.duplicate())
+		elif joint.kind in TIMING_JOINTS and sources.has(joint.a) and nodes.has(joint.b):
+			timing.append({"source":joint.a,"target":joint.b,"kind":joint.kind,"offset":sources[joint.a],"last":0.0})
+			var n: Dictionary=nodes[joint.b]
+			n.timed=joint.kind;n.cycle_stage="Power";n.ignitions=0
+			if joint.kind!="spark":n.effective_opening=0.0
 	_refresh()
 
 func _pressure(n: Dictionary) -> float:
@@ -114,7 +141,7 @@ func _transfer(a: Dictionary,b: Dictionary,quantity: float) -> void:
 	_reset_vent(a);_reset_vent(b)
 
 func _conductance(a: Dictionary,b: Dictionary) -> float:
-	return minf(float(a.part.parameters.conductance),float(b.part.parameters.conductance))*minf(float(a.opening),float(b.opening))
+	return minf(float(a.part.parameters.conductance),float(b.part.parameters.conductance))*minf(float(a.effective_opening),float(b.effective_opening))
 
 func _move(link: Dictionary,dt: float) -> void:
 	var a: Dictionary=nodes[link.a];var b: Dictionary=nodes[link.b]
@@ -132,7 +159,7 @@ func _move(link: Dictionary,dt: float) -> void:
 		b.energy+=moles*CV*float(a.temperature)
 		a.flow-=injected/dt;b.flow+=injected/dt
 		return
-	var head:=float(a.part.parameters.get("pump_head",0.0))*float(a.opening) if a.part.type=="fluid_pump" else 0.0
+	var head:=float(a.part.parameters.get("pump_head",0.0))*float(a.effective_opening) if a.part.type=="fluid_pump" else 0.0
 	var dp:=_pressure(a)-_pressure(b)+head
 	if absf(dp)<.01:return
 	if a.part.type=="fluid_pump" and dp<0.0:return
@@ -161,8 +188,29 @@ func _burn(n: Dictionary,dt: float) -> void:
 	n.energy+=amount*HEAT_PER_MOLE
 	n.burned_fuel+=amount*FUEL_MOLAR_MASS
 
+func _update_timing(mechanical: RefCounted) -> void:
+	for record in timing:
+		var theta: float=mechanical.angular_position(record.source)-float(record.offset)
+		var last:=float(record.last)
+		if not is_finite(theta):continue
+		var n: Dictionary=nodes[record.target]
+		var stage:=cycle_stage(theta)
+		n.cycle_stage=stage
+		n.cycle_angle=rad_to_deg(fposmod(theta,CYCLE))
+		record.last=theta
+		# Reverse rotation does not fire the forward-cycle ignition.
+		var forward:=theta>=last-1e-9
+		if record.kind=="spark":
+			if forward and floor(theta/CYCLE)>floor(last/CYCLE):
+				n.burn_time=.12;n.ignitions=int(n.ignitions)+1
+			elif stage!="Power":n.burn_time=0.0
+			continue
+		var active: bool=forward and ((record.kind=="exhaust_cam" and stage=="Exhaust") or (record.kind in ["intake_cam","fuel_cam"] and stage=="Intake"))
+		n.effective_opening=float(n.opening) if active else 0.0
+
 func advance(dt: float,mechanical: RefCounted) -> void:
 	if nodes.is_empty() or not is_finite(dt) or dt<=0.0:return
+	_update_timing(mechanical)
 	for id in nodes:
 		var n: Dictionary=nodes[id]
 		n.flow=0.0;n.pump_power=0.0
@@ -179,6 +227,9 @@ func _refresh() -> void:
 		var pressure:=_pressure(n)
 		var t:=_temperature(n)
 		var reading: Dictionary={"fluid_pressure":pressure,"fluid_temperature":t,"fluid_volume":float(n.volume),"fluid_flow":float(n.flow),"pump_power":float(n.pump_power)}
+		if n.has("timed"):
+			reading.cycle_stage=str(n.cycle_stage);reading.cycle_angle=float(n.get("cycle_angle",0.0));reading.ignitions=int(n.ignitions)
+		if n.part.parameters.has("opening"):reading.effective_opening=float(n.effective_opening)
 		if n.medium==0:
 			reading.fluid_moles=float(n.quantity)
 			reading.fuel_mass=float(n.fuel)*FUEL_MOLAR_MASS
@@ -201,7 +252,9 @@ func set_input(id: String,values: Dictionary) -> bool:
 	if values.has("fluid_opening") and n.part.parameters.has("opening"):
 		var value: Variant=values.fluid_opening
 		if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0.0 or float(value)>1.0:return false
-		n.opening=float(value);return true
+		n.opening=float(value)
+		if not n.has("timed"):n.effective_opening=float(value)
+		return true
 	if values.get("ignite",false)==true and n.medium==0 and n.part.type in ["piston","combustion_chamber"]:
 		n.burn_time=.12;return true
 	return false
@@ -212,5 +265,5 @@ func input_records() -> Dictionary:
 		var n: Dictionary=nodes[id]
 		var opening: bool=n.part.parameters.has("opening")
 		var ignition: bool=n.medium==0 and n.part.type in ["piston","combustion_chamber"]
-		if opening or ignition:result[id]={"kind":"fluid","schema":{"kind":"fluid","opening":opening,"ignition":ignition},"state":{"fluid_opening":float(n.opening)},"name":str(n.part.name)}
+		if opening or ignition:result[id]={"kind":"fluid","schema":{"kind":"fluid","opening":opening,"ignition":ignition,"timed":str(n.get("timed",""))},"state":{"fluid_opening":float(n.opening)},"name":str(n.part.name)}
 	return result

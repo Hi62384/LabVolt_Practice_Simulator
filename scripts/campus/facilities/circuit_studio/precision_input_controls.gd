@@ -5,8 +5,10 @@ static func build(parent: Control,id: String,schema: Dictionary,record: Dictiona
 	var kind:=str(schema.get("kind",record.get("kind","")))
 	var state: Dictionary=record.get("state",record)
 	if kind=="fluid":
+		var timing_kind:=str(schema.get("timed",""))
+		if not timing_kind.is_empty():_label(parent,"Crank-controlled "+timing_kind.replace("_"," "))
 		if schema.get("opening",false):
-			_label(parent,"Valve / pump opening")
+			_label(parent,"Maximum timed opening" if not timing_kind.is_empty() else "Valve / pump opening")
 			var slider:=HSlider.new();slider.min_value=0.0;slider.max_value=1.0;slider.step=.01;slider.value=float(state.get("fluid_opening",1.0));parent.add_child(slider)
 			slider.value_changed.connect(func(value):submit.call(id,{"fluid_opening":value}))
 		if schema.get("ignition",false):_button(parent,"Ignite chamber",submit.bind(id,{"ignite":true}))

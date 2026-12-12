@@ -59,7 +59,7 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array) 
 	for part in parts:lookup[part.id]=part
 	for joint in joints:
 		var kind:=str(joint.kind)
-		if kind not in ["belt","chain","rope","spring","damper","fluid","fuel_feed","crank"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
+		if kind not in ["belt","chain","rope","spring","damper","fluid","fuel_feed","crank","intake_cam","exhaust_cam","fuel_cam","spark"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
 		var id:=kind+":"+str(joint.a)+":"+str(joint.b)
 		var points:=path(lookup[joint.a],lookup[joint.b],kind)
 		if points.size()<2:continue
@@ -75,7 +75,7 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array) 
 			var mesh:=CylinderMesh.new();mesh.top_radius=1.0;mesh.bottom_radius=1.0;mesh.height=1.0;mesh.radial_segments=6
 			item.mesh=mesh
 			var mat:=StandardMaterial3D.new()
-			mat.albedo_color=Color("aeb8c0") if kind=="chain" else Color("2c3134") if kind=="belt" else Color("55a5cf") if kind=="fluid" else Color("d4a34e") if kind=="fuel_feed" else Color("b6a68a")
+			mat.albedo_color=Color("aeb8c0") if kind=="chain" else Color("2c3134") if kind=="belt" else Color("55a5cf") if kind=="fluid" else Color("d4a34e") if kind=="fuel_feed" else Color("a98cc9") if kind in ["intake_cam","exhaust_cam","fuel_cam","spark"] else Color("b6a68a")
 			mat.roughness=.77;mat.metallic=.7 if kind=="chain" else .05
 			item.material_override=mat
 			root.add_child(item)

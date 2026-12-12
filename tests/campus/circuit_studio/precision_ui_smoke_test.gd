@@ -43,6 +43,12 @@ func _run() -> void:
 	editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(editor)
 	for i in 3:await process_frame
+	# Canonical sorted transform IDs must not reorder a directed connection.
+	editor._selection([second.id])
+	var sorted_ids: Array=[base.id,second.id];sorted_ids.sort()
+	editor._selection(sorted_ids)
+	check(editor._ordered_joint_selection()==[second.id,base.id],"Directed connection retains the first click")
+	editor._selection([])
 	var entries:=E.catalogue()
 	var resistors: Array=entries.filter(func(entry):return entry.get("entry",{}).get("kind")=="R")
 	check(resistors.size()==1,"one configurable resistor construction entry")

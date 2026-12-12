@@ -101,6 +101,35 @@ func run() -> void:
 		check(absf(runtime.mechanical.linear_position(drive_cylinder.id)-state.x)<1e-6,"Slider-crank imposes exact piston displacement")
 		check(absf(M.crank_kinematics(PI,float(crank.parameters.crank_throw),float(crank.parameters.rod_length)).x-2.0*float(crank.parameters.crank_throw))<1e-6,"Full crank stroke equals twice throw")
 		runtime.close()
+	# Verify the automatic timing state machine against an actual crank
+	# mechanism. Step the crank through phases without relying on wall time.
+	var timing_crank:=M.component("crankshaft",Vector3(0,.4,0))
+	var intake:=M.component("fluid_valve",Vector3(.2,.4,0))
+	var exhaust:=M.component("fluid_valve",Vector3(.4,.4,0))
+	var timed_fuel:=M.component("fuel_injector",Vector3(.6,.4,0))
+	var timed_chamber:=M.component("combustion_chamber",Vector3(.8,.4,0))
+	timed_chamber.parameters.fuel_fraction=.02
+	var timing_fixture:=fixture([timing_crank,intake,exhaust,timed_fuel,timed_chamber],[link(timing_crank,intake,"intake_cam"),link(timing_crank,exhaust,"exhaust_cam"),link(timing_crank,timed_fuel,"fuel_cam"),link(timing_crank,timed_chamber,"spark")])
+	var mech:=M.new()
+	check(M.joint_error(timing_fixture).is_empty(),"Valid automatic engine timing connections")
+	check(mech.configure(timing_fixture).is_empty(),"Configure timed crank")
+	var timing_runtime:=F.new();timing_runtime.configure(timing_fixture)
+	for phase in [PI*.5,PI*1.5,PI*2.5,PI*3.5]:
+		mech.stop_at_angle(timing_crank.id,phase)
+		timing_runtime.advance(.002,mech)
+		var stage:=F.cycle_stage(phase)
+		check(is_equal_approx(float(timing_runtime.readings[intake.id].effective_opening),1.0 if stage=="Intake" else 0.0),"Intake opens only during intake")
+		check(is_equal_approx(float(timing_runtime.readings[exhaust.id].effective_opening),1.0 if stage=="Exhaust" else 0.0),"Exhaust opens only during exhaust")
+		check(is_equal_approx(float(timing_runtime.readings[timed_fuel.id].effective_opening),1.0 if stage=="Intake" else 0.0),"Injector opens only during intake")
+	mech.stop_at_angle(timing_crank.id,4.0*PI+.01)
+	timing_runtime.advance(.002,mech)
+	check(int(timing_runtime.readings[timed_chamber.id].ignitions)==1 and float(timing_runtime.readings[timed_chamber.id].fuel_burned)>0.0,"Crossing the full cycle fires and consumes fuel")
+	for i in 10:timing_runtime.advance(.002,mech)
+	check(int(timing_runtime.readings[timed_chamber.id].ignitions)==1,"Stationary crank cannot repeatedly ignite")
+	mech.stop_at_angle(timing_crank.id,3.5*PI)
+	timing_runtime.advance(.002,mech)
+	check(int(timing_runtime.readings[timed_chamber.id].ignitions)==1,"Reverse crossing does not trigger spark")
+	mech.release_native()
 	# Real rope body integration: taut link accelerates free payload while
 	# identical slack link has no effect. Mounts are explicit fixed joints.
 	var anchor:=P.block("steel",Vector3(0,.4,0),Vector3(.04,.04,.04))

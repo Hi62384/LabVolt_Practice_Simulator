@@ -679,7 +679,13 @@ func _selection(ids: Array) -> void:
 	if is_instance_valid(view):view.selected_wire=""
 	var known: Array=blueprint.parts.map(func(part):return part.id)
 	known.append_array(P.group_map(blueprint).keys())
-	raw_selection=ids.filter(func(id):return id in known)
+	var incoming: Array=ids.filter(func(id):return id in known)
+	# Viewport transform selections are canonicalized for stable geometry.
+	# Retain the order of existing clicks before adding newly picked IDs.
+	var ordered: Array=raw_selection.filter(func(id):return id in incoming)
+	for id in incoming:
+		if id not in ordered:ordered.append(id)
+	raw_selection=ordered
 	selection=P.expand_rigid(blueprint,raw_selection)
 	field_edit_key=""
 	invalid_fields.clear()
@@ -858,9 +864,17 @@ func _refresh_inspector() -> void:
 			var joints:=OptionButton.new()
 			joints.fit_to_longest_item=false
 			joints.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			for kind in (["fluid","fuel_feed","crank","slider","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper","fluid","fuel_feed","crank","slider"]):joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
+			for kind in (["fluid","fuel_feed","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","spring","damper","fluid","fuel_feed","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark"]):joints.add_item(kind.replace("_"," ").capitalize());joints.set_item_metadata(joints.item_count-1,kind)
 			joints.tooltip_text="Mount two hooks, then select them for rope, spring or damper. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets. Fluid connects equal media; fuel feed connects injector to combustion chamber. Slider attaches a cylinder payload."
 			inspector.add_child(joints)
+			var ordered:=_ordered_joint_selection()
+			if ordered.size()==2:
+				var names: Dictionary={}
+				for part in blueprint.parts:names[part.id]=part.name
+				var direction_label:=_label(inspector,str(names.get(ordered[0],"Source"))+" → "+str(names.get(ordered[1],"Target")))
+				direction_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+				_button(inspector,"Reverse connection direction",func():
+					raw_selection=ordered.duplicate();raw_selection.reverse();_refresh_inspector())
 			_button(inspector,"Connect selected parts",func():_connect_joint(str(joints.get_item_metadata(joints.selected))))
 		if blueprint.parts.filter(func(part):return part.id in selection and part.get("type")=="structural_block").size()==selection.size():_material_selector()
 		return
@@ -1902,12 +1916,27 @@ func _connections_inspector(part: Dictionary) -> void:
 		var label:=_label(inspector,"↻ "+str(edge.get("kind","engaged"))+" · ratio "+str(edge.get("ratio",1.0)))
 		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
+func _ordered_joint_selection() -> Array:
+	var ordered: Array=[]
+	for raw in raw_selection:
+		for id in P.leaves(blueprint,[raw]):
+			if id in selection and id not in ordered:ordered.append(id)
+	for id in selection:
+		if id not in ordered:ordered.append(id)
+	return ordered
+
 func _connect_joint(kind: String) -> void:
 	if selection.size()!=2:return
 	var candidate:=blueprint.duplicate(true)
 	if not candidate.has("joints"):candidate.joints=[]
-	var ordered:=P.leaves(blueprint,raw_selection)
-	if ordered.size()!=2:ordered=selection
+	var ordered:=_ordered_joint_selection()
+	if ordered.size()!=2:return
+	var lookup: Dictionary={}
+	for part in candidate.parts:lookup[part.id]=part
+	var first: Dictionary=lookup[ordered[0]];var second: Dictionary=lookup[ordered[1]]
+	# A typed source is unambiguous regardless of the selection order.
+	if (kind in ["crank","intake_cam","exhaust_cam","fuel_cam","spark"] and second.type=="crankshaft" and first.type!="crankshaft") or (kind=="fuel_feed" and second.type=="fuel_injector" and first.type!="fuel_injector") or (kind=="slider" and second.type in Mechanics.CYLINDERS and first.type not in Mechanics.CYLINDERS) or (kind=="magnetic" and second.type=="coil" and first.type!="coil") or (kind in ["rotor","hinge","fixed"] and first.type=="attachment_hook" and second.type!="attachment_hook"):
+		ordered.reverse()
 	if kind=="crank":
 		var crank: Dictionary={};var cylinder: Dictionary={};var cylinder_index:=-1
 		for i in candidate.parts.size():
@@ -2045,6 +2074,9 @@ func _update_readout() -> void:
 			lines.append("Resisting-load power: "+_quantity(absf(float(values.load)*float(values.get("omega",0.0))),"W"))
 		if values.has("torque"):lines.append("Local drive power: "+_quantity(float(values.torque)*float(values.get("omega",0.0)),"W"))
 	if part.type in Mechanics.FLUID_TYPES:
+		if values.has("cycle_stage"):lines.append("Engine phase: "+str(values.cycle_stage)+" · "+_display_number(float(values.get("cycle_angle",0.0)))+"°")
+		if values.has("effective_opening"):lines.append("Actual valve opening: "+_display_number(float(values.effective_opening)*100.0)+"%")
+		if values.has("ignitions"):lines.append("Ignition events: "+str(values.ignitions))
 		for field in [["fluid_pressure","Pressure (absolute)","Pa"],["fluid_temperature","Gas / liquid temperature","K"],["fluid_flow","Net volumetric flow","m³/s"],["fluid_volume","Chamber volume","m³"],["fuel_mass","Fuel remaining","kg"],["fuel_burned","Fuel consumed","kg"],["pump_power","External pump power","W"],["fluid_force","Pressure force","N"]]:
 			if values.has(field[0]):lines.append(str(field[1])+": "+_quantity(float(values[field[0]]),str(field[2])))
 	for key in units:
