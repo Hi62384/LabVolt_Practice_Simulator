@@ -108,6 +108,58 @@ func _fluid_and_interaction(editor: Control) -> void:
 	check(total/timings.size()<250.0 and timings[18]<750.0,"Reject severe construction-pointer CPU slowdown")
 	v.set_tool("select")
 
+## Reproduce the reported detach/reconnect and mouse-driven pendulum,
+## using the actual construction transaction and simulation input handlers.
+func _hinge_interaction(editor: Control) -> void:
+	var v=editor.view
+	editor._workspace("build")
+	var hinge:=M.component("hinge",Vector3(0,.3,0))
+	hinge.rotation=[0,0,-90]
+	var board:=P.block("softwood",Vector3(.05,.3,.08),Vector3(.02,.02,.2))
+	var marker:=M.component("physical_input",Vector3(.05,.33,.15))
+	var design:=P.empty("Reattach and grab hinge")
+	design.parts=[hinge,board,marker]
+	design.joints=[{"a":board.id,"b":marker.id,"kind":"fixed"}]
+	design.simulation={"fixed":true,"gravity":0.0}
+	design=P.with_contacts(design)
+	editor._install_blueprint(design,true)
+	check(M.inferred_attachments(editor.blueprint).any(func(j):return j.a==hinge.id and j.b==board.id and j.kind=="hinge"),"Spindle end contact infers a moving hinge attachment")
+	editor._selection([board.id])
+	var detached: Dictionary=editor.blueprint.duplicate(true)
+	detached.parts[1].position=[.25,.3,.08]
+	editor._commit(P.with_contacts(detached))
+	check(board.id in P.unanchored(editor.blueprint),"Moving the board away removes its anchoring")
+	var reattached: Dictionary=editor.blueprint.duplicate(true)
+	reattached.parts[1].position=board.position.duplicate()
+	editor._commit(P.with_contacts(reattached))
+	check(P.unanchored(editor.blueprint).is_empty(),"Returning to the exposed spindle restores anchoring")
+	check(M.inferred_attachments(editor.blueprint).any(func(j):return j.a==hinge.id and j.b==board.id and j.kind=="hinge"),"Reattached board recovers a moving hinge, not a stationary bond")
+	editor._workspace("simulate")
+	check(editor.simulation!=null,"Reattached hinge starts the actual simulation")
+	if editor.simulation==null:return
+	var runtime: RefCounted=editor.simulation
+	check(runtime.mechanical.rotor_owner(marker.id)==hinge.id,"Physical Input Box resolves its attached hinge through the board")
+	v.focus=Vector3(.05,.3,.08);v.distance=.55;v.pitch=.6;v.yaw=0.0
+	await process_frame
+	v._camera_update()
+	var at: Vector2=v.camera.unproject_position(P.center(marker))
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true;press.position=at
+	v._gui_input(press)
+	check(v.physical_grab.get("id","")==marker.id and runtime._grabs.has(marker.id),"Visible grab marker accepts a real viewport mouse press")
+	var motion:=InputEventMouseMotion.new()
+	motion.position=at+Vector2(0,-45)
+	motion.relative=Vector2(0,-45);motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	v._gui_input(motion)
+	for i in 10:runtime.advance(.004)
+	check(absf(runtime.mechanical.angular_position(hinge.id))>.0001,"Dragging the marker applies real angular motion to the hinge")
+	check(P.center(runtime.snapshot().parts[1]).distance_to(P.center(board))>.00001,"Mouse-driven hinge carries the reattached board")
+	var release:=InputEventMouseButton.new()
+	release.button_index=MOUSE_BUTTON_LEFT;release.pressed=false;release.position=motion.position
+	v._gui_input(release)
+	check(v.physical_grab.is_empty() and not runtime._grabs.has(marker.id),"Mouse release clears the physical grab")
+	editor._workspace("build")
+
 func _run() -> void:
 	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
 	root.size=Vector2i(1280,800)
@@ -319,6 +371,7 @@ func _run() -> void:
 	check(P.center(v._part(second.id,v.proposed)).distance_to(held_center)<.000001,"Releasing Shift preserves the last surface-snapped pose")
 	v.cancel_action()
 	await _fluid_and_interaction(editor)
+	await _hinge_interaction(editor)
 	editor.queue_free()
 	await process_frame
 	if failures.is_empty():print("PRECISION_UI_SMOKE PASS ",checks);quit(0)
