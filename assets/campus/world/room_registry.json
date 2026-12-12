@@ -20,14 +20,14 @@
   "movement_bounds_max": [
     36,
     10,
-    96
+    110
   ],
   "corridor": {
     "x_min": 10,
     "x_max": 16,
     "z_min": -4,
-    "z_max": 82,
-    "upper_z_max": 96
+    "z_max": 68,
+    "upper_z_max": 110
   },
   "stairs": {
     "x_min": 10,
@@ -39,21 +39,21 @@
   "rooms": [
     {
       "id": "printer_room",
-      "number": "M111",
+      "number": "M214",
       "title": "Printer Room",
       "kind": "printing",
       "building": "MAIN",
-      "floor": 0,
+      "floor": 1,
       "zone": "printer_room",
-      "center": [0, 0, 75],
+      "center": [0, 5, 103],
       "size": [20, 4, 12],
-      "door": [10, 0, 75],
+      "door": [10, 5, 103],
       "door_width": 2.4,
-      "approach": [13, 0, 75],
-      "anchor": [0, 0, 75],
-      "neighbors": ["hall_f0"],
-      "bounds_min": [-10, 0, 69],
-      "bounds_max": [10, 4, 81]
+      "approach": [13, 5, 103],
+      "anchor": [0, 5, 103],
+      "neighbors": ["hall_f1"],
+      "bounds_min": [-10, 5, 97],
+      "bounds_max": [10, 9, 109]
     },
     {
       "id": "circuit_studio",

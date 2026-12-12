@@ -81,7 +81,7 @@ func interact(target: StaticBody3D) -> bool:
 	if not game.front.in_game or not game.player.enabled or not visible:return true
 	if not Store.near_station(game.campus.registry,game.player.global_position):return true
 	if not is_instance_valid(layer):_build_panel()
-	heading.text="Printer %02d  /  M111"%(int(target.get_meta("printer_index"))+1)
+	heading.text="Printer %02d  /  %s"%[int(target.get_meta("printer_index"))+1,str(game.campus.registry.get_room(Store.ROOM_ID).number)]
 	_refresh_archive()
 	status.text="Choose a file from your computer, or collect a previously printed document." if job.is_empty() else "Finishing the previous print job…"
 	game.release_mouse();layer.show();_update_buttons()

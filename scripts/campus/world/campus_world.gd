@@ -308,7 +308,9 @@ func _circulation() -> void:
 		if floor==1:
 			box(self,Vector3(13,y+4.15,59),Vector3(6,.2,18),"d5d9e2")
 		if floor==0:
-			_ground_hall_extension()
+			# Four-metre clear portal into the capacity-driven dorm hall.
+			for x in [10.5,15.5]:box(self,Vector3(x,y+2,68),Vector3(1,4,.16),"a6b9b4")
+			box(self,Vector3(13,y+3.6,68),Vector3(4,.8,.16),"34606a")
 		else:_upper_hall_extension()
 		for x in [10.0,16.0]:
 			if x==16.0:
@@ -334,21 +336,6 @@ func _circulation() -> void:
 		seam.hide()
 		box(self,Vector3(x,2.04,-7.07),Vector3(.16,4.08,5.98),"b6bdc6")
 
-func _ground_hall_extension() -> void:
-	# Full new ground-floor hall beneath the existing north classroom wing.
-	var end := float(registry.data.corridor.z_max)
-	var length := end-68.0
-	var mid := 68.0+length*.5
-	box(self,Vector3(13,-.12,mid),Vector3(6,.24,length),"626d7a")
-	box(self,Vector3(13,4.15,mid),Vector3(6,.2,length),"d5d9e2")
-	box(self,Vector3(13,2.04,end),Vector3(6,4.08,.16),"a6b9b4")
-	# West side is owned by the printer room shell, east has no ground room.
-	var fixtures := preload("res://scripts/campus/presentation/fixture_light.gd")
-	for z in [70.5,75.0,79.5]:
-		box(self,Vector3(13,3.94,z),Vector3(1.68,.04,.45),"fff0d8",false).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fixtures.ceiling_omni(self,Vector3(13,3.91,z),1.25,6.4,false).distance_fade_shadow=9.0
-		fixtures.ceiling_spill(self,Vector3(13,3.76,z))
-
 func _upper_hall_extension() -> void:
 	var end := float(registry.data.corridor.upper_z_max)
 	var length := end-68.0
@@ -357,7 +344,7 @@ func _upper_hall_extension() -> void:
 	box(self,Vector3(13,9.15,mid),Vector3(6,.2,length),"d5d9e2")
 	box(self,Vector3(13,7.04,end),Vector3(6,4.08,.16),"a6b9b4")
 	var fixtures := preload("res://scripts/campus/presentation/fixture_light.gd")
-	for z in [70.5,75.0,79.5,84.0,88.5,93.0]:
+	for z in [70.5,75.0,79.5,84.0,88.5,93.0,98.5,103.0,107.5]:
 		if z>=end:break
 		box(self,Vector3(13,8.94,z),Vector3(1.68,.04,.45),"fff0d8",false).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fixtures.ceiling_omni(self,Vector3(13,8.91,z),1.25,6.4,false).distance_fade_shadow=9.0
