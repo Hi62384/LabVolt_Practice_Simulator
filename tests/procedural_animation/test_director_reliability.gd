@@ -91,7 +91,28 @@ func test_staging_keeps_physical_content_visible() -> void:
 		check(player.property(player.objects.d1_state,"alpha")==1.,"State card appears after reframing")
 		check(player.property(player.objects.d1_units,"alpha")==0.,"Physical state and unit cards never occupy the same slot together")
 
+func test_narrated_lifecycle() -> void:
+	var source: Dictionary={"title":"Copper then charge","director":{"panels":[{"id":"wire","tool":"material_section","options":{"material":"copper","lattice":true}}]},"beats":[
+		{"say":"First look at this copper wire from the outside.","focus":["wire"],"intent":"introduce","actions":[{"op":"demonstrate_flow","target":"wire"}]},
+		{"say":"Now reveal the interior lattice and fixed ions.","focus":["wire"],"intent":"transform","actions":[{"op":"reveal_interior","target":"wire"}]},
+		{"say":"Mobile electrons move through the metal.","focus":["wire"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"wire"}]},
+		{"say":"The copper wire remains a conductor.","focus":["wire"],"intent":"inspect"}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Recorded premature flow compiles")
+	if not built.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Lifecycle scene loads")
+	player.seek(2.)
+	check(float(player.object_pose(player.objects.d1_flow).alpha)<.01,"No carriers before actual cutaway")
+	player.seek(10.)
+	check(float(player.object_pose(player.objects.d1_flow).alpha)>.9,"Carriers survive first cutaway")
+	check(float(player.object_pose(player.objects.d1_mobile).alpha)>.9,"Spoken electron label appears")
+	player.seek(14.)
+	check(float(player.object_pose(player.objects.d1_mobile).alpha)<.01,"Irrelevant electron label fades away")
+	check(float(player.object_pose(player.objects.d1_flow).alpha)>.9,"Label retirement never stops physical motion")
+
 func run() -> void:
+	test_narrated_lifecycle()
 	test_same_instant_operations()
 	test_combined_measurement_actions()
 	test_long_seek_tracks()

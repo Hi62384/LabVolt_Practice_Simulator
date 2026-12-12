@@ -151,7 +151,10 @@ static func _select_focus(original: Array,part: Dictionary,catalog: Dictionary,d
 		elif score>0 and score==highest:focus.append(id)
 	var reason:="named_content" if highest>0 else "authored_focus"
 	if director:
-		if not required.is_empty():focus=required.duplicate();reason="visible_action_target"
+		if not required.is_empty():
+			focus=required.duplicate();reason="visible_action_target"
+			for id in original:
+				if id is String and "/" in id and _panel(id,catalog) in required.map(func(value):return _panel(str(value),catalog)) and id not in focus:focus.append(id)
 		else:
 			# Resolve an explicit named view already present in the source.
 			# A model may focus the atom while saying "inside the copper wire";

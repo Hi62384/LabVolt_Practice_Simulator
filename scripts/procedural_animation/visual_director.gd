@@ -84,7 +84,7 @@ static func _set_channel(object: Dictionary,channel: String,at: float,v: float) 
 	if keys.is_empty():_track(object,channel,0.,old)
 	_track(object,channel,maxf(0.,at-.002),old);_track(object,channel,at,v)
 static func _show(index: Dictionary,id: String,at: float,visible: bool) -> void:
-	if index.has(id):_set_channel(index[id],"alpha",at,1. if visible else 0.)
+	if index.has(id) and not index[id].get("bindings",{}).has("alpha"):_set_channel(index[id],"alpha",at,1. if visible else 0.)
 
 static func _detail_time(index: Dictionary,roles: Dictionary,at: float) -> float:
 	var id: String=str(roles.get("circuit",""))
@@ -100,7 +100,10 @@ static func _animate(object: Dictionary,channel: String,at: float,finish: float,
 static func _assembly(root: String,panel: Dictionary,beats: Array) -> Dictionary:
 	var options: Dictionary=panel.options
 	if not _known(options,["parts","view"]):return _fail("assembly","Only named parts and view are accepted.")
-	var made:=Spatial.compile(options,str(panel.id),beats,BEAT_SECONDS)
+	var native_beats:=beats.duplicate(true)
+	for beat in native_beats:
+		if beat.has("actions"):beat.actions=beat.actions.filter(func(action):return not action is Dictionary or action.get("op") not in ["label","highlight"])
+	var made:=Spatial.compile(options,str(panel.id),native_beats,BEAT_SECONDS)
 	if not made.ok:return made
 	var body: Dictionary={"id":root+"_native","type":"spatial","parent":root,"x":20.,"y":0.,"width":800.,"height":350.,"spatial":made.geometry,"layer":3}
 	return {"ok":true,"objects":[body],"main":body.id,"roles":{},"features":["native_spatial_assembly","named_parts","articulated_motion"],"operations":[],"native":made.receipt,"aliases":made.aliases}
@@ -216,12 +219,17 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			for action in beat.get("actions",[]):
 				if action is Dictionary and action.get("target")==name:operations.append(action.get("op"))
 		var roles: Dictionary=made.roles
-		if "reveal_interior" in operations:_show(index,str(roles.get("interior","")),0.,false)
+		made.deferred_interior="reveal_interior" in operations
+		if made.deferred_interior:_show(index,str(roles.get("interior","")),0.,false)
 		else:_show(index,str(roles.get("cover","")),0.,false)
 		# Counted experiments start when their panel first appears. Their
 		# actual carriers must be visible whenever their counters advance,
 		# even if a later clause explicitly calls attention to that flow.
-		if "demonstrate_flow" in operations and not made.has("measurements"):_show(index,str(roles.get("flow","")),0.,false)
+		if ("demonstrate_flow" in operations or "connect" in operations) and not made.has("measurements"):_show(index,str(roles.get("flow","")),0.,false)
+		if "connect" in operations:
+			for id in made.get("topology",{}).get("connections",[]):
+				if index.has(id):_set_channel(index[id],"progress",0.,0.)
+		made.deferred_connection="connect" in operations
 		_show(index,str(roles.get("probes","")),0.,false)
 		_show(index,str(roles.get("reverse","")),0.,false)
 		_show(index,str(roles.get("energy","")),0.,false)
@@ -261,16 +269,21 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		# Building every action first and inserting earlier cues afterwards
 		# would give the framing/callout state a fictitious future starting pose.
 		cue_receipts.append_array(_choreograph_cues(beats,recipes,active,index,i,prior_cues))
-		for action in beat.get("actions",[]):
+		var beat_start:=at
+		for scheduled in _action_schedule(beat.get("actions",[]),beat_start):
+			var action: Variant=scheduled.action
+			at=float(scheduled.at)
+			var pace: float=float(scheduled.span)/BEAT_SECONDS
 			if not action is Dictionary or not action.get("op") is String:return _fail("beats[%d].actions"%i,"Use a named operation.")
 			var op: String=action.op
 			if op=="sweep":
 				var name: Variant=action.get("quantity")
 				var params: Dictionary=scene.get("parameters",{})
 				if not name is String or not params.has(name) or not params[name] is Array or params[name].size()!=3 or not _number(action.get("to"),float(params[name][1]),float(params[name][2])):return _fail("beats[%d].sweep"%i,"Sweep a bounded shared parameter.")
-				sweeps.get_or_add(name,[]).append({"at":at,"to":float(action.to)})
+				sweeps.get_or_add(name,[]).append({"at":at,"to":float(action.to),"duration":3.68*pace})
 				for panel_name in recipes:
 					if panels[panel_name].options.get("resistance")==name:_show(index,str(recipes[panel_name].roles.get("flow","")),at,true)
+				action_receipts.append({"beat":i+1,"panel":"model","operation":op,"at":at,"end":at+3.68*pace})
 				continue
 			var target: Variant=action.get("target")
 			if not target is String:return _fail("beats[%d].actions"%i,"Operation needs a panel or named part.")
@@ -285,7 +298,8 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 				if not records.has(target):return _fail("beats[%d].actions"%i,"Use a declared panel or role for "+op+".")
 				if "/" in target and not records[target].has("spatial_part") and op in ["show","hide"]:
 					var role_id: String=records[target].body_id
-					if index.has(role_id) and not index[role_id].get("bindings",{}).has("alpha"):_show(index,role_id,at,op=="show")
+					if index.has(role_id) and not index[role_id].get("bindings",{}).has("alpha"):
+						if not (recipe.get("deferred_interior",false) and not motion_state.has(name+"_interior") and role_id in [roles.get("interior"),roles.get("flow")]):_show(index,role_id,at,op=="show")
 				action_receipts.append({"beat":i+1,"panel":name,"operation":op,"presentation_only":true})
 				continue
 			if op=="draw" and panels[name].tool=="graph":
@@ -294,21 +308,23 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 				var graph: Dictionary=index[recipe.main]
 				if not graph.get("bindings",{}).has("progress"):
 					_set_channel(graph,"progress",at,0.)
-					_animate(graph,"progress",at,at+3.25,1.)
-				action_receipts.append({"beat":i+1,"panel":name,"operation":op})
+					_animate(graph,"progress",at,at+3.25*pace,1.)
+				action_receipts.append({"beat":i+1,"panel":name,"operation":op,"at":at,"end":at+3.68*pace})
 				continue
 			if op not in recipe.operations and op not in ["connect","transfer_energy"]:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+". Supported: "+", ".join(Contract.operations_for(str(panels[name].tool),panels[name].options))+".")
 			match op:
 				"connect":
+					if motion_state.has(name+"_connected"):continue
+					motion_state[name+"_connected"]=true
 					for id in recipe.get("topology",{}).get("connections",[]):
 						if index.has(id):
 							_set_channel(index[id],"progress",at,0.)
-							_animate(index[id],"progress",at,at+1.35,1.)
-					_show(index,str(roles.get("flow","")),at+1.35,true)
+							_animate(index[id],"progress",at,at+1.35*pace,1.)
+					_show(index,str(roles.get("flow","")),at+1.35*pace,true)
 				"increase_resistance":
 					var parameter: String=str(recipe.get("resistance_parameter",""))
 					if parameter.is_empty() or not recipe.get("display_resistance_only",false):return _fail("beats[%d].actions"%i,"Use a declared resistance sweep for a numerical circuit.")
-					sweeps.get_or_add(parameter,[]).append({"at":at,"to":2.})
+					sweeps.get_or_add(parameter,[]).append({"at":at,"to":2.,"duration":3.68*pace})
 					for card in ["units","energy","probes"]:_show(index,str(roles.get(card,"")),at,false)
 					_show(index,str(roles.get("state","")),_detail_time(index,roles,at),true)
 					_show(index,str(roles.get("flow","")),at,true)
@@ -328,12 +344,12 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 						if not _number(action.get("turns"),-3.,3.) or absf(float(action.turns))<.001:return _fail("beats[%d].operate"%i,"Transmission needs a nonzero bounded number of driver turns.")
 						var prior: float=float(motion_state.get(name,0.))
 						var next: float=prior+360.*float(action.turns)
-						_animate(index[roles.driver],"rotation",at,at+3.68,next)
-						_animate(index[roles.driven],"rotation",at,at+3.68,next*float(recipe.ratio))
+						_animate(index[roles.driver],"rotation",at,at+3.68*pace,next)
+						_animate(index[roles.driven],"rotation",at,at+3.68*pace,next*float(recipe.ratio))
 						index[roles.driver].track_easing={"rotation":"linear"};index[roles.driven].track_easing={"rotation":"linear"}
 						var marker: Dictionary=index[roles.marker]
 						var delta: float=-deg_to_rad(next-prior)*float(recipe.radius)/float(recipe.path_length)
-						marker.follow.progress+="+"+str(delta)+"*clampf((t-"+str(at)+")/3.68,0,1)"
+						marker.follow.progress+="+"+str(delta)+"*clampf((t-"+str(at)+")/"+str(3.68*pace)+",0,1)"
 						motion_state[name]=next
 					elif tool=="cantilever":
 						if not _number(action.get("to"),0.,1.):return _fail("beats[%d].operate"%i,"Illustrative load fraction is 0..1.")
@@ -341,7 +357,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 						var next: float=float(action.to)
 						var beam: Dictionary=index[roles.beam]
 						var keys: Array=beam.get_or_add("tracks",{}).get_or_add("points",[])
-						for frame in [[at,prior],[at+3.68,next]]:
+						for frame in [[at,prior],[at+3.68*pace,next]]:
 							var points: Array=[]
 							for j in 17:
 								var s:=float(j)/16.
@@ -349,35 +365,52 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 							if not keys.is_empty() and is_equal_approx(float(keys[-1][0]),float(frame[0])):keys[-1]=[frame[0],points]
 							else:keys.append([frame[0],points])
 						# Morph tracks and attached load share the same timing.
-						_animate(index[roles.load],"y",at,at+3.68,114.+float(recipe.tip_deflection)*next)
+						_animate(index[roles.load],"y",at,at+3.68*pace,114.+float(recipe.tip_deflection)*next)
 						motion_state[name]=next
 					elif tool=="piston":
 						if not _number(action.get("to"),0.,1.):return _fail("beats[%d].operate"%i,"Piston position is a fraction in 0..1.")
 						var x: float=lerpf(410.,620.,float(action.to))
-						_animate(index[roles.piston],"x",at,at+3.68,x)
-						_animate(index[roles.fluid],"x",at,at+3.68,x)
-						_animate(index[roles.fluid],"width",at,at+3.68,729.-x)
+						_animate(index[roles.piston],"x",at,at+3.68*pace,x)
+						_animate(index[roles.fluid],"x",at,at+3.68*pace,x)
+						_animate(index[roles.fluid],"width",at,at+3.68*pace,729.-x)
 				"reveal_interior":
+					if motion_state.has(name+"_interior"):continue
+					motion_state[name+"_interior"]=true
 					for id in recipe.get("intro_cleanup",[]):_show(index,id,at,false)
 					_show(index,roles.interior,at,true)
 					var cover: Dictionary=index[roles.cover]
 					# Wipe the exterior section away from right to left. A real
 					# moving section boundary exposes the lattice; opacity alone
 					# is not physical progression evidence in the classroom audit.
-					_animate(cover,"width",at,at+1.75,2.)
-					_animate(cover,"alpha",at+1.5,at+1.75,0.)
-				"demonstrate_flow":_show(index,roles.flow,at,true)
+					_animate(cover,"width",at,at+1.75*pace,2.)
+					_animate(cover,"alpha",at+1.5*pace,at+1.75*pace,0.)
+					motion_state[name+"_reveal_end"]=at+1.75*pace
+					if motion_state.has(name+"_pending_flow"):
+						_show(index,str(roles.get("flow","")),at+1.75*pace,true)
+						motion_state[name+"_flow"]=true
+				"demonstrate_flow":
+					if recipe.get("deferred_interior",false) and not motion_state.has(name+"_interior"):
+						motion_state[name+"_pending_flow"]=true
+						continue
+					if recipe.get("deferred_connection",false) and not motion_state.has(name+"_connected"):continue
+					if motion_state.has(name+"_flow"):continue
+					var start_flow:=at
+					if motion_state.has(name+"_reveal_end"):start_flow=maxf(start_flow,float(motion_state[name+"_reveal_end"]))
+					_show(index,roles.flow,start_flow,true)
+					motion_state[name+"_flow"]=true
 				"transfer_energy":
 					if panels[name].tool=="ac_circuit":
 						_show(index,str(roles.get("heat","")),at,true)
 						_show(index,str(roles.get("flow","")),at,true)
-						action_receipts.append({"beat":i+1,"panel":name,"operation":op})
+						action_receipts.append({"beat":i+1,"panel":name,"operation":op,"at":at,"end":at+3.68*pace})
 						continue
 					if str(roles.get("energy","")).is_empty():return _fail("beats[%d].actions"%i,"Declare energy and charge for transfer comparison.")
 					_show(index,roles.energy,_detail_time(index,roles,at),true);_show(index,roles.probes,at,false)
 					_show(index,roles.flow,at,true)
 					_show(index,str(roles.get("state","")),at,false)
 				"show_waveform":
+					if motion_state.has(name+"_waveform"):continue
+					motion_state[name+"_waveform"]=true
 					# Make space before revealing the calibrated plot. This is
 					# framing, not evidence of physical oscillation.
 					_animate(index[roles.circuit],"x",at,at+.65,0.)
@@ -393,7 +426,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					var state: bool=not old_state;reversed[name]=state
 					var source_group: String=roles.reverse if old_state else roles.forward
 					var destination_group: String=roles.forward if old_state else roles.reverse
-					var finish: float=swap_at+2.
+					var finish: float=swap_at+2.*pace
 					_show(index,source_group,swap_at,true);_show(index,destination_group,swap_at,false)
 					_show(index,roles.reading,swap_at,false)
 					# Move the actual tips away from the terminals, exchange
@@ -411,11 +444,11 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 						var keys: Array=wire.get_or_add("tracks",{}).get_or_add("points",[])
 						if keys.size()>18:return _fail("beats[%d].reverse_probes"%i,"Split repeated probe exchanges into separate demonstrations.")
 						if keys.is_empty() and swap_at>0.:keys.append([0.,original])
-						for frame in [[swap_at,original],[swap_at+.5,withdrawn],[swap_at+1.5,crossed],[finish,destination_points],[finish+.002,original]]:
+						for frame in [[swap_at,original],[swap_at+.5*pace,withdrawn],[swap_at+1.5*pace,crossed],[finish,destination_points],[finish+.002,original]]:
 							_track(wire,"points",float(frame[0]),frame[1])
-						_animate(tip,"x",swap_at,swap_at+.5,float(probe[2]))
-						_animate(tip,"y",swap_at+.5,swap_at+1.5,float(destination_points[0][1]))
-						_animate(tip,"x",swap_at+1.5,finish,135.)
+						_animate(tip,"x",swap_at,swap_at+.5*pace,float(probe[2]))
+						_animate(tip,"y",swap_at+.5*pace,swap_at+1.5*pace,float(destination_points[0][1]))
+						_animate(tip,"x",swap_at+1.5*pace,finish,135.)
 						_animate(tip,"y",finish,finish+.002,float(original[0][1]))
 					_show(index,source_group,finish,false);_show(index,destination_group,finish,true)
 					_show(index,roles.reading,finish,true)
@@ -433,7 +466,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					var delta: float=-2. if state else 2.
 					model_values[polarity]={"expression":"clampf("+previous+"+("+str(delta)+")*"+step+",-1.0,1.0)","min":-1,"max":1}
 					reading.bindings.value="("+recipe.voltage+")*"+polarity
-			action_receipts.append({"beat":i+1,"panel":name,"operation":op})
+			action_receipts.append({"beat":i+1,"panel":name,"operation":op,"at":at,"end":at+3.68*pace})
 	# A changing R changes instantaneous speed. Integrate that speed before
 	# replacing the parameter with its time-dependent shared state; multiplying
 	# current speed by total elapsed time would teleport charge on each change.
@@ -471,12 +504,13 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		for event in sweeps[name]:
 			if float(event.at)<=last:return _fail("model."+name,"One sweep per beat.")
 			last=float(event.at)
-			formula+="+"+str(float(event.to)-previous)+"*clampf((t-"+str(last)+")/3.68,0,1)"
+			formula+="+"+str(float(event.to)-previous)+"*clampf((t-"+str(last)+")/"+str(float(event.get("duration",3.68)))+",0,1)"
 			previous=float(event.to)
 		var derived: Dictionary=scene.get_or_add("derived",{})
 		if derived.has(name):return _fail("model."+name,"Competing model definition.")
 		derived[name]={"expression":formula,"min":parameter[1],"max":parameter[2]}
 		scene.parameters.erase(name)
+	var lifecycle:=_label_lifecycle(beats,recipes,panels,active,index,cue_receipts)
 	_compact_tracks(scene.objects)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("director","Expanded illustration exceeds the native scene budget. Use fewer panels or less repeated detail.")
 	var normalized:=Document.normalize_authoring_scene(scene)
@@ -505,12 +539,12 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		native_views[name]=fitted.views
 	var final_check:=Document.compile(normalized.scene)
 	if not final_check.ok:return _fail("director.scene",str(final_check.error))
-	var quality:=_quality(normalized.scene,beats,records,recipes,active,expected)
+	var quality:=_quality(normalized.scene,beats,records,recipes,active,expected,cue_receipts)
 	# The ordinary presentation compiler consumes the same source; only the
 	# executable director operations have been expanded away.
 	for beat in beats:
 		beat.erase("actions");beat.erase("show");beat.erase("hide");beat.erase("annotations")
-	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_cues":cue_receipts,"pacing":pacing,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected,"native_views":native_views}}
+	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_cues":cue_receipts,"lifecycle":lifecycle,"focus_by_beat":quality.get("focus_by_beat",[]),"pacing":pacing,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected,"native_views":native_views}}
 
 ## Exact integral of display_speed/R over linear parameter ramps. Values here
 ## are path cycles, not measured coulombs. The independent crossing engine
@@ -539,16 +573,16 @@ static func _integrated_flow(scene: Dictionary,root: String,speed: float,paramet
 	var values: Dictionary=scene.get_or_add("derived",{})
 	var terms: Array[String]=[];var previous:=float(parameter[0]);var finish:=0.
 	for event in events:
-		var at:=float(event.at);var target:=float(event.to)
-		if at<finish or target<=0.:return {"ok":false,"error":"Resistance changes need nonoverlapping positive ramps."}
+		var at:=float(event.at);var target:=float(event.to);var span:=float(event.get("duration",3.68))
+		if at<finish or target<=0. or span<=0.:return {"ok":false,"error":"Resistance changes need nonoverlapping positive ramps."}
 		if at>finish:terms.append(str(speed/previous)+"*clampf(t-"+str(finish)+",0,"+str(at-finish)+")")
 		var expression: String
-		if is_equal_approx(previous,target):expression=str(speed/previous)+"*clampf(t-"+str(at)+",0,3.68)"
-		else:expression=str(speed*3.68/(target-previous))+"*log(("+str(previous)+"+("+str(target-previous)+")*clampf((t-"+str(at)+")/3.68,0,1))/"+str(previous)+")"
+		if is_equal_approx(previous,target):expression=str(speed/previous)+"*clampf(t-"+str(at)+",0,"+str(span)+")"
+		else:expression=str(speed*span/(target-previous))+"*log(("+str(previous)+"+("+str(target-previous)+")*clampf((t-"+str(at)+")/"+str(span)+",0,1))/"+str(previous)+")"
 		var id:=root+"_travel"+str(terms.size())
 		if values.has(id) or scene.get("parameters",{}).has(id):return {"ok":false,"error":"Generated flow identity conflicts with a shared quantity."}
 		values[id]={"expression":expression};terms.append(id)
-		previous=target;finish=at+3.68
+		previous=target;finish=at+span
 	terms.append(str(speed/previous)+"*maxf(0,t-"+str(finish)+")")
 	return {"ok":true,"expression":"+".join(terms)}
 
@@ -598,7 +632,10 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 			var recipe: Dictionary=recipes[name]
 			var cues: Dictionary=recipe.get("cues",{})
 			var selected: Array=[];var used: Dictionary={}
-			for focus in beat.get("focus",[]):
+			var semantic_focus: Array=beat.get("focus",[]).duplicate()
+			for action in beat.get("actions",[]):
+				if action is Dictionary and action.get("op") in ["show","label","highlight"] and action.get("target") is String and action.target not in semantic_focus:semantic_focus.append(action.target)
+			for focus in semantic_focus:
 				if str(focus).begins_with(str(name)+"/"):
 					var part: String=str(focus).get_slice("/",1)
 					if cues.has(part):selected.append({"cue":part,"word_fraction":0.,"explicit":true});used[part]=true
@@ -627,8 +664,6 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 					var start: float=cue_starts[id]
 					if str(id) in previous.get(name,[]):continue
 					if item.type in ["text","value","equation"]:
-						if item.type=="text" and not item.get("bindings",{}).has("progress"):
-							_set_channel(item,"progress",start,0.);_animate(item,"progress",start,minf(at+3.8,start+.6),1.)
 						labels.append(id)
 					elif item.type not in ["group","spatial","particles"] and not item.get("bindings",{}).has("stroke"):
 						var stroke: float=float(item.get("stroke",3.))
@@ -673,6 +708,80 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 			receipts.append({"beat":i+1,"panel":name,"cue_names":selected.map(func(cue):return cue.cue),"object_ids":cue_ids,"label_ids":labels,"physical_motion_credit":false})
 	return receipts
 
+## Physical state changes get distinct times. Flow and attention can
+## persist alongside them without allocating a second demonstration.
+static func _action_schedule(actions: Array,begin: float) -> Array:
+	var result: Array=[]
+	var operations:=["set_mode","operate","sweep","increase_resistance","connect","reveal_interior","measure_between","reverse_probes"]
+	var transitions:=0
+	for action in actions:
+		if action is Dictionary and action.get("op") in operations:transitions+=1
+	var separate:=transitions>1
+	var span:=BEAT_SECONDS/float(maxi(1,transitions))
+	var slot:=-1
+	for action in actions:
+		if action is Dictionary and action.get("op") in operations:slot+=1
+		result.append({"action":action,"at":begin+float(maxi(0,slot))*span if separate else begin,"span":span if separate else BEAT_SECONDS})
+	return result
+
+## Suppress only redundant engine-generated qualifications, not actual
+## quantities, measurement units or user-authored raw scenes.
+static func _boilerplate(value: String) -> bool:
+	var lower:=value.to_lower()
+	for phrase in ["normalized signals","not measurements","not to scale","illustrative charge packets","illustrative cycle","illustrative deformation","illustrative small-angle motion","illustrative harmonic motion","schematic positions"]:
+		if phrase in lower:return true
+	return false
+
+static func _label_lifecycle(beats: Array,recipes: Dictionary,panels: Dictionary,active: Array,index: Dictionary,cues: Array) -> Dictionary:
+	var suppressed: Array=[]
+	var scheduled: Array=[]
+	var roles_by_tool: Dictionary={
+		"material_section":["key","mobile"],
+		"particle_structure":["positive","negative","nucleus_name","nucleus_lead","electron_lead"],
+		"series_circuit":["battery_label","load_label"],
+		"ac_circuit":["load_label","direction_label"],
+		"flux_meter":["plane_label","relation"]
+	}
+	var by_beat: Dictionary={}
+	for row in cues:by_beat[str(row.beat)+":"+str(row.panel)]=row
+	for name in recipes:
+		var recipe: Dictionary=recipes[name]
+		var root: String=recipe.root
+		var managed: Array=[]
+		for suffix in roles_by_tool.get(panels[name].tool,[]):managed.append(root+"_"+str(suffix))
+		for item in recipe.objects:
+			if item.get("type")=="text" and _boilerplate(str(item.get("text",""))):
+				item.alpha=0.
+				item.get("tracks",{}).erase("alpha")
+				suppressed.append({"id":item.id,"text":item.text})
+		for id in managed:
+			if not index.has(id):continue
+			var item: Dictionary=index[id]
+			if item.get("bindings",{}).has("alpha"):continue
+			item.alpha=0.
+			item.get("tracks",{}).erase("alpha")
+			var opened:=-1
+			for i in range(beats.size()+1):
+				var wants:=false
+				if i<beats.size() and name in active[i]:
+					var row: Dictionary=by_beat.get(str(i+1)+":"+str(name),{})
+					wants=id in row.get("object_ids",[])
+					if id==root+"_direction_label":
+						var words: String=str(beats[i].get("say","")).to_lower()
+						wants="conventional current" in words or ("direction" in words and "current" in words)
+				if wants and opened<0:opened=i
+				if not wants and opened>=0:
+					var start:=float(opened)*BEAT_SECONDS
+					var finish:=float(i)*BEAT_SECONDS
+					_track(item,"alpha",0.,0.)
+					_track(item,"alpha",start,0.)
+					_track(item,"alpha",start+.25,1.)
+					_track(item,"alpha",finish-.35,1.)
+					_track(item,"alpha",finish,0.)
+					scheduled.append({"id":id,"start":start,"end":finish})
+					opened=-1
+	return {"suppressed_notes":suppressed,"temporary_label_windows":scheduled,"policy":"Cue-owned labels fade out; scientific units and actual measurements remain."}
+
 static func _compact_tracks(objects: Array) -> void:
 	for item in objects:
 		for channel in item.get("tracks",{}):
@@ -684,11 +793,12 @@ static func _compact_tracks(objects: Array) -> void:
 
 ## Sample actual runtime geometry, carrier locations, native transforms and
 ## numeric values. Presentation-only panning cannot satisfy process motion.
-static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes: Dictionary,active: Array,expected: Array) -> Dictionary:
+static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes: Dictionary,active: Array,expected: Array,cues: Array=[]) -> Dictionary:
 	var player:=Player.new()
 	if not player.load_scene(scene):return {"ok":false,"issues":[{"message":"Director scene could not be sampled."}],"layout":{"ok":false,"issues":[{"message":"Director layout could not be sampled."}]}}
 	var issues: Array=[];var samples: Array=[];var layout_issues: Array=[];var layout_seen: Dictionary={}
 	var allowed:=Rect2(0.,76.,960.,427.)
+	var focus_by_beat: Array=[];var prior_visible: Array=[];var repeated:=0;var longest_repeat:=0;var peak_annotations:=0
 	var model_checks: Dictionary={}
 	for name in recipes:
 		var checks: Array=[]
@@ -700,6 +810,7 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 	for i in beats.size():
 		var begin:=float(i)*BEAT_SECONDS
 		var before: Dictionary={};var changed: Dictionary={};var geometry_count:=0
+		var visible_counts: Dictionary={};var presentation_events:=0;var last_appearance: Array=[]
 		for fraction in [.08,.34,.62,.88]:
 			player.seek(begin+float(fraction)*BEAT_SECONDS)
 			var layout:=InkLayout.sample(player,Transform2D.IDENTITY,allowed)
@@ -707,9 +818,14 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 				var key:=str(issue.code)+":"+str(issue.field)
 				if not layout_seen.has(key):layout_seen[key]=true;layout_issues.append(issue)
 			var snapshot: Dictionary={}
-			var count:=0
+			var count:=0;var annotations:=0;var appearance: Array=[]
 			for item: Dictionary in player.ordered:
-				if item.type in ["group","camera","text","value","equation","table"] or not player.visible_at_time(item) or float(player.object_pose(item).alpha)<.15:continue
+				if not player.visible_at_time(item) or float(player.object_pose(item).alpha)<.15:continue
+				if item.type in ["group","camera"]:continue
+				appearance.append([item.id,snappedf(float(player.object_pose(item).alpha),.1),snappedf(player.property(item,"progress"),.1),snappedf(player.property(item,"stroke"),.5)])
+				if item.type in ["text","value","equation","table"]:annotations+=1
+				visible_counts[item.id]=int(visible_counts.get(item.id,0))+1
+				if item.type in ["text","value","equation","table"]:continue
 				var pose: Dictionary=player.object_pose(item,false)
 				var state: Array=[pose.transform,player.property(item,"progress"),player.property(item,"width"),player.property(item,"height")]
 				if item.type=="path" and (item.has("connection") or item.get("tracks",{}).has("points")):state.append(player.path_geometry(item.id,false).points)
@@ -728,6 +844,9 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 				snapshot[item.id]=state
 				if item.type not in ["line","arrow","path","arc"] or (item.type=="path" and item.get("closed",false) and player.path_geometry(item.id,false).get("points",PackedVector2Array()).size()>=4):count+=1
 			geometry_count=maxi(geometry_count,count)
+			peak_annotations=maxi(peak_annotations,annotations)
+			if not last_appearance.is_empty() and appearance!=last_appearance:presentation_events+=1
+			last_appearance=appearance
 			if not before.is_empty():
 				# Appearance/disappearance, opacity and presentation framing
 				# alone are staging, not physical motion. Compare actual
@@ -760,9 +879,31 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 		var staged_outline: bool=intent=="introduce" and geometry_count>0 and active[i].any(func(name):return not recipes[name].get("intro_stages",[]).is_empty())
 		if geometry_count<2 and not staged_outline and not active[i].any(func(name):return recipes[name].features.has("native_spatial_assembly") or recipes[name].features.has("shared_model_graph")):issues.append({"beat":i+1,"code":"insufficient_visual_structure","message":"Beat %d has no recognizable multi-part visual subject."%(i+1)})
 		if moving_required and changed.is_empty():issues.append({"beat":i+1,"code":"missing_physical_motion","message":"Beat %d describes a process but no visible physical state changes."%(i+1)})
-		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"panels":active[i]})
+		var selected: Array=[]
+		for name in active[i]:
+			var recipe: Dictionary=recipes[name]
+			var candidates: Array=[]
+			for id in beats[i].get("focus",[]):
+				if records.has(id) and str(id).begins_with(str(name)+"/"):candidates.append(records[id].body_id)
+			for row in cues:
+				if row.beat==i+1 and row.panel==name:candidates.append_array(row.object_ids)
+			candidates.append(recipe.main)
+			for role in ["dc_source","ac_source","load","flow","waveform"]:
+				if recipe.roles.has(role):candidates.append(recipe.roles[role])
+			var best:=""
+			for id in candidates:
+				if int(visible_counts.get(id,0))<2:continue
+				if not player.objects.has(id) or player.objects[id].type in ["group","camera","text","value","equation","table"]:continue
+				best=str(id);break
+			if not best.is_empty() and best not in selected:selected.append(best)
+		focus_by_beat.append(selected)
+		if selected==prior_visible and presentation_events==0:repeated+=1
+		else:repeated=0
+		longest_repeat=maxi(longest_repeat,repeated)
+		prior_visible=selected
+		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"presentation_changes":presentation_events,"focus_geometry":selected,"panels":active[i]})
 	for measurement in expected:
 		player.seek(float(measurement.at))
 		var actual: float=float(player.measurements.get(measurement.measurement,NAN))
 		if not is_finite(actual) or absf(actual-float(measurement.amount))>.0001:issues.append({"code":"measurement_mismatch","message":"Illustrated packet crossings do not match the declared experiment.","expected":measurement.amount,"actual":actual})
-	return {"ok":issues.is_empty(),"issues":issues,"beats":samples,"layout":{"ok":layout_issues.is_empty(),"issues":layout_issues,"sample_count":beats.size()*4},"evidence":"sampled runtime geometry, physical poses, label metrics and measured crossings; not a human or rendered semantic review"}
+	return {"ok":issues.is_empty(),"issues":issues,"beats":samples,"focus_by_beat":focus_by_beat,"progression":{"longest_unchanged_focus_run":longest_repeat,"peak_visible_annotations":peak_annotations},"layout":{"ok":layout_issues.is_empty(),"issues":layout_issues,"sample_count":beats.size()*4},"evidence":"sampled runtime geometry, physical poses, label metrics and measured crossings; not a human or rendered semantic review"}
