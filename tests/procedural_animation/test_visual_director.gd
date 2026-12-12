@@ -125,8 +125,8 @@ func test_generalization() -> void:
 		check(built.receipt.identities.has("garden/visitor.left_wing1"),"New subject exposes reusable joint identity")
 	var rejected:=fixture("Invalid tool",[{"id":"a","tool":"unknown","options":{}}],[{"say":"A fabricated tool must not be accepted.","focus":["a"],"intent":"inspect"}])
 	check(not Semantic.compile(rejected).get("ok",false),"Unknown tools rejected")
-	var static:=fixture("A falsely moving structure",[{"id":"atom","tool":"particle_structure","options":{}}],[{"say":"A stationary picture cannot demonstrate continuous movement.","focus":["atom"],"intent":"continuous"}])
-	built=Semantic.compile(static)
+	var still_source:=fixture("A falsely moving structure",[{"id":"atom","tool":"particle_structure","options":{}}],[{"say":"A stationary picture cannot demonstrate continuous movement.","focus":["atom"],"intent":"continuous"}])
+	built=Semantic.compile(still_source)
 	check(built.get("ok",false) and not built.receipt.director_quality.ok,"Static geometry is playable but cannot pass a motion claim")
 	var legacy: Dictionary={"title":"Captured schema failure","objects":[{"id":"a","shape":"line","size":[2,.05]},{"id":"b","shape":"line","size":[2,.05]},{"id":"caption","shape":"sign","label":"Electric charge"}],"beats":[{"say":"The geometry and unit caption remain part of the source.","focus":["a","b","caption"],"intent":"inspect"}],"raw_scene":{}}
 	var normalized:=Repair.normalize(legacy)
