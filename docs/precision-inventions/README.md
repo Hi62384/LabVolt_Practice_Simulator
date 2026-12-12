@@ -1,13 +1,13 @@
 # Precision inventions and electromechanical simulation
 
-Development branch: `dev/invention-precision-overhaul-20261207`.
+Development branch: `dev/invention-workshop-17-overhaul`. Earlier verification evidence below is historical, not a claim about the current branch head.
 
 This guide describes the precision invention editor, its engineering model, and the regression evidence shipped with it. The legacy invention runtime remains available for previously saved grid-based inventions. New precision designs use physical terminals, mechanical joints and actual circuit results.
 
 ## Try it in the game
 
 1. Enter **Singleplayer** or **Host Game → Play**, then open the invention workshop's invention library.
-2. Click **New invention** to enter the precision editor directly, with Build, Wire and Simulate workspaces. There is no separate precision-creation button. **Engineering examples** and **Motor example** also open precision drafts without spending inventory or changing a saved revision. Existing grid blueprints are labeled legacy and use **Edit legacy**; compatible ones can be copied into precision without modifying the original.
+2. Click **New invention** to enter the precision editor directly, with Build, Wire, Fluid and Simulate workspaces. There is no separate precision-creation button. **Engineering examples** and **Motor example** also open precision drafts without spending inventory or changing a saved revision. Existing grid blueprints are labeled legacy and use **Edit legacy**; compatible ones can be copied into precision without modifying the original.
 3. Start with **Wired DC motor**. Select **Simulate**, run the simulation, and click its physical toggle switch. Select the motor to inspect winding current, voltage, RPM, torque and back EMF. Pause and reset restore a controlled starting point.
 4. Open **2:1 gear reduction** or **Multistage gearbox**. The smaller gears drive the larger gears through physical shaft connections. Their solved angular speeds show the expected reduction and direction.
 5. In **Build**, select a component and adjust its dimensions or functional parameters in the inspector. Geometry updates immediately. The magnet button controls optional positional snapping; surface placement remains available independently of its grid spacing.
@@ -21,7 +21,7 @@ The editor's secondary input panel also operates nested PCB switches, buttons, k
 
 ### Build
 
-The catalogue combines the structural material library, parametric mechanisms, the authoritative electrical catalogue, custom ICs/PCBs and saved reusable assemblies. Motors and servos appear under Electrical. Premade legacy wheels are absent from the new palette; a player can construct a rolling assembly from shafts, rotors and structural parts.
+The catalogue combines the structural material library, parametric mechanisms, the authoritative electrical catalogue, and custom ICs/PCBs. The construction catalogue no longer exposes a saved-assembly insertion menu. Motors and servos appear under Electrical. Premade legacy wheels are absent from the new palette; a player can construct a rolling assembly from shafts, rotors and structural parts.
 
 The editor retains one viewport and camera across ordinary edits and workspace transitions. Tools include selection, multi-selection, translation, arbitrary rotation, six-face resizing, symmetric Shift resizing, copy, delete, undo and redo. The scene tree mirrors organization, rigid joins and functional assemblies. Inspector changes are validated before replacing the draft, and a cancelled transform restores the previous state.
 
@@ -34,6 +34,20 @@ Electrical geometric scaling changes the package and terminal locations, while e
 Every wire has stable part-and-pin endpoints, a color, thickness and optional routing points. Bend points are visual routing data, not solver nodes. A shared terminal intentionally joins electrical connections; proximity and cable crossings do not.
 
 Endpoints follow transformed and simulated parts. When both endpoints belong to a body that moves together, its intermediate routing follows that body's transform. Connections across moving joints remain attached while the cable changes shape. The model does not calculate cable tension or breakage.
+
+### Fluid and Gas
+
+Use the **Fluid** workspace to connect OUT to IN ports. Ordinary fluid connections must share the same medium; a fuel injector feeds a gas combustion chamber or piston. Turbine outlets are explicit directed joints. Pipe and hose size, valve opening, seals and the modeled pressure differential affect flow. The inspector exposes pressure and temperature ratings, leakage, reservoir fill and thermal relaxation.
+
+Crank disks support independent cylinder phases over a four-stroke cycle. Select a crank and piston and use the crank connection to align the slider-crank mechanism. Separate timed intake, exhaust, fuel and spark joints follow actual shaft angle. The runtime integrates cam openings over the traversed angular interval. Build a gas/pressure network around these components; combustion converts modeled finite fuel and oxygen into heat and pressure, and piston work is reflected into shaft torque. A turbine uses flow and pressure drop to produce bounded rotary torque. The pump is an externally powered pressure source, with its modeled power shown in the readings.
+
+In Simulate, use reservoir refill, valve opening, ignition and manual shaft torque controls. Deployed fluid and fuel quantities, gas mixture, temperature and seal condition are saved per fabricated copy by the host; refilling restores its initial configured inventory. Refills currently have no separate economic cost.
+
+### Flexible drives and attachment hooks
+
+Mount universal attachment hooks on component surfaces. The same hooks can serve as electrical terminals and mechanical endpoints. Conductive host material electrically connects its mounted hooks. For a rope, first connect its origin and destination hooks, then add ordered `rope_guide` connections from the origin to up to six compatible coplanar pulleys. A rope pulls but does not push; spring and damper forces react on attached bodies. Configured maximum and break loads are modeled.
+
+Use matching pulleys or sprockets for belt or chain connections. The model preserves ratios while engaged; excessive traction releases the ideal belt constraint and uses dissipative sliding forces, while chain overload breaks the connection until simulation reset. Gear resizing in Build retains compatible pitch and reflows supported shaft layouts, including bevel, face, internal, worm and rack meshes where valid. Invalid geometry is not committed.
 
 ### Simulate
 
@@ -69,7 +83,7 @@ The environment uses a bounded, upright planar rigid-body model: translation, gr
 
 Swept bounds stop fast rotating payloads at their first floor or wall contact, including cases where a complete revolution would finish at an apparently clear pose. Translated body sweeps prevent crossing thin obstacles. Contact normal impulses are shared once across supporting contacts, so standing and landing friction do not change when feet are reordered or a passive shaft is added. Floor and body contacts stop supported penetrations. Deployed inventions additionally query campus obstruction geometry through an explicit runtime callback and use the actual placement floor height. Interaction distance, interest management and placement bounds follow the moving invention rather than its original construction center.
 
-This is an educational lumped engineering model. It does **not** implement unrestricted six-degree-of-freedom tumbling, flexible bodies, tooth elasticity, fracture, wear, finite-element magnetic fields, thermal failure, fluid dynamics or cable tension. Those effects are not represented by the displayed readings. Gear tooth and magnetic field geometry are approximations; mechanical parameters and simulation limits remain visible and explicit.
+This is an educational lumped engineering model. It includes supported structural failure/deformation, material interactions, guided tension links, pressure/temperature and seal behavior, not general-purpose continuum simulation. It does **not** implement unrestricted six-degree-of-freedom tumbling, exact tooth elasticity/wear, arbitrary three-dimensional rope entanglement, full computational fluid dynamics, detailed combustion chemistry, or finite-element magnetic fields. Transmission torque and loss reports use the solved generalized-coordinate balance and a deterministic transmission tree; redundant closed loops do not have a uniquely resolved per-tooth force distribution. Geometry, force and material limits are approximations and remain explicit. Headless interaction timings measure CPU work, not guaranteed FPS on a player’s GPU.
 
 ### Persistence and multiplayer
 
@@ -111,6 +125,8 @@ The branch's CI workflow is `.github/workflows/circuit-invention-verification.ym
 | Catalogue parity, terminal topology and canonical solver reuse | `precision_electrical_test.gd` |
 | Native CPU outputs, custom packages, digital devices, PWM and audio | `precision_electrical_devices_test.gd` |
 | Complete example circuits, loads, back EMF, reset and async time conservation | `precision_coupling_test.gd` |
+| Fluid pressure, seal leakage, per-copy persistence, timed cylinders, turbine and guided rope reactions | `precision_fluid_test.gd` |
+| Gear placement CPU regression, fluid port clicks, compact inspector | `precision_ui_smoke_test.gd` |
 | Free assemblies, ground contact, moving engagement and environment behavior | `precision_environment_test.gd` |
 | Fast rotating payloads, first contact, full-turn sweeps and obstacle rollback | `precision_environment_ccd_test.gd` |
 | Environment C#/reference equivalence, sleep/wake and full 512-part caller cost | `precision_environment_performance_test.gd` |

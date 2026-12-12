@@ -76,7 +76,13 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		var reading: Dictionary=measurements.get(joint.a,{}).get("link_states",{}).get(id,{})
 		var drive: Dictionary=measurements.get(joint.a,{}).get("drive_states",{}).get(id,{})
 		if reading.get("broken",false) or drive.get("broken",false):continue
-		var points:=path(lookup[joint.a],lookup[joint.b],kind)
+		# Unchanged routes need no new pulley tangents or segment transforms.
+		var source: Dictionary=lookup[joint.a];var target: Dictionary=lookup[joint.b]
+		var signature: Array=[source.position,target.position,source.rotation,target.rotation,source.parameters,target.parameters,source.get("actuator_displacement",null),target.get("actuator_displacement",null),guides.get(joint.a,[]),reading.get("signs",[]),drive.get("status","")]
+		var cached: Node3D=holders.get(id)
+		if is_instance_valid(cached) and cached.get_meta("route_signature",[])==signature:
+			retained[id]=true;continue
+		var points:=path(source,target,kind)
 		if kind=="rope" and guides.has(joint.a):
 			var route:=RopeRoute.solve(_v(lookup[joint.a].position),_v(lookup[joint.b].position),guides[joint.a],reading.get("signs",[]))
 			if route.is_empty():continue
@@ -86,6 +92,7 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		var root: Node3D=holders.get(id)
 		if not is_instance_valid(root):
 			root=Node3D.new();parent.add_child(root);holders[id]=root
+		root.set_meta("route_signature",signature.duplicate(true))
 		while root.get_child_count()>points.size()-1:
 			var child:=root.get_child(root.get_child_count()-1)
 			root.remove_child(child);child.queue_free()

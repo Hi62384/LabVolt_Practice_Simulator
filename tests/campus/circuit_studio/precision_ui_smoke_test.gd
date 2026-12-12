@@ -2,6 +2,8 @@ extends SceneTree
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const Editor=preload("res://scripts/campus/facilities/circuit_studio/precision_editor.gd")
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const F=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -28,6 +30,74 @@ func _find_button(parent: Node,title: String) -> Button:
 		var found:=_find_button(child,title)
 		if found!=null:return found
 	return null
+
+func _pointer_click(view: Control,at: Vector2) -> void:
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true;press.position=at
+	view._gui_input(press)
+	var release:=InputEventMouseButton.new()
+	release.button_index=MOUSE_BUTTON_LEFT;release.pressed=false;release.position=at
+	view._gui_input(release)
+
+func _fluid_and_interaction(editor: Control) -> void:
+	var v=editor.view
+	var design:=P.empty("Fluid port interaction fixture")
+	var air:=M.component("air_reservoir",Vector3(-.22,.13,0))
+	var turbine:=M.component("fluid_turbine",Vector3(0,.13,0))
+	var exhaust:=M.component("fluid_vent",Vector3(.22,.13,0))
+	var water:=M.component("fluid_tank",Vector3(.0,.13,.2))
+	design.parts=[air,turbine,exhaust,water];design.joints=[]
+	editor._install_blueprint(P.with_contacts(design),true)
+	editor._workspace("fluid")
+	v.focus=Vector3(0,.13,.08);v.distance=.85;v.pitch=.85;v.yaw=0.0;v._camera_update()
+	await process_frame
+	_pointer_click(v,v.camera.unproject_position(F.port_position(air,true)))
+	check(v.fluid_start.get("id","")==air.id,"Actual fluid OUT pointer starts a directed route")
+	_pointer_click(v,v.camera.unproject_position(F.port_position(turbine,false)))
+	check(editor.blueprint.joints.any(func(j):return j.a==air.id and j.b==turbine.id and j.kind=="fluid"),"Fluid IN click commits gas line")
+	_pointer_click(v,v.camera.unproject_position(F.port_position(turbine,true)))
+	_pointer_click(v,v.camera.unproject_position(F.port_position(exhaust,false)))
+	check(editor.blueprint.joints.any(func(j):return j.a==turbine.id and j.b==exhaust.id and j.kind=="turbine_out"),"Turbine port creates outlet-specific joint")
+	var previous_count: int=editor.blueprint.joints.size()
+	_pointer_click(v,v.camera.unproject_position(F.port_position(water,true)))
+	_pointer_click(v,v.camera.unproject_position(F.port_position(turbine,false)))
+	check(editor.blueprint.joints.size()==previous_count,"Fluid workspace rejects incompatible media")
+	var cancel:=InputEventMouseButton.new()
+	cancel.button_index=MOUSE_BUTTON_RIGHT;cancel.pressed=true
+	v._gui_input(cancel)
+	check(v.fluid_start.is_empty(),"Right click cancels unfinished fluid route")
+	editor._workspace("build")
+	var dense:=P.empty("Gear placement performance fixture")
+	dense.parts=[P.block("softwood",Vector3(0,.01,0),Vector3(1.0,.02,.8))]
+	for row in 4:
+		for column in 4:
+			var kind: String=["spur_gear","helical_gear","bevel_gear"][(row+column)%3]
+			var gear:=M.component(kind,Vector3(-.18+.12*column,.026,-.18+.12*row))
+			dense.parts.append(gear)
+	editor._install_blueprint(P.with_contacts(dense),true)
+	v.focus=Vector3(0,.045,0);v.distance=.95;v.pitch=.85;v.yaw=.3;v._camera_update()
+	await process_frame
+	var timings: Array[float]=[]
+	var usable:=0
+	for kind in ["helical_gear","bevel_gear"]:
+		v.prototype=M.component(kind)
+		v.set_tool("place")
+		# Warm up mesh generation, then measure distinct pointer positions.
+		v._placement_preview(v.camera.unproject_position(Vector3(.34,.02,.32)))
+		for i in 10:
+			var at: Vector2=v.camera.unproject_position(Vector3(.34-.013*i,.02,.32))
+			var start:=Time.get_ticks_usec()
+			v._placement_preview(at)
+			timings.append((Time.get_ticks_usec()-start)/1000.0)
+			if not v.ghost.is_empty() and v.proposal_error.is_empty():usable+=1
+		v.cancel_action()
+	timings.sort()
+	var total:=0.0
+	for ms in timings:total+=ms
+	print("PRECISION_INTERACTION_CPU placement mean ms=",total/timings.size()," p95 ms=",timings[18]," valid previews=",usable)
+	check(usable>=16,"Dense helical and bevel placement retains usable previews")
+	check(total/timings.size()<250.0 and timings[18]<750.0,"Reject severe construction-pointer CPU slowdown")
+	v.set_tool("select")
 
 func _run() -> void:
 	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
@@ -239,6 +309,7 @@ func _run() -> void:
 	v._drag_proposal(Vector2(100,100),false,false)
 	check(P.center(v._part(second.id,v.proposed)).distance_to(held_center)<.000001,"Releasing Shift preserves the last surface-snapped pose")
 	v.cancel_action()
+	await _fluid_and_interaction(editor)
 	editor.queue_free()
 	await process_frame
 	if failures.is_empty():print("PRECISION_UI_SMOKE PASS ",checks);quit(0)
