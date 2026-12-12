@@ -1,0 +1,100 @@
+extends SceneTree
+const Director=preload("res://scripts/procedural_animation/visual_director.gd")
+const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const Document=preload("res://scripts/procedural_animation/document.gd")
+const Player=preload("res://scripts/procedural_animation/playback.gd")
+var failures: Array[String]=[]
+var checks:=0
+func _initialize() -> void:call_deferred("run")
+func check(ok: bool,message: String) -> void:
+	checks+=1
+	if not ok:failures.append(message);push_error(message)
+
+func tracks_are_ordered(object: Dictionary) -> bool:
+	for frames: Array in object.get("tracks",{}).values():
+		var last:=-1.
+		for frame in frames:
+			if float(frame[0])<=last:return false
+			last=float(frame[0])
+	return true
+
+func test_same_instant_operations() -> void:
+	var object: Dictionary={"id":"item","type":"circle","alpha":0.}
+	Director._set_channel(object,"alpha",4.,1.)
+	Director._set_channel(object,"alpha",4.,0.)
+	Director._set_channel(object,"alpha",4.,1.)
+	Director._set_channel(object,"alpha",2.,0.)
+	check(tracks_are_ordered(object),"Repeated same-time visibility and earlier holds are sorted")
+	check(Director._channel_at(object,"alpha",3.9)==0.,"A later visibility change cannot flash before its boundary")
+	check(Director._channel_at(object,"alpha",4.)==1.,"The last same-time operation owns the destination")
+	var pose: Dictionary={"id":"pose","type":"circle","x":10.}
+	Director._animate(pose,"x",0.,4.,110.)
+	Director._animate(pose,"x",2.,3.,80.)
+	check(is_equal_approx(Director._channel_at(pose,"x",2.),60.),"Inserted animation starts at actual interpolated pose, not a future endpoint")
+	check(tracks_are_ordered(pose),"Overlapping authoring keeps canonical sorted numeric tracks")
+
+func test_combined_measurement_actions() -> void:
+	var source: Dictionary={"title":"Measured energy and charge","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"voltage":3,"energy":3,"charge":1,"load":"resistor"}}]},"beats":[
+		{"say":"The source and load form a complete circuit.","focus":["circuit"],"intent":"introduce"},
+		{"say":"Energy transfers as charge flows, while the meter measures voltage.","focus":["circuit"],"intent":"process","actions":[{"op":"demonstrate_flow","target":"circuit"},{"op":"transfer_energy","target":"circuit"},{"op":"measure_between","target":"circuit"}]},
+		{"say":"Exchange the probes to reverse the measured sign.","focus":["circuit"],"intent":"transform","actions":[{"op":"measure_between","target":"circuit"},{"op":"reverse_probes","target":"circuit"}]}
+	]}
+	var result:=Semantic.compile(source)
+	check(result.get("ok",false),"Combined recorded voltage operations compile: "+str(result.get("error","")))
+	if not result.get("ok",false):return
+	var scene: Dictionary=result.slide.elements[0].scene
+	for item: Dictionary in scene.objects:check(tracks_are_ordered(item),"Sorted animation on "+str(item.id))
+	var player:=Player.new()
+	check(player.load_scene(scene),"Combined action scene loads through production player")
+	for at in [9.,2.,10.5,5.,10.5]:
+		player.seek(float(at))
+		check(player.numeric_errors.is_empty(),"Combined action seeking has no numeric errors")
+
+func test_long_seek_tracks() -> void:
+	var frames: Array=[]
+	for i in 100:frames.append([float(i),float(i%7)*9.])
+	var scene: Dictionary={"version":2,"title":"Long narration cue track","duration":100.,"objects":[{"id":"dot","type":"circle","x":40.,"y":160.,"radius":15.,"tracks":{"x":frames},"track_easing":{"x":"linear"}}]}
+	var player:=Player.new();check(player.load_scene(scene),"Bounded extended numeric track is admitted")
+	for time in [0.,.25,9.,53.5,98.75,99.,2.125,65.75]:
+		player.seek(float(time))
+		var low:=mini(int(time),98)
+		var expected:=lerpf(float(frames[low][1]),float(frames[low+1][1]),float(time)-float(low))
+		check(is_equal_approx(player.property(player.objects.dot,"x"),expected),"Binary track seeking matches interpolation at "+str(time))
+	var excessive: Dictionary=scene.duplicate(true)
+	for i in range(100,129):excessive.objects[0].tracks.x.append([float(i),0.])
+	excessive.duration=130.
+	check(not Document.compile(excessive).ok,"Numeric cue tracks remain bounded at128 keys")
+
+func test_staging_keeps_physical_content_visible() -> void:
+	var cutaway: Dictionary={"title":"Flow inside an open wire","director":{"panels":[{"id":"wire","tool":"material_section","options":{"material":"copper","lattice":true}}]},"beats":[
+		{"say":"This copper wire contains a fixed lattice.","focus":["wire"],"intent":"introduce"},
+		{"say":"Mobile electrons move among the positive ions.","focus":["wire"],"intent":"introduce"},
+		{"say":"Follow the mobile charge flowing inside the wire.","focus":["wire"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"wire"}]}]}
+	var built:=Semantic.compile(cutaway)
+	check(built.get("ok",false),"A flow-only cutaway compiles without an explicit interior reveal")
+	if built.get("ok",false):
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Flow-only cutaway loads")
+		player.seek(9.)
+		var flow: Dictionary=player.objects.d1_flow
+		check(float(player.object_pose(flow).alpha)>.99,"Intro staging cannot leave the demonstrated carriers hidden")
+		check(player.property(player.objects.d1_cover,"alpha")==0.,"A flow-only explanation retains the open cutaway")
+	var resistance: Dictionary={"title":"Relative resistance change","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"qualitative":true}}]},"beats":[
+		{"say":"The source connects to a closed circuit.","focus":["circuit"],"intent":"introduce"},
+		{"say":"Resistance measured in ohms increases in this resistor.","focus":["circuit/units"],"intent":"transform","actions":[{"op":"increase_resistance","target":"circuit"}]}]}
+	built=Semantic.compile(resistance)
+	check(built.get("ok",false),"Physical resistance change takes priority over a competing unit cue")
+	if built.get("ok",false):
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Relative resistance staging loads")
+		player.seek(4.25)
+		check(player.property(player.objects.d1_state,"alpha")==0.,"State card waits for the circuit to make room")
+		player.seek(4.75)
+		check(player.property(player.objects.d1_state,"alpha")==1.,"State card appears after reframing")
+		check(player.property(player.objects.d1_units,"alpha")==0.,"Physical state and unit cards never occupy the same slot together")
+
+func run() -> void:
+	test_same_instant_operations()
+	test_combined_measurement_actions()
+	test_long_seek_tracks()
+	test_staging_keeps_physical_content_visible()
+	print("DIRECTOR_RELIABILITY "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
+	quit(0 if failures.is_empty() else 1)

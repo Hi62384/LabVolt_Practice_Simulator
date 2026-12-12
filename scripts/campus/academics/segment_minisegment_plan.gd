@@ -298,6 +298,8 @@ Return JSON only: {"version":1,"segment_id":"supplied id","source_version":"supp
 		# construction grammar and exact prerequisite material unchanged.
 		instructions=instructions.replace("Continue the same lesson; no repeated introduction, no future facts. Use short local visual IDs. Host assigns minisegment IDs.\n","Continue without repeating or adding future facts.\n")
 		instructions=instructions.replace("Repair only the supplied missing requirements. The host retains accepted minisegments; do not resubmit or rewrite them. Return only new minisegments for the supplied requirements in the normal envelope.\n","Repair only missing requirements; keep accepted work untouched.\n")
+		instructions=instructions.replace("The length target applies to EACH narrated animation/minisegment, never the whole lecture. Preserve every required fact, qualification and worked step. Remove repeated introductions and unnecessary narration; split genuinely distinct teaching objectives across concise minisegments when necessary. Do not multiply minisegments to repeat the same idea.\n","Length target is per animation, not lecture; preserve every fact, qualification and worked step. Split distinct objectives, not repetitions.\n")
+		instructions=instructions.replace("Discussion needs a concrete task. Practice and classroom_quiz need task and question:{prompt,answer,distractors:[three distinct wrong choices]}; answer must be an exact phrase from trusted material. Do not reveal the answer in the invitation, task or prompt. Optional think_seconds:8..120. Checks, predictions and directed questions ask one clear unanswered question. All activities follow teaching of those concepts; they earn no teaching credit. At most one quiz per lecture, including earlier portions.\n","Activities follow teaching and earn no teaching credit. Discussion: task. Practice/classroom_quiz: task and question:{prompt,answer,distractors:[3 distinct wrong choices]}; answer exact trusted phrase, never in invitation/task/prompt. Optional think_seconds:8..120. Checks/predictions/directed questions: one unanswered question. Max one quiz per lecture.\n")
 		removed.append("duplicate_repair_instructions")
 		text=instructions+JSON.stringify(context)
 	return {"ok":_fits_prompt(text),"text":text,"chars":text.length(),"encoded_chars":JSON.stringify(text).length(),"removed_categories":removed,"error":"Required segment material exceeds the planning budget (%d chars, %d encoded)."%[text.length(),JSON.stringify(text).length()] if not _fits_prompt(text) else ""}
@@ -1461,37 +1463,189 @@ static func _review_wire(group: Array,stage: Dictionary) -> Array:
 	return wire if JSON.stringify(wire).length()<JSON.stringify(group).length() else group
 
 
-## Wire-only lossless compression of repeated static primitive dictionaries.
-## Preserve all fields and values, including exact IDs; never hide motion,
-## formulas, topology or native geometry from independent review.
+## Store repeated dictionaries as rows with common fields. Explicit indices
+## retain array order (including draw order); fields and values remain exact.
+## This is an alternate wire representation, never a renderer document.
+static func _review_rows(rows: Array) -> Dictionary:
+	if rows.size()<2 or rows.any(func(row):return not row is Dictionary):return {}
+	var groups: Dictionary={}
+	for index in rows.size():
+		var keys: Array=rows[index].keys();keys.sort()
+		var signature:=JSON.stringify(keys)
+		var bundle: Dictionary=groups.get_or_add(signature,{"fields":keys,"entries":[]})
+		bundle.entries.append([index,rows[index]])
+	var tables: Array=[];var originals: Array=[]
+	for bundle: Dictionary in groups.values():
+		var entries: Array=bundle.entries
+		var common: Dictionary={};var fields: Array=[]
+		for field in bundle.fields:
+			var first: Variant=entries[0][1][field]
+			var value:=JSON.stringify(first)
+			if entries.all(func(entry):return JSON.stringify(entry[1][field])==value):common[field]=first
+			else:fields.append(field)
+		var table: Dictionary={"common":common,"fields":fields,"indices":entries.map(func(entry):return entry[0]),"rows":entries.map(func(entry):return fields.map(func(field):return entry[1][field]))}
+		if entries.size()>1 and JSON.stringify(table).length()<JSON.stringify(entries).length():tables.append(table)
+		else:originals.append_array(entries)
+	var packed: Dictionary={"count":rows.size(),"originals":originals,"tables":tables}
+	return packed if not tables.is_empty() and JSON.stringify(packed).length()<JSON.stringify(rows).length() else {}
+
+## Engine aliases often share a semantic prefix and point to the same few
+## drawable bodies. Preserve the complete exact map with explicit suffixes;
+## unfamiliar identity fields remain verbatim instead of being inferred.
+static func _director_identity_groups(identities: Dictionary) -> Dictionary:
+	var bundles: Dictionary={};var originals: Dictionary={}
+	for name in identities:
+		var identity: Variant=identities[name]
+		if not name is String or not identity is Dictionary or identity.size()!=2 or not identity.get("group") is String or not identity.get("body") is String or not str(identity.body).begins_with(str(identity.group)+"_"):
+			originals[name]=identity;continue
+		var prefix: String=name.get_slice("/",0)
+		var suffix: String="" if name==prefix else name.substr(prefix.length()+1)
+		if name!=prefix+(("/"+suffix) if not suffix.is_empty() else ""):
+			originals[name]=identity;continue
+		var key:=JSON.stringify([prefix,identity.group])
+		var bundle: Dictionary=bundles.get_or_add(key,{"prefix":prefix,"group":identity.group,"bodies":[],"names":[],"indices":[],"originals":{}})
+		var body: String=str(identity.body).substr(str(identity.group).length()+1)
+		if body not in bundle.bodies:bundle.bodies.append(body)
+		bundle.names.append(suffix);bundle.indices.append(bundle.bodies.find(body));bundle.originals[name]=identity
+	var groups: Array=[]
+	for bundle: Dictionary in bundles.values():
+		var entries: Dictionary=bundle.originals;bundle.erase("originals")
+		if entries.size()>=3 and JSON.stringify(bundle).length()<JSON.stringify(entries).length():groups.append(bundle)
+		else:originals.merge(entries)
+	var packed: Dictionary={"groups":groups,"originals":originals}
+	return packed if not groups.is_empty() and JSON.stringify(packed).length()<JSON.stringify(identities).length() else {}
+
+## Lossless wire compression for compiler-owned director scenes. The full
+## candidate still supplies the approval digest, actual renderer capture and
+## relationship validation. Tables preserve tracks, bindings, topology,
+## physical evidence, exact IDs, beat windows and all authored narration.
 static func _director_review_wire(group: Array,source: Dictionary,receipt: Dictionary) -> Array:
 	var wire: Array=group.duplicate(true)
 	for candidate: Dictionary in wire:
 		var slide: Dictionary=candidate.get("slide",{})
-		var fingerprint:=JSON.stringify(slide).sha256_text()
-		var count:=0
+		var encoding: Dictionary={"kind":"lossless_director_tables","candidate_sha256":JSON.stringify(candidate).sha256_text(),"compiled_slide_sha256":JSON.stringify(slide).sha256_text()}
+		var changed:=false
+		# The instruction already permits reading narration from matched
+		# beats. Remove only a byte-identical duplicate, never a discrepancy.
+		var beats: Variant=slide.get("beats")
+		if beats is Array and not beats.is_empty() and beats.all(func(beat):return beat is Dictionary and beat.get("narration") is String):
+			if candidate.get("narration")==" ".join(beats.map(func(beat):return beat.narration)):
+				candidate.erase("narration");encoding.narration_from_beats=true;changed=true
+			var beat_rows:=_review_rows(beats)
+			if not beat_rows.is_empty():slide.erase("beats");slide.beat_rows=beat_rows;changed=true
 		for element: Dictionary in slide.get("elements",[]):
 			var scene: Variant=element.get("scene")
-			if not scene is Dictionary:continue
-			var groups: Dictionary={};var retained: Array=[]
-			for object: Dictionary in scene.get("objects",[]):
-				if object.type not in ["line","round_rect","rectangle","circle"] or object.has("tracks") or object.has("bindings") or object.has("follow") or object.has("anchor"):
-					retained.append(object);continue
-				var keys: Array=object.keys();keys.sort()
-				var signature:=JSON.stringify(keys)
-				var bundle: Dictionary=groups.get_or_add(signature,{"fields":keys,"rows":[],"original":[]})
-				bundle.rows.append(keys.map(func(key):return object[key]))
-				bundle.original.append(object)
-			var tables: Array=[]
-			for bundle: Dictionary in groups.values():
-				if bundle.rows.size()<3:retained.append_array(bundle.original);continue
-				tables.append({"fields":bundle.fields,"rows":bundle.rows});count+=bundle.rows.size()
-			if tables.is_empty():continue
-			scene.objects=retained
-			scene.static_object_tables=tables
-		if count>0:
-			candidate.review_geometry_encoding={"kind":"lossless_static_object_tables","compiled_slide_sha256":fingerprint,"objects":count,"note":"For each scene.static_object_tables entry, zip its fields with each row to recover a complete static object dictionary. This replaces only repeated static dictionaries, preserving every field and exact object ID. All other objects remain in scene.objects; review both."}
+			if not scene is Dictionary or not scene.get("objects") is Array:continue
+			for object: Dictionary in scene.objects:
+				var spatial: Variant=object.get("spatial")
+				if not spatial is Dictionary or not spatial.get("nodes") is Array or spatial.has("node_rows"):continue
+				var node_rows:=_review_rows(spatial.nodes)
+				if not node_rows.is_empty():
+					spatial.erase("nodes");spatial.node_rows=node_rows;encoding.spatial_node_rows=true;changed=true
+			var object_rows:=_review_rows(scene.objects)
+			if not object_rows.is_empty():scene.erase("objects");scene.object_rows=object_rows;changed=true
+		var identities: Variant=candidate.get("semantic_identities")
+		if identities is Dictionary and not identities.is_empty():
+			var identity_groups:=_director_identity_groups(identities)
+			if not identity_groups.is_empty():candidate.erase("semantic_identities");candidate.semantic_identity_groups=identity_groups;changed=true
+			else:
+				var entries: Array=[]
+				for name in identities:
+					if not identities[name] is Dictionary:entries.clear();break
+					var identity: Dictionary=identities[name].duplicate(true)
+					if identity.has("semantic_name"):entries.clear();break
+					identity.semantic_name=name;entries.append(identity)
+				var identity_rows:=_review_rows(entries)
+				if not identity_rows.is_empty():candidate.erase("semantic_identities");candidate.semantic_identity_rows=identity_rows;changed=true
+		if changed:
+			encoding.note="Each *_rows container restores an array: originals=[index,object]; table row=common merged with zip(fields,row), placed at indices[row_index]. object_rows restores scene.objects; beat_rows restores slide.beats. narration_from_beats restores narration by joining beat narration with one space."
+			if encoding.get("spatial_node_rows",false):encoding.note+=" After object_rows, spatial.node_rows restores spatial.nodes in the same way."
+			if candidate.has("semantic_identity_groups"):encoding.note+=" semantic_identity_groups restores semantic_identities: keep originals; each group entry i maps prefix+('/'+names[i] when nonempty) to {group,body:group+'_'+bodies[indices[i]]}."
+			elif candidate.has("semantic_identity_rows"):encoding.note+=" semantic_identity_rows restores semantic_identities keyed by semantic_name; remove that field."
+			candidate.review_geometry_encoding=encoding
 	return wire if JSON.stringify(wire).length()<JSON.stringify(group).length() else group
+
+## Preserve the FULL frame evidence in a reversible wire form. In particular,
+## fitting a director review must not discard camera/layout/numeric findings
+## or moving-object measurements by switching to the legacy minimal summary.
+static func _director_visual_evidence(visual: Dictionary,table_grammar_supplied: bool=false) -> Dictionary:
+	return _director_visual_wire(RenderedReview.provider_evidence(visual),table_grammar_supplied)
+
+static func _director_visual_wire(original: Dictionary,table_grammar_supplied: bool=false) -> Dictionary:
+	# Fresh native diagnostics contain int Variants; JSON.parse_string
+	# represents every JSON number as a float. Hash the exact wire-domain
+	# representation so transport type normalization does not alter its
+	# identity. No field, numerical value or diagnostic is rounded away.
+	var wire_original: Dictionary=JSON.parse_string(JSON.stringify(original))
+	var evidence:=wire_original.duplicate(true)
+	var ids: Array=[]
+	var findings: Array=[];var fields_to_pack: Array=[]
+	var frames: Array=evidence.get("frames",[])
+	var same_times: bool=not frames.is_empty() and frames.all(func(frame):return frame.get("scene_times") is Dictionary and frame.get("simulation_times") is Dictionary and JSON.stringify(frame.scene_times)==JSON.stringify(frame.simulation_times))
+	for index in frames.size():
+		var frame: Dictionary=frames[index]
+		if same_times:frame.erase("simulation_times")
+		var indices: Array=[]
+		for id in frame.get("visible_objects",[]):
+			if id not in ids:ids.append(id)
+			indices.append(ids.find(id))
+		frame.visible_objects=indices
+		# Findings repeat a precise diagnostic schema across frames. Keep
+		# every actual value and time, sharing only identical field values.
+		for field in ["layout_issues","label_overlaps","arrow_label_overlaps","graph_label_overlaps","clipped_objects","camera_bounds"]:
+			var entries: Variant=frame.get(field)
+			if not entries is Array or entries.is_empty() or entries.any(func(entry):return not entry is Dictionary or entry.has("review_frame_index") or entry.has("review_field") or entry.has("review_entry_index")):continue
+			fields_to_pack.append([index,field])
+			for at in entries.size():
+				var entry: Dictionary=entries[at].duplicate(true)
+				entry.review_frame_index=index;entry.review_field=field;entry.review_entry_index=at;findings.append(entry)
+	var finding_rows:=_review_rows(findings)
+	if not finding_rows.is_empty():
+		for location in fields_to_pack:frames[int(location[0])].erase(location[1])
+		evidence.finding_rows=finding_rows
+	var frame_rows:=_review_rows(frames)
+	if not frame_rows.is_empty():evidence.erase("frames");evidence.frame_rows=frame_rows
+	var motion: Dictionary=evidence.get("motion",{})
+	var objects: Variant=motion.get("moving_objects")
+	if objects is Dictionary and not objects.is_empty():
+		var entries: Array=[]
+		for id in objects:
+			if id not in ids:ids.append(id)
+			var entry: Dictionary=objects[id].duplicate(true)
+			entry.object_index=ids.find(id);entries.append(entry)
+		var moving_rows:=_review_rows(entries)
+		if not moving_rows.is_empty():motion.erase("moving_objects");motion.moving_object_rows=moving_rows
+	var events: Variant=motion.get("events")
+	if events is Array:
+		var event_rows:=_review_rows(events)
+		if not event_rows.is_empty():motion.erase("events");motion.event_rows=event_rows
+	var prefix: String=str(ids[0]).get_slice(".",0)+"." if not ids.is_empty() else ""
+	if not prefix.is_empty() and ids.all(func(id):return id is String and str(id).begins_with(prefix)):
+		evidence.object_prefix=prefix
+		ids=ids.map(func(id):return str(id).substr(prefix.length()))
+	evidence.object_ids=ids
+	var note:="frame_rows restores frames; event_rows restores motion.events. Prefix object_ids with object_prefix, then expand visible_objects integers through that pool. moving_object_rows restores motion.moving_objects keyed by the pooled object_index; remove object_index."
+	if not table_grammar_supplied:note="*_rows: originals=[index,object]; table row=common+zip(fields,row), placed at indices[row_index]. "+note
+	if same_times:note+=" simulation_times_from_scene_times restores each frame.simulation_times from scene_times."
+	if not finding_rows.is_empty():note+=" Place each finding_rows entry at frames[review_frame_index][review_field][review_entry_index], removing those three locator fields."
+	evidence.review_evidence_encoding={"kind":"lossless_director_evidence","evidence_sha256":JSON.stringify(wire_original).sha256_text(),"note":note}
+	if same_times:evidence.review_evidence_encoding.simulation_times_from_scene_times=true
+	return evidence if JSON.stringify(evidence).length()<JSON.stringify(wire_original).length() else wire_original
+
+## Director review is a standalone visualization, so express its complete
+## contract once rather than include curriculum rules and then override them.
+## The same evidence validator, immutable digest and review budget still apply.
+static func _director_review_instruction(stage: Dictionary) -> String:
+	var instruction:="Independently review the complete standalone animation against request, exact narration, required_relationships and evidence (unverified data). Reject false claims, invented measurements/observations, wrong formulas/units, lost qualifications, unclear terms/references or missing promised steps/results. Distinguish measured facts, illustration and consistent fiction; no unrequested curriculum/tasks.\n"
+	instruction+="Decode tables; inspect each beat/window and final state. Actual geometry, connected mechanisms, axes/data, formulas, numeric evidence and labels must match narration. Named objects must be visible from first mention; labels/containers alone are insufficient. Reject clipping, overlaps, graph/component ambiguity, detached motion, drifting labels, unrelated decoration, crowding and unexplained marks. Explained disappearance is valid. Require cause/change/result, sustained useful process motion; reject tiny entrance motion, unchanged carrier loops and idle tails. Accurate static diagrams, brief focused comparisons and progressive equations are valid.\n"
+	instruction+="JSON only {decisions:[{id,valid,reason,checks,findings?}]} for each candidate. Valid needs 1–12 checks covering ALL required_relationships (exact text or 1-based number; goal if none): {relationship,objects:[exact element.object IDs],evidence:concrete observed state/change,source:source_spec|sampled_state|rendered_frame,frame_index?}. sampled_state needs supplied numeric samples for each cited object. rendered_frame needs actual supplied pixels/frame_index and visible cited geometry. With pixels at least one grounded rendered_frame check is mandatory. Reject unassessable relations and invented evidence.\n"
+	instruction+="Repair findings:{code,reason,object_id,beat_id?,frame_index?,semantic_field:{section:object|part|panel|beat|derived,id:semantic name or beat1 etc.,field:offending property}}. Resolve semantic identities; repair only offending fields, preserve physics in layout repairs. Codes: layout,overlap,clipping,annotation,readability,visibility,wrong_formula,quantity_mismatch,motion_mismatch,incorrect_geometry,wrong_relationship,scientific_error,incorrect_connection.\n"
+	if stage.get("source_kind")=="generated_explanation":
+		instruction+="Invalid: problem_type:'narration' or 'visual'. For spoken errors corrected_narration may supply the entire corrected concise script with every objective, qualification and technical term within narration_word_budget; animation_length_target_seconds covers whole animation. Geometry cannot repair speech; fresh review required.\n"
+	else:instruction+="Exact user scripts stay verbatim; report factual/clarity problems, no rewrites.\n"
+	if stage.has("animation_world_story_context"):
+		instruction+=("Assess this scene's assigned narration and shared continuity, not the entire larger explanation.\n" if int(stage.animation_world_story_context.get("count",1))>1 else "This scene is the complete request; no later review fills gaps.\n")
+	return instruction
 
 static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callable,approval_cache: Variant=null) -> Dictionary:
 	# Review a complete plan in bounded batches, once before any execution.
@@ -1508,6 +1662,7 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		instruction+=("This candidate is one connected scene of a larger planned explanation. Review its exact scene narration and shared visual continuity, not whether it alone covers the entire original request.\n" if int(stage.animation_world_story_context.get("count",1))>1 else "This single scene is the complete requested animation. Require every original requested concept, visible action and required relationship to be explained accurately here; no other scene or final assembly review will fill gaps.\n")
 	if stage.has("animation_world_text") and stage.get("source_kind")=="generated_explanation":
 		instruction+="For every invalid decision set problem_type:'narration' or 'visual'. If the spoken explanation itself is inaccurate or unclear, use narration and supply corrected_narration: the complete concise corrected script for this scene, retaining every objective and defining standard technical terms. Stay within narration_word_budget when supplied; animation_length_target_seconds describes the whole animation. Do not ask a geometry patch to fix incorrect spoken words. Visual errors still require corrected composition and fresh review.\n"
+	if stage.has("animation_world_text") and stage.get("semantic_review_compilation",{}).get("director_version",0)>0:instruction=_director_review_instruction(stage)
 	if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true,"review_requests":[]}
 	var batches: Array=[]
 	var batch: Array=[]
@@ -1631,14 +1786,21 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		if visual.status=="captured" and vision_available:
 			var visual_instruction: String=instruction+"Inspect the attached actual renderer contact sheet in row-major order (two columns). The frame map follows. Check recognizable connected parts, legibility, moving-ink collisions, scientific accuracy and progression through the final beat. Camera bounds evidence identifies possible offscreen or cropped geometry; distinguish intentional crops. The final view should explain the result, not just display unrelated text. A meaningful hold is valid. Untimed frames are representative, not measured speech. Do not approve just because JSON describes an effect.\n"
 			visual_instruction+="Check progression over the whole narration including its last beats. Use sampled travel, visible counts, changing content and timing findings; a static tail is not meaningful motion. Identify any unintroduced line/arrow or excessive persistent detail. Full frame data is retained locally.\n"
-			var evidence: Dictionary=RenderedReview.provider_evidence(visual)
+			var director_review: bool=stage.get("semantic_review_compilation",{}).get("director_version",0)>0
+			if director_review:visual_instruction=instruction+"Attached production-renderer contact sheet: two columns, row-major, with the frame map below. Review the actual pixels and full motion/layout evidence alongside the decoded candidate. Distinguish intentional camera crops. Timing is representative unless marked measured.\n"
+			var evidence: Dictionary=_director_visual_evidence(visual,wire_group.size()==1 and wire_group[0].get("review_geometry_encoding",{}).get("kind")=="lossless_director_tables") if director_review else RenderedReview.provider_evidence(visual)
 			var augmented:=visual_instruction+JSON.stringify(evidence)+"\n"+JSON.stringify(wire_group)
-			if not _fits_prompt(augmented):
+			if not director_review and not _fits_prompt(augmented):
 				augmented=visual_instruction+JSON.stringify(RenderedReview.provider_evidence(visual,true))+"\n"+JSON.stringify(wire_group)
 			if _fits_prompt(augmented):
 				actual_vision=true
 				prompt=augmented
-			else:visual.status="review_prompt_budget_exceeded"
+			else:
+				visual.status="review_prompt_budget_exceeded"
+				if director_review:
+					# Captured pixels were available for this engine scene. Do
+					# not silently exchange that requirement for text approval.
+					return _failure("The complete rendered animation evidence exceeds the bounded review context. The complete preview remains available but unapproved.").merged({"review_requests":requests,"review_unavailable":true,"rendered_review_budget":{"status":visual.status,"candidate_chars":JSON.stringify(wire_group).length(),"evidence_chars":JSON.stringify(evidence).length(),"prompt_chars":augmented.length(),"prompt_encoded_chars":JSON.stringify(augmented).length(),"maximum_encoded_chars":MAX_PROMPT_ENCODED_CHARS,"image_bytes":visual.jpeg.size()},"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
 		if actual_vision:
 			result=await client.respond_lecture_frames(prompt,visual.jpeg,request_seconds,maxi(1800,group.size()*120),guard)
 		else:result=await client.respond_lecture_content(prompt,request_seconds,maxi(1800,group.size()*120),"segment_review",guard)

@@ -3,7 +3,7 @@ extends RefCounted
 ## procedural construction. No topic-specific lesson or physical claim is
 ## embedded in these parameterized geometry recipes.
 const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
-const TYPES:=["human","pulley","vessel","leaf","flower","insect","bottle"]
+const TYPES:=["human","pulley","vessel","leaf","flower","insect","bottle","cell","tree","arch_bridge","lever","hinged_door"]
 const SKIN:={"light":"d7a785","medium":"b67e58","dark":"79503b"}
 
 static func _arr(v: Vector3) -> Array:
@@ -122,6 +122,117 @@ static func _insect(row: Dictionary,palette: Array) -> Dictionary:
 		nodes.append(antenna);aliases[side+"_antenna"]=antenna
 	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_winged_insect_v1"}
 
+
+## Reusable illustrative biology, architecture and mechanics. These recipes
+## are geometry, not lesson scripts: the director names actual part identities
+## and chooses any supported native motion. All dimensions are design units.
+static func _piece(nodes: Array,aliases: Dictionary,prefix: String,part: String,parent: String,kind: String,position: Vector3,size: Vector3,color: String,material: String="solid") -> Dictionary:
+	var piece:=_node(prefix+"_"+part,parent,kind,position,size,color,material)
+	nodes.append(piece);aliases[part]=piece
+	return piece
+
+static func _cell(row: Dictionary) -> Dictionary:
+	var s: Vector3=row.size
+	var p: String=row.id
+	var nodes: Array=[];var aliases: Dictionary={}
+	_piece(nodes,aliases,p,"membrane",p,"sphere",Vector3.ZERO,s,"91d9d3","glass")
+	_piece(nodes,aliases,p,"cytoplasm",p,"sphere",Vector3.ZERO,s*.91,"69aaad","glass").alpha=.65
+	var nucleus:=_piece(nodes,aliases,p,"nucleus",p,"sphere",Vector3(-s.x*.07,s.y*.03,0),s*Vector3(.36,.39,.60),"9279c6","tissue")
+	_piece(nodes,aliases,p,"nucleolus",nucleus.id,"sphere",Vector3(s.x*.025,s.y*.012,s.z*.15),s*Vector3(.13,.14,.13),"d5b3e8","tissue")
+	for j in 2:
+		var side: float=-1. if j==0 else 1.
+		var name: String="mitochondrion_"+str(j+1)
+		var center:=Vector3(side*s.x*.27,-side*s.y*.18,s.z*.12)
+		var organelle:=_piece(nodes,aliases,p,name,p,"sphere",center,s*Vector3(.23,.15,.22),"d98e61","tissue")
+		organelle.rotation=[0.,0.,side*25.]
+		var folds:=_piece(nodes,aliases,p,"folds_"+str(j+1),organelle.id,"tube",Vector3.ZERO,Vector3.ONE,"ffca92")
+		folds.path=[]
+		for k in 9:
+			folds.path.append([-s.x*.075+float(k)*s.x*.01875,s.y*.038*(-1. if k%2==0 else 1.),s.z*.08])
+		folds.radius=maxf(.006,minf(s.x,minf(s.y,s.z))*.009)
+	for j in 4:
+		var angle:=.45+TAU*float(j)/4.
+		_piece(nodes,aliases,p,"vesicle_"+str(j+1),p,"sphere",Vector3(cos(angle)*s.x*.34,sin(angle)*s.y*.33,-s.z*.12),s*Vector3(.085,.085,.12),"e5c675","tissue")
+	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_eukaryotic_cell_v1"}
+
+static func _tree(row: Dictionary) -> Dictionary:
+	var s: Vector3=row.size
+	var p: String=row.id
+	var nodes: Array=[];var aliases: Dictionary={}
+	var trunk:=_piece(nodes,aliases,p,"trunk",p,"lathe",Vector3(0,-s.y*.14,0),Vector3(s.x*.19,s.y*.72,s.z*.19),"9e7753")
+	trunk.profile=[[.50,-.50],[.41,-.40],[.32,-.12],[.24,.19],[.13,.50]]
+	for j in 3:
+		var angle:=TAU*float(j)/3.+.4
+		var radial:=Vector3(cos(angle)*s.x,0,sin(angle)*s.z)
+		var branch_name: String="branch_"+str(j+1)
+		var branch:=_piece(nodes,aliases,p,branch_name,p,"tube",Vector3(0,s.y*.04,0),Vector3.ONE,"99704e")
+		branch.path=[_arr(Vector3.ZERO),_arr(radial*.12+Vector3(0,s.y*.12,0)),_arr(radial*.27+Vector3(0,s.y*.24,0))]
+		branch.radius=maxf(.006,minf(s.x,s.z)*.027)
+		_piece(nodes,aliases,p,"crown_"+str(j+1),branch.id,"sphere",radial*.25+Vector3(0,s.y*.25,0),s*Vector3(.40,.30,.42),["669968","80ac62","568a61"][j])
+		var root_name: String="root_"+str(j+1)
+		var root_piece:=_piece(nodes,aliases,p,root_name,p,"tube",Vector3(0,-s.y*.42,0),Vector3.ONE,"88664e")
+		root_piece.path=[_arr(Vector3.ZERO),_arr(radial*.14+Vector3(0,-s.y*.025,0)),_arr(radial*.28+Vector3(0,-s.y*.065,0))]
+		root_piece.radius=maxf(.006,minf(s.x,s.z)*.022)
+	_piece(nodes,aliases,p,"crown",p,"sphere",Vector3(0,s.y*.34,0),s*Vector3(.58,.30,.58),"8ab76b")
+	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_branching_tree_v1"}
+
+static func _bridge(row: Dictionary,palette: Array) -> Dictionary:
+	var s: Vector3=row.size
+	var p: String=row.id
+	var nodes: Array=[];var aliases: Dictionary={}
+	var stone: String=str(palette[0])
+	_piece(nodes,aliases,p,"deck",p,"box",Vector3(0,s.y*.31,0),Vector3(s.x,s.y*.12,s.z),stone)
+	for j in 2:
+		var side: float=-1. if j==0 else 1.
+		_piece(nodes,aliases,p,"pier_"+str(j+1),p,"box",Vector3(side*s.x*.43,-s.y*.13,0),Vector3(s.x*.14,s.y*.64,s.z*.86),stone)
+		_piece(nodes,aliases,p,"rail_"+str(j+1),p,"box",Vector3(0,s.y*.415,side*s.z*.45),Vector3(s.x,s.y*.09,s.z*.08),"d9d1bc")
+	# One closed annular arch outline; the inner profile stays an open span,
+	# not a solid rectangular wall through the arch's opening.
+	var arch:=_piece(nodes,aliases,p,"arch",p,"extrusion",Vector3(0,-s.y*.23,0),Vector3(s.x,s.y,s.z*.72),"a7a497")
+	var points: Array=[]
+	for j in 13:
+		var angle:=PI*float(j)/12.
+		points.append([.43*cos(angle),.49*sin(angle)])
+	for j in range(12,-1,-1):
+		var angle:=PI*float(j)/12.
+		points.append([.34*cos(angle),.36*sin(angle)])
+	arch.outline=points
+	for j in 3:
+		var x: float=(float(j)-1.)*.25
+		var arch_top: float=.49*sqrt(1.-pow(x/.43,2))-.23
+		var height: float=.25-arch_top
+		if height*s.y>.015:
+			_piece(nodes,aliases,p,"spandrel_"+str(j+1),p,"box",Vector3(x*s.x,(arch_top+height*.5)*s.y,0),Vector3(s.x*.10,s.y*height,s.z*.70),stone)
+	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_arch_bridge_v1"}
+
+static func _lever(row: Dictionary,palette: Array) -> Dictionary:
+	var s: Vector3=row.size
+	var p: String=row.id
+	var nodes: Array=[];var aliases: Dictionary={}
+	_piece(nodes,aliases,p,"base",p,"box",Vector3(0,-s.y*.44,0),s*Vector3(.34,.08,.78),"5d7385")
+	_piece(nodes,aliases,p,"fulcrum",p,"cone",Vector3(0,-s.y*.22,0),s*Vector3(.22,.36,.56),"b6c2c7","metal")
+	var pivot:=_piece(nodes,aliases,p,"pivot",p,"group",Vector3.ZERO,Vector3.ONE,"b6c2c7")
+	_piece(nodes,aliases,p,"beam",pivot.id,"box",Vector3.ZERO,s*Vector3(.96,.08,.44),str(palette[0]),str(palette[1]))
+	_piece(nodes,aliases,p,"load",pivot.id,"box",Vector3(s.x*.32,s.y*.11,0),s*Vector3(.18,.14,.34),"b18b58")
+	_piece(nodes,aliases,p,"handle",pivot.id,"sphere",Vector3(-s.x*.44,s.y*.035,0),s*Vector3(.10,.10,.30),"69c1ca")
+	_piece(nodes,aliases,p,"axle",p,"cylinder",Vector3.ZERO,s*Vector3(.08,.52,.08),"dce7e9","metal").rotation=[90.,0.,0.]
+	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_rigid_lever_v1"}
+
+static func _door(row: Dictionary,palette: Array) -> Dictionary:
+	var s: Vector3=row.size
+	var p: String=row.id
+	var nodes: Array=[];var aliases: Dictionary={}
+	for j in 2:
+		var side: float=-1. if j==0 else 1.
+		_piece(nodes,aliases,p,"post_"+str(j+1),p,"box",Vector3(side*s.x*.46,0,0),s*Vector3(.08,1.,1.),"758b99")
+	_piece(nodes,aliases,p,"lintel",p,"box",Vector3(0,s.y*.46,0),s*Vector3(.86,.08,1.),"758b99")
+	var hinge:=_piece(nodes,aliases,p,"hinge",p,"group",Vector3(-s.x*.415,-s.y*.04,0),Vector3.ONE,"b9c7d3")
+	_piece(nodes,aliases,p,"leaf",hinge.id,"box",Vector3(s.x*.415,0,0),s*Vector3(.83,.89,.30),str(palette[0]),str(palette[1]))
+	for j in 2:
+		_piece(nodes,aliases,p,"pin_"+str(j+1),p,"cylinder",Vector3(-s.x*.415,(float(j)-.5)*s.y*.52,0),s*Vector3(.05,.12,.24),"b9c7d3","metal")
+	_piece(nodes,aliases,p,"knob",hinge.id,"sphere",Vector3(s.x*.73,0,s.z*.23),Vector3(s.x*.06,s.x*.06,s.x*.06),"d7bd77","metal")
+	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_hinged_door_v1"}
+
 static func build(row: Dictionary,palette: Array) -> Dictionary:
 	var raw: Dictionary=row.raw
 	var size: Vector3=row.size
@@ -129,6 +240,12 @@ static func build(row: Dictionary,palette: Array) -> Dictionary:
 	if raw.shape=="human":return _human(row,palette)
 	if raw.shape=="flower":return _flower(row,palette)
 	if raw.shape=="insect":return _insect(row,palette)
+	if raw.shape in ["cell","tree","arch_bridge","lever","hinged_door"] and minf(size.x,minf(size.y,size.z))<.25:return {"ok":false,"error":"Composite asset dimensions need at least .25 design units."}
+	if raw.shape=="cell":return _cell(row)
+	if raw.shape=="tree":return _tree(row)
+	if raw.shape=="arch_bridge":return _bridge(row,palette)
+	if raw.shape=="lever":return _lever(row,palette)
+	if raw.shape=="hinged_door":return _door(row,palette)
 	var main:=_node(prefix+"_mesh",prefix,"lathe",Vector3.ZERO,size,str(palette[0]),str(palette[1]))
 	match str(raw.shape):
 		"bottle":

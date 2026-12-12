@@ -2,14 +2,14 @@ extends RefCounted
 ## Renderer-generated symbols share their actual screen-oriented text bounds
 ## with offline readability diagnostics. Rotation moves the anchor, never
 ## turns a meaningful minus sign into a vertical line.
-static func polarity(dimensions: Vector2,value: float,transform: Transform2D,font: Font) -> Array:
+static func polarity(dimensions: Vector2,value: float,transform: Transform2D,font: Font,pixels: int=24) -> Array:
 	var result: Array=[]
+	pixels=clampi(pixels,18,48)
 	var neutral:=absf(value)<.0001
 	var signs: Array=["0","0"] if neutral else ["+","−"] if value>0. else ["−","+"]
 	var gain:=minf(transform.x.length(),transform.y.length())
 	for index in 2:
 		var text:=str(signs[index])
-		var pixels:=24
 		var width:=font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1.,pixels).x
 		var local:=Vector2(-16. if index==0 else dimensions.x+16.,dimensions.y*.5)
 		var upright:=Transform2D(0.,Vector2.ONE*gain,0.,transform*local)

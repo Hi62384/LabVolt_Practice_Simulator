@@ -2,7 +2,7 @@ extends RefCounted
 ## Preserve whole sentences; subtitle pages never remove spoken content.
 const MAX_TEXT := 16000 # matches the bounded provider text response
 const MAX_PART_TEXT := 1600 # one provider speech render
-const MAX_SEGMENTS := 16
+const MAX_SEGMENTS := 48 # Cue count, not provider calls: animation_narration batches adjacent cues.
 const MAX_SENTENCE_PARTS := 6
 
 static func complete(text: String, limit := MAX_TEXT) -> String:
@@ -52,8 +52,8 @@ static func sentence_parts(text: String, complete_field: bool=true, limit: int=M
 	return parts
 
 ## A prepared presentation owns its cue boundaries. Ordinary dialogue retains
-## the six-part default above; a presentation may use up to sixteen bounded
-## provider renders and must never combine narration from different beats.
+## the six-part default above; a presentation may use up to forty-eight bounded
+## cues. Adjacent cues may share one voice render but retain distinct visuals.
 static func presentation_text(text: String) -> String:
 	return RegEx.create_from_string("\\s+").sub(text," ",true).strip_edges()
 

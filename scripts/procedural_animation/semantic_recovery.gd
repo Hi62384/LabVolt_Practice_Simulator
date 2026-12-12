@@ -55,6 +55,11 @@ static func _closure(ids: Array,catalog: Dictionary,links: Array) -> Array:
 		var before:=chosen.size()
 		for id in chosen.duplicate():
 			if not catalog.has(id):continue
+			# A connected component cannot be isolated by discarding the other
+			# endpoint. This preserves full electrical/mechanical topology.
+			for link: Dictionary in links:
+				if link.from==id:_add_id(chosen,link.to)
+				elif link.to==id:_add_id(chosen,link.from)
 			var row: Dictionary=catalog[id]
 			for field in Contract.RELATIONS+["route","overlay"]:
 				if row.get(field) is String and catalog.has(row[field]):_add_id(chosen,row[field])
@@ -93,6 +98,8 @@ static func _clean_row(original: Dictionary,chosen: Array,links: Array,independe
 	return row
 
 static func _candidate(source: Dictionary,beat: Dictionary,requested: Array,independent: bool,actions: bool) -> Dictionary:
+	if source.get("circuit",false) and independent:return {}
+	if not actions and _needs_actions(beat):return {}
 	var catalog:=_catalog(source)
 	var links:=_links(source)
 	var chosen: Array=requested.filter(func(id):return catalog.has(id)) if independent else _closure(requested,catalog,links)
@@ -141,7 +148,97 @@ static func _candidate(source: Dictionary,beat: Dictionary,requested: Array,inde
 	var plan: Dictionary={"title":str(source.get("title","Visual preview")).left(80),"objects":rows,"beats":[reduced]}
 	if not kept_links.is_empty():plan.links=kept_links
 	if source.get("model") is Dictionary:plan.model=source.model
+	# A closed-circuit declaration is a physical invariant, not optional
+	# presentation metadata. The previous fallback dropped it and admitted
+	# a single unconnected wire as a successful circuit explanation.
+	if source.has("circuit"):plan.circuit=source.circuit
 	return plan
+
+static func _needs_actions(beat: Dictionary) -> bool:
+	var actions: Variant=beat.get("actions",[])
+	return actions is Array and actions.any(func(action):return action is Dictionary and action.get("op") not in ["show","hide","highlight"])
+
+## Build the authored prefix, then expose only its final narrated beat.
+## Earlier actions remain in the same runtime timeline, so the displayed
+## subsection inherits actual transforms, connections and measurements.
+## Failed physical steps are never turned into still pictures to complete
+## the coverage number.
+static func _director_prefix(source: Dictionary,index: int,accept: Callable) -> Dictionary:
+	var prefix:=source.duplicate(true)
+	prefix.beats=prefix.beats.slice(0,index+1)
+	var used: Array=[]
+	for beat: Dictionary in prefix.beats:
+		for id in beat.get("focus",[]):
+			if id is String and id.get_slice("/",0) not in used:used.append(id.get_slice("/",0))
+		for action in beat.get("actions",[]):
+			if action is Dictionary and action.get("target") is String and action.target.get_slice("/",0) not in used:used.append(action.target.get_slice("/",0))
+	prefix.director.panels=prefix.director.panels.filter(func(panel):return panel is Dictionary and panel.get("id") in used)
+	var spoken: String=" ".join(prefix.beats.map(func(beat):return str(beat.say)))
+	var built:=Semantic.compile(prefix,spoken)
+	if not built.get("ok",false) or not built.get("receipt",{}).get("layout_check",{}).get("ok",true):return {}
+	var segments: Array=built.receipt.get("pacing",{}).get("segments",[])
+	var selected: Array=[]
+	for j in built.slide.beats.size():
+		if j<segments.size() and int(segments[j].get("source_index",-1))==index:selected.append(built.slide.beats[j])
+	if selected.is_empty():return {}
+	var current: String=str(source.beats[index].say)
+	if _normalized(" ".join(selected.map(func(beat):return str(beat.narration))))!=_normalized(current):return {}
+	built.narration=current;built.slide.beats=selected
+	for j in selected.size():selected[j].id="beat"+str(j+1)
+	selected[0].reveal_ids=["visual"]
+	selected[0].animation_commands=[{"target":"visual","command":{"op":"play"}}]
+	built.receipt.recovery={"kind":"state_preserving_prefix","source_beat":index+1,"runtime_window":selected[0].animation_windows.visual,"retained_prefix_beats":index+1}
+	if accept.is_valid():
+		var value: Variant=accept.call(built)
+		if not value is Dictionary or value.is_empty():return {}
+		return {"compiled":built,"preview":value}
+	return {"compiled":built}
+
+## Isolate only a dependency-closed set of director panels when a broken
+## unrelated earlier panel prevents compiling the whole prefix. No shared
+## model/sweep is allowed: changing the clock would change its quantities.
+## Every preceding beat touching a selected panel remains verbatim.
+static func _director_independent_prefix(source: Dictionary,index: int,accept: Callable) -> Dictionary:
+	if not source.get("model",{}) is Dictionary or not source.get("model",{}).is_empty() or index<=0:return {}
+	var references: Array=[]
+	for j in range(index+1):
+		var beat: Dictionary=source.beats[j]
+		var names: Array=[]
+		for id in _ids_for_beat(beat):
+			if id is String:_add_id(names,id.get_slice("/",0))
+		for id in beat.get("hide",[]):
+			if id is String:_add_id(names,id.get_slice("/",0))
+		for action in beat.get("actions",[]):
+			if not action is Dictionary or action.get("op")=="sweep":return {}
+			for field in ["carrier","surface","path"]:
+				if action.get(field) is String:_add_id(names,action[field].get_slice("/",0))
+		references.append(names)
+	var selected: Array=references[index].duplicate()
+	if selected.is_empty():return {}
+	var keep: Array=[index]
+	for _pass in range(index+1):
+		var changed:=false
+		for j in range(index):
+			if j in keep or not references[j].any(func(name):return name in selected):continue
+			keep.append(j);changed=true
+			for name in references[j]:_add_id(selected,name)
+		if not changed:break
+	if keep.size()==index+1:return {}
+	keep.sort()
+	var prefix: Dictionary=source.duplicate(true)
+	prefix.beats=keep.map(func(j):return source.beats[j].duplicate(true))
+	# Time-based native bindings, running counters and autonomous AC/flow
+	# depend on elapsed scene time. Keep those in the complete-prefix path.
+	prefix.director.panels=prefix.director.panels.filter(func(panel):return panel is Dictionary and panel.get("id") in selected)
+	for panel in prefix.director.panels:
+		if panel.get("tool") in ["flux_meter","ac_circuit","wave","oscillator","series_circuit"]:return {}
+		if panel.get("tool")=="assembly":
+			if not panel.get("options",{}) is Dictionary or not panel.get("options",{}).get("parts",[]) is Array:return {}
+			for part in panel.get("options",{}).get("parts",[]):
+				if part is Dictionary and not part.get("bindings",{}).is_empty():return {}
+	var result:=_director_prefix(prefix,prefix.beats.size()-1,accept)
+	if not result.is_empty():result.compiled.receipt.recovery={"kind":"dependency_closed_independent_prefix","source_beat":index+1,"retained_source_beats":keep.map(func(j):return int(j)+1),"approval":"none"}
+	return result
 
 static func _try(plan: Dictionary,script: String,accept: Callable) -> Dictionary:
 	if plan.is_empty():return {}
@@ -265,6 +362,20 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 	var whole:=_try(source,script,accept)
 	if not whole.is_empty():
 		return {"title":title,"narration":script,"scenes":[{"narration":script,"result":whole,"notes":["Full authored scene retained for unapproved playback."]}],"available":1,"complete":true,"kind":"full_source_preview"}
+	if source.get("director") is Dictionary:
+		var count:=0
+		for index in beats.size():
+			var result: Dictionary={}
+			if (not guard.is_valid() or bool(guard.call())) and Time.get_ticks_msec()-started<MAX_RECOVERY_MS:
+				result=_director_prefix(source,index,accept)
+				if result.is_empty() and Time.get_ticks_msec()-started<MAX_RECOVERY_MS:result=_director_independent_prefix(source,index,accept)
+			if not result.is_empty():count+=1
+			var notes: Array=["This physical step could not be reconstructed with its dependencies; no static substitute was admitted."]
+			if not result.is_empty():
+				notes=["Unapproved prefix preview preserves the complete mechanism and every earlier operation."]
+				if result.compiled.receipt.get("recovery",{}).get("kind")=="dependency_closed_independent_prefix":notes=["Independent unapproved view preserves all operations on its selected mechanism; unrelated failed panels and their elapsed time are omitted."]
+			scenes.append({"narration":str(beats[index].say),"result":result,"notes":notes})
+		return {"title":title,"narration":script,"scenes":scenes,"available":count,"complete":count==scenes.size(),"kind":"state_preserving_prefix_preview","elapsed_ms":Time.get_ticks_msec()-started}
 	var catalog:=_catalog(source)
 	var available:=0
 	var previous: Array=[]
@@ -292,7 +403,7 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 			var intact:=_candidate(section_source,beat,ids,false,true)
 			if not intact.is_empty():
 				result=_try(intact,str(beat.say),accept)
-				if result.is_empty() and intact.beats[0].get("actions",[]).size()>1:
+				if result.is_empty() and not _needs_actions(beat) and intact.beats[0].get("actions",[]).size()>1:
 					var original_actions: Array=intact.beats[0].actions.duplicate(true)
 					for omit in mini(4,original_actions.size()):
 						var partial:=intact.duplicate(true)
@@ -304,13 +415,14 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 			# Only then try a smaller, explicitly unapproved inspection.
 			for pass_index in range(1,3):
 				if not result.is_empty():break
+				if _needs_actions(beat):break
 				var independent: bool=pass_index==2
 				var names: Array=ids.slice(0,4) if independent else ids
 				result=_try(_candidate(section_source,beat,names,independent,pass_index==0),str(beat.say),accept)
 				if not result.is_empty():
 					if pass_index>0:notes.append("This inspection omits actions that could not be safely reconstructed.")
 					break
-			if result.is_empty():
+			if result.is_empty() and not _needs_actions(beat) and not source.get("circuit",false):
 				for id in ids:
 					if not catalog.has(id):continue
 					result=_try(_candidate(section_source,beat,[id],true,false),str(beat.say),accept)

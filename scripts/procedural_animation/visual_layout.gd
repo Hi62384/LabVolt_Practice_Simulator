@@ -60,7 +60,7 @@ static func _text_regions(player: RefCounted,item: Dictionary,transform: Transfo
 	var caption:=_caption(player,str(item.get("text","")))
 	if item.type=="value":
 		if not caption.is_empty():regions.append(_text_region(caption,Vector2(0.,-size-12.),maxi(18,roundi(size*.67)),font,outline,transform))
-		var number: String=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+		var number: String=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)),float(item.get("zero_tolerance",0.)))
 		if not str(item.get("unit","")).is_empty():number+=" "+str(item.unit)
 		regions.append(_text_region(number,Vector2.ZERO,size,font,outline,transform))
 	else:
@@ -204,7 +204,7 @@ static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Di
 			continue
 		units[_root_id(id,player.objects)]=true
 		if item.type=="component" and item.get("symbol","") in ["ac_source","battery"] and (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):
-			var entries:=Annotations.polarity(Vector2(player.property(item,"width"),player.property(item,"height")),player.property(item,"polarity"),transform,font)
+			var entries:=Annotations.polarity(Vector2(player.property(item,"width"),player.property(item,"height")),player.property(item,"polarity"),transform,font,roundi(player.property(item,"font",24.)))
 			for index in entries.size():
 				var entry: Dictionary=entries[index]
 				var generated:=_label(id+"::polarity::"+str(index),id,entry.rect,entry.transform,float(entry.font)*(entry.transform as Transform2D).x.length(),"terminal_polarity",str(entry.text))

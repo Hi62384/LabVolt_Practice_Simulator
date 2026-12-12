@@ -79,7 +79,7 @@ func _highlight_rect(item: Dictionary) -> Rect2:
 			return region
 		"value":
 			var font_size:=clampi(roundi(player.property(item,"font")),18,90)
-			var caption:=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+			var caption:=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)),float(item.get("zero_tolerance",0.)))
 			if not str(item.get("unit","")).is_empty():caption+=" "+str(item.unit)
 			var number_width:=font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
 			var label:=_caption(str(item.get("text","")))
@@ -468,7 +468,7 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 			var label:=str(item.get("text",""))
 			var font_size:=clampi(roundi(player.property(item,"font")),18,90)
 			if not label.is_empty():_draw_label(_caption(label),Vector2(0.,-font_size-12.),maxi(18,roundi(font_size*.67)),pen,item,alpha)
-			var caption:=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+			var caption:=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)),float(item.get("zero_tolerance",0.)))
 			if not str(item.get("unit","")).is_empty():caption+=" "+str(item.unit)
 			_draw_label(caption,Vector2.ZERO,font_size,pen,item,alpha)
 		"grid":_draw_grid(item,dims,pen,stroke)
@@ -495,7 +495,7 @@ func _draw_label(caption: String,baseline: Vector2,font_size: int,ink: Color,ite
 
 func _draw_polarity(item: Dictionary,dims: Vector2,alpha: float) -> void:
 	var style: Dictionary={"label_background":"0b2030","label_padding":3.,"outline_width":1.,"outline_color":"0b2030"}
-	for entry: Dictionary in AnnotationGeometry.polarity(dims,player.property(item,"polarity"),object_transform,font):
+	for entry: Dictionary in AnnotationGeometry.polarity(dims,player.property(item,"polarity"),object_transform,font,roundi(player.property(item,"font",24.))):
 		surface.draw_set_transform_matrix(entry.transform)
 		var ink:=Color(str(entry.color));ink.a*=alpha
 		_draw_label(str(entry.text),entry.baseline,int(entry.font),ink,style,alpha)

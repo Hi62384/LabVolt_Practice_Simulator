@@ -73,7 +73,12 @@ static func capture(host: Node,spec: Dictionary,guard: Callable,options: Diction
 			for id in players:
 				var player: RefCounted=players[id]
 				var scene_time:=float(starts[id].clock)
-				if windows.has(id):scene_time=lerpf(float(windows[id][0]),float(windows[id][1]),fraction)
+				if windows.has(id):
+					scene_time=lerpf(float(windows[id][0]),float(windows[id][1]),fraction)
+					# The next cue owns its reveal boundary. Capture the last
+					# state inside this cue, including short pre-boundary holds,
+					# so its narration cannot be paired with the following view.
+					if fraction==1. and i+1<beats.size():scene_time=maxf(float(windows[id][0]),scene_time-.01)
 				elif starts[id].playing:scene_time+=active_elapsed*float(starts[id].speed)
 				player.seek(scene_time,demonstration_time)
 			var evidence:=Evidence.sample(players,current,beat,neutral_time/float(plan.playback_rate),frame_size)
