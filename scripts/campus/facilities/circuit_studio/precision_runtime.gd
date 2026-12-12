@@ -282,13 +282,17 @@ func snapshot() -> Dictionary:
 	var measurements: Dictionary=electrical_state.get("measurements",{}).duplicate(true)
 	var poses: Dictionary=mechanical.poses()
 	var visible: Array=[]
-	var originals: Array=blueprint.parts.duplicate()
-	var original_ids: Dictionary={}
-	for part in originals:original_ids[part.id]=true
-	for id in _environment.fracture_geometry:
-		if not original_ids.has(id):originals.append(_environment.fracture_geometry[id])
+	var originals: Array=blueprint.parts
+	if not _environment.fracture_geometry.is_empty():
+		originals=blueprint.parts.duplicate()
+		var original_ids: Dictionary={}
+		for part in originals:original_ids[part.id]=true
+		for id in _environment.fracture_geometry:
+			if not original_ids.has(id):originals.append(_environment.fracture_geometry[id])
 	for original in originals:
-		var part: Dictionary=_environment.parts.get(original.id,original).duplicate(true)
+		# The final public snapshot is deeply copied once. Static geometry
+		# need not be deeply copied per constituent before that copy.
+		var part: Dictionary=_environment.parts.get(original.id,original).duplicate(false)
 		var transform: Transform3D=_environment.world_pose(part.id,poses[part.id])
 		var body: Dictionary=_bodies[_body_for[part.id]]
 		part.position=P.encode(transform.origin)

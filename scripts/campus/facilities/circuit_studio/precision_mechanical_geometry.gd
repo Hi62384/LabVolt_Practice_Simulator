@@ -354,8 +354,7 @@ static func build(part: Dictionary) -> Node3D:
 			_add(root,_cylinder(radius,length*.09),dark,Vector3(0,-length*.455,0),"Collector base")
 		"liquid_outlet":
 			var radius:=float(p.radius)
-			var nozzle:=_add(root,_ring_mesh(radius,radius*.45,float(p.length)),metal)
-			nozzle.rotation.z=-PI*.5
+			_add(root,_ring_mesh(radius,radius*.45,float(p.length)),metal)
 		"fluid_tank","air_reservoir","fuel_tank","fluid_chamber","combustion_chamber","fluid_pipe","fluid_hose","fluid_valve","fluid_pump","fluid_vent","fuel_injector":
 			var radius:=float(p.radius);var length:=float(p.length)
 			var accent:=_mat(Color("cf9d46") if int(p.medium)==3 else Color("55b3df") if int(p.medium)==0 else Color("5985a0"),.35)

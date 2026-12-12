@@ -46,10 +46,10 @@ func _emit(fluid: RefCounted,env: RefCounted,poses: Dictionary,dt: float) -> voi
 		if float(n.quantity)<PARCEL_VOLUME and float(pending_age[id])<.12:continue
 		if particles.size()>=MAX_PARTICLES:limited=true;break
 		var pose: Transform3D=env.world_pose(id,poses[id])
-		var axis:=pose.basis.x.normalized()
+		var axis:=pose.basis.y.normalized()
 		var available:=float(n.quantity)
 		var amount:=minf(PARCEL_VOLUME,available)
-		var point:=pose.origin+axis*(maxf(float(n.part.parameters.radius),float(n.part.parameters.length)*.5)+radius(amount)*1.1)
+		var point:=pose.origin+axis*(float(n.part.parameters.length)*.5+radius(amount)*1.1)
 		var speed:=float(n.jet_speed)
 		var v: Vector3=env._link_velocity(id,point,poses)+axis*speed
 		particles.append({"p":point,"v":v,"volume":amount,"medium":int(n.medium),"source":id,"age":0.0})
@@ -117,9 +117,18 @@ func _collide(row: Dictionary,old: Vector3,env: RefCounted,poses: Dictionary,flu
 				var pose: Transform3D=env.world_pose(id,poses[id])
 				var local:=pose.affine_inverse()*old
 				var normal:=pose.basis.y.normalized()
-				if local.y>=float(n.part.parameters.length)*.25 and Vector3(row.v).dot(normal)<0.0:
+				var incoming: Vector3=Vector3(row.v)-env._link_velocity(id,old,poses)
+				var finish:=pose.affine_inverse()*point
+				var mouth:=float(n.part.parameters.length)*.5+r
+				var relative_travel:=local.y-finish.y
+				var fraction:=clampf((local.y-mouth)/maxf(1e-9,relative_travel),0.0,1.0)
+				var entry:=local.lerp(finish,fraction)
+				var mouth_radius:=float(n.part.parameters.radius)*.86
+				if local.y>=mouth-1e-6 and finish.y<=mouth+1e-6 and incoming.dot(normal)<0.0 and Vector2(entry.x,entry.z).length()<=maxf(0.0,mouth_radius-r):
 					var accepted:=minf(float(row.volume),maxf(0.0,float(n.volume)-float(n.quantity)))
 					if accepted>0.0:
+						var density:=1000.0 if int(row.medium)==1 else 860.0
+						env._apply_link_force(id,pose*entry,incoming*accepted*density/maxf(dt,1e-6),poses,dt)
 						n.quantity+=accepted;row.volume-=accepted;total_recovered+=accepted
 						if float(row.volume)<1e-15:return true
 		# Resolve a swept hit, then project the residual penetration.

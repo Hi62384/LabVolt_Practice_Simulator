@@ -402,3 +402,23 @@ func _open_liquid_fixture() -> void:
 	check(run.open_fluid.particles.size()<=run.open_fluid.MAX_PARTICLES,"Open liquid work is bounded")
 	check(not run.snapshot().get("liquid_particles",{}).is_empty(),"Free liquid publishes compact instanced render data")
 	run.close()
+	# Orient the nozzle down into a real open collector. The incoming
+	# packet's mass is taken from the nozzle inventory, never synthesized
+	# by the collector. Keep the target stationary for a deterministic shot.
+	var collector:=M.component("liquid_collector",Vector3(0,.08,0))
+	outlet.position=P.encode(Vector3(0,.18,0))
+	outlet.rotation=[180.0,0.0,0.0]
+	var capture_design:=fixture([collector,outlet],[])
+	capture_design.simulation={"fixed":true,"gravity":0.0}
+	issue=run.configure(capture_design)
+	check(issue.is_empty(),"Open liquid collector fixture configures: "+issue)
+	if not issue.is_empty():return
+	var packet:=run.open_fluid.PARCEL_VOLUME
+	run.fluid.nodes[outlet.id].quantity=packet
+	run.fluid.nodes[outlet.id].jet_speed=2.0
+	var nozzle_pose:=P.pose(outlet)
+	check(F.port_position(outlet,true).distance_to(nozzle_pose.origin+nozzle_pose.basis.y*float(outlet.parameters.length)*.5)<1e-6,"Discharge direction and visible nozzle port share the same axis")
+	for i in 20:run.advance(.01)
+	check(absf(float(run.fluid.nodes[collector.id].quantity)-packet)<1e-12,"Directed free liquid is recovered into the real collector")
+	check(absf(float(run.open_fluid.total_recovered)-packet)<1e-12 and run.open_fluid.volume(1)<1e-12,"Collection transfers, rather than duplicates, the liquid parcel")
+	run.close()

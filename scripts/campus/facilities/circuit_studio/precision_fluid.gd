@@ -94,6 +94,7 @@ static func port_position(part: Dictionary,outlet: bool) -> Vector3:
 	var basis:=Basis.from_euler(Vector3(float(raw[0]),float(raw[1]),float(raw[2]))*PI/180.0)
 	var pos: Array=part.position
 	var center:=Vector3(float(pos[0]),float(pos[1]),float(pos[2]))
+	if part.type=="liquid_outlet":return center+basis.y*float(p.length)*.5*(1.0 if outlet else -1.0)
 	return center+basis.x*float(p.radius)*(1.0 if outlet else -1.0)
 
 static func area(p: Dictionary) -> float:

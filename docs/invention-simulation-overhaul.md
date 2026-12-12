@@ -10,7 +10,7 @@ All existing inventions retain the original inexpensive ideal/planar solver unle
 | Physical cables | Slack, tensile reaction and electrical failure. |
 | Colliding ropes and cables | Discretized mass, tension, sag, bounded self/other/obstacle contact. Pulley-guided routes remain analytic. |
 | Progressive material failure | Reversal-based fatigue, support failure, and bounded impact fragmentation of eligible isolated unwired brittle blocks. |
-| Advanced fluid flow | Compressible gas and orifice-limited liquid flow. Open liquid outlet/collector parts emit and recover finite water or oil volume; spill volume is accounted for. |
+| Advanced fluid flow | Compressible gas and orifice-limited liquid flow. Open liquid outlet/collector parts emit and recover finite water or oil volume; spill volume is accounted for. The nozzle discharges along local +Y, and a collector receives fluid through its local +Y mouth. |
 | Species thermochemistry | Fuel and oxygen consumption, carbon dioxide and water vapor production, temperature-dependent effective heat capacity and enthalpy transport. |
 | Coupled magnetic fields | Iterated induced magnetization, reciprocal finite-area winding inductance stamped into the electrical circuit and geometry-motion EMF. |
 | Compliant gear teeth | Unilateral backlash flanks, implicit material stiffness, estimated tooth bending stress, cumulative wear and stripping. The original ideal solver remains available; worm self-locking constraints remain ideal. |

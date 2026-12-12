@@ -381,14 +381,27 @@ func advance(delta: float) -> void:
 	if not is_finite(delta) or delta<=0.0:return
 	warnings.clear()
 	var poses: Dictionary=mechanism.poses()
-	_stop_fixed_floor_penetration(poses)
-	poses=mechanism.poses()
-	_stop_obstacle_joint_penetration(poses)
-	poses=mechanism.poses()
-	_stop_component_joint_penetration(poses)
-	poses=mechanism.poses()
-	_stop_linear_penetration(poses)
-	poses=mechanism.poses()
+	# Passive and stationary scenes do not rebuild the complete pose map
+	# four more times merely to run empty actuator-sweep passes.
+	var angular_moved:=false
+	for id in _joint_sources:
+		if _previous_angles.has(id) and absf(mechanism.angular_position(id)-float(_previous_angles[id]))>1e-12:
+			angular_moved=true;break
+	if angular_moved:
+		_stop_fixed_floor_penetration(poses)
+		poses=mechanism.poses()
+		if is_clear.is_valid():
+			_stop_obstacle_joint_penetration(poses)
+			poses=mechanism.poses()
+		_stop_component_joint_penetration(poses)
+		poses=mechanism.poses()
+	var linear_moved:=false
+	for id in _linear_sources:
+		if _previous_linear.has(id) and absf(mechanism.linear_position(id)-float(_previous_linear[id]))>=1e-10:
+			linear_moved=true;break
+	if linear_moved:
+		_stop_linear_penetration(poses)
+		poses=mechanism.poses()
 	var changed:=false
 	var remaining:=minf(delta,0.1)
 	while remaining>1e-9:
