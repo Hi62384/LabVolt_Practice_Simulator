@@ -13,7 +13,8 @@ const Authoring=preload("res://scripts/procedural_animation/authoring_normalizat
 const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
-const VERSION:=17
+const Director=preload("res://scripts/procedural_animation/visual_director.gd")
+const VERSION:=18
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -108,6 +109,9 @@ static func _size(raw: Dictionary,target: Dictionary) -> Vector2:
 		"particles":default=Vector2(120.,64.)
 		"component":default=Vector2(130.,56.)
 		"spatial":default=Vector2(280.,230.)
+	if shape=="caption" and raw.get("label") is String:
+		var needed:=ThemeDB.fallback_font.get_string_size(raw.label,HORIZONTAL_ALIGNMENT_LEFT,-1.,22).x+16.
+		return Vector2(clampf(needed,100.,480.),50.)
 	if raw.has("size"):return _vec(raw.size)*UNIT
 	if shape in Illustrations.TYPES:default=Illustrations.default_size(shape)
 	if not target.is_empty():
@@ -562,7 +566,7 @@ static func _fit_art(scene: Dictionary,art: Dictionary,region: Rect2) -> Diction
 	return {"ok":true,"samples":times.size(),"gain":gain,"bounds":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y],"region":[region.position.x,region.position.y,region.size.x,region.size.y],"coverage":"sampled event boundaries and interval midpoints; arbitrary continuous extrema are not guaranteed"}
 
 static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
-	if not _known(source,["title","objects","beats","links","model","circuit","raw_scene"]):return _fail("plan","Unknown root field. Use title, objects, beats, optional links/model/circuit.")
+	if not _known(source,["title","objects","beats","links","model","circuit","raw_scene","director"]):return _fail("plan","Unknown root field. Use title, objects, beats, optional links/model/circuit.")
 	if not _text(source.get("title"),80):return _fail("title","A readable title is required.")
 	var beats: Variant=source.get("beats")
 	if not beats is Array or beats.is_empty() or beats.size()>MAX_BEATS:return _fail("beats","Use 1–12 teaching beats.")
@@ -580,6 +584,10 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	var spaces:=RegEx.create_from_string("\\s+")
 	if script.length()<20 or script.length()>6000:return _fail("beats","Complete narration must contain 20–6000 characters.")
 	if not exact_narration.is_empty() and spaces.sub(script," ",true).strip_edges()!=spaces.sub(exact_narration," ",true).strip_edges():return _fail("beats.say","Exact narration mode must preserve every submitted word in order.")
+	if source.get("director") is Dictionary and not source.director.is_empty():
+		var directed:=Director.compile(source)
+		if not directed.ok:return directed
+		return _slide(source.title,script,directed.beats,directed.scene,directed.records,directed.receipt)
 	if source.has("raw_scene"):
 		if source.has("objects") or source.has("links") or source.has("model") or source.has("circuit"):return _fail("raw_scene","Choose semantic objects or one explicitly custom V2 scene.")
 		var raw_scene: Variant=source.raw_scene

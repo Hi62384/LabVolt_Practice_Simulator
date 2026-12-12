@@ -710,7 +710,7 @@ func test_recognizable_geometry() -> void:
 	var built:=Semantic.compile(source)
 	check(built.get("ok",false),"Recognizable setting compiles: "+str(built.get("error","")))
 	if built.get("ok",false):
-		check(built.semantic_source.objects[0].shape=="bench" and built.semantic_source.objects[1].shape=="sign" and built.semantic_source.objects[2].shape=="building","Ordinary named objects use meaningful silhouettes")
+		check(built.semantic_source.objects[0].shape=="bench" and built.semantic_source.objects[1].shape=="bus_sign" and built.semantic_source.objects[2].shape=="building","Ordinary named objects use meaningful silhouettes")
 		check(built.semantic_source.beats[1].actions[0].op=="approach","Approaching a solid does not require moving into it")
 	var cycle: Dictionary={"title":"Relative architectural layout","objects":[{"id":"wall","shape":"rectangle","above":"pier"},{"id":"arch","shape":"path","beside":"wall","side":"right","points":[[-.5,0],[.5,0]]},{"id":"pier","shape":"rectangle","below":"arch"}],"beats":[{"say":"The arch spans from the wall toward the outside pier.","focus":["wall","arch","pier"],"intent":"inspect"}]}
 	built=Semantic.compile(cycle)

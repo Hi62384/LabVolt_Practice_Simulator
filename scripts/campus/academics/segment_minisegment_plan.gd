@@ -1404,6 +1404,7 @@ static func _review_wire(group: Array,stage: Dictionary) -> Array:
 	var source: Variant=stage.get("semantic_review_source")
 	var receipt: Variant=stage.get("semantic_review_compilation")
 	if not source is Dictionary or not receipt is Dictionary or source.has("raw_scene"):return group
+	if receipt.get("director_version",0)>0:return _director_review_wire(group,source,receipt)
 	var identities: Dictionary=receipt.get("identities",{})
 	var recipes: Dictionary={}
 	var spatial_recipes: Dictionary={}
@@ -1457,6 +1458,39 @@ static func _review_wire(group: Array,stage: Dictionary) -> Array:
 						compressed+=1
 		if compressed>0:
 			candidate.review_geometry_encoding={"kind":"compiler_profile_recipes","compiled_slide_sha256":fingerprint,"profiles":compressed,"note":"generated_profile replaces only deterministic compiler-generated profile vertices; all actual transforms, dimensions, motion, topology and authored data remain. Use exact compiled object IDs. Rendered evidence, when supplied, comes from the full scene."}
+	return wire if JSON.stringify(wire).length()<JSON.stringify(group).length() else group
+
+
+## Wire-only lossless compression of repeated static primitive dictionaries.
+## Preserve all fields and values, including exact IDs; never hide motion,
+## formulas, topology or native geometry from independent review.
+static func _director_review_wire(group: Array,source: Dictionary,receipt: Dictionary) -> Array:
+	var wire: Array=group.duplicate(true)
+	for candidate: Dictionary in wire:
+		var slide: Dictionary=candidate.get("slide",{})
+		var fingerprint:=JSON.stringify(slide).sha256_text()
+		var count:=0
+		for element: Dictionary in slide.get("elements",[]):
+			var scene: Variant=element.get("scene")
+			if not scene is Dictionary:continue
+			var groups: Dictionary={};var retained: Array=[]
+			for object: Dictionary in scene.get("objects",[]):
+				if object.type not in ["line","round_rect","rectangle","circle"] or object.has("tracks") or object.has("bindings") or object.has("follow") or object.has("anchor"):
+					retained.append(object);continue
+				var keys: Array=object.keys();keys.sort()
+				var signature:=JSON.stringify(keys)
+				var bundle: Dictionary=groups.get_or_add(signature,{"fields":keys,"rows":[],"original":[]})
+				bundle.rows.append(keys.map(func(key):return object[key]))
+				bundle.original.append(object)
+			var tables: Array=[]
+			for bundle: Dictionary in groups.values():
+				if bundle.rows.size()<3:retained.append_array(bundle.original);continue
+				tables.append({"fields":bundle.fields,"rows":bundle.rows});count+=bundle.rows.size()
+			if tables.is_empty():continue
+			scene.objects=retained
+			scene.static_object_tables=tables
+		if count>0:
+			candidate.review_geometry_encoding={"kind":"lossless_static_object_tables","compiled_slide_sha256":fingerprint,"objects":count,"note":"For each scene.static_object_tables entry, zip its fields with each row to recover a complete static object dictionary. This replaces only repeated static dictionaries, preserving every field and exact object ID. All other objects remain in scene.objects; review both."}
 	return wire if JSON.stringify(wire).length()<JSON.stringify(group).length() else group
 
 static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callable,approval_cache: Variant=null) -> Dictionary:

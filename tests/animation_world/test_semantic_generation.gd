@@ -80,6 +80,26 @@ class RecordedProvider extends Node:
 		if prompt.begins_with("Repair only"):return {"ok":true,"text":JSON.stringify({"semantic_patch":[]})}
 		return {"ok":false,"error":"Original recorded generation could not be repaired.","retryable":false}
 
+func check_director_workbench(source: Dictionary) -> void:
+	var provider:=RecordedProvider.new()
+	provider.source=source
+	root.add_child(provider)
+	var script: String=" ".join(provider.source.beats.map(func(beat):return str(beat.say)))
+	var result:=await Generation.generate(provider,script,"segment",func():return true,Callable(),{"semantic_authoring":true})
+	var report: Dictionary=result.get("diagnostics",{})
+	check(provider.compositions==1,"A valid director uses one primary composition request")
+	check(provider.requests==2,str(source.title)+": one composition and one independent review: "+str(result.get("errors",[])))
+	check(report.get("semantic_compilation",{}).get("director_version",0)==1,"Workbench invokes native visual director")
+	check(result.get("playable_preview",false) and not result.get("partial_preview",true),"Complete rich scene plays: "+str(result.get("errors",[])))
+	check(result.get("narration","")==script,"Exact workbench narration survives")
+	check(not result.get("ok",false),"Recorded reviewer rejection is not approval")
+	provider.queue_free()
+	await process_frame
+
+func test_director_workbench() -> void:
+	await check_director_workbench({"title":"Conducting material cutaway","director":{"panels":[{"id":"wire","tool":"material_section","options":{"material":"copper","lattice":true}}]},"beats":[{"say":"First observe the outside of the copper conductor.","focus":["wire"],"intent":"introduce"},{"say":"A cutaway exposes the illustrative arrangement of positive ions.","focus":["wire"],"intent":"process","actions":[{"op":"reveal_interior","target":"wire"}]},{"say":"The mobile electrons move through that material.","focus":["wire"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"wire"}]}]})
+	await check_director_workbench({"title":"Resistive AC and synchronized current","director":{"panels":[{"id":"ac","tool":"ac_circuit","options":{"peak_voltage":12,"resistance":12,"period":8}}]},"beats":[{"say":"The source drives alternating current around the closed resistive circuit.","focus":["ac"],"intent":"continuous"},{"say":"The current waveform changes in phase with the reversing source polarity.","focus":["ac"],"intent":"continuous","actions":[{"op":"show_waveform","target":"ac"}]},{"say":"The same electrons move back and forth rather than traveling continually around the loop.","focus":["ac"],"intent":"continuous"}]})
+
 func test_recorded_workbench() -> void:
 	var cases: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_live_semantic_plans.json"))
 	check(cases is Array and cases.size()==8,"Recorded workbench fixture set")
@@ -153,6 +173,7 @@ func run() -> void:
 	result=await Generation.generate(fixture,"Explain an atom.","topic",guard,Callable(),{"semantic_authoring":true})
 	check(not result.get("ok",false) and fixture.purposes.size()==1,"Provider unavailability is bounded without purchasing a legacy composition")
 	fixture.queue_free()
+	await test_director_workbench()
 	await test_recorded_workbench()
 	print("SEMANTIC_GENERATION "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

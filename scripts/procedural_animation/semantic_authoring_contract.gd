@@ -7,7 +7,7 @@ const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","
 const LINK_FIELDS: Array=["id","from","to","from_socket","to_socket","route","label"]
 const RELATIONS: Array=["inside","around","attach","beside","above","below","left","right"]
 const INTENTS: Array=["introduce","name_parts","static_relationship","process","comparison","inspect","continuous","transform","result"]
-const SHAPES: Array=["group","box","rectangle","sphere","ellipse","cylinder","gear","pulley","spring","polygon","path","arrow","line","component","particles","graph","spatial","custom","human","phone","valve","atom","bench","sign","building","gauge","ring","arch","planet","lit_disc"]
+const SHAPES: Array=["group","box","rectangle","sphere","ellipse","cylinder","gear","pulley","spring","polygon","path","arrow","line","component","particles","graph","spatial","custom","human","phone","valve","atom","bench","sign","building","gauge","ring","arch","planet","lit_disc","caption","bus_sign"]
 const MATERIALS: Array=["abstract","schematic","metal","copper","wood","glass","plastic","rubber","liquid","tissue","paper","fabric","ceramic","stone","electron","positive_charge","nucleus","atom_outline"]
 const MATERIAL_ALIASES: Dictionary={"masonry":"stone","granite":"stone","limestone":"stone","sandstone":"stone","concrete":"stone","brick":"stone","steel":"metal","iron":"metal","aluminum":"metal","aluminium":"metal","brass":"metal","bronze":"metal","water":"liquid","skin":"tissue","cloth":"fabric"}
 const INTENT_ALIASES: Dictionary={"relationship":"static_relationship","definition":"static_relationship","define":"static_relationship","explain":"static_relationship","compare":"comparison","contrast":"comparison","demonstrate":"process","illustrate":"inspect","observation":"inspect","observe":"inspect","summary":"result","summarize":"result","conclusion":"result","introduction":"introduce","label":"name_parts","identify":"name_parts","motion":"continuous"}
@@ -97,7 +97,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 		# Recognizable silhouettes, inferred only from an explicit named object.
 		if row.shape in ["box","rectangle"] and not row.has("bindings") and not row.has("quantity"):
 			if name=="bench" or label=="bench":_kind(row,"bench",field,changes)
-			elif name in ["stop sign","bus stop sign"] or label=="bus stop sign":_kind(row,"sign",field,changes)
+			elif name in ["stop sign","bus stop sign"] or label=="bus stop sign":_kind(row,"bus_sign",field,changes)
 			elif name in ["safe place","staffed place","building"] or label in ["staffed place","building"]:_kind(row,"building",field,changes)
 		if row.shape in ["ellipse","sphere"] and not row.has("bindings") and not row.has("quantity"):
 			if name in ["gauge","gauge face","pressure gauge"] or label=="pressure gauge":_kind(row,"gauge",field,changes)
@@ -105,6 +105,8 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 			elif (name=="moon" or label=="moon") and objects.any(func(other):return other is Dictionary and _name(other) in ["sunlight","sun"]):_kind(row,"lit_disc",field,changes)
 			elif name in ["wheel","rear wheel","tire"] and row.get("material") is String and row.material=="rubber":_kind(row,"ring",field,changes)
 		if row.shape=="path" and row.get("material") is String and row.material=="stone" and row.get("points") is Array and (name in ["vault","flying arch","mini arch","buttress"] or label in ["stone vault","flying buttress"]):_kind(row,"arch",field,changes)
+		if row.shape=="sign" and (name in ["stop sign","bus stop sign"] or label=="bus stop sign"):_kind(row,"bus_sign",field,changes)
+		elif row.shape=="sign":_kind(row,"caption",field,changes)
 		# Semantic palettes are used only on unambiguously microscopic glyphs.
 		# A copper *conductor* remains copper colored.
 		if row.get("shape") in ["sphere","ellipse","atom"]:
@@ -457,5 +459,5 @@ static func response_format() -> Dictionary:
 	var annotation:=_object({"target":string,"text":string,"quantity":string,"unit":string},["target","text"])
 	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(generic),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
-	var root:=_object({"title":string,"objects":_array(_object(props,["id","shape"])),"beats":_array(beat),"links":_array(link),"model":generic,"circuit":{"type":"boolean"},"raw_scene":generic},["title","beats"])
+	var root:=_object({"title":string,"director":generic,"objects":_array(_object(props,["id","shape"])),"beats":_array(beat),"links":_array(link),"model":generic,"circuit":{"type":"boolean"},"raw_scene":generic},["title","beats"])
 	return {"type":"json_schema","name":"animation_semantic_v2","strict":false,"schema":root}

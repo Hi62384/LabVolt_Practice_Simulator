@@ -29,12 +29,26 @@ static func _refs(value: Variant) -> Variant:
 static func normalize(source: Dictionary) -> Dictionary:
 	var result:=source.duplicate(true)
 	var changes: Array=[]
+	# The provider's non-strict schema sometimes emits empty optional fields.
+	# Empty raw_scene is not a request to replace an actual semantic scene.
+	if result.get("raw_scene") is Dictionary and result.raw_scene.is_empty() and result.get("objects") is Array and not result.objects.is_empty():
+		result.erase("raw_scene");_record(changes,"raw_scene","empty_optional_scene")
 	var objects: Variant=result.get("objects",[])
 	if objects is Array:
 		for index in objects.size():
 			var object: Variant=objects[index]
 			if not object is Dictionary:continue
 			var field: String="objects[%d]"%index
+			if object.get("shape") in ["line","path","arrow"] and object.get("size") is Array and object.size.size()==2:
+				var before: Array=object.size.duplicate()
+				for axis in 2:
+					var v: Variant=object.size[axis]
+					if (v is float or v is int) and float(v)>=.025 and float(v)<.06:object.size[axis]=.06
+				if before!=object.size:changes.append({"field":field+".size","kind":"minimum_visible_stroke","before":before,"after":object.size.duplicate()})
+			if object.get("hidden") is bool and result.get("beats") is Array:
+				var initial: bool=object.hidden
+				if not initial or result.beats.any(func(beat):return beat is Dictionary and beat.get("show") is Array and object.get("id") in beat.show):
+					object.erase("hidden");_record(changes,field+".hidden","visibility_from_declared_reveal")
 			if object.has("appearance") and not object.has("material") and object.appearance is String:
 				object.material=object.appearance;object.erase("appearance");_record(changes,field+".material","appearance_alias")
 			if object.get("shape") is String and object.shape=="circle":
@@ -92,7 +106,10 @@ static func normalize(source: Dictionary) -> Dictionary:
 	return {"source":result,"changes":changes}
 
 static func _find(source: Dictionary,section: String,id: String) -> Dictionary:
-	if section=="object":
+	if section=="panel":
+		for row in source.get("director",{}).get("panels",[]):
+			if row is Dictionary and row.get("id")==id:return row
+	elif section=="object":
 		for row in source.get("objects",[]):
 			if row is Dictionary and row.get("id")==id:return row
 	elif section=="part":
@@ -135,6 +152,7 @@ static func _field_allowed(source: Dictionary,target: Dictionary,layout_only: bo
 	var field: String=target.field
 	var row:=_find(source,section,id)
 	if row.is_empty():return false
+	if section=="panel":return not layout_only and field=="options" and row.get("options") is Dictionary
 	if section=="beat":
 		if field not in BEAT_FIELDS:return false
 		return not layout_only or field in ["focus","show","hide","annotations","view"]
@@ -178,6 +196,10 @@ static func _annotation_address(field: String) -> Dictionary:
 	return {"section":"annotation","id":"beat%d/annotation%d"%[int(matched.get_string(1))+1,int(matched.get_string(2))+1],"field":matched.get_string(3)}
 
 static func _compiler_field(allowed: Array,source: Dictionary,field: String,error: String) -> void:
+	if field.begins_with("director."):
+		var id:=field.trim_prefix("director.")
+		_add(allowed,source,{"section":"panel","id":id,"field":"options"},false,error)
+		return
 	var annotation:=_annotation_address(field)
 	if not annotation.is_empty():
 		_add(allowed,source,annotation,false,error);return
@@ -225,8 +247,10 @@ static func prompt(source: Dictionary,allowed: Array,exact_narration: String) ->
 	var names: Array=[]
 	for object in source.get("objects",[]):
 		if object is Dictionary:names.append({"id":object.get("id"),"shape":object.get("shape")})
+	for panel in source.get("director",{}).get("panels",[]):
+		if panel is Dictionary:names.append({"id":panel.get("id"),"tool":panel.get("tool")})
 	var context: Dictionary={"allowed":excerpts,"available_objects":names,"model":source.get("model",{}),"narration":exact_narration}
-	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+JSON.stringify(context)
+	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link|panel\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+JSON.stringify(context)
 	return result if result.length()<=18000 else ""
 
 static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionary:
