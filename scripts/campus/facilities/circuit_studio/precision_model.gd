@@ -9,12 +9,12 @@ const Collision=preload("res://scripts/campus/facilities/circuit_studio/precisio
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const VERSION:=2
-const MAX_PARTS:=512
+const MAX_PARTS:=1024
 const MAX_POSITION:=100.0
 const MIN_DIMENSION:=0.0001
 const MAX_DIMENSION:=20.0
 const EPS:=0.0000003
-const MAX_GROUPS:=128
+const MAX_GROUPS:=256
 const MAX_BLUEPRINT_BYTES:=1048576
 const AXES: Array[Vector3]=[Vector3.RIGHT,Vector3.UP,Vector3.BACK]
 
@@ -447,10 +447,19 @@ static func nearby_pairs(parts: Array,changed: Array=[]) -> Array:
 				if i==j or (changed_indices.has(j) and j<i):continue
 				if bounds[i].box.intersects(bounds[j].box):pairs.append([i,j])
 		return pairs
-	bounds.sort_custom(func(a,b):return a.box.position.x<b.box.position.x)
+	var sweep_axis:=0
+	if not bounds.is_empty():
+		var envelope: AABB=bounds[0].box
+		var combined:=Vector3.ZERO
+		for row in bounds:
+			var box: AABB=row.box
+			envelope=envelope.merge(box);combined+=box.size
+		var score:=envelope.size/combined.max(Vector3.ONE*.000001)
+		sweep_axis=score.max_axis_index()
+	bounds.sort_custom(func(a,b):return a.box.position[sweep_axis]<b.box.position[sweep_axis])
 	for i in bounds.size():
 		for j in range(i+1,bounds.size()):
-			if bounds[j].box.position.x>bounds[i].box.end.x:break
+			if bounds[j].box.position[sweep_axis]>bounds[i].box.end[sweep_axis]:break
 			if bounds[i].box.intersects(bounds[j].box):pairs.append([bounds[i].index,bounds[j].index])
 	return pairs
 
@@ -542,9 +551,9 @@ static func validate(design: Variant,allow_overlap: bool=false) -> String:
 	error=Electrical.wire_error(design)
 	if not error.is_empty():return error
 	var settings: Variant=design.get("simulation",{})
-	if not settings is Dictionary or settings.size()>8:return "Invalid simulation environment"
+	if not settings is Dictionary or settings.size()>9:return "Invalid simulation environment"
 	for key in settings:
-		if key in ["fixed","spatial","physical_cables","advanced_flow","strand_physics","fracture_physics","advanced_combustion"]:
+		if key in ["fixed","spatial","physical_cables","advanced_flow","strand_physics","fracture_physics","advanced_combustion","advanced_magnetics"]:
 			if not settings[key] is bool:return "Invalid simulation physics toggle"
 		elif key=="gravity":
 			if not (settings[key] is float or settings[key] is int) or not is_finite(float(settings[key])) or float(settings[key])<0 or float(settings[key])>30:return "Invalid gravity"

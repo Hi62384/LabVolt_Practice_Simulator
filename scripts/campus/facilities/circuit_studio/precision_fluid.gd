@@ -166,7 +166,7 @@ func _molar_cv(n: Dictionary) -> float:
 	return maxf(10.0,(coefficients.x+coefficients.y*_temperature(n))/maxf(1e-20,float(n.quantity)))
 
 func _pressure(n: Dictionary) -> float:
-	if n.medium==0:return maxf(0.0,float(n.quantity)*R*_temperature(n)/float(n.volume))
+	if n.medium==0:return maxf(0.0,float(n.quantity)*R*_temperature(n)/float(n.volume)) if advanced_combustion else maxf(0.0,float(n.energy)*R/(CV*float(n.volume)))
 	if n.part.type=="liquid_outlet":return AMBIENT
 	if n.part.type=="liquid_collector":return AMBIENT+_density(int(n.medium))*9.81*float(n.part.parameters.length)*clampf(float(n.quantity)/float(n.volume),0.0,1.0)
 	var fill:=float(n.quantity)/float(n.volume)
@@ -426,7 +426,7 @@ func _refresh() -> void:
 			reading.fluid_mass=float(n.quantity)*_density(int(n.medium))
 			if n.medium==3:reading.fuel_mass=reading.fluid_mass
 		reading.seal_health=float(n.seal_health);reading.leaked_mass=float(n.leaked_mass)
-		if n.part.type in RESERVOIRS:reading.fill_fraction=clampf(float(n.quantity)/maxf(1e-20,float(n.volume)),0.0,1.0)
+		if n.part.type in RESERVOIRS:reading.fill_fraction=clampf(float(n.quantity)/maxf(1e-20,float(n.volume) if n.part.type=="liquid_collector" else float(n.initial_quantity)),0.0,1.0)
 		if n.part.type=="fluid_turbine":
 			reading.turbine_torque=float(turbine_torques.get(id,0.0));reading.turbine_power=float(n.turbine_power);reading.turbine_pressure_drop=float(n.turbine_pressure_drop)
 		if pressure>float(n.part.parameters.get("pressure_rating",10000000.0)):reading.warning="Pressure exceeds seal rating; seal integrity is falling."

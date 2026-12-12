@@ -46,7 +46,7 @@ func compare(a: RefCounted,b: RefCounted,label: String) -> void:
 
 func benchmark(design: Dictionary,reference: bool) -> Dictionary:
 	var runtime:=R.new()
-	check(runtime.configure(design).is_empty(),"Configure full 512-body caller benchmark")
+	check(runtime.configure(design).is_empty(),"Configure full 1024-body caller benchmark")
 	if reference:runtime._environment._fast_kernel=null
 	var started:=Time.get_ticks_usec()
 	for _i in 30:runtime.advance(1.0/60.0);runtime.snapshot()
@@ -55,7 +55,7 @@ func benchmark(design: Dictionary,reference: bool) -> Dictionary:
 	for _i in 60:runtime.advance(1.0/60.0);runtime.snapshot()
 	var settled_ms:=float(Time.get_ticks_usec()-started)/60000.0
 	var snapshot: Dictionary=runtime.snapshot()
-	check(snapshot.parts.size()==512 and snapshot.ok,"Maximum body count remains finite and produces every visible part")
+	check(snapshot.parts.size()==1024 and snapshot.ok,"Maximum body count remains finite and produces every visible part")
 	check(runtime._bodies.all(func(body):return body.sleeping and body.velocity==Vector3.ZERO),"All maximum-count bodies rest without residual sink or speed")
 	runtime.close()
 	return {"falling_ms":falling_ms,"settled_ms":settled_ms}
@@ -158,10 +158,10 @@ func run() -> void:
 	check(float(native.snapshot().parts[0].position[0])<-.012,"Swept body contact catches a thin wall even when the final pose would be clear beyond it")
 	check(native._bodies[0].velocity==Vector3.ZERO,"Swept workshop contact removes crossing momentum")
 	native.close();reference.close()
-	var full:=blocks(512)
+	var full:=blocks(1024)
 	var native_timing:=benchmark(full,false)
 	var reference_timing:=benchmark(full,true)
-	print("PRECISION_ENVIRONMENT_CALLER_TIMING native=",native_timing," reference=",reference_timing," bodies=512 includes=advance+snapshot")
+	print("PRECISION_ENVIRONMENT_CALLER_TIMING native=",native_timing," reference=",reference_timing," bodies=1024 includes=advance+snapshot")
 	if failures.is_empty():print("PRECISION_ENVIRONMENT_PERFORMANCE_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_PERFORMANCE_FAIL ",checks," ",failures)
 	quit(0 if failures.is_empty() else 1)

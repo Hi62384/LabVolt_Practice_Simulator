@@ -10,7 +10,7 @@ const Devices=preload("res://scripts/device_models.gd")
 const FirmwareSchema=preload("res://scripts/inventory_authority/firmware_schema.gd")
 const IO=preload("res://scripts/io_devices/controls.gd")
 const ACTUATORS: Array[String]=["dc_motor","servo","generator","coil","solenoid","contact","commutator"]
-const MAX_WIRES:=512
+const MAX_WIRES:=1024
 const MAX_BENDS:=32
 const STATE_FIELDS: Array[String]=["firmware","native_firmware","native_sources","code_files","run","pressed","setting","source_voltage","source_frequency","source_wave","io_input"]
 
@@ -430,7 +430,13 @@ static func _actuator_parts(part: Dictionary,id: String,nodes: Array,feedback: D
 		return [{"id":id,"kind":"V","a":nodes[0],"b":nodes[1],"value":emf,"resistance":resistance}]
 	if kind in ["coil","solenoid"]:
 		var inductance:=maxf(1e-9,float(feedback.get("inductance",p.get("inductance",.02))))
-		return [{"id":id,"kind":"L","a":nodes[0],"b":id+"/winding","value":inductance,"resistance":resistance},{"id":id+"/emf","kind":"V","a":id+"/winding","b":nodes[1],"value":emf,"resistance":0.0}]
+		var winding: Dictionary={"id":id,"kind":"L","a":nodes[0],"b":id+"/winding","value":inductance,"resistance":resistance}
+		if kind=="coil" and feedback.has("mutuals"):
+			var prefix:=id.trim_suffix(str(part.id))
+			var mutual: Dictionary={}
+			for other in feedback.mutuals:mutual[prefix+str(other)]=float(feedback.mutuals[other])
+			if not mutual.is_empty():winding.mutuals=mutual
+		return [winding,{"id":id+"/emf","kind":"V","a":id+"/winding","b":nodes[1],"value":emf,"resistance":0.0}]
 	if kind=="servo":
 		return [{"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":resistance},{"id":id+"/signal","kind":"R","a":nodes[2],"b":nodes[1],"value":1e6}]
 	if kind=="contact":

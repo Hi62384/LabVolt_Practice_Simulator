@@ -13,11 +13,13 @@ var particles: Array=[]
 var limited:=false
 var _clock:=0.0
 var _cursor:=0
+var pending_age: Dictionary={}
+var discharged: Dictionary={}
 var total_recovered:=0.0
 var spilled: Dictionary={1:0.0,2:0.0}
 
 func clear() -> void:
-	particles.clear();limited=false;_clock=0.0;_cursor=0;total_recovered=0.0;spilled={1:0.0,2:0.0}
+	particles.clear();limited=false;_clock=0.0;_cursor=0;total_recovered=0.0;spilled={1:0.0,2:0.0};pending_age.clear();discharged.clear()
 
 static func radius(volume: float) -> float:
 	return maxf(.0015,pow(3.0*volume/(4.0*PI),1.0/3.0))
@@ -39,7 +41,9 @@ func _emit(fluid: RefCounted,env: RefCounted,poses: Dictionary,dt: float) -> voi
 		var id: String=fluid.open_liquid_ids[(_cursor+i)%count]
 		var n: Dictionary=fluid.nodes[id]
 		if n.part.type!="liquid_outlet":continue
-		if float(n.quantity)<PARCEL_VOLUME:continue
+		if float(n.quantity)<=1e-15:pending_age[id]=0.0;continue
+		pending_age[id]=float(pending_age.get(id,0.0))+dt
+		if float(n.quantity)<PARCEL_VOLUME and float(pending_age[id])<.12:continue
 		if particles.size()>=MAX_PARTICLES:limited=true;break
 		var pose: Transform3D=env.world_pose(id,poses[id])
 		var axis:=pose.basis.x.normalized()
@@ -49,7 +53,8 @@ func _emit(fluid: RefCounted,env: RefCounted,poses: Dictionary,dt: float) -> voi
 		var speed:=float(n.jet_speed)
 		var v: Vector3=env._link_velocity(id,point,poses)+axis*speed
 		particles.append({"p":point,"v":v,"volume":amount,"medium":int(n.medium),"source":id,"age":0.0})
-		n.quantity-=amount
+		n.quantity-=amount;pending_age[id]=0.0
+		discharged[id]=float(discharged.get(id,0.0))+amount
 		var density:=1000.0 if int(n.medium)==1 else 860.0
 		env._apply_link_force(id,point,-axis*speed*amount*density/maxf(dt,1e-6),poses,dt)
 		emitted+=1
@@ -59,6 +64,7 @@ func _emit(fluid: RefCounted,env: RefCounted,poses: Dictionary,dt: float) -> voi
 func _index_shapes(env: RefCounted,poses: Dictionary) -> Dictionary:
 	var grid: Dictionary={}
 	var broad: Array=[]
+	var shape_index:=0
 	for id in env.parts:
 		var part: Dictionary=env.parts[id]
 		var transform: Transform3D=env.world_pose(id,poses[id])
@@ -66,7 +72,8 @@ func _index_shapes(env: RefCounted,poses: Dictionary) -> Dictionary:
 			var bounds:=P.shape_aabb(shape).grow(.012)
 			var low:=cell(bounds.position);var high:=cell(bounds.end)
 			var span:=high-low+Vector3i.ONE
-			var row: Dictionary={"id":id,"shape":shape,"bounds":bounds}
+			var row: Dictionary={"id":id,"shape":shape,"bounds":bounds,"index":shape_index}
+			shape_index+=1
 			if span.x*span.y*span.z>32:
 				broad.append(row);continue
 			for x in range(low.x,high.x+1):
@@ -88,7 +95,7 @@ func _collide(row: Dictionary,old: Vector3,env: RefCounted,poses: Dictionary,flu
 		for y in range(low.y,high.y+1):
 			for z in range(low.z,high.z+1):
 				for candidate in index.grid.get(Vector3i(x,y,z),[]):
-					var key: int=hash(candidate)
+					var key: int=candidate.index
 					if not seen.has(key):seen[key]=true;candidates.append(candidate)
 	for candidate in index.broad:
 		if candidate.bounds.intersects(bounds):candidates.append(candidate)
@@ -199,6 +206,8 @@ func advance(fluid: RefCounted,env: RefCounted,poses: Dictionary,delta: float) -
 	particles=survivors
 	_neighbors(dt)
 	fluid._refresh()
+	for id in discharged:
+		if fluid.readings.has(id):fluid.readings[id].open_liquid_volume=discharged[id]
 
 func snapshot() -> Dictionary:
 	var result: Dictionary={}

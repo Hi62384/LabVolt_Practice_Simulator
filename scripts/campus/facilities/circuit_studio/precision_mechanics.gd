@@ -8,8 +8,8 @@ const TransmissionReport=preload("res://scripts/campus/facilities/circuit_studio
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 const MU0:=1.2566370614359173e-6
-const MAX_PARTS:=512
-const MAX_JOINTS:=1024
+const MAX_PARTS:=1024
+const MAX_JOINTS:=2048
 const MAX_STEP:=1.0/240.0
 const ROTARY=["fluid_turbine","crankshaft","hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil","pulley","sprocket"]
 const WHEELS=["pulley","sprocket"]
@@ -797,10 +797,18 @@ static func connections(parts: Array,joints: Array=[]) -> Dictionary:
 		var size:=_v(part.dimensions)
 		var bounds: AABB=Transform3D(orientation(part),_v(part.position))*AABB(-size*0.5,size)
 		spatial.append({"part":part,"bounds":bounds.grow(0.0005)})
-	spatial.sort_custom(func(a,b):return a.bounds.position.x<b.bounds.position.x)
+	var sweep_axis:=0
+	if not spatial.is_empty():
+		var envelope: AABB=spatial[0].bounds
+		var combined:=Vector3.ZERO
+		for row in spatial:
+			var bounds: AABB=row.bounds
+			envelope=envelope.merge(bounds);combined+=bounds.size
+		sweep_axis=(envelope.size/combined.max(Vector3.ONE*.000001)).max_axis_index()
+	spatial.sort_custom(func(a,b):return a.bounds.position[sweep_axis]<b.bounds.position[sweep_axis])
 	for i in spatial.size():
 		for j in range(i+1,spatial.size()):
-			if spatial[j].bounds.position.x>spatial[i].bounds.end.x:break
+			if spatial[j].bounds.position[sweep_axis]>spatial[i].bounds.end[sweep_axis]:break
 			if not spatial[i].bounds.intersects(spatial[j].bounds):continue
 			var a: Dictionary=spatial[i].part
 			var b: Dictionary=spatial[j].part
@@ -962,6 +970,8 @@ var _cranks: Dictionary={}
 var _crank_torques: Dictionary={}
 var fluid_stiffness: Dictionary={}
 var external_emfs: Dictionary={}
+var magnetic_mutuals: Dictionary={}
+var payload_generation:=0
 var _fast_ids: Array=[]
 var _fast_input:=PackedFloat64Array()
 var _auxiliary_ids: Array=[]
@@ -990,7 +1000,7 @@ func _notification(what: int) -> void:
 func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
-	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_drive_torques.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear();_flex_links.clear();_flex_torques.clear();_flex_clock=0.0
+	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();magnetic_mutuals.clear();fluid_forces.clear();fluid_drive_torques.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear();_flex_links.clear();_flex_torques.clear();_flex_clock=0.0
 	_spatial_signature.clear();spatial_rebuilds=0
 	time=0.0
 	paused=false
@@ -1124,6 +1134,7 @@ func _current_angle(id: String) -> float:
 	return float(_states.get(id,{}).get("angle",0.0))
 
 func _compile_payloads() -> void:
+	payload_generation+=1
 	var adjacency:={}
 	for id in parts:adjacency[id]=[]
 	var rigid_edges: Array=blueprint.get("attachments",[]).duplicate(true)
@@ -1629,6 +1640,7 @@ func electrical_feedback() -> Dictionary:
 			var local:=fposmod(phase*2.0,1.0)
 			info.closed=_cams.has(id) and local>(1.0-float(p.duty))*0.5 and local<1.0-(1.0-float(p.duty))*0.5
 			if str(part.type)=="contact":info.closed=_cams.has(id) and phase<float(p.duty)
+		if part.type=="coil" and magnetic_mutuals.has(id):info.mutuals=magnetic_mutuals[id]
 		result[id]=info
 	return result
 

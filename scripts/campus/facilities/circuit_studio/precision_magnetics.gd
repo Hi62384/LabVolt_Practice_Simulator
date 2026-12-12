@@ -10,6 +10,8 @@ const MU0:=1.2566370614359173e-6
 const K:=1e-7
 const MAX_FORCE:=10000.0
 const MAX_PAIRS:=4096
+const MAX_CANDIDATES:=32768
+const MATERIAL_ITERATIONS:=3
 const NEAR_WORK:=8192
 var sources: Array=[]
 var targets: Array=[]
@@ -18,6 +20,9 @@ var readings: Dictionary={}
 var emfs: Dictionary={}
 var previous_flux: Dictionary={}
 var budget_limited:=false
+var advanced:=false
+var mutuals: Dictionary={}
+var previous_mutuals: Dictionary={}
 
 static func pair_key(a: String,b: String) -> String:
 	return a+"|"+b if a<b else b+"|"+a
@@ -54,7 +59,8 @@ static func local_samples(dimensions: Vector3,kind: String,turn_area: float=0.0,
 	return points
 
 func configure(design: Dictionary) -> void:
-	sources.clear();targets.clear();excluded.clear();readings.clear();emfs.clear();previous_flux.clear()
+	sources.clear();targets.clear();excluded.clear();readings.clear();emfs.clear();previous_flux.clear();mutuals.clear();previous_mutuals.clear()
+	advanced=bool(design.get("simulation",{}).get("advanced_magnetics",false))
 	for part in design.parts:
 		var kind:=str(part.type)
 		if kind not in ["structural_block","magnet","magnetic_core","coil","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear","bearing","rack"]:continue
@@ -74,7 +80,7 @@ func configure(design: Dictionary) -> void:
 		var range_m:=float(p.get("range",clampf(radius*8.0,.015,2.0)))
 		var turns:=float(p.get("turns",0.0))
 		var turn_area:=turns*float(p.get("area",0.0))
-		var record: Dictionary={"id":part.id,"kind":kind,"volume":volume,"radius":radius,"remanence":remanence,"permeability":permeability,"saturation":saturation,"range":range_m,"turn_area":turn_area,"max_current":float(p.get("max_current",20.0)),"source":source,"demag":demagnetization(d),"samples":local_samples(d,kind,turn_area,turns)}
+		var record: Dictionary={"id":part.id,"kind":kind,"volume":volume,"radius":radius,"remanence":remanence,"permeability":permeability,"saturation":saturation,"range":range_m,"turn_area":turn_area,"inductance":float(p.get("inductance",.02)),"max_current":float(p.get("max_current",20.0)),"source":source,"demag":demagnetization(d),"samples":local_samples(d,kind,turn_area,turns)}
 		targets.append(record)
 		if source:sources.append(record)
 	# Exclude pairs already represented by the specialized reciprocal
@@ -141,7 +147,7 @@ static func pair_wrench(a: PackedVector3Array,b: PackedVector3Array,ma: Vector3,
 	return {"force":fa,"torque_a":ta,"torque_b":tb}
 
 func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: Dictionary,dt: float=0.0) -> Dictionary:
-	readings.clear();emfs.clear();budget_limited=false
+	readings.clear();emfs.clear();mutuals.clear();budget_limited=false
 	var out: Dictionary={}
 	if sources.is_empty():return out
 	var by_id: Dictionary={}
@@ -160,7 +166,13 @@ func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: D
 		spatial.append({"record":target,"pose":pose,"x":pose.origin.x})
 	spatial.sort_custom(func(a,b):return float(a.x)<float(b.x))
 	var pairs: Array=[]
-	for first in sources:
+	var first_records:=sources.duplicate()
+	if advanced:
+		for target in targets:
+			if not target.source:first_records.append(target)
+	var checked:=0
+	for first in first_records:
+		if checked>=MAX_CANDIDATES:budget_limited=true;break
 		if not poses.has(first.id):continue
 		var a: Transform3D=poses[first.id]
 		# Binary-search the sweep interval instead of rescanning distant targets.
@@ -173,9 +185,14 @@ func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: D
 			var item: Dictionary=spatial[index]
 			if float(item.x)>a.origin.x+reach_max:break
 			var second: Dictionary=item.record
-			if first.id==second.id or (second.source and str(first.id)>str(second.id)):continue
+			if first.id==second.id:continue
+			if first.source:
+				if second.source and str(first.id)>str(second.id):continue
+			elif second.source or str(first.id)>str(second.id):continue
+			checked+=1
+			if checked>MAX_CANDIDATES:budget_limited=true;break
 			var b: Transform3D=item.pose
-			var reach:=maxf(float(first.range),float(second.range) if second.source else 0.0)
+			var reach:=maxf(float(first.range),float(second.range) if second.source or advanced else 0.0)
 			var gap_squared:=a.origin.distance_squared_to(b.origin)
 			if gap_squared<1e-16 or gap_squared>=reach*reach:continue
 			var key:=pair_key(first.id,second.id)
@@ -213,8 +230,30 @@ func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: D
 	for target in targets:
 		if target.source or not poses.has(target.id):continue
 		moments[target.id]=induced_moment(target,fields[target.id],poses[target.id].basis)
+	# Iterated material response includes the field of other induced bodies.
+	# Under-relaxation and saturation keep dense high-permeability networks
+	# finite. Far pairs remain single-dipole interactions.
+	if advanced:
+		for _iteration in MATERIAL_ITERATIONS:
+			var next_fields: Dictionary={}
+			for id in fields:next_fields[id]=Vector3.ZERO
+			for pair in pairs:
+				var ma: Vector3=moments.get(pair.a,Vector3.ZERO)
+				var mb: Vector3=moments.get(pair.b,Vector3.ZERO)
+				if mb.length_squared()>1e-24 and not by_id[pair.a].source:next_fields[pair.a]+=_field_from(pair.cloud_b,mb,poses[pair.a].origin,float(pair.softness))*float(pair.fade)
+				if ma.length_squared()>1e-24 and not by_id[pair.b].source:next_fields[pair.b]+=_field_from(pair.cloud_a,ma,poses[pair.b].origin,float(pair.softness))*float(pair.fade)
+			for target in targets:
+				if target.source or not poses.has(target.id):continue
+				var prior: Vector3=moments.get(target.id,Vector3.ZERO)
+				var desired:=induced_moment(target,next_fields[target.id],poses[target.id].basis)
+				moments[target.id]=prior.lerp(desired,.5)
+		for id in fields:fields[id]=Vector3.ZERO
+		_compile_mutuals(pairs,by_id,poses,signals,dt)
 	for pair in pairs:
 		var ma: Vector3=moments.get(pair.a,Vector3.ZERO);var mb: Vector3=moments.get(pair.b,Vector3.ZERO)
+		if advanced:
+			if mb.length_squared()>1e-24:fields[pair.a]+=_field_from(pair.cloud_b,mb,poses[pair.a].origin,float(pair.softness))*float(pair.fade)
+			if ma.length_squared()>1e-24:fields[pair.b]+=_field_from(pair.cloud_a,ma,poses[pair.b].origin,float(pair.softness))*float(pair.fade)
 		if ma.length_squared()<1e-24 or mb.length_squared()<1e-24:continue
 		var pa: Transform3D=poses[pair.a];var pb: Transform3D=poses[pair.b]
 		var wrench:=pair_wrench(pair.cloud_a,pair.cloud_b,ma,mb,pa.origin,pb.origin,float(pair.softness))
@@ -225,23 +264,66 @@ func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: D
 		_add(out,str(pair.a),-force,ta)
 		_add(out,str(pair.b),force,tb)
 		# Publish the induced target's field back to the hard source too.
-		if not by_id[pair.b].source:fields[pair.a]+=_field_from(pair.cloud_b,mb,pa.origin,float(pair.softness))*float(pair.fade)
-		if not by_id[pair.a].source:fields[pair.b]+=_field_from(pair.cloud_a,ma,pb.origin,float(pair.softness))*float(pair.fade)
+		if not advanced and not by_id[pair.b].source:fields[pair.a]+=_field_from(pair.cloud_b,mb,pa.origin,float(pair.softness))*float(pair.fade)
+		if not advanced and not by_id[pair.a].source:fields[pair.b]+=_field_from(pair.cloud_a,ma,pb.origin,float(pair.softness))*float(pair.fade)
 	for target in targets:
 		if not poses.has(target.id):continue
 		var f: Vector3=fields[target.id]
 		if out.has(target.id) or f.length_squared()>1e-20:
 			var force: Vector3=out.get(target.id,{}).get("force",Vector3.ZERO)
 			readings[target.id]={"magnetic_force":force.length(),"external_field":f.length(),"external_field_vector":P.encode(f)}
+		if advanced and readings.has(target.id):readings[target.id].magnetic_moment=Vector3(moments.get(target.id,Vector3.ZERO)).length()
 		if target.kind=="coil":
 			var external: Vector3=permanent_fields[target.id]
 			var flux:=float(target.turn_area)*external.dot(poses[target.id].basis.y)
 			# Voltage opposing changing permanent-magnet flux. Keep coil
 			# self-inductance in the electrical solver; do not double-count it.
 			var emf:=clampf((flux-float(previous_flux[target.id]))/dt,-1000.0,1000.0) if dt>0.0 and previous_flux.has(target.id) else 0.0
-			previous_flux[target.id]=flux;emfs[target.id]=emf
-			if readings.has(target.id):readings[target.id].external_emf=emf
+			previous_flux[target.id]=flux;emfs[target.id]=clampf(emf+float(emfs.get(target.id,0.0)),-1000.0,1000.0)
+			if readings.has(target.id):
+				readings[target.id].external_emf=emfs[target.id]
+				readings[target.id].magnetic_flux=float(target.turn_area)*f.dot(poses[target.id].basis.y)
+				if advanced:readings[target.id].mutual_inductances=mutuals.get(target.id,{}).duplicate()
 	return out
+
+# A reciprocal finite-area coil coefficient is stamped implicitly into
+# the electrical solver. Normalize the row sums so the inductance matrix
+# remains positive definite even with many tightly packed windings.
+func _compile_mutuals(pairs: Array,by_id: Dictionary,poses: Dictionary,signals: Dictionary,dt: float) -> void:
+	var candidates: Array=[]
+	var sums: Dictionary={}
+	for pair in pairs:
+		var a: Dictionary=by_id[pair.a];var b: Dictionary=by_id[pair.b]
+		if a.kind!="coil" or b.kind!="coil":continue
+		var pa: Transform3D=poses[pair.a];var pb: Transform3D=poses[pair.b]
+		var ua:=pa.basis.y*float(a.turn_area)
+		var ub:=pb.basis.y*float(b.turn_area)
+		var coefficient:=0.0
+		for point in pair.cloud_a:
+			coefficient+=ua.dot(_field_from(pair.cloud_b,ub,point,float(pair.softness)))
+		coefficient*=float(pair.fade)/float(pair.cloud_a.size())
+		var scale:=sqrt(maxf(1e-18,float(a.inductance)*float(b.inductance)))
+		var normalized:=clampf(coefficient/scale,-.8,.8)
+		if absf(normalized)<1e-7:continue
+		candidates.append({"a":pair.a,"b":pair.b,"key":pair.key,"scale":scale,"normalized":normalized})
+		sums[pair.a]=float(sums.get(pair.a,0.0))+absf(normalized)
+		sums[pair.b]=float(sums.get(pair.b,0.0))+absf(normalized)
+	var current: Dictionary={}
+	for pair in candidates:
+		var scale_factor:=minf(1.0,.8/maxf(.8,maxf(float(sums[pair.a]),float(sums[pair.b]))))
+		# Quantize only sub-permille coupling changes to avoid refactorizing
+		# an otherwise unchanged circuit every mechanical substep.
+		var value:=snappedf(float(pair.normalized)*scale_factor,.0001)*float(pair.scale)
+		if value==0.0:continue
+		if not mutuals.has(pair.a):mutuals[pair.a]={}
+		if not mutuals.has(pair.b):mutuals[pair.b]={}
+		mutuals[pair.a][pair.b]=value;mutuals[pair.b][pair.a]=value
+		current[pair.key]={"a":pair.a,"b":pair.b,"m":value}
+		if dt>0.0 and previous_mutuals.has(pair.key):
+			var rate: float=(value-float(previous_mutuals[pair.key].m))/dt
+			emfs[pair.a]=float(emfs.get(pair.a,0.0))+rate*float(signals.get(pair.b,{}).get("current",0.0))
+			emfs[pair.b]=float(emfs.get(pair.b,0.0))+rate*float(signals.get(pair.a,{}).get("current",0.0))
+	previous_mutuals=current
 
 func _add(out: Dictionary,id: String,force: Vector3,torque: Vector3) -> void:
 	if not out.has(id):out[id]={"force":Vector3.ZERO,"torque":Vector3.ZERO}

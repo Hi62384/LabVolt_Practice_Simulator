@@ -17,7 +17,7 @@ var last_native_rhs := PackedFloat64Array()
 var last_native_solution := PackedFloat64Array()
 var use_csharp:=true
 const DEFAULT_PRIMITIVE_LIMIT:=96
-const PRECISION_PRIMITIVE_LIMIT:=192
+const PRECISION_PRIMITIVE_LIMIT:=384
 const MAX_UNKNOWNS:=384
 var primitive_limit:=DEFAULT_PRIMITIVE_LIMIT
 var reuse_exact_dc:=false
@@ -112,6 +112,22 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 		if part.kind=="V" and float(part.get("capacity_ah",0.0))>0.0:battery_parts.append(part)
 	if dt==0.0 and hold_transients:
 		return preload("res://scripts/electronics_buses/held_state.gd").solve(self,parts,wires)
+	# Multi-winding inductance entries are reciprocal. Validate the matrix
+	# before stamping; diagonal dominance in normalized coordinates
+	# excludes nonphysical negative stored magnetic energy.
+	for part in parts:
+		if not part.has("mutuals"):continue
+		if part.kind!="L" or not part.mutuals is Dictionary or part.mutuals.size()>384:return {"ok":false,"error":"Invalid multi-winding inductance."}
+		var row_sum:=0.0
+		for other in part.mutuals:
+			var target: Dictionary=devices.get(other,{})
+			var coefficient: Variant=part.mutuals[other]
+			if not (coefficient is int or coefficient is float) or not is_finite(float(coefficient)) or other==part.id:return {"ok":false,"error":"Invalid mutual inductance coefficient."}
+			# A damaged/open winding can disappear from the expanded circuit.
+			if target.is_empty() or target.kind!="L":continue
+			if not is_equal_approx(float(target.get("mutuals",{}).get(part.id,INF)),float(coefficient)):return {"ok":false,"error":"Mutual inductance must be reciprocal."}
+			row_sum+=absf(float(coefficient))/sqrt(maxf(1e-18,float(part.value)*float(target.value)))
+		if row_sum>=.999:return {"ok":false,"error":"Mutual inductance exceeds passive energy budget."}
 	var layout := _layout(parts,wires,dt>0.0)
 	if layout.has("error"): return {"ok":false,"error":layout.error}
 	var net: Dictionary=layout.net
@@ -200,6 +216,12 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 								var coupling := float(p.get("mutual",0))/dt
 								add(matrix,k,int(branches[coupled]),-coupling)
 								rhs[k]-=coupling*float(memory.get(coupled,0))
+							if dt>0 and p.has("mutuals"):
+								for other in p.mutuals:
+									if not branches.has(other) or devices[other].kind!="L":continue
+									var mutual_value:=float(p.mutuals[other])/dt
+									add(matrix,k,int(branches[other]),-mutual_value)
+									rhs[k]-=mutual_value*float(memory.get(other,0))
 						else:
 							var remaining := _battery_remaining(p)
 							var emf := value

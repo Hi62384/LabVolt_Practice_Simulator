@@ -283,24 +283,24 @@ func run() -> void:
 func _large_precision_network() -> void:
 	var direct:=Solver.new()
 	var parts: Array=[{"id":"s","kind":"V","a":"p","b":"n","value":5.0,"resistance":1.0}]
-	for i in 120:parts.append({"id":"load"+str(i),"kind":"R","a":"p","b":"n","value":1200.0})
+	for i in 300:parts.append({"id":"load"+str(i),"kind":"R","a":"p","b":"n","value":1200.0})
 	check(not direct.solve(parts,[],.0005).ok,"Lab solver retains existing 96-primitive budget")
-	direct.primitive_limit=192;direct.reuse_exact_dc=true
+	direct.primitive_limit=384;direct.reuse_exact_dc=true
 	var result:=direct.solve(parts,[],.0005)
-	check(result.ok,"Precision solver accepts 121 actual devices")
+	check(result.ok,"Precision solver accepts 301 actual devices")
 	if result.ok:
-		near(float(result.i.load0),5.0/1320.0,1e-9,"Larger parallel load uses actual source resistance")
+		near(float(result.i.load0),5.0/1500.0,1e-9,"Larger parallel load uses actual source resistance")
 		var next:=direct.solve(parts,[],.0005)
 		check(next.ok and is_equal_approx(float(next.time),.001),"Unchanged DC circuit advances actual committed time")
 		parts[0].value=10.0
 		next=direct.solve(parts,[],.0005)
 		check(next.ok,"Changed source invalidates exact solution")
-		if next.ok:near(float(next.i.load0),10.0/1320.0,1e-9,"Cache does not return stale current")
+		if next.ok:near(float(next.i.load0),10.0/1500.0,1e-9,"Cache does not return stale current")
 	direct.release_native()
 	var runtime:=Runtime.new()
 	var battery:=E.make_part("battery")
 	var design: Dictionary={"parts":[battery],"wires":[]}
-	for i in 120:
+	for i in 300:
 		var load:=E.make_part("r1000")
 		design.parts.append(load)
 		design.wires.append(wire(battery,0,load,0))

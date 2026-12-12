@@ -11,6 +11,7 @@ func check(ok: bool,label: String) -> void:
 	if not ok:errors.append(label);push_error(label)
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
+	_coupled_fixture()
 	var sphere:=Field.demagnetization(Vector3.ONE)
 	check(sphere.distance_to(Vector3.ONE/3.0)<.00001,"Spherical demagnetizing factors are one third")
 	var plate:=Field.demagnetization(Vector3(1,.05,1))
@@ -50,3 +51,26 @@ func run() -> void:
 	if errors.is_empty():print("PRECISION_MAGNETIC_MATERIAL_PASS ",checks)
 	else:print("PRECISION_MAGNETIC_MATERIAL_FAIL ",checks," ",errors)
 	quit(0 if errors.is_empty() else 1)
+
+func _coupled_fixture() -> void:
+	var a:=M.component("coil",Vector3(0,.2,0))
+	var b:=M.component("coil",Vector3(0,.29,0))
+	var field:=Field.new()
+	field.configure({"parts":[a,b],"joints":[],"simulation":{"advanced_magnetics":true}})
+	var poses: Dictionary={a.id:P.pose(a),b.id:P.pose(b)}
+	field.forces(poses,{a.id:{"current":1.0}}, {},{},.008)
+	var coefficient:=float(field.mutuals.get(a.id,{}).get(b.id,0.0))
+	check(coefficient>0.0 and is_equal_approx(coefficient,float(field.mutuals.get(b.id,{}).get(a.id,0.0))),"Spatial coil induction is reciprocal")
+	if coefficient<=0.0:return
+	var Solver=preload("res://scripts/electronics_solver.gd")
+	var solver:=Solver.new()
+	var parts: Array=[
+		{"id":"source","kind":"V","a":"s","b":"g","value":5.0,"resistance":.1},
+		{"id":"primary","kind":"L","a":"s","b":"g","value":.02,"resistance":1.0,"mutuals":{"secondary":coefficient}},
+		{"id":"secondary","kind":"L","a":"x","b":"y","value":.02,"resistance":1.0,"mutuals":{"primary":coefficient}},
+		{"id":"load","kind":"R","a":"x","b":"y","value":10.0}]
+	var result:=solver.solve(parts,[],.0005)
+	check(result.ok and absf(float(result.get("i",{}).get("load",0.0)))>1e-9,"Mutual induction drives an isolated secondary through the real matrix")
+	parts[2].mutuals={"primary":coefficient*2.0}
+	check(not solver.solve(parts,[],.0005).ok,"Nonreciprocal coupling is rejected")
+	solver.release_native()

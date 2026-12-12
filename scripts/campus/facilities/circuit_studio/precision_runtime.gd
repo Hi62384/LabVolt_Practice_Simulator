@@ -37,6 +37,8 @@ var last_budget_usec:=0
 var dropped_time:=0.0
 var _disconnected: Array=[]
 var _mechanical_clock:=0.0
+var _payload_cache_generation:=-1
+var _payload_cache: Dictionary={}
 var _integrated_signals: Dictionary={}
 var _latest_signals: Dictionary={}
 var environment_floor:=0.0
@@ -80,7 +82,7 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 var _grabs: Dictionary={}
 
 func close() -> void:
-	_grabs.clear();open_fluid.clear()
+	_grabs.clear();open_fluid.clear();_payload_cache_generation=-1;_payload_cache.clear()
 	if is_instance_valid(electrical):electrical.close()
 	if is_instance_valid(_environment):_environment.release_native()
 	if is_instance_valid(mechanical):mechanical.release_native()
@@ -208,20 +210,28 @@ func _apply_payload_gravity() -> void:
 	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
 	if gravity<=0.0 or mechanical._followers.is_empty():return
 	var poses: Dictionary=mechanical.poses()
-	var payloads: Dictionary={}
-	for joint in mechanical._followers:
-		if joint.kind=="slider" or not poses.has(joint.a):continue
-		if not payloads.has(joint.a):payloads[joint.a]={}
-		for id in mechanical._payload_members.get(joint.b,[joint.b]):payloads[joint.a][id]=true
-	for owner in payloads:
-		var members: Dictionary=payloads[owner]
-		for _pass in mechanical._followers.size():
-			var added:=false
-			for joint in mechanical._followers:
-				if not members.has(joint.a):continue
-				for id in mechanical._payload_members.get(joint.b,[joint.b]):
-					if not members.has(id):members[id]=true;added=true
-			if not added:break
+	# Load-path membership is topology, not a per-timestep calculation.
+	if _payload_cache_generation!=int(mechanical.payload_generation):
+		_payload_cache_generation=int(mechanical.payload_generation)
+		_payload_cache.clear()
+		var adjacency: Dictionary={}
+		for joint in mechanical._followers:
+			if joint.kind=="slider":continue
+			if not adjacency.has(joint.a):adjacency[joint.a]=[]
+			adjacency[joint.a].append_array(mechanical._payload_members.get(joint.b,[joint.b]))
+		for owner in adjacency:
+			var members: Dictionary={}
+			var queue: Array=adjacency[owner].duplicate()
+			var cursor:=0
+			while cursor<queue.size():
+				var id: String=queue[cursor];cursor+=1
+				if members.has(id) or id==owner:continue
+				members[id]=true
+				if adjacency.has(id):queue.append_array(adjacency[id])
+			_payload_cache[owner]=members.keys()
+	for owner in _payload_cache:
+		if not poses.has(owner):continue
+		var members: Array=_payload_cache[owner]
 		var pivot: Transform3D=_environment.world_pose(owner,poses[owner])
 		var direction:=pivot.basis.y.normalized()
 		if absf(direction.y)>.999999:continue

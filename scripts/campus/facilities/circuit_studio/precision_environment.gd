@@ -746,6 +746,7 @@ func _apply_magnetic_forces(poses: Dictionary,dt: float) -> void:
 		actual[target.id]=world_pose(target.id,poses[target.id])
 	magnetic_loads=magnetics.forces(actual,magnetic_signals,body_for,_owners,dt)
 	mechanism.external_emfs=magnetics.emfs.duplicate()
+	mechanism.magnetic_mutuals=magnetics.mutuals.duplicate(true)
 	if magnetics.budget_limited and not "Dense magnetic scene uses bounded far-field integration." in warnings:warnings.append("Dense magnetic scene uses bounded far-field integration.")
 	var touched: Dictionary={}
 	for id in magnetic_loads:

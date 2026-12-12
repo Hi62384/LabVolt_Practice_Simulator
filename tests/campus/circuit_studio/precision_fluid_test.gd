@@ -387,7 +387,7 @@ func _species_fixture() -> void:
 func _open_liquid_fixture() -> void:
 	var source:=M.component("fluid_tank",Vector3(-.2,.3,0))
 	var outlet:=M.component("liquid_outlet",Vector3(0,.3,0))
-	source.parameters.initial_pressure=500000.0;source.parameters.conductance=.00001;outlet.parameters.conductance=.00001
+	source.parameters.initial_pressure=500000.0;source.parameters.initial_fill=.9;source.parameters.conductance=.00001;outlet.parameters.conductance=.00001
 	var design:=fixture([source,outlet],[link(source,outlet)])
 	var run:=R.new()
 	var issue:=run.configure(design)

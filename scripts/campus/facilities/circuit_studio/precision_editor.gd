@@ -1707,6 +1707,7 @@ func _simulation_environment() -> void:
 	_physics_toggle("Colliding ropes and cables","strand_physics","Simulate sag, mass, tension and bounded strand collision. Guided pulley routes retain their exact analytic solver.")
 	_physics_toggle("Progressive material failure","fracture_physics","Enable cyclic fatigue, progressive support failure and impact fracture of isolated brittle blocks.")
 	_physics_toggle("Species thermochemistry","advanced_combustion","Track combustion products, gas mass, temperature-dependent heat capacity and enthalpy.")
+	_physics_toggle("Coupled magnetic fields","advanced_magnetics","Iterated magnetic material response and reciprocal multi-winding induction in the electrical solver.")
 
 func _physics_toggle(label: String,key: String,description: String) -> void:
 	var toggle:=CheckBox.new()

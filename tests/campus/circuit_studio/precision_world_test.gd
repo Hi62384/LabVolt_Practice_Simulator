@@ -274,26 +274,26 @@ func consumable_deployment(host: TestWorld,client: TestWorld,client_id: int) -> 
 	await wait_for(func():return not client.placed.has(key))
 
 func motion_deltas(host: TestWorld,client: TestWorld,late: TestWorld) -> void:
-	var design:=P.empty("512 independent shafts")
+	var design:=P.empty("1024 independent shafts")
 	design.parts=[]
 	design.simulation={"fixed":true,"gravity":0.0}
-	for index in 512:design.parts.append(Mechanics.component("shaft",Vector3(float(index%32)*.04,.20,float(int(index/32))*.04)))
+	for index in 1024:design.parts.append(Mechanics.component("shaft",Vector3(float(index%32)*.04,.20,float(int(index/32))*.04)))
 	design=P.with_contacts(design)
 	check(P.validate(design).is_empty(),"maximum-size mechanical delta fixture is valid")
 	var runtime:=Runtime.new()
 	var issue:=runtime.configure(design)
-	check(issue.is_empty(),"512 physical shafts configure for replication: "+issue)
+	check(issue.is_empty(),"1024 physical shafts configure for replication: "+issue)
 	if not issue.is_empty():runtime.close();return
 	var owner:=client.multiplayer.get_unique_id()
 	var viewer:=late.multiplayer.get_unique_id()
-	var key:="delta:512"
+	var key:="delta:1024"
 	var first: String=design.parts[0].id
 	var last: String=design.parts[-1].id
 	var initial:=World._precision_motion(runtime.snapshot())
 	host.placed[key]={"owner":owner,"name":design.name,"parts":design.parts,"precision":design,"precision_inputs":initial.inputs,"precision_motion":initial.duplicate(true),"position":Vector3.ZERO,"yaw":0.0,"angle":0.0,"bounds":host._bounds(design.parts)}
 	var replacement: Dictionary=host.placed[key].duplicate(true)
 	host._sync()
-	check(await wait_for(func():return client.placed.has(key) and late.placed.has(key)),"full 512-part state reaches owner and nearby peer")
+	check(await wait_for(func():return client.placed.has(key) and late.placed.has(key)),"full 1024-part state reaches owner and nearby peer")
 	host.pending_motion[key]=true;host._broadcast_motion()
 	runtime.advance(.01)
 	host.placed[key].precision_motion=World._precision_motion(runtime.snapshot())
@@ -305,9 +305,9 @@ func motion_deltas(host: TestWorld,client: TestWorld,late: TestWorld) -> void:
 	check(await wait_for(func():return float(client.placed[key].precision_motion.time)>.005),"stationary delta advances remote authoritative time")
 	var stationary: Dictionary=host.sent_motion.get(owner,{}).get(key,{})
 	var delta_bytes:=var_to_bytes({key:stationary}).size()
-	check(not stationary.is_empty() and delta_bytes*100<full_bytes,"stationary 512-part payload shrinks by more than 99 percent")
+	check(not stationary.is_empty() and delta_bytes*100<full_bytes,"stationary 1024-part payload shrinks by more than 99 percent")
 	check(not stationary.precision_motion.has("poses") and not stationary.precision_motion.has("measurements"),"stationary parts do not repeat unchanged poses or numerical readings")
-	check(client.placed[key].precision_motion.poses.size()==512 and client.placed[key].precision_motion.measurements.size()==512,"delta merge preserves all unchanged physical entries")
+	check(client.placed[key].precision_motion.poses.size()==1024 and client.placed[key].precision_motion.measurements.size()==1024,"delta merge preserves all unchanged physical entries")
 	print("PRECISION_MOTION_BYTES full=",full_bytes," stationary=",delta_bytes," two_peer_broadcast_us=",broadcast_usec)
 	# The viewer leaves, receives a full transient value on re-entry, then the
 	# value changes back before broadcast. A global baseline alone misses this.
@@ -326,8 +326,8 @@ func motion_deltas(host: TestWorld,client: TestWorld,late: TestWorld) -> void:
 	host.sent_motion.clear();host.pending_motion[key]=true;host._broadcast_motion()
 	check(await wait_for(func():return float(client.placed[key].precision_motion.measurements[last].rpm)>0.0),"real rotating shaft updates arrive through chunked delta transport")
 	var rotating: Dictionary=host.sent_motion[owner][key].precision_motion
-	check(rotating.poses.size()==512 and rotating.measurements.size()==512,"every rotating physical part is included in the motion delta")
-	check(client.placed[key].precision_motion.poses==host.placed[key].precision_motion.poses,"remote poses exactly match all 512 rotating shafts")
+	check(rotating.poses.size()==1024 and rotating.measurements.size()==1024,"every rotating physical part is included in the motion delta")
+	check(client.placed[key].precision_motion.poses==host.placed[key].precision_motion.poses,"remote poses exactly match all 1024 rotating shafts")
 	# Owner-only debugger state must remain private after switching from full
 	# snapshots to changed-part messages.
 	host.placed[key].precision_motion.measurements[first].native_state={"registers":{"R0":123},"outputs":{"D0":1}}
