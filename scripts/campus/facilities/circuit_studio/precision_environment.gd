@@ -269,7 +269,8 @@ func advance(delta: float) -> void:
 	if _spatial_component_count>1 and ((changed and bodies.size()>1) or not mechanism._followers.is_empty()):
 		var actual: Array=[]
 		for source in blueprint.parts:
-			var piece: Dictionary=source.duplicate(true)
+			# Only the pose is replaced; immutable geometry is shared here.
+			var piece: Dictionary=source.duplicate()
 			var pose:=world_pose(piece.id,poses[piece.id])
 			piece.position=P.encode(pose.origin);piece.rotation=P.encode(pose.basis.get_euler()*180.0/PI)
 			actual.append(piece)

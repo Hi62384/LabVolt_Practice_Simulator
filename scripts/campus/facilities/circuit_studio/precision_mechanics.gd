@@ -954,6 +954,8 @@ var fluid_drive_torques: Dictionary={}
 var _flex_links: Dictionary={}
 var _flex_torques: Dictionary={}
 var _flex_clock:=0.0
+var _spatial_signature: Dictionary={}
+var spatial_rebuilds:=0
 var _cranks: Dictionary={}
 var _crank_torques: Dictionary={}
 var fluid_stiffness: Dictionary={}
@@ -987,6 +989,7 @@ func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
 	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear();fluid_forces.clear();fluid_drive_torques.clear();fluid_stiffness.clear();_cranks.clear();_crank_torques.clear();_flex_links.clear();_flex_torques.clear();_flex_clock=0.0
+	_spatial_signature.clear();spatial_rebuilds=0
 	time=0.0
 	paused=false
 	_kernel_ready=false
@@ -1813,6 +1816,7 @@ func fracture_attachment(a: String,b: String,detached: Array,posed: Dictionary,s
 	var rates:=_capture_transmission_rates()
 	var mounting:=supports if not supports.is_empty() else [a]
 	var cut:=func(edge):return (edge.a in mounting and edge.b==b) or (edge.a==b and edge.b in mounting)
+	_spatial_signature.clear()
 	blueprint.attachments=blueprint.attachments.filter(func(edge):return not cut.call(edge))
 	blueprint.joints=blueprint.get("joints",[]).filter(func(edge):return not cut.call(edge))
 	for id in detached:
@@ -1848,7 +1852,28 @@ func _rebuild_transmission_groups(rates: Dictionary) -> void:
 		_restore_group_states(group)
 	if _kernel_ready and _kernel!=null:_configure_kernel()
 
+## Mechanical engagement depends on shaft axes and centers, not the
+## visual angular phase of circular teeth. Keep the previous comparison
+## baseline until motion exceeds the sub-micron tolerance. A rack needs
+## its complete frame, so turning it about its own axis is not ignored.
+func _spatial_changed(posed: Array) -> bool:
+	var next: Dictionary={}
+	var changed:=false
+	for part in posed:
+		var kind:=str(part.get("type",""))
+		if kind not in ROTARY and kind not in ["bearing","rack","commutator"]:continue
+		var basis:=orientation(part)
+		var signature: Array=[_v(part.position),basis.y,basis.x if kind=="rack" else Vector3.ZERO,kind,hash(part.parameters),hash(part.dimensions)]
+		var previous: Array=_spatial_signature.get(str(part.id),[])
+		if previous.is_empty() or Vector3(previous[0]).distance_squared_to(signature[0])>1e-14 or Vector3(previous[1]).distance_squared_to(signature[1])>1e-12 or Vector3(previous[2]).distance_squared_to(signature[2])>1e-12 or previous.slice(3)!=signature.slice(3):changed=true
+		next[str(part.id)]=signature
+	if next.size()!=_spatial_signature.size():changed=true
+	if changed:_spatial_signature=next
+	return changed
+
 func update_spatial_parts(posed: Array) -> bool:
+	if not _spatial_changed(posed):return false
+	spatial_rebuilds+=1
 	var next:=connections(posed,blueprint.get("joints",[]))
 	if not _flex_links.is_empty():
 		for link in _flex_links.values():link.available=false

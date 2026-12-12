@@ -162,8 +162,18 @@ func _transfer(a: Dictionary,b: Dictionary,quantity: float) -> void:
 	a.quantity-=quantity;b.quantity+=quantity
 	_reset_vent(a);_reset_vent(b)
 
+## Passage geometry affects the configured nominal conductance. The
+## bounded radius-to-the-fourth / length scaling is a lumped laminar-flow
+## approximation, not a computational fluid dynamics model.
+static func passage_conductance(part: Dictionary) -> float:
+	var p: Dictionary=part.parameters
+	var value:=float(p.conductance)
+	if part.type in ["fluid_pipe","fluid_hose"]:
+		value*=clampf(pow(float(p.radius)/.006,4.0)*.06/float(p.length),1e-6,1e4)
+	return minf(value,.001)
+
 func _conductance(a: Dictionary,b: Dictionary) -> float:
-	return minf(float(a.part.parameters.conductance),float(b.part.parameters.conductance))*minf(float(a.effective_opening),float(b.effective_opening))
+	return minf(passage_conductance(a.part),passage_conductance(b.part))*minf(float(a.effective_opening),float(b.effective_opening))
 
 func _move(link: Dictionary,dt: float,mechanical: RefCounted) -> void:
 	var a: Dictionary=nodes[link.a];var b: Dictionary=nodes[link.b]

@@ -10,6 +10,17 @@ func check(condition: bool,label: String) -> void:
 	if not condition:failures.append(label);printerr("FAIL: "+label)
 
 func _initialize() -> void:
+	var dense: Array=[]
+	for i in 36:
+		dense.append(P.block("steel",Vector3(float(i%6)*.04,.1,float(i/6)*.04),Vector3(.06,.1,.06)))
+	var changed: Array=[dense[4].id,dense[14].id]
+	var expected: Array=[]
+	for pair in P.nearby_pairs(dense):
+		if dense[pair[0]].id in changed or dense[pair[1]].id in changed:expected.append(Vector2i(mini(pair[0],pair[1]),maxi(pair[0],pair[1])))
+	var actual: Array=[]
+	for pair in P.nearby_pairs(dense,changed):actual.append(Vector2i(mini(pair[0],pair[1]),maxi(pair[0],pair[1])))
+	expected.sort();actual.sort()
+	check(expected==actual,"Incremental collision broadphase preserves all affected pairs")
 	var design:=P.empty()
 	check(P.validate(design)=="","valid new design")
 	check(M.DATA.size()>=38,"expanded materials")

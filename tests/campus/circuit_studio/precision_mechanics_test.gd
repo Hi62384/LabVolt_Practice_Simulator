@@ -65,6 +65,16 @@ func _run() -> void:
 	_check(float(slipping.slip_loss_power)>=0.0 and float(slipping.flex_drive_force)<=.100001,"Slipping traction is bounded and dissipative")
 	drive.update_spatial_parts(drive.posed_parts())
 	_check(drive.snapshot().parts[pulley_a.id].flex_drive_status=="slipping","Spatial recompile does not silently reengage slipping belt")
+	# Rotating the pulley about its own axis cannot alter the belt graph.
+	var rebuild_count: int=drive.spatial_rebuilds
+	var spin_pose: Array=drive.posed_parts()
+	spin_pose[0].rotation=[0.0,127.0,0.0]
+	drive.update_spatial_parts(spin_pose)
+	_check(drive.spatial_rebuilds==rebuild_count,"Axial rotation skips redundant mechanical broadphase")
+	spin_pose[1].position=[10.0,.2,0.0]
+	drive.update_spatial_parts(spin_pose)
+	_check(drive.spatial_rebuilds==rebuild_count+1,"Moving a shaft center invalidates spatial graph cache")
+	_check(drive.snapshot().parts[pulley_a.id].flex_drive_status=="slipping","Spatial changes preserve overload state")
 	drive.release_native()
 	var sprocket_a:=_part("sprocket",Vector3(0,.2,0),{"teeth":20,"radius":.03})
 	var sprocket_b:=_part("sprocket",Vector3(.25,.2,0),{"teeth":40,"radius":.03*sin(PI/20.0)/sin(PI/40.0)})

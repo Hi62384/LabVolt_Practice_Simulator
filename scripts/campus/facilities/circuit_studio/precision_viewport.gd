@@ -70,6 +70,7 @@ var ghost_signature: Array=[]
 var subpart_focus:=""
 var preview_pointer:=Vector2.ZERO
 var preview_position_known:=false
+var _placement_cache: Array=[]
 var transform_warning:=""
 var placement_warning:=""
 var proposal_overlap:=""
@@ -177,6 +178,7 @@ func _ready() -> void:
 	if thumbnail_mode:viewport.set_deferred("render_target_update_mode",SubViewport.UPDATE_ONCE)
 
 func set_blueprint(value: Dictionary) -> void:
+	_placement_cache.clear()
 	blueprint=value.duplicate(true)
 	overlap_warnings=P.overlap_warnings(blueprint.get("parts",[]))
 	disconnected=P.unanchored(blueprint) if not blueprint.get("parts",[]).is_empty() else []
@@ -644,6 +646,7 @@ func _preview_materials(node: Node) -> void:
 	for child in node.get_children():_preview_materials(child)
 
 func _clear_ghost() -> void:
+	_placement_cache.clear()
 	ghost.clear()
 	placement_warning=""
 	if is_instance_valid(ghost_art):ghost_art.hide()
@@ -682,6 +685,9 @@ func refresh_placement_preview() -> void:
 func _placement_preview(at: Vector2) -> void:
 	preview_pointer=at
 	preview_position_known=true
+	var cache_key: Array=[at,camera.global_transform,camera.projection,camera.size,viewport.size,prototype,material_id,placement_multiplier,snap_enabled,snap_step,obstruct_enabled,Input.is_key_pressed(KEY_CTRL)]
+	if cache_key==_placement_cache and not ghost.is_empty():return
+	_placement_cache=cache_key.duplicate(true)
 	var draft:=prototype.duplicate(true) if not prototype.is_empty() else P.block(material_id,Vector3.ZERO,Vector3(.3,.3,.3))
 	draft=P.scaled_part(draft,placement_multiplier)
 	draft.id="part:000000000000000000000000"
@@ -724,17 +730,19 @@ func _placement_preview(at: Vector2) -> void:
 							limit=maxf(attraction,Mechanics.pitch_radius(ghost)+module*2.0)
 				var candidate:=Mechanics.snap_to(requested,target)
 				if candidate.is_empty() or (Mechanics.engagement(candidate,target).is_empty() if ghost.type in Mechanics.GEARS and target.type in Mechanics.GEARS else not Mechanics.allowed_overlap(candidate,target)):continue
-				var preview_parts: Array=blueprint.parts.duplicate()
-				preview_parts.append(candidate)
-				if obstruct_enabled and not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
 				var gap:=P.center(candidate).distance_to(P.center(requested))
-				if gap<=limit and gap<best:snapped=candidate;best=gap
+				if gap>limit or gap>=best:continue
+				if obstruct_enabled:
+					var preview_parts: Array=blueprint.parts.duplicate()
+					preview_parts.append(candidate)
+					if not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
+				snapped=candidate;best=gap
 		if not snapped.is_empty():ghost=snapped;snapped_mechanism=true
 	if mechanical_preview and not snapped_mechanism and obstruct_enabled and not ghost.is_empty():ghost=_placement(at,draft)
 	if ghost.is_empty():_clear_ghost();proposal_error="No construction surface";overlay.queue_redraw();return
 	var parts: Array=blueprint.parts.duplicate()
 	parts.append(ghost)
-	proposal_error=P.geometry_error(parts,[ghost.id],_definitions(),not obstruct_enabled)
+	proposal_error="" if snapped_mechanism and obstruct_enabled else P.geometry_error(parts,[ghost.id],_definitions(),not obstruct_enabled)
 	placement_warning=P.geometry_error(parts,[ghost.id],_definitions()) if not obstruct_enabled else ""
 	_update_ghost_art()
 	feedback.emit(("Place "+str(ghost.get("name","component"))+(" · Mechanical engagement" if snapped_mechanism else "")+(" · ⚠ "+placement_warning+" (placement allowed)" if not placement_warning.is_empty() else "")) if proposal_error.is_empty() else proposal_error)
@@ -1065,9 +1073,10 @@ func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 	var attraction:=maxf(.002,minf(.035,P.dimensions(moved).length()*.22))
 	var best:=attraction
 	var result:=candidate
+	var moved_bounds:=P.world_bounds(moved)
 	for target in candidate.parts:
 		if target.id==moved.id or not Mechanics.CATALOG.has(str(target.type)):continue
-		if not P.world_bounds(target).grow(attraction).intersects(P.world_bounds(moved)):continue
+		if not P.world_bounds(target).grow(attraction).intersects(moved_bounds):continue
 		var aligned:=Mechanics.snap_to(moved,target)
 		if moved.type in Mechanics.GEARS and target.type in Mechanics.GEARS:
 			if Mechanics.engagement(aligned,target).is_empty():continue

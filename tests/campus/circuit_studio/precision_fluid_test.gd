@@ -20,7 +20,67 @@ func fixture(parts: Array,joints: Array) -> Dictionary:
 func link(a: Dictionary,b: Dictionary,kind: String="fluid") -> Dictionary:
 	return {"a":a.id,"b":b.id,"kind":kind}
 
+## Complete player-constructible engine fixture: two timed cylinders
+## sharing a shaft, atmospheric gas supply, finite fuel and a resisting
+## load. No synthetic pressure or torque is applied after starter release.
+func _sustained_engine() -> void:
+	var shaft:=M.component("shaft",Vector3(0,.675,0))
+	shaft.parameters.radius=.004;shaft.parameters.length=.2
+	shaft.parameters.inertia=.01;shaft.parameters.damping=.02;shaft.parameters.load_torque=.01
+	shaft=M.normalize(shaft)
+	var fuel:=M.component("fuel_tank",Vector3(.4,.4,0))
+	fuel.parameters.conductance=.00001
+	var parts: Array=[shaft,fuel]
+	var joints: Array=[]
+	var cylinders: Array=[]
+	for i in 2:
+		var crank:=M.component("crankshaft",Vector3(0,.6+.15*i,0))
+		crank.parameters.crank_phase=360.0*i
+		var piston:=M.align_crank(crank,M.component("piston"))
+		piston.parameters.spring=0.0;piston.parameters.damping=.5
+		piston.parameters.conductance=.00002
+		piston.parameters.fuel_fraction=.015 if i==0 else 0.0
+		var z: float=.3+.3*i
+		var inlet:=M.component("fluid_valve",Vector3(.4,.4,z))
+		var outlet:=M.component("fluid_valve",Vector3(.6,.4,z))
+		var vent:=M.component("fluid_vent",Vector3(.8,.4,z))
+		var injector:=M.component("fuel_injector",Vector3(1.0,.4,z))
+		for valve in [inlet,outlet]:
+			valve.parameters.radius=.018;valve.parameters.conductance=.00002
+		vent.parameters.radius=.025;vent.parameters.length=.04;vent.parameters.conductance=.00002
+		inlet=M.normalize(inlet);outlet=M.normalize(outlet);vent=M.normalize(vent)
+		injector.parameters.conductance=.00000002
+		parts.append_array([crank,piston,inlet,outlet,vent,injector])
+		cylinders.append(piston.id)
+		joints.append_array([link(crank,piston,"crank"),link(crank,piston,"spark"),link(crank,inlet,"intake_cam"),link(crank,outlet,"exhaust_cam"),link(crank,injector,"fuel_cam"),link(vent,inlet),link(inlet,piston),link(piston,outlet),link(outlet,vent),link(fuel,injector),link(injector,piston,"fuel_feed")])
+	var runtime:=R.new()
+	var issue:=runtime.configure(fixture(parts,joints))
+	check(issue.is_empty(),"Complete two-cylinder four-stroke engine validates: "+issue)
+	if not issue.is_empty():return
+	check(runtime.set_input(cylinders[0],{"ignite":true}),"Prime the game engine with its initial charge")
+	check(runtime.set_input(shaft.id,{"torque":1.0}),"Temporary starter torque accepted")
+	for i in 100:runtime.advance(.01)
+	check(runtime.set_input(shaft.id,{"torque":0.0}),"Starter released")
+	var start_angle: float=runtime.mechanical.angular_position(shaft.id)
+	var before: Dictionary=runtime.snapshot().measurements.duplicate(true)
+	var before_fuel: float=before[fuel.id].fuel_mass
+	for i in 300:runtime.advance(.01)
+	var after: Dictionary=runtime.snapshot().measurements
+	var travel: float=runtime.mechanical.angular_position(shaft.id)-start_angle
+	var speed: float=runtime.mechanical.angular_velocity(shaft.id)
+	print("Engine after starter: travel=",travel," rad, speed=",speed," rad/s, fuel used=",before_fuel-float(after[fuel.id].fuel_mass))
+	check(travel>TAU*2.0 and speed>1.0,"Fuel-powered engine continues under load through multiple cycles without starter torque")
+	for id in cylinders:
+		check(int(after[id].ignitions)>int(before[id].ignitions) and float(after[id].fuel_burned)>float(before[id].fuel_burned),"Cylinder continues firing and consuming fuel after starter release")
+	check(float(after[fuel.id].fuel_mass)<before_fuel,"Sustained operation depletes finite tank inventory")
+	runtime.close()
+
 func run() -> void:
+	var nominal:=M.component("fluid_pipe")
+	var restricted:=nominal.duplicate(true)
+	restricted.parameters.radius*=.5;restricted.parameters.length*=2.0
+	check(absf(F.passage_conductance(restricted)/F.passage_conductance(nominal)-.03125)<1e-8,"Narrower, longer pipe increases flow restriction")
+	_sustained_engine()
 	var runtime:=R.new()
 	var tank:=M.component("air_reservoir",Vector3(0,.4,0))
 	var valve:=M.component("fluid_valve",Vector3(.2,.4,0))

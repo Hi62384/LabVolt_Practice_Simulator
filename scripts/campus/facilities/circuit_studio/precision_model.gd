@@ -429,13 +429,25 @@ static func contacts(parts: Array) -> Array:
 
 ## Sweep along X before the exact oriented-box check. This keeps sparse
 ## mechanisms and large catalogues from paying an all-pairs SAT cost per edit.
-static func nearby_pairs(parts: Array) -> Array:
+static func nearby_pairs(parts: Array,changed: Array=[]) -> Array:
 	var bounds: Array=[]
 	for i in parts.size():
 		var box:=world_bounds(parts[i]).grow(maxf(EPS,MAX_POSITION*.0000002))
 		bounds.append({"index":i,"box":box})
-	bounds.sort_custom(func(a,b):return a.box.position.x<b.box.position.x)
 	var pairs: Array=[]
+	# During single-part placement or dragging, do not enumerate unrelated
+	# neighbouring pairs in a dense assembly. Keep the full sweep for saves
+	# and large group changes where it is more efficient.
+	if not changed.is_empty() and changed.size()*4<parts.size():
+		var changed_indices: Dictionary={}
+		for i in parts.size():
+			if parts[i].id in changed:changed_indices[i]=true
+		for i in changed_indices:
+			for j in parts.size():
+				if i==j or (changed_indices.has(j) and j<i):continue
+				if bounds[i].box.intersects(bounds[j].box):pairs.append([i,j])
+		return pairs
+	bounds.sort_custom(func(a,b):return a.box.position.x<b.box.position.x)
 	for i in bounds.size():
 		for j in range(i+1,bounds.size()):
 			if bounds[j].box.position.x>bounds[i].box.end.x:break
@@ -485,7 +497,7 @@ static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionar
 		if ids.has(part.id):return "Duplicate stable component identity"
 		ids[part.id]=true
 	if allow_overlap:return ""
-	for pair in nearby_pairs(parts):
+	for pair in nearby_pairs(parts,changed):
 		var i: int=pair[0]
 		var j: int=pair[1]
 		if not changed.is_empty() and parts[i].id not in changed and parts[j].id not in changed:continue
@@ -500,7 +512,7 @@ static func transition_error(before: Array,after: Array,changed: Array=[],defini
 	if not hard_error.is_empty():return hard_error
 	var old: Dictionary={}
 	for part in before:old[part.id]=part
-	for pair in nearby_pairs(after):
+	for pair in nearby_pairs(after,changed):
 		var a: Dictionary=after[pair[0]]
 		var b: Dictionary=after[pair[1]]
 		if not changed.is_empty() and a.id not in changed and b.id not in changed:continue
