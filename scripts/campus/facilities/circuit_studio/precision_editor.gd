@@ -1688,8 +1688,19 @@ func _simulation_environment() -> void:
 	inspector.add_child(fixed)
 	fixed.toggled.connect(func(on):
 		var candidate:=blueprint.duplicate(true)
-		candidate.simulation={"fixed":on,"gravity":float(candidate.get("simulation",{}).get("gravity",9.81))}
+		candidate.simulation=candidate.get("simulation",{}).duplicate()
+		candidate.simulation.fixed=on
 		_apply(candidate,"simulation.fixed",false))
+	var spatial:=CheckBox.new()
+	spatial.text="Full 3D body rotation"
+	spatial.tooltip_text="Allow free assemblies to tip, roll and tumble. Upright mode retains the lightweight chassis solver."
+	spatial.button_pressed=bool(blueprint.get("simulation",{}).get("spatial",false))
+	inspector.add_child(spatial)
+	spatial.toggled.connect(func(on):
+		var candidate:=blueprint.duplicate(true)
+		candidate.simulation=candidate.get("simulation",{}).duplicate()
+		candidate.simulation.spatial=on
+		_apply(candidate,"simulation.spatial",false))
 
 func _functional_inspector(part: Dictionary) -> void:
 	if part.get("type")=="structural_block":return

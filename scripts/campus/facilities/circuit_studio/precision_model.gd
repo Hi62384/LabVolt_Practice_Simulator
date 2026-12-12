@@ -542,10 +542,10 @@ static func validate(design: Variant,allow_overlap: bool=false) -> String:
 	error=Electrical.wire_error(design)
 	if not error.is_empty():return error
 	var settings: Variant=design.get("simulation",{})
-	if not settings is Dictionary or settings.size()>2:return "Invalid simulation environment"
+	if not settings is Dictionary or settings.size()>3:return "Invalid simulation environment"
 	for key in settings:
-		if key=="fixed":
-			if not settings[key] is bool:return "Invalid world anchoring"
+		if key in ["fixed","spatial"]:
+			if not settings[key] is bool:return "Invalid world anchoring or spatial physics setting"
 		elif key=="gravity":
 			if not (settings[key] is float or settings[key] is int) or not is_finite(float(settings[key])) or float(settings[key])<0 or float(settings[key])>30:return "Invalid gravity"
 		else:return "Unknown simulation environment setting"

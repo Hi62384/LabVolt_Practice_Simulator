@@ -6,6 +6,7 @@ const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.
 const Mechanical=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const ContactEnvironment=preload("res://scripts/campus/facilities/circuit_studio/precision_environment.gd")
+const Rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
 const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
 const Circuit=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical_runtime.gd")
 const STEP:=0.0005
@@ -199,7 +200,7 @@ func _apply_grabs(dt: float) -> void:
 		var part: Dictionary=mechanical.parts[id]
 		var params: Dictionary=part.parameters
 		var pose: Transform3D=_environment.world_pose(id,poses[id])
-		var velocity: Vector3=body.velocity+Vector3.UP.cross(pose.origin-(body.center+body.offset))*float(body.yaw_velocity)
+		var velocity:=Rigid.velocity_at(body,pose.origin)
 		var owner: String=mechanical.rotor_owner(id)
 		var pivot:=Vector3.ZERO
 		var axis:=Vector3.ZERO
@@ -216,8 +217,7 @@ func _apply_grabs(dt: float) -> void:
 		_environment.grab_loads[id]={"force":force,"torque":Vector3.ZERO}
 		if not owner.is_empty():mechanical.apply_impulse(owner,axis.dot((pose.origin-pivot).cross(force))*dt)
 		if not body.fixed:
-			body.velocity=(body.velocity+force*dt/float(body.mass)).limit_length(50.0)
-			body.yaw_velocity=clampf(float(body.yaw_velocity)+((pose.origin-(body.center+body.offset)).cross(force)).y*dt/float(body.yaw_inertia),-50.0,50.0)
+			Rigid.impulse(body,pose.origin,force*dt)
 			_environment._sync_simple_body(body)
 
 func snapshot() -> Dictionary:

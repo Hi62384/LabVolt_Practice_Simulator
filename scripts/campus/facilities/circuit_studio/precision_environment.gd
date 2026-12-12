@@ -1,10 +1,11 @@
 extends RefCounted
 const RopeRoute=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
+const Rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
 ## Bounded upright rigid assemblies in a planar workshop: gravity, floor
 ## contact, material friction, rolling traction, yaw and obstacle stops.
 ## A contact impulse exchanges momentum with the actual transmission inertia.
-## Pitch/roll tumbling, deformable contacts and cable mechanics are outside this
-## educational model. Construction transforms remain immutable.
+## Optional free-body 3D angular motion uses compound inertia and point impulses.
+## The upright native kernel remains available. Construction transforms are immutable.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
@@ -116,6 +117,8 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 			var delta:=P.center(piece)-center
 			yaw_inertia+=M.mass(piece)*((size.x*size.x+size.z*size.z)/12.0+delta.x*delta.x+delta.z*delta.z)
 		var body:={"members":members,"offset":Vector3.ZERO,"velocity":Vector3.ZERO,"yaw":0.0,"yaw_velocity":0.0,"center":center,"mass":mass,"yaw_inertia":maxf(yaw_inertia,1e-10),"fixed":bodies.is_empty() and bool(blueprint.get("simulation",{}).get("fixed",true))}
+		body.spatial=not body.fixed and bool(blueprint.get("simulation",{}).get("spatial",false))
+		if body.spatial:Rigid.configure(body,parts)
 		for id in members:body_for[id]=bodies.size()
 		bodies.append(body)
 	for id in parts:
@@ -128,6 +131,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	var state:=PackedFloat64Array()
 	for body in bodies:
 		var simple: bool=not structure.active_bodies.has(body_for[body.members[0]]) and body.members.all(func(id):return str(_owners[id]).is_empty() and parts[id].type not in ["rack","magnetic_core","solenoid","servo"]+M.CYLINDERS)
+		simple=simple and not body.spatial
 		body.simple=simple;body.sleeping=false
 		if not simple:_complex_bodies.append(body);continue
 		var bounds:=_bounds(body,poses)
@@ -162,6 +166,8 @@ func configure_environment(height: float,clearance: Callable=Callable()) -> void
 	is_clear=clearance
 	if is_equal_approx(previous,height):return
 	_simple_awake=true
+	for body in _complex_bodies:
+		if body.get("spatial",false):body.sleeping=false;body.sleep_time=0.0
 	if height<=previous:return
 	# Changing the workshop floor is a geometry correction, not a physical
 	# collision at the body's incoming speed. Project penetrating free
@@ -176,7 +182,7 @@ func configure_environment(height: float,clearance: Callable=Callable()) -> void
 		_sync_simple_body(body)
 
 func body_transform(body: Dictionary) -> Transform3D:
-	var basis:=Basis(Vector3.UP,float(body.yaw))
+	var basis: Basis=body.rotation3d if body.get("spatial",false) else Basis(Vector3.UP,float(body.yaw))
 	return Transform3D(basis,body.center+body.offset-basis*body.center)
 
 func world_pose(id: String,local: Transform3D) -> Transform3D:
@@ -254,12 +260,26 @@ func advance(delta: float) -> void:
 		for body in _complex_bodies:
 			var before: Vector3=body.offset
 			var before_yaw:=float(body.yaw)
+			var spatial:=bool(body.get("spatial",false))
+			var previous_basis: Basis=body.get("rotation3d",Basis.IDENTITY)
 			var before_bounds:=_bounds(body,poses) if is_clear.is_valid() else AABB()
-			_step_body(body,poses,dt)
-			if is_clear.is_valid() and not bool(is_clear.call(_body_sweep_bounds(before_bounds,_bounds(body,poses),float(body.yaw)-before_yaw))):
+			if spatial:_step_spatial_body(body,poses,dt)
+			else:_step_body(body,poses,dt)
+			var angle:=float(body.yaw)-before_yaw
+			if spatial:
+				var next_basis: Basis=body.rotation3d
+				angle=previous_basis.get_rotation_quaternion().angle_to(next_basis.get_rotation_quaternion())
+			var next_bounds:=_bounds(body,poses) if is_clear.is_valid() else AABB()
+			var swept:=_body_sweep_bounds(before_bounds,next_bounds,angle)
+			if spatial and is_clear.is_valid():
+				# Rotation can enlarge all three dimensions, not just X/Z.
+				var grow:=maxf(before_bounds.size.length(),next_bounds.size.length())*(1.0-cos(minf(absf(angle),PI)*.5))
+				swept=before_bounds.merge(next_bounds).grow(grow)
+			if is_clear.is_valid() and not bool(is_clear.call(swept)):
 				body.offset=before;body.yaw=before_yaw;body.velocity=Vector3.ZERO;body.yaw_velocity=0.0
+				if spatial:body.rotation3d=previous_basis;body.omega3d=Vector3.ZERO;body.sleeping=false
 				if "An assembly has reached a workshop obstacle." not in warnings:warnings.append("An assembly has reached a workshop obstacle.")
-			if not before.is_equal_approx(body.offset) or not is_equal_approx(before_yaw,float(body.yaw)):substep_changed=true
+			if not before.is_equal_approx(body.offset) or absf(angle)>1e-8:substep_changed=true
 		if substep_changed or not mechanism._followers.is_empty():
 			if _resolve_body_contacts(poses,dt):substep_changed=true
 		changed=changed or substep_changed
@@ -295,6 +315,8 @@ func fracture_branch(record: Dictionary,members: Array,poses: Dictionary) -> boo
 	_recenter_body(body,remaining,original,transform)
 	var separated:=original.duplicate(true)
 	separated.fixed=false;separated.simple=false;separated.sleeping=false
+	if bool(blueprint.get("simulation",{}).get("spatial",false)) and not separated.get("spatial",false):
+		separated.spatial=true;Rigid.configure(separated,parts)
 	_recenter_body(separated,detached,original,transform)
 	var next_index:=bodies.size()
 	bodies.append(separated);_complex_bodies.append(separated)
@@ -322,12 +344,16 @@ func _recenter_body(body: Dictionary,members: Array,original: Dictionary,transfo
 	var old_center: Vector3=original.center+original.offset
 	body.members=members;body.mass=total;body.center=center
 	body.yaw_inertia=maxf(1e-10,inertia);body.offset=moved_center-center
-	body.velocity=original.velocity+Vector3.UP.cross(moved_center-old_center)*float(original.yaw_velocity)
+	body.velocity=Vector3(original.velocity)+Rigid.angular(original).cross(moved_center-old_center)
 	body.yaw=original.yaw;body.yaw_velocity=original.yaw_velocity
+	if body.get("spatial",false):
+		body.rotation3d=transform.basis;body.omega3d=Rigid.angular(original)
+		Rigid.update_inertia(body,parts)
+		body.sleeping=false;body.sleep_time=0.0
 
 func _link_velocity(id: String,point: Vector3,poses: Dictionary) -> Vector3:
 	var body: Dictionary=bodies[body_for[id]]
-	var velocity: Vector3=body.velocity+Vector3.UP.cross(point-(body.center+body.offset))*float(body.yaw_velocity)
+	var velocity:=Rigid.velocity_at(body,point)
 	var owner:=str(mechanism.rotor_owner(id))
 	if not owner.is_empty():
 		var pivot:=world_pose(owner,poses[owner])
@@ -341,8 +367,7 @@ func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionar
 		var rotor:=world_pose(owner,poses[owner])
 		mechanism.apply_impulse(owner,rotor.basis.y.dot((point-rotor.origin).cross(force))*dt)
 	if body.fixed:return
-	body.velocity=(Vector3(body.velocity)+force*dt/float(body.mass)).limit_length(50.0)
-	body.yaw_velocity=clampf(float(body.yaw_velocity)+(point-(body.center+body.offset)).cross(force).y*dt/float(body.yaw_inertia),-40.0,40.0)
+	Rigid.impulse(body,point,force*dt)
 	_sync_simple_body(body)
 
 ## Tension-only rope; bilateral spring and viscous damper. Implicit axial
@@ -376,7 +401,7 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 				var index: int=body_for[id];var body: Dictionary=bodies[index]
 				if not body.fixed:
 					body_directions[index]=Vector3(body_directions.get(index,Vector3.ZERO))+direction
-					body_levers[index]=float(body_levers.get(index,0.0))+(point-(body.center+body.offset)).cross(direction).y
+					body_levers[index]=Vector3(body_levers.get(index,Vector3.ZERO))+(point-(Vector3(body.center)+Vector3(body.offset))).cross(direction)
 				var owner:=str(mechanism.rotor_owner(id))
 				if not owner.is_empty():
 					var rotor:=world_pose(owner,poses[owner])
@@ -384,7 +409,8 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 			var inverse_mass:=0.0
 			for index in body_directions:
 				var body: Dictionary=bodies[index]
-				inverse_mass+=Vector3(body_directions[index]).length_squared()/float(body.mass)+pow(float(body_levers[index]),2.0)/float(body.yaw_inertia)
+				var lever: Vector3=body_levers[index]
+				inverse_mass+=Vector3(body_directions[index]).length_squared()/float(body.mass)+lever.dot(Rigid.inverse_world(body)*lever)
 			for owner in rotor_levers:inverse_mass+=pow(float(rotor_levers[owner]),2.0)*mechanism.inverse_inertia(owner)
 			var extension:=length-float(link.rest)
 			var stiffness:=0.0 if link.kind=="damper" else float(link.stiffness)
@@ -423,8 +449,8 @@ func _apply_magnetic_forces(poses: Dictionary,dt: float) -> void:
 			var rotor: Transform3D=world_pose(owner,poses[owner])
 			mechanism.apply_impulse(owner,rotor.basis.y.dot((point-rotor.origin).cross(force)+torque)*dt)
 		if body.fixed:continue
-		body.velocity+=force*dt/float(body.mass)
-		body.yaw_velocity+=((point-(body.center+body.offset)).cross(force)+torque).y*dt/float(body.yaw_inertia)
+		Rigid.impulse(body,point,force*dt)
+		Rigid.angular_impulse(body,torque*dt)
 		touched[body_index]=true
 	for index in touched:
 		var body: Dictionary=bodies[index]
@@ -493,6 +519,9 @@ func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
 	body.bounds=body_transform(body)*body.rest_bounds
 
 func _sync_simple_body(body: Dictionary) -> void:
+	if body.get("spatial",false):
+		body.sleeping=false;body.sleep_time=0.0
+		return
 	if not body.get("simple",false):return
 	_simple_awake=true
 	body.sleeping=false
@@ -767,6 +796,86 @@ func _swept_first_hit(sweep: Dictionary,obstacle: bool) -> float:
 		stack.append({"a":interval.a,"b":middle,"left":interval.left,"right":center,"depth":int(interval.depth)+1})
 	return -1.0
 
+## Narrow phase uses the existing physical component shapes; floor impulses
+## include both compound angular inertia and any mounted rotor inertia.
+func _step_spatial_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
+	if body.sleeping and Vector3(body.velocity).is_zero_approx() and Vector3(body.omega3d).is_zero_approx():return
+	var previous_sleep:=float(body.sleep_time)
+	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
+	Rigid.integrate(body,gravity,dt)
+	var lowest:=INF
+	var contacts: Array=[]
+	for id in body.members:
+		if parts[id].type=="physical_input":continue
+		var point:=support_point(motion_piece(id),world_pose(id,poses[id]),Vector3.DOWN)
+		lowest=minf(lowest,point.y)
+		contacts.append({"id":id,"point":point})
+	if lowest>floor_height+CONTACT_EPS:
+		body.sleep_time=0.0
+		return
+	var correction:=maxf(0.0,floor_height-lowest)
+	body.offset.y+=correction
+	var supports: Array=[]
+	for row in contacts:
+		var point: Vector3=row.point+Vector3.UP*correction
+		if point.y>floor_height+CONTACT_EPS:continue
+		var owner:=str(_owners[row.id])
+		var axis:=Vector3.ZERO
+		var arm:=Vector3.ZERO
+		if not owner.is_empty():
+			var rotor:=world_pose(owner,poses[owner])
+			axis=rotor.basis.y
+			arm=point-rotor.origin
+		supports.append({"id":row.id,"point":point,"owner":owner,"axis":axis,"arm":arm,"normal":0.0})
+	# Bound contact iterations while keeping the normal and friction impulse
+	# coupled. Resting faces use their center; tilted shapes use actual support.
+	for iteration in 3:
+		for row in supports:
+			var point: Vector3=row.point
+			var owner: String=row.owner
+			var axis: Vector3=row.axis
+			var arm: Vector3=row.arm
+			var rotor_inverse:=0.0 if owner.is_empty() else mechanism.inverse_inertia(owner)
+			var lever:=axis.dot(arm.cross(Vector3.UP))
+			var omega:=0.0 if owner.is_empty() else mechanism.angular_velocity(owner)
+			var speed:=Rigid.velocity_at(body,point).y+omega*lever
+			var denom:=Rigid.effective_mass(body,point,Vector3.UP)+lever*lever*rotor_inverse
+			if speed>=0.0 or denom<=1e-12:continue
+			var rebound:=Materials.restitution(str(parts[row.id].material)) if iteration==0 and speed<-REBOUND_THRESHOLD and owner.is_empty() else 0.0
+			var value:=-(1.0+rebound)*speed/denom
+			Rigid.impulse(body,point,Vector3.UP*value)
+			if not owner.is_empty():mechanism.apply_impulse(owner,lever*value)
+			row.normal+=value
+	for row in supports:
+		var point: Vector3=row.point
+		var owner: String=row.owner
+		var axis: Vector3=row.axis
+		var arm: Vector3=row.arm
+		var slip:=Rigid.velocity_at(body,point)
+		if not owner.is_empty():slip+=axis.cross(arm)*mechanism.angular_velocity(owner)
+		slip.y=0.0
+		var normal_impulse:=float(row.normal)
+		var value:=Vector3.UP*normal_impulse
+		if slip.length_squared()>1e-14:
+			var direction: Vector3=-slip.normalized()
+			var lever:=axis.dot(arm.cross(direction))
+			var rotor_inverse:=0.0 if owner.is_empty() else mechanism.inverse_inertia(owner)
+			var denom:=Rigid.effective_mass(body,point,direction)+lever*lever*rotor_inverse
+			if denom>1e-12:
+				var amount:=minf(slip.length()/denom,friction(parts[row.id])*normal_impulse)
+				var tangent:=direction*amount
+				Rigid.impulse(body,point,tangent)
+				if not owner.is_empty():mechanism.apply_impulse(owner,lever*amount)
+				value+=tangent
+		_record_contact(row.id,value/maxf(dt,1e-6),point,poses)
+	# Sleep only unarticulated, non-deforming bodies. Contact or external
+	# torque wakes them; no idle per-member narrow phase.
+	var quiet:=Vector3(body.velocity).length_squared()<1e-6 and Vector3(body.omega3d).length_squared()<1e-4
+	if quiet and body.members.all(func(id):return str(_owners[id]).is_empty()) and not structure.active_bodies.has(body_for[body.members[0]]):
+		body.sleep_time=previous_sleep+dt
+		if float(body.sleep_time)>.25:body.sleeping=true;body.velocity=Vector3.ZERO;body.omega3d=Vector3.ZERO
+	else:body.sleep_time=0.0
+
 func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
 	if not body.fixed:
@@ -923,13 +1032,27 @@ func _resolve_body_contacts(poses: Dictionary,dt: float=MAX_CONTACT_STEP) -> boo
 		var correction:=normal*(float(contact.depth)+CONTACT_EPS)/(inv_a+inv_b)
 		if not a.fixed:a.offset+=correction*inv_a
 		if not b.fixed:b.offset-=correction*inv_b
-		var relative: float=(a.velocity-b.velocity).dot(normal)
+		var spatial:=bool(a.get("spatial",false)) or bool(b.get("spatial",false))
+		var relative_velocity:=Rigid.velocity_at(a,point)-Rigid.velocity_at(b,point) if spatial else Vector3(a.velocity)-Vector3(b.velocity)
+		var relative:=relative_velocity.dot(normal)
 		if relative<0.0:
 			var restitution:=minf(Materials.restitution(str(hit_a.material)),Materials.restitution(str(hit_b.material))) if relative<-REBOUND_THRESHOLD else 0.0
-			var impulse:=-(1.0+restitution)*relative/(inv_a+inv_b)
+			var denominator:=Rigid.effective_mass(a,point,normal)+Rigid.effective_mass(b,point,normal) if spatial else inv_a+inv_b
+			var impulse:=-(1.0+restitution)*relative/maxf(denominator,1e-12)
 			var applied:=normal*impulse
-			if not a.fixed:a.velocity+=applied*inv_a
-			if not b.fixed:b.velocity-=applied*inv_b
+			if spatial:
+				Rigid.impulse(a,point,applied);Rigid.impulse(b,point,-applied)
+				var slip:=Rigid.velocity_at(a,point)-Rigid.velocity_at(b,point)
+				slip-=normal*slip.dot(normal)
+				if slip.length_squared()>1e-14:
+					var tangent: Vector3=-slip.normalized()
+					var friction_mass:=Rigid.effective_mass(a,point,tangent)+Rigid.effective_mass(b,point,tangent)
+					var friction_impulse:=tangent*minf(slip.length()/maxf(friction_mass,1e-12),minf(friction(hit_a),friction(hit_b))*impulse)
+					Rigid.impulse(a,point,friction_impulse);Rigid.impulse(b,point,-friction_impulse)
+					applied+=friction_impulse
+			else:
+				if not a.fixed:a.velocity+=applied*inv_a
+				if not b.fixed:b.velocity-=applied*inv_b
 			_record_contact(hit_a.id,applied/maxf(dt,1e-6),point,poses)
 			_record_contact(hit_b.id,-applied/maxf(dt,1e-6),point,poses)
 		_sync_simple_body(a);_sync_simple_body(b)

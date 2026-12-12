@@ -38,6 +38,7 @@ static func vehicle() -> Dictionary:
 func _init() -> void:call_deferred("run")
 
 func run() -> void:
+	_spatial_body_fixture()
 	var runtime:=R.new()
 	var pendulum:=P.empty("Gravity hinge regression")
 	var gravity_hinge:=M.component("hinge",Vector3(0,.3,0));gravity_hinge.rotation=[0,0,-90]
@@ -249,3 +250,38 @@ func run() -> void:
 	if errors.is_empty():print("PRECISION_ENVIRONMENT_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_FAIL ",checks," ",errors)
 	quit(0 if errors.is_empty() else 1)
+
+func _spatial_body_fixture() -> void:
+	var runtime:=Runtime.new()
+	var part:=P.block("steel",Vector3(0,.5,0),Vector3(.08,.16,.12))
+	var design:=P.empty("Spatial inertia")
+	design.parts=[part]
+	design.simulation={"fixed":false,"gravity":0.0,"spatial":true}
+	design=P.with_contacts(design)
+	check(runtime.configure(design).is_empty(),"Spatial setting and free body configure")
+	if runtime._bodies.is_empty():return
+	var body: Dictionary=runtime._bodies[0]
+	check(body.get("spatial",false) and not body.simple,"Spatial bodies do not enter the upright kernel")
+	var rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
+	var mass: float=body.mass
+	var point:=P.center(part)+Vector3(0,.06,0)
+	rigid.impulse(body,point,Vector3(0,0,mass*.1))
+	check(absf(Vector3(body.omega3d).x)>.01,"Off-center impulse induces pitch about X")
+	check(absf(Vector3(body.velocity).z-.1)<1e-6,"Impulse preserves linear momentum")
+	for i in 30:runtime.advance(.01)
+	var pose: Transform3D=runtime._environment.body_transform(body)
+	check(absf(pose.basis.y.z)>.01,"Body actually rotates outside the yaw plane")
+	check(absf(pose.basis.determinant()-1.0)<1e-5,"Rotation stays orthonormal")
+	check(design.parts[0].rotation==part.rotation,"Spatial simulation leaves blueprint immutable")
+	runtime.reset()
+	check(Vector3(runtime._bodies[0].omega3d).is_zero_approx(),"Reset restores spatial angular velocity")
+	runtime.close()
+	design.simulation.gravity=9.81
+	design.parts[0].rotation=[22,0,16]
+	check(runtime.configure(design).is_empty(),"Tilted spatial body configures for floor collision")
+	if runtime._bodies.is_empty():return
+	for i in 150:runtime.advance(.01)
+	var state: Dictionary=runtime.snapshot()
+	check(state.ok and Contact.support_point(state.parts[0],P.pose(state.parts[0]),Vector3.DOWN).y>=-Contact.CONTACT_EPS*2.0,"Spatial floor contact remains above support")
+	check(Vector3(runtime._bodies[0].omega3d).is_finite(),"Spatial angular state remains finite")
+	runtime.close()
