@@ -253,19 +253,19 @@ static func compile(source: Dictionary) -> Dictionary:
 						var wire: Dictionary=index[source_group+"_"+str(probe[0])]
 						var tip: Dictionary=index[source_group+"_"+str(probe[1])]
 						var original: Array=wire.points.duplicate(true)
-						var target: Array=index[destination_group+"_"+str(probe[0])].points.duplicate(true)
+						var destination_points: Array=index[destination_group+"_"+str(probe[0])].points.duplicate(true)
 						var withdrawn: Array=original.duplicate(true)
 						withdrawn[0][0]=float(probe[2])
-						var crossed: Array=target.duplicate(true)
+						var crossed: Array=destination_points.duplicate(true)
 						crossed[0][0]=float(probe[2])
 						var keys: Array=wire.get_or_add("tracks",{}).get_or_add("points",[])
 						if keys.size()>18:return _fail("beats[%d].reverse_probes"%i,"Split repeated probe exchanges into separate demonstrations.")
 						if keys.is_empty() and at>0.:keys.append([0.,original])
-						for frame in [[at,original],[at+.5,withdrawn],[at+1.5,crossed],[finish,target],[finish+.002,original]]:
+						for frame in [[at,original],[at+.5,withdrawn],[at+1.5,crossed],[finish,destination_points],[finish+.002,original]]:
 							if not keys.is_empty() and is_equal_approx(float(keys[-1][0]),float(frame[0])):keys[-1]=frame
 							else:keys.append(frame)
 						_animate(tip,"x",at,at+.5,float(probe[2]))
-						_animate(tip,"y",at+.5,at+1.5,float(target[0][1]))
+						_animate(tip,"y",at+.5,at+1.5,float(destination_points[0][1]))
 						_animate(tip,"x",at+1.5,finish,135.)
 						_animate(tip,"y",finish,finish+.002,float(original[0][1]))
 					_show(index,source_group,finish,false);_show(index,destination_group,finish,true)
