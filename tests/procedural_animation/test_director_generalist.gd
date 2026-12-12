@@ -92,6 +92,56 @@ func test_door() -> void:
 	player.seek(7.9);var closed:=Spec.world_states(native,player.inputs,player.clock)
 	check(start[knob].transform.origin.is_equal_approx(closed[knob].transform.origin),"Door restores its original attached pose")
 
+func test_composed_attachment() -> void:
+	var source: Dictionary={"title":"A marker carried by a moving hand","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"auto","parts":[{"id":"marker","shape":"sphere","size":[.22,.22,.22],"attach":"person.right_hand","side":"below","material":"metal"},{"id":"person","shape":"human"}]}}]},"beats":[{"say":"The hand lifts the attached marker through the same motion.","focus":["model/person","model/marker"],"intent":"process","actions":[{"op":"rotate","target":"model/person.right_arm","axis":"z","by":65}]},{"say":"The arm returns while the marker remains attached.","focus":["model/person","model/marker"],"intent":"process","actions":[{"op":"rotate","target":"model/person.right_arm","axis":"z","by":-65}]}]}
+	var original:=JSON.stringify(source)
+	var result:=Semantic.compile(source)
+	check(result.get("ok",false),"Forward reference attaches a new prop to an actual reusable hand: "+str(result.get("error","")))
+	check(JSON.stringify(source)==original,"Attachment compilation preserves the author plan")
+	if not result.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(result.slide.elements[0].scene),"Composed moving prop loads")
+	if not player.compiled.spatial_scenes.has("d1_native"):return
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var ids: Dictionary=result.receipt.identities
+	var hand: String=ids["model/person.right_hand"].spatial_part
+	var marker: String=ids["model/marker"].spatial_part
+	check(native.indexed[marker].parent==hand,"Prop uses real animated mesh parent, not a duplicated animation")
+	player.seek(0.)
+	var first:=Spec.world_states(native,player.inputs,player.clock)
+	var relative: Transform3D=first[hand].transform.affine_inverse()*first[marker].transform
+	player.seek(3.8)
+	var moved:=Spec.world_states(native,player.inputs,player.clock)
+	check(first[marker].transform.origin.distance_to(moved[marker].transform.origin)>.1,"Attached prop travels when hand moves")
+	check((moved[hand].transform.affine_inverse()*moved[marker].transform).is_equal_approx(relative),"Hand and prop retain the exact relative pose")
+	player.seek(7.9)
+	check(Spec.world_states(native,player.inputs,player.clock)[marker].transform.is_equal_approx(first[marker].transform),"Reversed arm motion restores prop pose")
+	check(result.receipt.layout_check.ok,"Composed attachment stays within readable native views")
+	captures.append({"name":"composed_attachment","built":result})
+	var broken: Dictionary=source.duplicate(true)
+	broken.director.panels[0].options.parts[0].attach="person.nonexistent"
+	var rejected:=Semantic.compile(broken)
+	check(not rejected.get("ok",false),"Unknown joint cannot create an invented attachment")
+	var scope:=preload("res://scripts/procedural_animation/semantic_repair.gd").compiler_scope(broken,str(rejected.get("field","")),str(rejected.get("error","")))
+	check(scope.any(func(row):return row.target=={"section":"part","id":"model/marker","field":"attach"}),"Attachment failure scopes repair to its exact authored field")
+
+func test_reciprocating_motion() -> void:
+	var result:=build("bottle",[{"say":"The bottle slides back and forth along one straight axis.","focus":["model/subject"],"intent":"continuous","actions":[{"op":"reciprocate","target":"model/subject","axis":"x","distance":.5,"cycles":1}]},{"say":"The bottle ends at its initial position.","focus":["model/subject"],"intent":"result"}])
+	if result.is_empty():return
+	var player: RefCounted=result.player
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var id: String=result.built.receipt.identities["model/subject"].spatial_part
+	player.seek(0.)
+	var start: Transform3D=Spec.world_states(native,player.inputs,player.clock)[id].transform
+	player.seek(.92)
+	var right: Transform3D=Spec.world_states(native,player.inputs,player.clock)[id].transform
+	player.seek(2.76)
+	var left: Transform3D=Spec.world_states(native,player.inputs,player.clock)[id].transform
+	check(is_equal_approx(right.origin.x-start.origin.x,.5) and is_equal_approx(left.origin.x-start.origin.x,-.5),"Reciprocating action moves both ways by the declared amplitude")
+	player.seek(3.95)
+	check(Spec.world_states(native,player.inputs,player.clock)[id].transform.is_equal_approx(start),"Reciprocation ends at rest without a jump")
+	check(result.built.receipt.director_quality.ok,"Reciprocation is counted as real world movement")
+
 func native_frames() -> void:
 	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
 	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
@@ -117,7 +167,7 @@ func native_frames() -> void:
 func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
 	test_asset("cell","nucleus",10);test_asset("tree","trunk",10);test_asset("arch_bridge","arch",8)
-	test_joint();test_door()
+	test_joint();test_door();test_composed_attachment();test_reciprocating_motion()
 	await native_frames()
 	print("DIRECTOR_GENERALIST "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks)+" failures="+JSON.stringify(failures))
 	quit(0 if failures.is_empty() else 1)

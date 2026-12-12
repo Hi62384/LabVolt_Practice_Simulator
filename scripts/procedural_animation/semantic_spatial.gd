@@ -41,6 +41,36 @@ static func _default_size(raw: Dictionary) -> Vector3:
 		"vector":return Vector3(.5,1.5,.5)
 		_:return Vector3.ONE
 
+# Resolve the actual native content frame, including all ancestor pivots.
+# Only an explicit attachment to an existing named solid part or joint is
+# inferred; unknown names, unsupported curved paths and remote snaps fail.
+static func _asset_anchor(owner: Dictionary,suffix: String) -> Dictionary:
+	var raw: Dictionary=owner.raw
+	if raw.shape not in Assets.TYPES:return {}
+	var made:=Assets.build(owner,MATERIALS[raw.get("material","abstract")])
+	if not made.ok or not made.aliases.has(suffix):return {}
+	var anchor: Dictionary=made.aliases[suffix]
+	if anchor.type not in ["group","box","sphere","cylinder","cone","lathe"]:return {}
+	var indexed: Dictionary={}
+	for node in made.nodes:indexed[node.id]=node
+	var frame:=Transform3D.IDENTITY
+	var reach:=0.
+	var id: String=anchor.id
+	var visited: Array=[]
+	while id!=owner.id:
+		if id in visited or not indexed.has(id):return {}
+		visited.append(id)
+		var node: Dictionary=indexed[id]
+		var pos:=Spec.v3(node.get("position",[0,0,0]))
+		var pivot:=Spec.v3(node.get("pivot",[0,0,0]))
+		var basis:=Basis.from_euler(Spec.v3(node.get("rotation",[0,0,0]))*PI/180.)
+		frame=Transform3D(basis,pos)*Transform3D(Basis.IDENTITY,-pivot)*frame
+		reach+=pos.length()+pivot.length()
+		id=str(node.get("parent",""))
+	var owner_basis: Basis=owner.world_basis
+	var owner_pos: Vector3=owner.world_position
+	return {"id":anchor.id,"size":Spec.v3(anchor.get("size",[1,1,1])),"world_basis":owner_basis*frame.basis,"world_position":owner_pos+owner_basis*frame.origin,"cluster":owner.cluster,"alias_owner":owner.id,"alias_reach":reach,"is_joint":anchor.type=="group"}
+
 static func _resolve(parts: Array) -> Dictionary:
 	var records: Dictionary={}
 	for index in parts.size():
@@ -72,9 +102,21 @@ static func _resolve(parts: Array) -> Dictionary:
 			var raw: Dictionary=row.raw
 			var target: Dictionary={}
 			if not str(row.target).is_empty():
-				if not records.has(row.target) or row.target==name:return fail(row.field,"Unknown placement target.")
-				target=records[row.target]
-				if not target.resolved:continue
+				if row.target==name:return fail(row.field+"."+row.relation,"A part cannot target itself.")
+				if records.has(row.target):
+					target=records[row.target]
+					if not target.resolved:continue
+				elif row.relation=="attach" and "." in str(row.target):
+					var owner_name: String=str(row.target).get_slice(".",0)
+					var suffix: String=str(row.target).substr(owner_name.length()+1)
+					if owner_name==name or not records.has(owner_name):return fail(row.field+".attach","Unknown reusable asset owner.")
+					var owner: Dictionary=records[owner_name]
+					if not owner.resolved:continue
+					target=_asset_anchor(owner,suffix)
+					if target.is_empty():return fail(row.field+".attach","Unknown or unsupported named asset part; attach to an existing solid part or joint.")
+					if target.is_joint and (raw.get("side")!="center" or not raw.has("size")):return fail(row.field+".attach","A named joint attachment needs side:center and explicit size.")
+					if not target.is_joint and raw.get("side","right")=="center":return fail(row.field+".side","Use a surface side for a solid named part, not its center.")
+				else:return fail(row.field+"."+row.relation,"Unknown placement target.")
 			var size:=_default_size(raw)
 			if raw.has("size"):size=Spec.v3(raw.size)
 			elif raw.has("relative_size"):
@@ -120,6 +162,8 @@ static func _resolve(parts: Array) -> Dictionary:
 				else:
 					world_position=target_position+target_basis*position
 					world_basis=target_basis*rotation
+			if target.has("alias_owner"):
+				row.alias_owner=target.alias_owner;row.alias_reach=target.alias_reach
 			row.size=size;row.position=position;row.parent=parent;row.resolved=true
 			row.cluster=cluster;row.world_position=world_position;row.world_basis=world_basis
 			remaining-=1;progress=true
@@ -271,7 +315,10 @@ static func _camera(records: Dictionary,groups: Dictionary,view: String) -> Dict
 				reach_y=maxf(reach_y,max_pos.y+local_radius);reach_z=maxf(reach_z,max_pos.z+local_radius)
 				break
 			local_radius+=max_pos.length()
-			cursor=indexed[cursor.parent]
+			if cursor.has("alias_owner"):
+				local_radius+=float(cursor.alias_reach)
+				cursor=indexed[cursor.alias_owner]
+			else:cursor=indexed[cursor.parent]
 	if not is_finite(min_x) or max_x-min_x>150. or reach_y>75. or reach_z>75.:return {}
 	var center:=Vector3((min_x+max_x)*.5,0.,0.)
 	var radius:=Vector3((max_x-min_x)*.5,reach_y,reach_z).length()
@@ -495,7 +542,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	if camera.is_empty():return fail(owner,"Assembly motion exceeds the bounded spatial camera extent.")
 	var aliases: Dictionary={}
 	for name in targets:aliases[prefix+str(name)]=model_frames[name].id if model_frames.has(name) else targets[name].id
-	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"timed_grips":grip_receipt.get("windows",[]),"auto_view":view=="auto","camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
+	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"timed_grips":grip_receipt.get("windows",[]),"named_attachments":records.values().filter(func(row):return row.has("alias_owner")).map(func(row):return {"part":row.id,"anchor":row.parent}),"auto_view":view=="auto","camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
 
 
 ## Compile a grip from an already established contact pose. Preserve the

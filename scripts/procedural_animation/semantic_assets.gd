@@ -201,7 +201,8 @@ static func _bridge(row: Dictionary,palette: Array) -> Dictionary:
 		var x: float=(float(j)-1.)*.25
 		var arch_top: float=.49*sqrt(1.-pow(x/.43,2))-.23
 		var height: float=.25-arch_top
-		_piece(nodes,aliases,p,"spandrel_"+str(j+1),p,"box",Vector3(x*s.x,(arch_top+height*.5)*s.y,0),Vector3(s.x*.10,maxf(.01,s.y*height),s.z*.70),stone)
+		if height*s.y>.015:
+			_piece(nodes,aliases,p,"spandrel_"+str(j+1),p,"box",Vector3(x*s.x,(arch_top+height*.5)*s.y,0),Vector3(s.x*.10,s.y*height,s.z*.70),stone)
 	return {"ok":true,"nodes":nodes,"aliases":aliases,"recipe":"illustrative_arch_bridge_v1"}
 
 static func _lever(row: Dictionary,palette: Array) -> Dictionary:
@@ -239,7 +240,7 @@ static func build(row: Dictionary,palette: Array) -> Dictionary:
 	if raw.shape=="human":return _human(row,palette)
 	if raw.shape=="flower":return _flower(row,palette)
 	if raw.shape=="insect":return _insect(row,palette)
-	if raw.shape in ["cell","tree","arch_bridge","lever","hinged_door"] and minf(size.x,minf(size.y,size.z))<.25:return {"ok":false,"error":"Composite asset dimensions need at least .25 design units."}
+	if raw.shape in ["cell","tree","arch_bridge","lever","hinged_door"] and minf(size.x,minf(size.y,size.z))<.5 and raw.has("size"):return {"ok":false,"error":"Explicit composite asset dimensions need at least .5 design units."}
 	if raw.shape=="cell":return _cell(row)
 	if raw.shape=="tree":return _tree(row)
 	if raw.shape=="arch_bridge":return _bridge(row,palette)

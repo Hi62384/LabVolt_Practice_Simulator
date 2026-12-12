@@ -276,6 +276,15 @@ static func _annotation_address(field: String) -> Dictionary:
 
 static func _compiler_field(allowed: Array,source: Dictionary,field: String,error: String) -> void:
 	if field.begins_with("director."):
+		var part_match:=RegEx.create_from_string("^director\\.([^./]+)\\.parts\\[([0-9]+)\\]\\.([a-z_]+)$").search(field)
+		if part_match!=null:
+			var panel_id: String=part_match.get_string(1)
+			var panel:=_find(source,"panel",panel_id)
+			var parts: Variant=panel.get("options",{}).get("parts",[])
+			var part_index:=int(part_match.get_string(2))
+			if parts is Array and part_index<parts.size() and parts[part_index] is Dictionary:
+				_add(allowed,source,{"section":"part","id":panel_id+"/"+str(parts[part_index].get("id","")),"field":part_match.get_string(3)},false,error)
+			if not allowed.is_empty():return
 		var panel_field:=RegEx.create_from_string("^director\\.panels\\[([0-9]+)\\]\\.(tool|options)$").search(field)
 		if panel_field!=null:
 			var rows: Variant=source.get("director",{}).get("panels",[])
