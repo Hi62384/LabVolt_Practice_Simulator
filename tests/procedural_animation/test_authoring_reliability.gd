@@ -156,7 +156,27 @@ func test_measured_recipe_states() -> void:
 	unsupported.beats[1].actions[0].to=2.5
 	check(not Repair.normalize(unsupported).source.beats[1].actions.any(func(action):return action.get("op")=="demonstrate_flow"),"Fractional packet count is not rounded into a different experiment")
 
+
+func test_independent_recovery() -> void:
+	var recovery: Script=load("res://scripts/procedural_animation/semantic_recovery.gd")
+	var source: Dictionary={"title":"Independent visual recovery","director":{"panels":[{"id":"bad","tool":"unknown","options":{}},{"id":"ram","tool":"piston","options":{"fluid":"gas"}}]},"beats":[{"say":"The unavailable unrelated illustration cannot be drawn safely.","focus":["bad"],"intent":"inspect"},{"say":"The piston compresses the chamber while keeping its rod connected.","focus":["ram"],"intent":"process","actions":[{"op":"operate","target":"ram","to":1}]},{"say":"The same piston returns to its initial chamber volume.","focus":["ram"],"intent":"process","actions":[{"op":"operate","target":"ram","to":0}]}]}
+	var exact: String=" ".join(source.beats.map(func(beat):return str(beat.say)))
+	var recovered: Dictionary=recovery.recover(source,exact)
+	check(recovered.get("available",0)==2 and not recovered.get("complete",true),"Independent later mechanisms survive a broken unrelated panel without pretending the missing beat is available")
+	if recovered.get("available",0)!=2:return
+	var section: Dictionary=recovered.scenes[2].result.compiled
+	check(section.receipt.recovery.kind=="dependency_closed_independent_prefix" and section.receipt.recovery.retained_source_beats==[2,3],"Recovery retains the full selected mechanism history")
+	var player: RefCounted=load("res://scripts/procedural_animation/playback.gd").new()
+	check(player.load_scene(section.slide.elements[0].scene),"Recovered physical mechanism loads")
+	player.seek(4.)
+	var compressed: float=player.property(player.objects.d1_fluid,"width")
+	player.seek(7.9)
+	check(player.property(player.objects.d1_fluid,"width")>compressed,"Independent recovery retains the prior compression before retraction")
+	var shared: Dictionary=source.duplicate(true);shared.model={"parameters":{"q":[1,0,2]}}
+	check(recovery.recover(shared,exact).get("available",0)==0,"Recovery does not rebase an unrelated shared-model timeline")
+
 func run() -> void:
+	test_independent_recovery()
 	test_literal_dimensions();test_focus_dependencies();test_engine_lowering();test_schema();test_recovery_invariants();test_measured_recipe_states()
 	print("AUTHORING_RELIABILITY "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

@@ -69,6 +69,10 @@ class FirstResponseProvider extends Node:
 		for element: Dictionary in slide.get("elements",[]):
 			var scene: Dictionary=element.get("scene",{})
 			if scene.has("object_rows"):scene.objects=unpack_rows(scene.object_rows);scene.erase("object_rows")
+			for object: Dictionary in scene.get("objects",[]):
+				var spatial: Variant=object.get("spatial")
+				if spatial is Dictionary and spatial.has("node_rows"):
+					spatial.nodes=unpack_rows(spatial.node_rows);spatial.erase("node_rows")
 		if candidate.has("semantic_identity_rows"):
 			var identities: Dictionary={}
 			for identity: Dictionary in unpack_rows(candidate.semantic_identity_rows):
@@ -214,7 +218,7 @@ func replay(recording: Dictionary) -> void:
 func check_rendered_budget_overflow(source: Dictionary) -> void:
 	if DisplayServer.get_name()=="headless":return
 	var provider:=FirstResponseProvider.new();provider.source=source;root.add_child(provider)
-	var request: String="Explain the stated charge, time and current with the same two fixed flow experiments. Keep the quantities, units, counted crossings, and calculation synchronized throughout. ".repeat(6)
+	var request: String="Explain the stated charge, time and current with the same two fixed flow experiments. Keep the quantities, units, counted crossings, and calculation synchronized throughout. ".repeat(14)
 	var script: String=" ".join(source.beats.map(func(beat):return str(beat.say)))
 	var result:=await Generation.generate(provider,request,"topic",func():return true,Callable(),{"semantic_authoring":true,"animation_length_mode":"standard"})
 	var report: Dictionary=result.get("diagnostics",{})

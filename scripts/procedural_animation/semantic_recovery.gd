@@ -194,6 +194,51 @@ static func _director_prefix(source: Dictionary,index: int,accept: Callable) -> 
 		return {"compiled":built,"preview":value}
 	return {"compiled":built}
 
+## Isolate only a dependency-closed set of director panels when a broken
+## unrelated earlier panel prevents compiling the whole prefix. No shared
+## model/sweep is allowed: changing the clock would change its quantities.
+## Every preceding beat touching a selected panel remains verbatim.
+static func _director_independent_prefix(source: Dictionary,index: int,accept: Callable) -> Dictionary:
+	if not source.get("model",{}).is_empty() or index<=0:return {}
+	var references: Array=[]
+	for j in range(index+1):
+		var beat: Dictionary=source.beats[j]
+		var names: Array=[]
+		for id in _ids_for_beat(beat):
+			if id is String:_add_id(names,id.get_slice("/",0))
+		for id in beat.get("hide",[]):
+			if id is String:_add_id(names,id.get_slice("/",0))
+		for action in beat.get("actions",[]):
+			if not action is Dictionary or action.get("op")=="sweep":return {}
+			for field in ["carrier","surface","path"]:
+				if action.get(field) is String:_add_id(names,action[field].get_slice("/",0))
+		references.append(names)
+	var selected: Array=references[index].duplicate()
+	if selected.is_empty():return {}
+	var keep: Array=[index]
+	for _pass in range(index+1):
+		var changed:=false
+		for j in range(index):
+			if j in keep or not references[j].any(func(name):return name in selected):continue
+			keep.append(j);changed=true
+			for name in references[j]:_add_id(selected,name)
+		if not changed:break
+	if keep.size()==index+1:return {}
+	keep.sort()
+	var prefix: Dictionary=source.duplicate(true)
+	prefix.beats=keep.map(func(j):return source.beats[j].duplicate(true))
+	# Time-based native bindings, running counters and autonomous AC/flow
+	# depend on elapsed scene time. Keep those in the complete-prefix path.
+	prefix.director.panels=prefix.director.panels.filter(func(panel):return panel is Dictionary and panel.get("id") in selected)
+	for panel in prefix.director.panels:
+		if panel.get("tool") in ["flux_meter","ac_circuit","wave","oscillator","series_circuit"]:return {}
+		if panel.get("tool")=="assembly":
+			for part in panel.get("options",{}).get("parts",[]):
+				if part is Dictionary and not part.get("bindings",{}).is_empty():return {}
+	var result:=_director_prefix(prefix,prefix.beats.size()-1,accept)
+	if not result.is_empty():result.compiled.receipt.recovery={"kind":"dependency_closed_independent_prefix","source_beat":index+1,"retained_source_beats":keep.map(func(j):return int(j)+1),"approval":"none"}
+	return result
+
 static func _try(plan: Dictionary,script: String,accept: Callable) -> Dictionary:
 	if plan.is_empty():return {}
 	var built:=Semantic.compile(plan,script)
@@ -320,9 +365,15 @@ static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable()
 		var count:=0
 		for index in beats.size():
 			var result: Dictionary={}
-			if (not guard.is_valid() or bool(guard.call())) and Time.get_ticks_msec()-started<MAX_RECOVERY_MS:result=_director_prefix(source,index,accept)
+			if (not guard.is_valid() or bool(guard.call())) and Time.get_ticks_msec()-started<MAX_RECOVERY_MS:
+				result=_director_prefix(source,index,accept)
+				if result.is_empty() and Time.get_ticks_msec()-started<MAX_RECOVERY_MS:result=_director_independent_prefix(source,index,accept)
 			if not result.is_empty():count+=1
-			scenes.append({"narration":str(beats[index].say),"result":result,"notes":["Unapproved prefix preview preserves the complete mechanism and every earlier operation."] if not result.is_empty() else ["This physical step could not be reconstructed with its dependencies; no static substitute was admitted."]})
+			var notes: Array=["This physical step could not be reconstructed with its dependencies; no static substitute was admitted."]
+			if not result.is_empty():
+				notes=["Unapproved prefix preview preserves the complete mechanism and every earlier operation."]
+				if result.compiled.receipt.get("recovery",{}).get("kind")=="dependency_closed_independent_prefix":notes=["Independent unapproved view preserves all operations on its selected mechanism; unrelated failed panels and their elapsed time are omitted."]
+			scenes.append({"narration":str(beats[index].say),"result":result,"notes":notes})
 		return {"title":title,"narration":script,"scenes":scenes,"available":count,"complete":count==scenes.size(),"kind":"state_preserving_prefix_preview","elapsed_ms":Time.get_ticks_msec()-started}
 	var catalog:=_catalog(source)
 	var available:=0
