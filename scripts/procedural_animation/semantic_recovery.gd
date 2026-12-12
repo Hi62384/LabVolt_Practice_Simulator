@@ -199,7 +199,7 @@ static func _director_prefix(source: Dictionary,index: int,accept: Callable) -> 
 ## model/sweep is allowed: changing the clock would change its quantities.
 ## Every preceding beat touching a selected panel remains verbatim.
 static func _director_independent_prefix(source: Dictionary,index: int,accept: Callable) -> Dictionary:
-	if not source.get("model",{}).is_empty() or index<=0:return {}
+	if not source.get("model",{}) is Dictionary or not source.get("model",{}).is_empty() or index<=0:return {}
 	var references: Array=[]
 	for j in range(index+1):
 		var beat: Dictionary=source.beats[j]
@@ -233,6 +233,7 @@ static func _director_independent_prefix(source: Dictionary,index: int,accept: C
 	for panel in prefix.director.panels:
 		if panel.get("tool") in ["flux_meter","ac_circuit","wave","oscillator","series_circuit"]:return {}
 		if panel.get("tool")=="assembly":
+			if not panel.get("options",{}) is Dictionary or not panel.get("options",{}).get("parts",[]) is Array:return {}
 			for part in panel.get("options",{}).get("parts",[]):
 				if part is Dictionary and not part.get("bindings",{}).is_empty():return {}
 	var result:=_director_prefix(prefix,prefix.beats.size()-1,accept)

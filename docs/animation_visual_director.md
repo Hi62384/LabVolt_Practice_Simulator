@@ -90,3 +90,9 @@ primaries with a successful later retry.
 
 The complete dated evidence and remaining live-provider validation limits are
 recorded in [the verification record](animation_engine_verification_20261212.md).
+
+## General-purpose native constructions and camera direction
+
+The director exposes schematic eukaryotic cells, branching trees, arch bridges, rigid levers and hinged doors as native assembly parts with addressable internals and joints. They are illustrative geometry, not facts, simulations of material stresses, or finished lessons. The AI can compose them with other declared parts and use existing motion, reveal and shared-model operations. Generic native oscillate/reciprocate actions generate bounded deterministic cycles on named physical channels; optional sustain covers subsequent continuous cues on the same panel until another operation or visibility change. Attached descendants inherit the motion.
+
+Automatic native views now retain context on named part inspection and ease toward closeups only when the incoming motion envelope fits both framing endpoints; otherwise cut to preserve visibility. Excessive camera transitions fall back to a stable full-envelope view. New native focus windows highlight actual selected meshes without contributing physical motion evidence or modifying model quantities. Native renderer tests cover new parts, joints, sustained motion, camera geometry and the focus-vs-physics distinction. Shared lecture requests compact redundant prose while retaining original curriculum facts and construction grammar. Review encodes native node dictionaries losslessly, and independent recovery omits only unrelated failed panels when no shared model or autonomous physical clock would be affected.

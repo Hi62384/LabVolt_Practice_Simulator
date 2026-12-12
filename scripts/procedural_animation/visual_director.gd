@@ -22,7 +22,7 @@ static func prompt(request: String) -> String:
 	var text:=request.to_lower()
 	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
-	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle. Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
+	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
 	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. Numeric measure_between and reverse_probes require stated voltage. "
 	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
@@ -32,6 +32,7 @@ static func prompt(request: String) -> String:
 	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
 	result+="Keep one detailed recipe per view; assembly + graph may share a full-size mechanism/plot view using the same model. Use panel/role focus names for relevant parts; the engine stages cues. Native part relative_size with inside/attach/beside avoids absolute scale guessing. "
+	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Native named joints lever.pivot and hinged_door.hinge; hinge(axis,by), oscillate(axis,by,cycles:1..4,sustain?:true), reciprocate(axis,distance,cycles,sustain?:true) keep attached parts together; sustain spans following continuous cues. "
 	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
 	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
 	if ["slide","surface","contact","rub","roll"].any(func(word):return word in text):result+="Native surface_slide(target:part attached to a box face,surface:qualified supporting part,direction:tangent direction,distance:.01..12) retains surface contact. "
@@ -460,10 +461,14 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 	for name in recipes:
 		if panels[name].tool!="assembly":continue
 		var id: String=recipes[name].main
-		var fitted:=SpatialLayout.fit(framing_player,id,beats,records,BEAT_SECONDS,times,panels[name].options.get("view","auto")=="auto")
+		var guided: bool=panels[name].options.get("view","auto")=="auto"
+		var fitted:=SpatialLayout.fit(framing_player,id,beats,records,BEAT_SECONDS,times,guided,guided)
 		if not fitted.ok:return _fail("director."+str(name),str(fitted.get("error","Cannot frame native assembly.")))
 		for item: Dictionary in normalized.scene.objects:
-			if item.id==id:item.spatial.camera=fitted.camera;break
+			if item.id!=id:continue
+			item.spatial.camera=fitted.camera
+			if guided:_native_focus_windows(item,framing_player.compiled.spatial_scenes[id],beats,records,active,name)
+			break
 		native_views[name]=fitted.views
 	var final_check:=Document.compile(normalized.scene)
 	if not final_check.ok:return _fail("director.scene",str(final_check.error))
@@ -477,6 +482,25 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 ## Exact integral of display_speed/R over linear parameter ramps. Values here
 ## are path cycles, not measured coulombs. The independent crossing engine
 ## rejects progress-driven particles as measurement sources.
+## Highlight the actual named native drawable, without changing its
+## geometry, pose, scientific color identity or physical-motion evidence.
+static func _native_focus_windows(item: Dictionary,native: Dictionary,beats: Array,records: Dictionary,active: Array,panel: String) -> void:
+	var prior: Array=[]
+	for i in beats.size():
+		if panel not in active[i]:prior=[];continue
+		var selected: Array=[]
+		for focus in beats[i].get("focus",[]):
+			var record: Dictionary=records.get(focus,{})
+			if record.get("body_id")==item.id and record.has("spatial_part"):selected.append(record.spatial_part)
+		if selected.is_empty():prior=[];continue
+		selected.sort()
+		if selected==prior:continue
+		prior=selected.duplicate()
+		for node: Dictionary in item.spatial.nodes:
+			if node.type in ["group","label","particles"] or node.get("material","solid") in ["glass","water"] or node.has("cut"):continue
+			if not SpatialLayout.target_mesh(node.id,selected,native):continue
+			node.get_or_add("focus_windows",[]).append([float(i)*BEAT_SECONDS,float(i)*BEAT_SECONDS+.95])
+
 static func _integrated_flow(scene: Dictionary,root: String,speed: float,parameter: Array,events: Array) -> Dictionary:
 	if float(parameter[1])<=0.:return {"ok":false,"error":"Resistance must remain positive during charge-flow animation."}
 	var values: Dictionary=scene.get_or_add("derived",{})

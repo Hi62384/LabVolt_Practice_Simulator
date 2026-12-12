@@ -85,6 +85,11 @@ static func _panel(id: String,catalog: Dictionary) -> String:
 
 static func _keywords(id: String,catalog: Dictionary) -> Array:
 	var key:=_panel(id,catalog)
+	if catalog.has(key) and catalog[key].raw.get("tool")=="assembly" and "/" in id:
+		var tokens: Array=catalog[key].tokens.duplicate()
+		for word in _tokens(id.get_slice("/",1).replace("."," ")):
+			if word not in tokens:tokens.append(word)
+		return tokens
 	return catalog[key].tokens if catalog.has(key) else _tokens(id)
 
 static func _rich_panels(focus: Array,catalog: Dictionary,director: bool) -> Array:

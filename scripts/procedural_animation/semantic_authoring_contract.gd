@@ -5,7 +5,7 @@ extends RefCounted
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
 const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","intent","observation_reason"]
 const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
-const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight"]
+const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate"]
 const SEMANTIC_ACTIONS: Array=["move","approach","follow","rotate","hinge","scale","expand","compress","draw","sweep","flow","slide","surface_slide","grab","release","explode","reassemble","section","deform","morph","wave","flap","show","hide","highlight"]
 const LINK_FIELDS: Array=["id","from","to","from_socket","to_socket","route","label"]
 const RELATIONS: Array=["inside","around","attach","beside","above","below","left","right"]
@@ -475,7 +475,7 @@ static func response_format() -> Dictionary:
 	var operations: Array=DIRECTOR_ACTIONS.duplicate()
 	for op in SEMANTIC_ACTIONS:
 		if op not in operations:operations.append(op)
-	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"mode":_enum(["dc","ac"])},"required":["op"]}
+	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number},"required":["op"]}
 	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
 	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])

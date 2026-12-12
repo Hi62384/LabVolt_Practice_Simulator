@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform","inner_radius","angle_start","angle_span","segments","caps","repeat","grips"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -151,6 +151,12 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if not color_valid(node.get("color","82c8dc")):return failure("Spatial node "+str(node.id)+".color needs RGB/RGBA hex, optionally prefixed with #.")
 		if node.get("material","solid") not in ["solid","glass","emissive","metal","water","tissue","sediment"]:return failure("Spatial node "+str(node.id)+".material is unsupported.")
 		if not number(node.get("alpha",1),0.,1.):return failure("Spatial node "+str(node.id)+".alpha must be between 0 and 1.")
+		if node.has("focus_windows"):
+			if node.type in ["group","label"] or not node.focus_windows is Array or node.focus_windows.size()>40:return failure("Invalid native presentation focus windows.")
+			var prior_end: float=-1.
+			for window in node.focus_windows:
+				if not window is Array or window.size()!=2 or not number(window[0],0.,duration) or not number(window[1],float(window[0]),duration) or float(window[1])<=float(window[0]) or float(window[0])<prior_end:return failure("Invalid or overlapping native focus window.")
+				prior_end=float(window[1])
 		if not number(node.get("start",0),0.,duration) or not number(node.get("end",duration),float(node.get("start",0)),duration):return failure("Invalid spatial visibility interval.")
 		if node.has("parent") and not identity(node.parent):return failure("Invalid spatial parent.")
 		if node.has("attach") and (not node.has("parent") or not identity(node.attach)):return failure("Invalid spatial attachment.")
@@ -362,6 +368,15 @@ static func validate_grips(compiled: Dictionary,input_count: int) -> Dictionary:
 			previous=release;count+=1
 			if count>12:return failure("Spatial timed grip budget exceeded.")
 	return {"ok":true,"count":count}
+
+## Presentation-only highlight intensity. Not used by world_states or
+## physical motion signatures. One smooth pulse for each new named part.
+static func focus_intensity(node: Dictionary,time: float) -> float:
+	for window in node.get("focus_windows",[]):
+		if time>=float(window[0]) and time<float(window[1]):
+			var phase: float=inverse_lerp(float(window[0]),float(window[1]),time)
+			return sin(PI*phase)
+	return 0.
 
 static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Array,time: float,base: float) -> float:
 	if programs.has(key):return Formula.value(programs[key],inputs,base)

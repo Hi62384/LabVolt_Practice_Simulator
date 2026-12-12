@@ -8,7 +8,7 @@ const Assets=preload("res://scripts/procedural_animation/semantic_assets.gd")
 const MAX_PARTS:=18
 const TRANSFORM_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz"]
 const FRAME_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha"]
-const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles","human","pulley","vessel","leaf","flower","insect","bottle"]
+const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles","human","pulley","vessel","leaf","flower","insect","bottle","cell","tree","arch_bridge","lever","hinged_door"]
 const AXES:={"x":Vector3.RIGHT,"y":Vector3.UP,"z":Vector3.BACK}
 const SIDES:={"left":Vector3.LEFT,"right":Vector3.RIGHT,"above":Vector3.UP,"below":Vector3.DOWN,"front":Vector3.FORWARD,"behind":Vector3.BACK,"center":Vector3.ZERO}
 const MATERIALS:={"abstract":["46dfc1","solid"],"schematic":["82c8dc","solid"],"metal":["9cadbc","metal"],"copper":["d79762","metal"],"wood":["b58a60","solid"],"glass":["b5e8f5","glass"],"plastic":["63a9bd","solid"],"rubber":["495966","solid"],"liquid":["53a8d9","water"],"tissue":["e18ca3","tissue"],"paper":["eeeddb","solid"],"fabric":["9180ba","solid"],"ceramic":["d3e6e8","solid"],"stone":["b0b0a8","solid"]}
@@ -32,6 +32,11 @@ static func _default_size(raw: Dictionary) -> Vector3:
 		"flower":return Vector3(1.7,2.2,1.7)
 		"insect":return Vector3(2.,.9,1.8)
 		"bottle":return Vector3(1.,2.4,1.)
+		"cell":return Vector3(2.8,2.,1.45)
+		"tree":return Vector3(2.4,3.6,2.4)
+		"arch_bridge":return Vector3(5.,2.4,1.8)
+		"lever":return Vector3(3.2,1.3,1.)
+		"hinged_door":return Vector3(1.6,2.5,.42)
 		"cylinder","cone","shell","spring":return Vector3(1.,2.,1.)
 		"vector":return Vector3(.5,1.5,.5)
 		_:return Vector3.ONE
@@ -354,7 +359,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		for action in beat.get("actions",[]):
 			if not action is Dictionary or not action.get("target") is String or not action.target.begins_with(prefix):continue
 			var name: String=action.target.trim_prefix(prefix)
-			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface"]):return fail(owner,"Invalid spatial action.")
+			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface","cycles","sustain"]):return fail(owner,"Invalid spatial action.")
 			var node: Dictionary=targets[name]
 			var axis: String=str(action.get("axis","y"))
 			if axis not in AXES:return fail(owner,"Action axis is x, y or z.")
@@ -440,6 +445,30 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 						var finish:=at+beat_seconds*float(stamps[k])
 						if not _track(forearm,"rz",last,finish,float(angles[k])):return fail(owner,"Conflicting forearm gesture.")
 						last=finish
+				"oscillate","reciprocate":
+					# Reusable cyclic joint/translation choreography. A sustained
+					# action spans successive continuous cues for the same panel;
+					# never duplicate a one-shot action or override a later command.
+					var angular: bool=action.op=="oscillate"
+					var amplitude: Variant=action.get("by") if angular else action.get("distance")
+					var cycles: Variant=action.get("cycles",2)
+					if not Spec.number(amplitude,.01,180. if angular else 4.) or not Spec.number(cycles,1.,4.) or float(int(cycles))!=float(cycles) or not action.get("sustain",false) is bool:return fail(owner,"Oscillation requires a bounded amplitude, 1–4 cycles, and optional sustain.")
+					var stop_index: int=index
+					if action.get("sustain",false):
+						for following in range(index+1,mini(beats.size(),index+5)):
+							var next_beat: Dictionary=beats[following]
+							if next_beat.get("intent")!="continuous" or not next_beat.get("focus",[]).any(func(focus):return focus==owner or str(focus).begins_with(prefix)):break
+							if not next_beat.get("actions",[]).is_empty() or not next_beat.get("hide",[]).is_empty() or not next_beat.get("show",[]).is_empty():break
+							stop_index=following
+					var finish: float=(float(stop_index)+.92)*beat_seconds
+					var channel: String=("r" if angular else "")+axis
+					var rest: float=_base(node,channel)
+					var last: float=at
+					for step in range(1,int(cycles)*4+1):
+						var next_time: float=lerpf(at,finish,float(step)/float(int(cycles)*4))
+						var next_value: float=rest+float(amplitude)*[0.,1.,0.,-1.][step%4]
+						if not _track(node,channel,last,next_time,next_value):return fail(owner,"Cyclic motion conflicts with a physical channel or exceeds its track budget.")
+						last=next_time
 				"rotate","hinge":
 					if not Spec.number(action.get("by"),-1440.,1440.) or not _track(node,"r"+axis,at,end,_base(node,"r"+axis)+float(action.by)):return fail(owner,"Invalid or conflicting spatial rotation.")
 				"move","slide":

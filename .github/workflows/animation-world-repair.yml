@@ -76,7 +76,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for case in semantic_pacing authoring_reliability director_assets director_reliability illustrative_flow director_shared_view recorded_director_replay; do
+          for case in semantic_pacing authoring_reliability director_assets director_reliability illustrative_flow director_shared_view director_generalist recorded_director_replay; do
             "$SEMANTIC_GODOT" --headless --path "$SEMANTIC_PROJECT" --script "res://tests/procedural_animation/test_$case.gd" 2>&1 | tee "$RUNNER_TEMP/semantic-logs/$case.log"
             grep -q 'PASS' "$RUNNER_TEMP/semantic-logs/$case.log"
             if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/$case.log"; then exit 1; fi
@@ -95,6 +95,13 @@ jobs:
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/semantic-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$SEMANTIC_GODOT" --path "$SEMANTIC_PROJECT" --rendering-method gl_compatibility --script res://tests/procedural_animation/test_visual_director.gd 2>&1 | tee "$RUNNER_TEMP/semantic-logs/director-native.log"
           grep -q 'VISUAL_DIRECTOR PASS' "$RUNNER_TEMP/semantic-logs/director-native.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/director-native.log"; then exit 1; fi
+      - name: Native general-purpose assets and guided choreography
+        shell: bash
+        run: |
+          set -euo pipefail
+          LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/semantic-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$SEMANTIC_GODOT" --path "$SEMANTIC_PROJECT" --rendering-method gl_compatibility --script res://tests/procedural_animation/test_director_generalist.gd 2>&1 | tee "$RUNNER_TEMP/semantic-logs/generalist-native.log"
+          grep -q 'DIRECTOR_GENERALIST PASS' "$RUNNER_TEMP/semantic-logs/generalist-native.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/generalist-native.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

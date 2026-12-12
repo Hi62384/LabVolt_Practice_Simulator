@@ -155,6 +155,13 @@ func check(value: bool,message: String) -> void:
 	if not value:failures.append(message);push_error(message)
 
 func check_guidance() -> void:
+	var native_nodes: Array=[]
+	for i in 12:native_nodes.append({"id":"part"+str(i),"type":"box","position":[i,0,0],"size":[1,1,1],"material":"metal","color":"82c8dc"})
+	var native_candidate: Dictionary={"id":"native","narration":"The same twelve parts remain connected.","slide":{"elements":[{"id":"visual","kind":"animation","scene":{"objects":[{"id":"native","type":"spatial","spatial":{"nodes":native_nodes}}]}}],"beats":[{"id":"beat1","narration":"The same twelve parts remain connected."}]}}
+	var native_wire: Array=Plans._director_review_wire([native_candidate],{},{})
+	var native_decoded: Dictionary=FirstResponseProvider.decode_candidate(native_wire[0])
+	check(native_decoded.get("ok",false) and JSON.stringify(native_decoded.get("candidate",{}))==JSON.stringify(native_candidate),"Nested native node tables restore every original geometry field and exact candidate digest")
+	check(JSON.stringify(native_wire).length()<JSON.stringify([native_candidate]).length(),"Repeated native mesh dictionaries reduce review payload without losing geometry")
 	var prompt:=Generation.semantic_prompt("Explain a DC-to-AC circuit and show a native assembly beside its shared current graph.","segment","standard",.85)
 	check("assembly + graph" in prompt and "only two native assemblies can share" not in prompt,"Authoring guidance admits the supported mechanism and shared-model graph view")
 	check("qualitative:true" in prompt and "omit those measurements" in prompt and "never invent volts, amps or ohms" in prompt,"Qualitative circuit guidance omits unsupported measurements")
