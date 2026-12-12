@@ -631,18 +631,27 @@ func _placement(at: Vector2,prototype: Dictionary,excluded: Array=[],align:=true
 	var ray:=_ray(at)
 	return P.placement(ray[0],ray[1],prototype,blueprint.parts,snap_step if snap_enabled else 0.0,excluded,align,obstruct_enabled,Input.is_key_pressed(KEY_CTRL))
 
+## Keep a real material override on ghost meshes that already use one.
+## Clearing it after adding surface overrides leaves a material-less shared
+## mesh in the renderer's deferred instance updates, especially on teardown.
+## Never mutate the cached solid material or its shared geometry.
+func _ghost_material(original: Material) -> Material:
+	if original!=null and not original is BaseMaterial3D:return original
+	var preview:=original.duplicate() as BaseMaterial3D if original is BaseMaterial3D else StandardMaterial3D.new()
+	preview.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	var color:=preview.albedo_color;color.a=minf(color.a,.48);preview.albedo_color=color
+	return preview
+
 func _preview_materials(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mesh_node:=node as MeshInstance3D
+		mesh_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if mesh_node.mesh!=null:
-			for surface in mesh_node.mesh.get_surface_count():
-				var original:=mesh_node.get_active_material(surface)
-				if original is BaseMaterial3D:
-					var material:=original.duplicate() as BaseMaterial3D
-					material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-					var color:=material.albedo_color;color.a=.48;material.albedo_color=color
-					mesh_node.set_surface_override_material(surface,material)
-			mesh_node.material_override=null
+			if mesh_node.material_override!=null:
+				mesh_node.material_override=_ghost_material(mesh_node.material_override)
+			else:
+				for surface in mesh_node.mesh.get_surface_count():
+					mesh_node.set_surface_override_material(surface,_ghost_material(mesh_node.get_active_material(surface)))
 	for child in node.get_children():_preview_materials(child)
 
 func _clear_ghost() -> void:

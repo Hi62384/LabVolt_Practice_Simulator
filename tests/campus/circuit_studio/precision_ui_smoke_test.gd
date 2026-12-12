@@ -79,11 +79,19 @@ func _fluid_and_interaction(editor: Control) -> void:
 	await process_frame
 	var timings: Array[float]=[]
 	var usable:=0
+	var ghost_materials_ok:=true
 	for kind in ["helical_gear","bevel_gear"]:
 		v.prototype=M.component(kind)
 		v.set_tool("place")
 		# Warm up mesh generation, then measure distinct pointer positions.
 		v._placement_preview(v.camera.unproject_position(Vector3(.34,.02,.32)))
+		if not is_instance_valid(v.ghost_art):ghost_materials_ok=false
+		else:
+			for instance in v.ghost_art.find_children("*","MeshInstance3D",true,false):
+				var mesh_node:=instance as MeshInstance3D
+				for surface in mesh_node.mesh.get_surface_count():
+					var material:=mesh_node.get_active_material(surface)
+					if not material is BaseMaterial3D or material.transparency!=BaseMaterial3D.TRANSPARENCY_ALPHA:ghost_materials_ok=false
 		for i in 10:
 			var at: Vector2=v.camera.unproject_position(Vector3(.34-.013*i,.02,.32))
 			var start:=Time.get_ticks_usec()
@@ -96,6 +104,7 @@ func _fluid_and_interaction(editor: Control) -> void:
 	for ms in timings:total+=ms
 	print("PRECISION_INTERACTION_CPU placement mean ms=",total/timings.size()," p95 ms=",timings[18]," valid previews=",usable)
 	check(usable>=16,"Dense helical and bevel placement retains usable previews")
+	check(ghost_materials_ok,"Gear placement ghosts retain valid transparent materials")
 	check(total/timings.size()<250.0 and timings[18]<750.0,"Reject severe construction-pointer CPU slowdown")
 	v.set_tool("select")
 
