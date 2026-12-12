@@ -14,13 +14,17 @@ static func _translated(part: Dictionary,delta: Vector3) -> Dictionary:
 ## is allowed; intersections are prevented before the end of a fast drag.
 static func _entry_contact(a: Dictionary,b: Dictionary,delta: Vector3) -> Dictionary:
 	var best: Dictionary={}
-	var targets:=P.collision_shapes(b)
+	var targets: Array=[]
+	var epsilon:=P.tolerance(a,b)
+	for shape in P.collision_shapes(b):targets.append({"shape":shape,"bounds":P.shape_aabb(shape).grow(epsilon)})
+	targets.sort_custom(func(x,y):return x.bounds.position.x<y.bounds.position.x)
 	for sa in P.collision_shapes(a):
 		var start_bounds:=P.shape_aabb(sa)
 		var swept:=start_bounds.merge(AABB(start_bounds.position+delta,start_bounds.size)).grow(P.tolerance(a,b))
-		for sb in targets:
-			if not swept.intersects(P.shape_aabb(sb).grow(P.tolerance(a,b))):continue
-			var hit:=_shape_entry(sa,sb,delta,P.tolerance(a,b))
+		for item in targets:
+			if item.bounds.position.x>swept.end.x:break
+			if not swept.intersects(item.bounds):continue
+			var hit:=_shape_entry(sa,item.shape,delta,epsilon)
 			if not hit.is_empty() and (best.is_empty() or float(hit.fraction)<float(best.fraction)):best=hit
 	return best
 
@@ -63,9 +67,12 @@ static func translation_limit(parts: Array,ids: Array,delta: Vector3) -> Diction
 		var swept:=bounds.merge(P.world_bounds(target)).grow(P.EPS)
 		for b in parts:
 			if b.id in ids or not swept.intersects(P.world_bounds(b).grow(P.EPS)):continue
+			# A whole swept AABB that only touches a support cannot intersect it.
+			var overlap:=bounds.merge(P.world_bounds(target)).intersection(P.world_bounds(b)).size
+			if minf(overlap.x,minf(overlap.y,overlap.z))<=P.tolerance(a,b):continue
 			if Mechanics.allowed_overlap(target,b):continue
 			if Mechanics.allowed_overlap(a,b) and P.relation(target,b)<=0:continue
-			if P.relation(a,b)==1 and not Mechanics.allowed_overlap(a,b):
+			if P.intersects(a,b) and not Mechanics.allowed_overlap(a,b):
 				var depth:=P.overlap_depth(a,b)
 				if P.overlap_depth(_translated(a,delta*.001),b)<=depth+P.tolerance(a,b) and P.overlap_depth(target,b)<=depth+P.tolerance(a,b):continue
 				fraction=0.0;warning=str(b.name);normal=(P.center(a)-P.center(b)).normalized()
@@ -200,6 +207,11 @@ static func resize_faces(before: Dictionary,id: String,requests: Array,definitio
 			candidate.parts[index]=P.face_resize(origin,int(request.axis),bool(request.positive),float(request.travel)*fraction,bool(request.get("symmetric",false)))
 			return candidate
 		if obstruct:
+			# A single-face box resize is monotonic: a valid endpoint proves
+			# that its nested intermediate volumes cannot introduce overlap.
+			if origin.type=="structural_block":
+				var final: Dictionary=make.call(1.0)
+				if P.transition_error(working.parts,final.parts,[id],definitions).is_empty():working=final;continue
 			var swept:=sweep(working,[id],make,absf(float(request.travel)),definitions)
 			working=swept.design
 			if not str(swept.warning).is_empty():warning=str(swept.warning)

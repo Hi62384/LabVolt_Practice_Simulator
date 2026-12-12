@@ -299,13 +299,20 @@ static func contact_info(a: Dictionary,b: Dictionary) -> Dictionary:
 			if result.is_empty() or float(hit.depth)>float(result.depth):result=hit
 	return result
 
-static func shape_depth(a: Dictionary,b: Dictionary) -> float:
+static func shape_depth(a: Dictionary,b: Dictionary,positive_epsilon: float=-INF) -> float:
 	var depth:=INF
+	# Common separating planes can reject convex pairs before the costly
+	# construction of all face and edge-cross axes.
+	for basis in [a.basis,b.basis]:
+		for i in 3:
+			var av:=shape_interval(a,basis[i]);var bv:=shape_interval(b,basis[i])
+			depth=minf(depth,minf(av.y-bv.x,bv.y-av.x))
+			if depth<0.0 or depth<=positive_epsilon:return depth
 	for axis in shape_axes(a,b):
 		var av:=shape_interval(a,axis)
 		var bv:=shape_interval(b,axis)
 		depth=minf(depth,minf(av.y-bv.x,bv.y-av.x))
-		if depth<0.0:return depth
+		if depth<0.0 or depth<=positive_epsilon:return depth
 	return depth
 
 static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
@@ -329,14 +336,15 @@ static func _fits_empty_bore(ring: Dictionary,other: Dictionary) -> bool:
 		if radial>=hole-EPS:return false
 	return true
 
-static func _shape_pair_depth(a: Dictionary,b: Dictionary,eps: float,any_overlap: bool) -> float:
+static func _shape_pair_depth(a: Dictionary,b: Dictionary,eps: float,any_overlap: bool,positive_only: bool=false) -> float:
 	var depth:=-INF
 	var detailed:=Collision.has_detail(a) or Collision.has_detail(b)
 	if detailed:
 		var envelope_overlap:=false
 		for sa in collision_shapes(a,Transform3D.IDENTITY,false,false):
 			for sb in collision_shapes(b,Transform3D.IDENTITY,false,false):
-				if shape_depth(sa,sb)>=-eps:envelope_overlap=true;break
+				var broad_depth:=shape_depth(sa,sb,eps if positive_only else -INF)
+				if (broad_depth>eps if positive_only else broad_depth>=-eps):envelope_overlap=true;break
 			if envelope_overlap:break
 		if not envelope_overlap:return depth
 	var as_shapes:=collision_shapes(a)
@@ -351,7 +359,7 @@ static func _shape_pair_depth(a: Dictionary,b: Dictionary,eps: float,any_overlap
 		for item in indexed:
 			if item.bounds.position.x>bounds.end.x:break
 			if not bounds.intersects(item.bounds):continue
-			depth=maxf(depth,shape_depth(sa,item.shape))
+			depth=maxf(depth,shape_depth(sa,item.shape,eps if positive_only else -INF))
 			if any_overlap and depth>eps:return depth
 	return depth
 
@@ -362,18 +370,21 @@ static func relation(a: Dictionary,b: Dictionary) -> int:
 	var depth:=_shape_pair_depth(a,b,eps,true)
 	return 1 if depth>eps else 0 if depth>=-eps else -1
 
+## Positive-volume obstruction tests need not resolve exact touching faces.
+static func intersects(a: Dictionary,b: Dictionary) -> bool:
+	var eps:=tolerance(a,b)
+	if not world_bounds(a).grow(eps).intersects(world_bounds(b).grow(eps)):return false
+	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return false
+	return _shape_pair_depth(a,b,eps,true,true)>eps
+
 static func overlap_depth(a: Dictionary,b: Dictionary) -> float:
 	if _fits_empty_bore(a,b) or _fits_empty_bore(b,a):return 0.0
 	var eps:=tolerance(a,b)
-	var depth:=_shape_pair_depth(a,b,eps,false)
+	var depth:=_shape_pair_depth(a,b,eps,false,true)
 	return depth if depth>eps else 0.0
 
 static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
-	var state:=relation(a,b)
-	if state>0:return {}
-	# Preserve the existing flush mounting-plane contract for packaged
-	# electrical components. Collision still uses their actual solid art.
-	if state<0 and a.type!="electrical" and b.type!="electrical":return {}
+	# Find matching mounting planes before resolving detailed solid contact.
 	var eps:=tolerance(a,b)
 	var ar:=orientation(a)
 	var br:=orientation(b)
@@ -389,6 +400,8 @@ static func face_contact(a: Dictionary,b: Dictionary) -> Dictionary:
 				if k!=i and support(ar,ah,ar[k])+support(br,bh,ar[k])-absf(offset.dot(ar[k]))<=eps:area=false
 				if k!=j and support(ar,ah,br[k])+support(br,bh,br[k])-absf(offset.dot(br[k]))<=eps:area=false
 			if area:
+				var state:=relation(a,b)
+				if state>0 or (state<0 and a.type!="electrical" and b.type!="electrical"):return {}
 				var af:=2*i+(1 if offset.dot(ar[i])>0 else 0)
 				var bf:=2*j+(1 if offset.dot(br[j])<0 else 0)
 				if state<0 and not ((a.type=="electrical" and af==2) or (b.type=="electrical" and bf==2)):continue
@@ -456,7 +469,7 @@ static func overlap_warnings(parts: Array) -> Dictionary:
 	for pair in nearby_pairs(parts):
 		var a: Dictionary=parts[int(pair[0])]
 		var b: Dictionary=parts[int(pair[1])]
-		if Mechanics.allowed_overlap(a,b) or relation(a,b)!=1:continue
+		if Mechanics.allowed_overlap(a,b) or not intersects(a,b):continue
 		if not warnings.has(a.id):warnings[a.id]=[]
 		if not warnings.has(b.id):warnings[b.id]=[]
 		warnings[a.id].append(str(b.name))
@@ -477,7 +490,7 @@ static func geometry_error(parts: Array,changed: Array=[],definitions: Dictionar
 		var j: int=pair[1]
 		if not changed.is_empty() and parts[i].id not in changed and parts[j].id not in changed:continue
 		if Mechanics.allowed_overlap(parts[i],parts[j]):continue
-		if relation(parts[i],parts[j])==1:return "Components intersect: "+str(parts[i].name)+" / "+str(parts[j].name)
+		if intersects(parts[i],parts[j]):return "Components intersect: "+str(parts[i].name)+" / "+str(parts[j].name)
 	return ""
 
 ## Editor recovery permits unchanged or reduced pre-existing intersections.
@@ -491,7 +504,7 @@ static func transition_error(before: Array,after: Array,changed: Array=[],defini
 		var a: Dictionary=after[pair[0]]
 		var b: Dictionary=after[pair[1]]
 		if not changed.is_empty() and a.id not in changed and b.id not in changed:continue
-		if Mechanics.allowed_overlap(a,b) or relation(a,b)!=1:continue
+		if Mechanics.allowed_overlap(a,b) or not intersects(a,b):continue
 		if old.has(a.id) and old.has(b.id) and not Mechanics.allowed_overlap(old[a.id],old[b.id]):
 			var previous:=overlap_depth(old[a.id],old[b.id])
 			if previous>0.0 and overlap_depth(a,b)<=previous+tolerance(a,b):continue
@@ -756,7 +769,7 @@ static func constrained_placement(part: Dictionary,parts: Array,normal: Vector3,
 	# steps. A short bounded search covers the adjacent face edges.
 	var offsets: Array=[Vector3.ZERO]
 	for obstacle in obstacles:
-		if relation(candidate,obstacle)!=1 or Mechanics.allowed_overlap(candidate,obstacle):continue
+		if not intersects(candidate,obstacle) or Mechanics.allowed_overlap(candidate,obstacle):continue
 		for direction in [u,-u,v,-v]:
 			var extent:=support(orientation(candidate),dimensions(candidate)*.5,direction)+support(orientation(obstacle),dimensions(obstacle)*.5,direction)
 			var shift:=extent-(center(candidate)-center(obstacle)).dot(direction)
@@ -800,7 +813,7 @@ static func constrained_group_offset(members: Array,obstacles: Array,normal: Vec
 		candidate.position=encode(center(part)+floor_offset)
 		for obstacle in obstacles:
 			if offsets.size()>=65:break
-			if not world_bounds(candidate).intersects(world_bounds(obstacle)) or Mechanics.allowed_overlap(candidate,obstacle) or relation(candidate,obstacle)!=1:continue
+			if not world_bounds(candidate).intersects(world_bounds(obstacle)) or Mechanics.allowed_overlap(candidate,obstacle) or not intersects(candidate,obstacle):continue
 			for direction in [u,-u,v,-v]:
 				var extent:=support(orientation(candidate),dimensions(candidate)*.5,direction)+support(orientation(obstacle),dimensions(obstacle)*.5,direction)
 				var shift:=extent-(center(candidate)-center(obstacle)).dot(direction)
@@ -823,7 +836,7 @@ static func _placement_clear(part: Dictionary,obstacles: Array) -> bool:
 	if world_bounds(part).position.y < -EPS:return false
 	for obstacle in obstacles:
 		if Mechanics.allowed_overlap(part,obstacle):continue
-		if relation(part,obstacle)==1:return false
+		if intersects(part,obstacle):return false
 	return true
 
 ## Keep the snapped tangent coordinates, moving only along the hit surface
@@ -835,7 +848,7 @@ static func clear_placement(part: Dictionary,parts: Array,normal: Vector3,exclud
 	for _iteration in range(mini(parts.size()+1,64)):
 		var distance:=0.0
 		for obstacle in parts:
-			if obstacle.id in excluded or Mechanics.allowed_overlap(candidate,obstacle) or relation(candidate,obstacle)!=1:continue
+			if obstacle.id in excluded or Mechanics.allowed_overlap(candidate,obstacle) or not intersects(candidate,obstacle):continue
 			var ar:=orientation(candidate)
 			var br:=orientation(obstacle)
 			var ah:=dimensions(candidate)*.5

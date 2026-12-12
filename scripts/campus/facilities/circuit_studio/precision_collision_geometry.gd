@@ -221,7 +221,7 @@ static func _mechanical(part: Dictionary,out: Array) -> void:
 	match kind:
 		"hinge":
 			_ring(out,radius,radius*.55,-length*.5,-length*.25)
-			_ring(out,radius,radius*.55,length*.25,length*.5)
+			_ring(out,radius,radius*.55,length*.25,length*.38)
 			_ring(out,radius,radius*.55,-length*.23,length*.23)
 			out.append(_cylinder(radius*.55,length))
 		"contact":

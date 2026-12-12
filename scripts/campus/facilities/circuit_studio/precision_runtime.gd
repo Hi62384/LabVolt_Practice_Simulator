@@ -121,6 +121,7 @@ func advance(delta: float) -> void:
 			for id in _integrated_signals:
 				if not average.has(id):average[id]={}
 				for field in ["current","voltage"]:average[id][field]=_integrated_signals[id][field]/_mechanical_clock
+			_apply_payload_gravity()
 			_apply_grabs(_mechanical_clock)
 			mechanical.advance(_mechanical_clock,average)
 			_mechanical_clock=0.0;_integrated_signals.clear()
@@ -147,6 +148,38 @@ func set_input(id: String,values: Dictionary) -> bool:
 	if not accepted and mechanical.has_method("apply_input"):accepted=mechanical.apply_input(id,values)
 	if accepted:_last_snapshot.clear()
 	return accepted
+
+## Gravity acts on the actual moving payload of each rotary joint. Reflect
+## its torque through the same native/reference solver as all other loads.
+func _apply_payload_gravity() -> void:
+	mechanical.external_torques.clear()
+	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
+	if gravity<=0.0 or mechanical._followers.is_empty():return
+	var poses: Dictionary=mechanical.poses()
+	var payloads: Dictionary={}
+	for joint in mechanical._followers:
+		if joint.kind=="slider" or not poses.has(joint.a):continue
+		if not payloads.has(joint.a):payloads[joint.a]={}
+		for id in mechanical._payload_members.get(joint.b,[joint.b]):payloads[joint.a][id]=true
+	for owner in payloads:
+		var members: Dictionary=payloads[owner]
+		for _pass in mechanical._followers.size():
+			var added:=false
+			for joint in mechanical._followers:
+				if not members.has(joint.a):continue
+				for id in mechanical._payload_members.get(joint.b,[joint.b]):
+					if not members.has(id):members[id]=true;added=true
+			if not added:break
+		var pivot: Transform3D=_environment.world_pose(owner,poses[owner])
+		var direction:=pivot.basis.y.normalized()
+		if absf(direction.y)>.999999:continue
+		var torque:=0.0
+		for id in members:
+			if id==owner or not poses.has(id) or mechanical.parts[id].type=="physical_input":continue
+			var payload: Transform3D=_environment.world_pose(id,poses[id])
+			var weight:=Vector3.DOWN*(gravity*Mechanical.mass(mechanical.parts[id]))
+			torque+=direction.dot((payload.origin-pivot.origin).cross(weight))
+		if is_finite(torque):mechanical.external_torques[owner]=torque
 
 # A spring-damper applies bounded forces, never overwrites a physical pose.
 func _apply_grabs(dt: float) -> void:

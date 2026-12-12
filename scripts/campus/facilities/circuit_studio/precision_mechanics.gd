@@ -643,10 +643,15 @@ static func connections(parts: Array,joints: Array=[]) -> Dictionary:
 			if not spatial[i].bounds.intersects(spatial[j].bounds):continue
 			var a: Dictionary=spatial[i].part
 			var b: Dictionary=spatial[j].part
+			# Keep graph edge identities stable as rotating AABBs change order.
+			if str(a.id)>str(b.id):
+				var swap:=a;a=b;b=swap
 			var edge:=engagement(a,b)
 			if edge.is_empty():edge=shaft_connection(a,b)
 			if not edge.is_empty():edges.append(edge)
-			elif str(a.get("type","")) in GEARS and str(b.get("type","")) in GEARS and _touching(a,b):diagnostics.append("Incompatible tooth spacing, axis or centre distance: "+str(a.name)+" / "+str(b.name))
+			elif str(a.get("type","")) in GEARS and str(b.get("type","")) in GEARS and _touching(a,b):
+				var cause: String="Tooth spacing or pressure angle differs" if not _module_match(a,b) else "Incompatible axes, centre distance or gear type"
+				diagnostics.append(cause+": "+str(a.name)+" / "+str(b.name))
 	for joint in joints:
 		if not by_id.has(joint.get("a")) or not by_id.has(joint.get("b")):continue
 		var a: Dictionary=by_id[joint.a]
@@ -679,12 +684,14 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 		return ""
 	if kind in ["dc_motor","generator","servo"] and face==3 and _cap_intersects(source,payload,_shaft_radius(source)):return "rotor"
 	if kind=="solenoid" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*0.35):return "slider"
+	# Positive spindle end rotates, while the negative mounting end and collars stay fixed.
+	if kind=="hinge" and face==3 and _cap_intersects(source,payload,float(source.parameters.radius)*.55):return "hinge"
 	if kind=="hinge" and face not in [2,3]:
 		var local:=orientation(source).inverse()*(_v(payload.position)-_v(source.position))
 		var half:=_v(payload.dimensions)*0.5
 		var basis:=orientation(source).inverse()*orientation(payload)
 		var span:=absf(basis.x.y)*half.x+absf(basis.y.y)*half.y+absf(basis.z.y)*half.z
-		if absf(local.y)+span<=_width(source)*0.23:return "hinge"
+		if absf(local.y)+span<=_width(source)*0.23+0.00005:return "hinge"
 	# An exposed upper disc face can carry a rigid payload, while its lower
 	# mounting face remains available for a stationary support.
 	if kind in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ["bearing","hinge","dc_motor","servo","generator","coil"]:
@@ -758,6 +765,7 @@ var _payload_members: Dictionary={}
 var _locked_rotors: Dictionary={}
 var _last_signals: Dictionary={}
 var _manual_torque: Dictionary={}
+var external_torques: Dictionary={}
 var external_emfs: Dictionary={}
 var _fast_ids: Array=[]
 var _fast_input:=PackedFloat64Array()
@@ -787,7 +795,7 @@ func _notification(what: int) -> void:
 func configure(design: Dictionary) -> String:
 	release_native()
 	blueprint=design.duplicate(true)
-	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_emfs.clear()
+	parts.clear();_states.clear();groups.clear();edges.clear();diagnostics.clear();_magnetic.clear();_cams.clear();_core_drivers.clear();_followers.clear();_payload_members.clear();_locked_rotors.clear();_last_signals.clear();_manual_torque.clear();external_torques.clear();external_emfs.clear()
 	time=0.0
 	paused=false
 	_kernel_ready=false
@@ -879,7 +887,7 @@ func _step_fast(dt: float,signals: Dictionary) -> void:
 		_fast_input[offset]=float(electrical.get("current",0.0))
 		_fast_input[offset+1]=float(electrical.get("voltage",0.0))
 		_fast_input[offset+2]=deg_to_rad(float(electrical.target_angle)) if electrical.has("target_angle") and electrical.get("signal_valid",true) else NAN
-		_fast_input[offset+3]=float(_manual_torque.get(id,0.0))
+		_fast_input[offset+3]=(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0)))
 		_fast_input[offset+4]=_magnetic_constant(id) if _magnetic.has(id) else 0.0
 	_fast_output=_kernel.call("Advance",_fast_input,dt)
 	_state_dirty=true
@@ -1151,7 +1159,7 @@ func _step_once(dt: float,signals: Dictionary) -> void:
 		for id in group.ids:
 			var p: Dictionary=parts[id].parameters
 			var ratio:=float(group.ratios[id])
-			var applied:=_torque(id,signals.get(id,{}),servo_stability)+float(_manual_torque.get(id,0.0))
+			var applied:=_torque(id,signals.get(id,{}),servo_stability)+(float(_manual_torque.get(id,0.0))+float(external_torques.get(id,0.0)))
 			input_by_id[id]=applied
 			# Each mesh path dissipates power. Ratios preserve kinematic motion;
 			# efficiency reduces delivered drive and increases reflected load.

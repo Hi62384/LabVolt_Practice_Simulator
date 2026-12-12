@@ -300,7 +300,7 @@ static func build(part: Dictionary) -> Node3D:
 			_add(rotor,_box(Vector3(float(p.radius)*1.8,float(p.shaft_length)*0.25,float(p.radius)*0.3)),_mat(Color("e4ecee"),0.05),Vector3(0,float(p.length)*0.5,0),"ServoHorn")
 		"hinge":
 			_add(root,_ring_mesh(float(p.radius),float(p.radius)*0.56,float(p.length)*0.25),dark,Vector3(0,-float(p.length)*0.375,0),"MountLower")
-			_add(root,_ring_mesh(float(p.radius),float(p.radius)*0.56,float(p.length)*0.25),dark,Vector3(0,float(p.length)*0.375,0),"MountUpper")
+			_add(root,_ring_mesh(float(p.radius),float(p.radius)*0.56,float(p.length)*0.13),dark,Vector3(0,float(p.length)*0.315,0),"MountUpper")
 			_add(rotor,_cylinder(float(p.radius)*0.55,float(p.length)),steel,Vector3.ZERO,"Spindle")
 			_add(rotor,_ring_mesh(float(p.radius),float(p.radius)*0.55,float(p.length)*0.46),metal,Vector3.ZERO,"MovingSleeve")
 		"bearing":

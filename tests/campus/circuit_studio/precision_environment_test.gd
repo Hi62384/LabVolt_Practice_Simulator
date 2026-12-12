@@ -39,6 +39,24 @@ func _init() -> void:call_deferred("run")
 
 func run() -> void:
 	var runtime:=R.new()
+	var pendulum:=P.empty("Gravity hinge regression")
+	var gravity_hinge:=M.component("hinge",Vector3(0,.3,0));gravity_hinge.rotation=[0,0,-90]
+	var gravity_arm:=P.block("softwood",Vector3(.05,.3,.08),Vector3(.02,.02,.2))
+	pendulum.parts=[gravity_hinge,gravity_arm];pendulum.joints=[{"a":gravity_hinge.id,"b":gravity_arm.id,"kind":"hinge"}]
+	pendulum.simulation={"fixed":true,"gravity":9.81};pendulum=P.with_contacts(pendulum)
+	var pendulum_error:=runtime.configure(pendulum)
+	check(pendulum_error.is_empty(),"Configure horizontal pendulum: "+pendulum_error)
+	if pendulum_error.is_empty():
+		for i in 10:runtime.advance(.01)
+		check(P.center(runtime.snapshot().parts[1]).y<P.center(gravity_arm).y-.0001,"Off-centre hinge payload swings down under gravity")
+		runtime.close()
+	pendulum.simulation.gravity=0.0
+	var zero_gravity_error:=runtime.configure(pendulum)
+	check(zero_gravity_error.is_empty(),"Configure same pendulum with gravity disabled: "+zero_gravity_error)
+	if zero_gravity_error.is_empty():
+		for i in 10:runtime.advance(.01)
+		check(absf(runtime.mechanical.angular_velocity(gravity_hinge.id))<.000001,"Zero gravity leaves unpowered hinge stationary")
+		runtime.close()
 	var manual:=P.empty("Manual force")
 	var block:=P.block("softwood",Vector3(0,.1,0),Vector3(.1,.1,.1))
 	var input:=M.component("physical_input",Vector3(0,.17,0))
