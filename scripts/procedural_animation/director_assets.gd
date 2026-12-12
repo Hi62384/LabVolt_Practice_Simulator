@@ -105,9 +105,26 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 	var title: String=str(opt.get("label","Series circuit"))
 	if not _short(title,42):return _fail("Use a short circuit label.")
 	var battery:=root+"_battery";var load:=root+"_load"
-	var objects: Array=[label(root+"_title",root,title,42,43,32),{"id":battery,"type":"component","symbol":"battery","parent":root,"x":135.,"y":160.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":GOLD,"stroke":4.,"layer":8,"polarity":1.},{"id":load,"type":"component","symbol":opt.get("load","resistor"),"parent":root,"x":455.,"y":160.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":INK,"stroke":4.,"layer":8}]
+	var objects: Array=[label(root+"_title",root,title,42,43,32),{"id":battery,"type":"component","symbol":"battery","parent":root,"x":135.,"y":160.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":GOLD,"stroke":4.,"layer":8,"polarity":1.,"alpha":0.},{"id":load,"type":"component","symbol":opt.get("load","resistor"),"parent":root,"x":455.,"y":160.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":INK,"stroke":4.,"layer":8}]
 	# Pivot means the actual terminals are center ±70 along the rotated axis.
 	# Wires connect by sockets rather than relying on illustrative coordinates.
+	# The validated terminal-bearing symbol remains the electrical endpoint.
+	# Its visual housing uses the same center and terminal coordinates.
+	objects.append(rect(root+"_battery_case",root,101,108,68,104,"36576c",GOLD,8,8.))
+	objects[-1].paint={"kind":"linear","color":"608ca4","angle":0.}
+	objects.append(rect(root+"_battery_cap",root,101,108,68,26,"b87343",GOLD,9,5.))
+	objects.append(rect(root+"_battery_tip",root,123,95,24,14,"b87343",GOLD,9,3.))
+	objects.append(line(root+"_battery_top",root,135,90,135,95,GOLD,5.,8))
+	objects.append(line(root+"_battery_bottom",root,135,212,135,230,INK,5.,8))
+	objects.append(label(root+"_battery_plus",root,"+",181,115,24,GOLD))
+	objects.append(label(root+"_battery_minus",root,"−",181,226,24,BLUE))
+	if opt.get("load","resistor")=="resistor":
+		objects[2].alpha=0.
+		objects.append(rect(root+"_resistor_body",root,427,119,56,82,"ae9170",INK,8,15.))
+		objects[-1].paint={"kind":"linear","color":"e2c9aa","angle":0.}
+		for j in 3:objects.append(rect(root+"_resistor_ring"+str(j),root,427,130.+float(j)*22.,56,8,"566879",MUTED,9,2.))
+		objects.append(line(root+"_resistor_top",root,455,90,455,119,INK,5.,8))
+		objects.append(line(root+"_resistor_bottom",root,455,201,455,230,INK,5.,8))
 	var first:=root+"_w1";var second:=root+"_w2"
 	for pair in [[first,"terminal_a"],[second,"terminal_b"]]:
 		objects.append({"id":pair[0],"type":"path","parent":root,"connection":{"from":{"object":battery,"socket":pair[1]},"to":{"object":load,"socket":pair[1]},"route":"straight"},"color":"a6c9d8","stroke":6.,"layer":2})
@@ -138,11 +155,14 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 	var energy_group:=root+"_energy"
 	if opt.has("energy"):
 		objects.append(group(energy_group,root))
-		objects.append(rect(root+"_card",energy_group,550,93,246,151,"29465b",MUTED,12,12.))
-		objects.append(label(root+"_energy_lbl",energy_group,"Energy / charge",560,125,25,GOLD))
-		objects.append(value(root+"_energy_v",energy_group,568,164,str(opt.energy),"J",32,GOLD))
-		objects.append(value(root+"_charge_v",energy_group,568,206,str(opt.charge),"C",30,CYAN))
-	return {"ok":true,"objects":objects,"main":battery,"roles":{"flow":flow,"probes":probe_group,"forward":forward,"reverse":reverse,"reading":reading.id,"energy":energy_group if opt.has("energy") else ""},"features":["connected_source","connected_load","closed_route","instrument","measurement_probes"],"operations":["demonstrate_flow","measure_between","reverse_probes","transfer_energy"],"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage}
+		objects.append(rect(root+"_card",energy_group,538,78,274,192,"29465b",MUTED,12,12.))
+		objects.append(label(root+"_energy_lbl",energy_group,"Energy per charge",553,110,24,GOLD))
+		objects.append(value(root+"_energy_v",energy_group,552,160,str(opt.energy),"J",29,GOLD))
+		objects.append(label(root+"_divide",energy_group,"÷",662,158,27,INK))
+		objects.append(value(root+"_charge_v",energy_group,699,160,str(opt.charge),"C",29,CYAN))
+		objects.append(line(root+"_fraction_rule",energy_group,553,179,798,179,MUTED,1.5,13))
+		objects.append(value(root+"_energy_result",energy_group,558,234,voltage,"V",40,CYAN))
+	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"flow":flow,"probes":probe_group,"forward":forward,"reverse":reverse,"reading":reading.id,"energy":energy_group if opt.has("energy") else ""},"features":["physical_source_housing","connected_source","connected_load","closed_route","instrument","measurement_probes"],"operations":["demonstrate_flow","measure_between","reverse_probes","transfer_energy"],"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage}
 
 ## A measurement section is driven by the actual particle crossing detector.
 ## Each explicit rate is one fixed experiment; changing experiment means
@@ -162,7 +182,7 @@ static func flux_meter(root: String,opt: Dictionary,at: float,duration: float) -
 	var finish:=minf(duration,at+interval)
 	var objects: Array=[label(root+"_title",root,title,44,46,32),rect(root+"_tube",root,43,79,754,124,"416577","9bc8d8",1,25.),rect(root+"_inside",root,57,94,726,94,"133649","6b9aaf",2,18.),route(path,root,[[66,140],[774,140]],"5d889b",3.),particles(flow,root,path,count,rate,"packet" if unit=="C" else "particle",CYAN)]
 	objects.append(rect(root+"_plane",root,410,66,20,150,"ffce7733",GOLD,13,5.))
-	objects.append(label(root+"_plane_label",root,"Measurement plane",288,63,24,GOLD))
+	objects.append(label(root+"_plane_label",root,"Measurement plane",450,76,24,GOLD))
 	for index in 3:objects.append(rect(root+"_card"+str(index),root,43.+float(index)*252.,232,237,94,"243e53","678b9d",2,10.))
 	objects.append(label(root+"_q_label",root,"Passed amount",55,259,24))
 	objects.append(label(root+"_t_label",root,"Elapsed time",308,259,24))

@@ -199,8 +199,15 @@ static func compile(source: Dictionary) -> Dictionary:
 					# A single polarity state also controls the measured value.
 					var polarity: String=recipe.root+"_polarity"
 					var model_values: Dictionary=scene.get_or_add("derived",{})
-					var previous: String=str(model_values.get(polarity,{}).get("expression","1"))
-					model_values[polarity]={"expression":previous+"+"+("-2" if state else "2")+"*(t>="+str(at)+")","min":-1,"max":1}
+					if not recipe.has("polarity_name"):
+						while model_values.has(polarity) or scene.get("parameters",{}).has(polarity):polarity+="_p"
+						recipe.polarity_name=polarity
+					else:polarity=recipe.polarity_name
+					var previous: String=str(model_values.get(polarity,{}).get("expression","1.0"))
+					# Use a numeric step, not arithmetic on a Boolean Variant.
+					var step: String="clampf((t-"+str(at-.002)+")/0.002,0.0,1.0)"
+					var delta: float=-2. if state else 2.
+					model_values[polarity]={"expression":"clampf("+previous+"+("+str(delta)+")*"+step+",-1.0,1.0)","min":-1,"max":1}
 					reading.bindings.value="("+recipe.voltage+")*"+polarity
 			action_receipts.append({"beat":i+1,"panel":name,"operation":op})
 	for name in sweeps:
