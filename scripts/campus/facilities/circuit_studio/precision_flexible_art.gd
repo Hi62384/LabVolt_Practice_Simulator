@@ -78,12 +78,14 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		if reading.get("broken",false) or drive.get("broken",false):continue
 		# Unchanged routes need no new pulley tangents or segment transforms.
 		var source: Dictionary=lookup[joint.a];var target: Dictionary=lookup[joint.b]
-		var signature: Array=[source.position,target.position,source.rotation,target.rotation,source.parameters,target.parameters,source.get("actuator_displacement",null),target.get("actuator_displacement",null),guides.get(joint.a,[]),reading.get("signs",[]),drive.get("status","")]
+		var signature: Array=[source.position,target.position,source.rotation,target.rotation,source.parameters,target.parameters,source.get("actuator_displacement",null),target.get("actuator_displacement",null),guides.get(joint.a,[]),reading.get("signs",[]),drive.get("status",""),reading.get("points",[])]
 		var cached: Node3D=holders.get(id)
 		if is_instance_valid(cached) and cached.get_meta("route_signature",[])==signature:
 			retained[id]=true;continue
 		var points:=path(source,target,kind)
-		if kind=="rope" and guides.has(joint.a):
+		if kind=="rope" and reading.get("points",[]).size()>1:
+			points.assign(reading.points.map(func(point):return _v(point)))
+		elif kind=="rope" and guides.has(joint.a):
 			var route:=RopeRoute.solve(_v(lookup[joint.a].position),_v(lookup[joint.b].position),guides[joint.a],reading.get("signs",[]))
 			if route.is_empty():continue
 			points.assign(route.points)

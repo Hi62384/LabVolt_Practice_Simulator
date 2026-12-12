@@ -2,6 +2,7 @@ extends RefCounted
 const RopeRoute=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
+const Strand=preload("res://scripts/campus/facilities/circuit_studio/precision_strand_solver.gd")
 ## Bounded upright rigid assemblies in a planar workshop: gravity, floor
 ## contact, material friction, rolling traction, yaw and obstacle stops.
 ## A contact impulse exchanges momentum with the actual transmission inertia.
@@ -50,6 +51,9 @@ var cable_links: Array=[]
 var cable_readings: Dictionary={}
 var cable_routes: Dictionary={}
 var disabled_cables: Dictionary={}
+var strands:=Strand.new()
+var strand_links: Dictionary={}
+var strand_enabled:=false
 var _topology_dirty:=false
 
 func release_native() -> void:
@@ -77,6 +81,8 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		if part.type in ["rack","solenoid","magnetic_core"]+M.CYLINDERS:_linear_sources.append(part.id)
 		if str(part.type) in M.ROTARY or str(part.type) in ["bearing","rack","commutator"]:_spatial_component_count+=1
 	flexible_links.clear();flexible_readings.clear()
+	strands.clear();strand_links.clear()
+	strand_enabled=bool(design.get("simulation",{}).get("strand_physics",false))
 	var guides: Dictionary={}
 	for joint in blueprint.get("joints",[]):
 		if joint.kind=="rope_guide":
@@ -91,7 +97,12 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		var route:=RopeRoute.solve(P.center(hook),P.center(other),route_guides)
 		var rest:=float(hook.parameters.link_length)
 		if rest<=0.0:rest=float(route.get("length",P.center(hook).distance_to(P.center(other))))
-		flexible_links.append({"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force),"breaking":float(hook.parameters.get("break_force",250.0)),"guides":guide_ids,"signs":route.get("signs",[]),"broken":false})
+		var link: Dictionary={"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force),"breaking":float(hook.parameters.get("break_force",250.0)),"guides":guide_ids,"signs":route.get("signs",[]),"broken":false}
+		var strand_id: String="rope:"+str(joint.a)+":"+str(joint.b)
+		if strand_enabled and joint.kind=="rope" and guide_ids.is_empty() and rest>.001:
+			if strands.add(strand_id,[P.center(hook),P.center(other)],rest,.002,.018,float(link.stiffness),float(link.limit),float(link.breaking)):
+				link.strand=strand_id;strand_links[strand_id]=link
+		flexible_links.append(link)
 	var edges: Array=blueprint.attachments.duplicate()
 	for edge in M.physical_connections(blueprint.parts,blueprint.get("joints",[])):
 		if edge.get("kind","") in ["shaft","bearing","fixed","rotor","hinge","slider","crank"]:edges.append(edge)
@@ -170,7 +181,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 ## Constants are an educational stranded-copper/insulation approximation.
 func configure_cables(definitions: Dictionary) -> void:
 	cable_links.clear();cable_readings.clear();cable_routes.clear();disabled_cables.clear()
-	if not bool(blueprint.get("simulation",{}).get("physical_cables",false)):return
+	if not bool(blueprint.get("simulation",{}).get("physical_cables",false)) and not strand_enabled:return
 	for wire in blueprint.get("wires",[]):
 		var a: Dictionary=parts[wire.a.part];var b: Dictionary=parts[wire.b.part]
 		var pa:=Electrical.terminal_position(a,str(wire.a.pin),definitions)
@@ -185,7 +196,17 @@ func configure_cables(definitions: Dictionary) -> void:
 		length+=previous.distance_to(pb)
 		var rest:=maxf(length,.001)*1.02
 		var area:=PI*pow(maxf(.0001,float(wire.thickness))*.3,2)
-		cable_links.append({"id":wire.id,"a":a.id,"b":b.id,"local_a":P.pose(a).affine_inverse()*pa,"local_b":P.pose(b).affine_inverse()*pb,"rest":rest,"initial_a":pa,"initial_b":pb,"stiffness":2.0e9*area/rest,"breaking":maxf(.001,1.5e8*area),"broken":false})
+		var cable: Dictionary={"id":wire.id,"a":a.id,"b":b.id,"local_a":P.pose(a).affine_inverse()*pa,"local_b":P.pose(b).affine_inverse()*pb,"rest":rest,"initial_a":pa,"initial_b":pb,"stiffness":2.0e9*area/rest,"breaking":maxf(.001,1.5e8*area),"broken":false}
+		# Same-body endpoints on different rotors still need physical slack.
+		var moving:=body_for[a.id]!=body_for[b.id] or str(_owners[a.id])!=str(_owners[b.id])
+		if strand_enabled and moving:
+			var seed: Array=[pa]
+			for bend in wire.points:seed.append(P.vector(bend))
+			seed.append(pb)
+			var strand_id:=str(wire.id)
+			if strands.add(strand_id,seed,rest,float(wire.thickness)*.5,area*8960.0,float(cable.stiffness),float(cable.breaking),float(cable.breaking)):
+				cable.strand=strand_id;strand_links[strand_id]=cable
+		cable_links.append(cable)
 
 func _cable_inverse(id: String,point: Vector3,axis: Vector3,poses: Dictionary) -> float:
 	var inverse:=Rigid.effective_mass(bodies[body_for[id]],point,axis)
@@ -200,6 +221,7 @@ func _apply_cables(poses: Dictionary,dt: float) -> void:
 	cable_readings.clear()
 	var touched: Dictionary={}
 	for cable in cable_links:
+		if cable.has("strand"):continue
 		var id: String=cable.id
 		var electrical_failed:=bool(disabled_cables.get(id,false))
 		var was_broken:=bool(cable.broken)
@@ -237,6 +259,14 @@ func _apply_cables(poses: Dictionary,dt: float) -> void:
 func update_cable_routes(poses: Dictionary) -> void:
 	cable_routes.clear()
 	for cable in cable_links:
+		if cable.has("strand"):
+			var reading: Dictionary=strands.readings.get(cable.strand,{})
+			if not reading.is_empty():
+				var bends: Array=[]
+				var route: Array=reading.points
+				for i in range(1,route.size()-1):bends.append(P.encode(route[i]))
+				cable_routes[cable.id]=bends
+			continue
 		if body_for[cable.a]==body_for[cable.b]:continue
 		var a:=world_pose(cable.a,poses[cable.a])*Vector3(cable.local_a)
 		var b:=world_pose(cable.b,poses[cable.b])*Vector3(cable.local_b)
@@ -343,6 +373,7 @@ func advance(delta: float) -> void:
 		_apply_magnetic_forces(poses,dt)
 		_apply_flexible_forces(poses,dt)
 		if not cable_links.is_empty():_apply_cables(poses,dt)
+		if not strand_links.is_empty():_apply_strands(poses,dt)
 		if _topology_dirty:
 			structure.rebuild(blueprint,bodies,parts,_structural_edges)
 			_topology_dirty=false
@@ -472,6 +503,7 @@ func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionar
 func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 	flexible_readings.clear()
 	for link in flexible_links:
+		if link.has("strand"):continue
 		if not body_for.has(link.a) or not body_for.has(link.b):continue
 		var a:=world_pose(link.a,poses[link.a]).origin
 		var b:=world_pose(link.b,poses[link.b]).origin
@@ -525,6 +557,58 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 			reading.link_broken=bool(reading.link_broken) or bool(link.broken)
 			reading.link_states[key]={"broken":bool(link.broken),"rest":float(link.rest),"signs":link.signs}
 			flexible_readings[id]=reading
+
+## Advance all physical strands together so different ropes/cables collide.
+## Build collision envelopes once, then batch body reaction uploads.
+func _apply_strands(poses: Dictionary,dt: float) -> void:
+	var endpoints: Dictionary={}
+	for id in strand_links:
+		var link: Dictionary=strand_links[id]
+		var pa:=world_pose(link.a,poses[link.a])
+		var pb:=world_pose(link.b,poses[link.b])
+		var a: Vector3=pa*Vector3(link.get("local_a",Vector3.ZERO))
+		var b: Vector3=pb*Vector3(link.get("local_b",Vector3.ZERO))
+		endpoints[id]={"a":a,"b":b,"body_a":body_for[link.a],"body_b":body_for[link.b],"disabled":bool(disabled_cables.get(id,false))}
+	var obstacles: Array=[]
+	for id in parts:
+		if parts[id].type=="physical_input" or parts[id].type=="attachment_hook":continue
+		var pose:=world_pose(id,poses[id])
+		for shape in P.collision_shapes(motion_piece(id),pose,true,false):
+			obstacles.append({"id":id,"body":body_for[id],"fixed":bool(bodies[body_for[id]].fixed),"shape":shape,"bounds":P.shape_aabb(shape)})
+	obstacles.sort_custom(func(a,b):return a.bounds.position.x<b.bounds.position.x)
+	strands.step(endpoints,obstacles,float(blueprint.get("simulation",{}).get("gravity",9.81)),floor_height,dt)
+	var touched: Dictionary={}
+	for id in strand_links:
+		var link: Dictionary=strand_links[id]
+		var reading: Dictionary=strands.readings.get(id,{})
+		var was_broken:=bool(link.broken)
+		if reading.get("broken",false):link.broken=true
+		var force:=float(reading.get("force",0.0))
+		var length:=float(reading.get("length",Vector3(endpoints[id].a).distance_to(endpoints[id].b)))
+		if not link.broken and not reading.is_empty() and not endpoints[id].disabled:
+			_apply_link_force(link.a,endpoints[id].a,reading.a_force,poses,dt,false)
+			_apply_link_force(link.b,endpoints[id].b,reading.b_force,poses,dt,false)
+			touched[body_for[link.a]]=true;touched[body_for[link.b]]=true
+		if link.has("id"):
+			cable_readings[link.id]={"tension":force,"length":length,"rest_length":link.rest,"strain":maxf(0.0,length/float(link.rest)-1.0),"mechanically_broken":bool(link.broken)}
+			if link.broken and not was_broken:warnings.append("Electrical cable pulled apart: "+str(link.id).right(4))
+		else:
+			var route: Array=[]
+			for point in reading.get("points",[]):route.append(P.encode(point))
+			for part_id in [link.a,link.b]:
+				var values: Dictionary=flexible_readings.get(part_id,{"link_force":0.0,"link_states":{},"link_broken":false})
+				values.link_force+=force
+				values.link_length=length;values.link_rest_length=link.rest
+				values.link_broken=bool(values.link_broken) or bool(link.broken)
+				values.link_states[id]={"broken":bool(link.broken),"rest":link.rest,"signs":[],"points":route}
+				flexible_readings[part_id]=values
+	for reaction in strands.reactions:
+		_apply_link_force(reaction.id,reaction.point,Vector3(reaction.impulse)/dt,poses,dt,false)
+		touched[body_for[reaction.id]]=true
+	for index in touched:
+		var body: Dictionary=bodies[index]
+		if not body.fixed:_sync_simple_body(body)
+	if strands.limited and not "Dense strands use bounded collision detail." in warnings:warnings.append("Dense strands use bounded collision detail.")
 
 func _apply_magnetic_forces(poses: Dictionary,dt: float) -> void:
 	if magnetics.sources.is_empty():return

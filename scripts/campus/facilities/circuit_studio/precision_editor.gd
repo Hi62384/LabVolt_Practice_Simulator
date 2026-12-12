@@ -1704,6 +1704,7 @@ func _simulation_environment() -> void:
 		_apply(candidate,"simulation.spatial",false))
 	_physics_toggle("Physical electrical cables","physical_cables","Enable cable tension, stretching and mechanical open-circuit failure between separate bodies.")
 	_physics_toggle("Compressible / orifice flow","advanced_flow","Use compressible gas flow with choking, enthalpy transport and pressure-dependent liquid restrictions.")
+	_physics_toggle("Colliding ropes and cables","strand_physics","Simulate sag, mass, tension and bounded strand collision. Guided pulley routes retain their exact analytic solver.")
 
 func _physics_toggle(label: String,key: String,description: String) -> void:
 	var toggle:=CheckBox.new()

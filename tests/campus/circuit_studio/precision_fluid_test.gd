@@ -76,6 +76,7 @@ func _sustained_engine() -> void:
 	runtime.close()
 
 func run() -> void:
+	_strand_fixture()
 	_advanced_flow_fixture()
 	var nominal:=M.component("fluid_pipe")
 	var restricted:=nominal.duplicate(true)
@@ -335,3 +336,30 @@ func _advanced_flow_fixture() -> void:
 	check(absf(float(fluid.nodes[a.id].energy)+float(fluid.nodes[b.id].energy)-energy)<1e-7,"Enthalpy transport conserves closed-system energy")
 	check(float(fluid.readings[a.id].fluid_temperature)<float(a.parameters.initial_temperature),"Discharging insulated vessel cools")
 	check(float(fluid.readings[b.id].fluid_temperature)>float(b.parameters.initial_temperature),"Receiving insulated vessel warms")
+
+func _strand_fixture() -> void:
+	var S=preload("res://scripts/campus/facilities/circuit_studio/precision_strand_solver.gd")
+	var solver:=S.new()
+	var a:=Vector3(-.15,.20,0);var b:=Vector3(.15,.20,0)
+	check(solver.add("test",[a,b],.38,.002,.018,200.0,100.0,1000.0),"Allocate bounded colliding strand")
+	var endpoints: Dictionary={"test":{"a":a,"b":b,"body_a":-1,"body_b":-2}}
+	for i in 80:solver.step(endpoints,[],9.81,0.0,.008)
+	var data: Dictionary=solver.readings.get("test",{})
+	check(not data.is_empty() and not data.broken,"Slack strand remains intact")
+	if data.is_empty():return
+	var points: Array=data.points
+	check(Vector3(points[points.size()/2]).y<a.y-.005,"Strand mass produces physical sag")
+	check(Vector3(points.front()).is_equal_approx(a) and Vector3(points.back()).is_equal_approx(b),"Strand endpoints stay attached")
+	var shape: Dictionary={"center":Vector3(0,.12,0),"basis":Basis.IDENTITY,"half":Vector3(.04,.04,.04),"round":false}
+	var obstacle: Dictionary={"id":"obstacle","body":0,"fixed":true,"shape":shape,"bounds":AABB(Vector3(-.04,.08,-.04),Vector3(.08,.08,.08))}
+	for i in 80:solver.step(endpoints,[obstacle],9.81,0.0,.008)
+	data=solver.readings.get("test",{})
+	check(not data.is_empty() and data.points.all(func(p):return Vector3(p).is_finite()),"Strand obstacle contacts remain finite")
+	if not data.is_empty():
+		var clear:=true
+		for p in data.points:
+			if absf(Vector3(p).x)<.038 and absf(Vector3(p).z)<.038 and absf(Vector3(p).y-.12)<.038:clear=false
+		check(clear,"Strand is projected outside solid obstacle")
+	var count:=0
+	while solver.add("extra"+str(count),[a,b],.38,.002,.018,200.0,100.0,1000.0):count+=1
+	check(solver.node_count<=S.MAX_NODES and solver.capacity_limited,"Strand allocation retains a hard global node budget")
