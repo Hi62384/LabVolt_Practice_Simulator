@@ -1,4 +1,6 @@
 extends StaticBody3D
+const FlexibleArt=preload("res://scripts/campus/facilities/circuit_studio/precision_flexible_art.gd")
+var flexible_nodes: Dictionary={}
 ## Host and clients share the same persistent rendering objects. Simulation
 ## messages update poses and observations, never rebuild the invention scene.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
@@ -82,6 +84,7 @@ func build(key: String,item: Dictionary) -> void:
 			var segment:=MeshInstance3D.new();var tube:=CylinderMesh.new();tube.top_radius=float(wire.thickness)*.5;tube.bottom_radius=tube.top_radius;tube.radial_segments=8;tube.height=1.0
 			segment.mesh=tube;segment.material_override=material;route.add_child(segment)
 	_update_wires()
+	FlexibleArt.sync(self,flexible_nodes,parts.values(),blueprint.get("joints",[]))
 	update_state(item.get("precision_motion",{}))
 
 ## Concave collision is appropriate here: the campus invention is a static
@@ -165,6 +168,7 @@ func update_state(state: Dictionary) -> void:
 			if parts.has(owner_id):sound.voices[voice_id].position=P.center(parts[owner_id])
 	elif not sound.voices.is_empty():sound.update_circuit({},{})
 	_update_wires()
+	FlexibleArt.sync(self,flexible_nodes,parts.values(),blueprint.get("joints",[]))
 
 func _update_wires() -> void:
 	for wire in blueprint.get("wires",[]):

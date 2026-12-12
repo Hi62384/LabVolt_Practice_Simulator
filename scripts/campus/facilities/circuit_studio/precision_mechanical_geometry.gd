@@ -284,6 +284,18 @@ static func build(part: Dictionary) -> Node3D:
 			marker.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 			marker.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 			_add(root,mesh(part),marker,Vector3.ZERO,"Manual grab volume")
+		"pulley":
+			var radius:=float(p.radius);var length:=float(p.length)
+			_add(root,_ring_mesh(radius*.84,float(p.bore),length),metal)
+			for sign_value in [-1.0,1.0]:
+				_add(root,_ring_mesh(radius,float(p.bore),length*.18),steel,Vector3(0,sign_value*length*.41,0),"Flange")
+		"sprocket":
+			var radius:=float(p.radius);var length:=float(p.length);var teeth:=int(p.teeth)
+			_add(root,_ring_mesh(radius*.94,float(p.bore),length*.7),metal)
+			for i in teeth:
+				var angle:=TAU*float(i)/teeth
+				var tooth:=_add(root,_box(Vector3(radius*.18,length*.7,radius*.9*TAU/teeth*.42)),steel,_point(radius*.91,angle,0),"Tooth")
+				tooth.rotation.y=-angle
 		"dc_motor","generator":
 			var center:=-float(p.shaft_length)*0.5
 			_add(root,_cylinder(float(p.radius),float(p.length)),metal,Vector3(0,center,0))

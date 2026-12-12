@@ -25,6 +25,20 @@ func _init() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	var pulley_a:=_part("pulley",Vector3(0,.2,0),{"radius":.02})
+	var pulley_b:=_part("pulley",Vector3(.2,.2,0),{"radius":.04})
+	var belt: Dictionary={"a":pulley_a.id,"b":pulley_b.id,"kind":"belt"}
+	var drive:=M.new()
+	_check(drive.configure(_design([pulley_a,pulley_b],[belt])).is_empty(),"Open belt configures across separated pulleys")
+	drive.apply_input(pulley_a.id,{"torque":.01})
+	for step in 100:drive.advance(.001,{})
+	_check(absf(drive.angular_velocity(pulley_a.id))>.001 and absf(drive.angular_velocity(pulley_b.id)*2.0-drive.angular_velocity(pulley_a.id))<.0001,"Belt transmits same-direction speed and 2:1 ratio")
+	drive.release_native()
+	var sprocket_a:=_part("sprocket",Vector3(0,.2,0),{"teeth":20,"radius":.03})
+	var sprocket_b:=_part("sprocket",Vector3(.25,.2,0),{"teeth":40,"radius":.03*sin(PI/20.0)/sin(PI/40.0)})
+	_check(absf(float(M.flexible_drive(sprocket_a,sprocket_b,"chain").get("ratio",0.0))-.5)<.00001,"Compatible chain pitch enforces tooth ratio")
+	sprocket_b.parameters.radius=.04
+	_check(M.flexible_drive(sprocket_a,sprocket_b,"chain").is_empty(),"Incompatible chain pitch rejected")
 	var materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 	for id in materials.DATA:
 		_check(not materials.engineering_reference(id).is_empty(),"Material reference "+str(id))

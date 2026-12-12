@@ -1,4 +1,6 @@
 extends Control
+const FlexibleArt=preload("res://scripts/campus/facilities/circuit_studio/precision_flexible_art.gd")
+var flexible_nodes: Dictionary={}
 ## One persistent camera, render target and scene per open editor. Geometry
 ## previews are transient; only a confirmed valid proposal changes a blueprint.
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
@@ -285,6 +287,7 @@ func _sync_nodes(parts: Array) -> void:
 			node.queue_free()
 			nodes.erase(id)
 	_sync_wires(parts)
+	FlexibleArt.sync(scene,flexible_nodes,parts,blueprint.get("joints",[]))
 
 func fit_view(only_selection:=false) -> void:
 	var first:=true

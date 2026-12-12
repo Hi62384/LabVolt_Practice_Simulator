@@ -231,7 +231,7 @@ static func _mechanical(part: Dictionary,out: Array) -> void:
 			var c:=-length*.15
 			_ring(out,radius,float(p.get("bore",radius*.4)),c-length*.35,c+length*.35)
 			var plunger:=_cylinder(radius*.35,length*.9,Vector3(0,length*.05,0));plunger.motion="slider";out.append(plunger)
-		"coil","bearing","commutator","shaft","rotor":
+		"coil","bearing","commutator","shaft","rotor","pulley","sprocket":
 			_ring(out,radius,float(p.get("bore",0.0)),-length*.5,length*.5)
 
 ## Exact analytic primitive descriptors taken from the same generated
@@ -284,7 +284,7 @@ static func _electrical(part: Dictionary,out: Array) -> void:
 		out.append(_box(size*Vector3(.84,.10,.78),Vector3(0,size.y*.34,0)))
 
 static func has_detail(part: Dictionary) -> bool:
-	return part.type in ["rack","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","face_gear","hinge","solenoid","contact"] or (part.type=="electrical" and not str(part.get("parameters",{}).get("catalog_id","")).begins_with("ic:")) or (part.type in ["shaft","rotor","bearing","coil","commutator"] and float(part.get("parameters",{}).get("bore",0.0))>0.0)
+	return part.type in ["rack","spur_gear","helical_gear","bevel_gear","worm","worm_wheel","internal_gear","face_gear","hinge","solenoid","contact"] or (part.type=="electrical" and not str(part.get("parameters",{}).get("catalog_id","")).begins_with("ic:")) or (part.type in ["shaft","rotor","bearing","coil","commutator","pulley","sprocket"] and float(part.get("parameters",{}).get("bore",0.0))>0.0)
 
 static func local_shapes(part: Dictionary) -> Array:
 	var p: Dictionary=part.get("parameters",{})

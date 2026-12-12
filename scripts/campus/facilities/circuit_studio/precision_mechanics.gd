@@ -9,11 +9,14 @@ const MU0:=1.2566370614359173e-6
 const MAX_PARTS:=512
 const MAX_JOINTS:=1024
 const MAX_STEP:=1.0/240.0
-const ROTARY=["hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil"]
+const ROTARY=["hinge","shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","dc_motor","servo","generator","coil","pulley","sprocket"]
+const WHEELS=["pulley","sprocket"]
 const GEARS=["spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]
 const DRIVE_TYPES=["dc_motor","servo","generator","coil","solenoid"]
 const CATALOG={
 	"physical_input":["Physical input box","Mechanical","Manual controls",1],
+	"pulley":["Grooved pulley","Mechanical","Flexible drives",10],
+	"sprocket":["Chain sprocket","Mechanical","Flexible drives",12],
 	"hinge":["Rotating hinge","Mechanical","Hinges & shafts",10],
 	"shaft":["Drive shaft","Mechanical","Hinges & shafts",8],
 	"bearing":["Shaft bearing","Mechanical","Hinges & shafts",12],
@@ -48,6 +51,8 @@ static func defaults(kind: String) -> Dictionary:
 	var p: Dictionary={"friction":0.00001,"damping":0.00001,"inertia":0.0,"load_torque":0.0,"initial_angle":0.0}
 	match kind:
 		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
+		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95},true)
+		"sprocket":p.merge({"radius":.035,"length":.014,"bore":.006,"teeth":20,"efficiency":.97},true)
 		"hinge":p.merge({"length":0.08,"radius":0.008,"bore":0.0,"limited":false,"min_angle":-180.0,"max_angle":180.0},true)
 		"shaft":p.merge({"length":0.1,"radius":0.005,"bore":0.0},true)
 		"bearing":p={"length":0.02,"radius":0.016,"bore":0.006,"friction":0.00001,"damping":0.00002}
@@ -348,7 +353,7 @@ static func _shaft_interval(part: Dictionary) -> Vector2:
 
 ## Face-bonded coaxial discs form one rotor, unlike meshing teeth.
 static func coaxial_connection(a: Dictionary,b: Dictionary) -> Dictionary:
-	var discs:=["rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"]
+	var discs:=["rotor","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"]
 	if a.get("type","") not in discs or b.get("type","") not in discs:return {}
 	var aa:=axis(a)
 	var alignment:=aa.dot(axis(b))
@@ -597,6 +602,10 @@ static func joint_error(design: Dictionary) -> String:
 		if used.has(signature):return "Duplicate mechanical joint"
 		used[signature]=true
 		match str(joint.kind):
+			"belt","chain":
+				if flexible_drive(a,b,str(joint.kind)).is_empty():return "Use matching parallel, coplanar, separated pulleys or compatible sprockets"
+				var reverse:=str(joint.kind)+":"+str(joint.b)+":"+str(joint.a)
+				if used.has(reverse):return "Duplicate flexible drive"
 			"shaft":
 				if shaft_connection(a,b).is_empty():return "Shaft joint needs aligned, touching shafts and compatible bores"
 			"fixed":
@@ -624,6 +633,23 @@ static func joint_error(design: Dictionary) -> String:
 			seen[cursor]=true
 			cursor=follower_parent[cursor]
 	return ""
+
+## Ideal no-slip open belt / roller-chain transmission.
+static func flexible_drive(a: Dictionary,b: Dictionary,kind: String) -> Dictionary:
+	var expected: String="pulley" if kind=="belt" else "sprocket"
+	if a.type!=expected or b.type!=expected:return {}
+	var aa:=axis(a);var bb:=axis(b)
+	var offset:=_v(b.position)-_v(a.position)
+	if absf(aa.dot(bb))<.999 or absf(offset.dot(aa))>minf(_width(a),_width(b))*.2:return {}
+	var ra:=float(a.parameters.radius);var rb:=float(b.parameters.radius)
+	if (offset-aa*offset.dot(aa)).length()<=ra+rb:return {}
+	var ratio:=ra/rb
+	if kind=="chain":
+		var ta:=int(a.parameters.teeth);var tb:=int(b.parameters.teeth)
+		var pitch_a:=2.0*ra*sin(PI/ta);var pitch_b:=2.0*rb*sin(PI/tb)
+		if absf(pitch_a-pitch_b)>maxf(pitch_a,pitch_b)*.005:return {}
+		ratio=float(ta)/float(tb)
+	return _edge(a,b,kind,ratio*signf(aa.dot(bb)),minf(float(a.parameters.efficiency),float(b.parameters.efficiency)))
 
 static func connections(parts: Array,joints: Array=[]) -> Dictionary:
 	var edges: Array=[]
@@ -656,6 +682,9 @@ static func connections(parts: Array,joints: Array=[]) -> Dictionary:
 		if not by_id.has(joint.get("a")) or not by_id.has(joint.get("b")):continue
 		var a: Dictionary=by_id[joint.a]
 		var b: Dictionary=by_id[joint.b]
+		if str(joint.get("kind")) in ["belt","chain"]:
+			var flexible:=flexible_drive(a,b,str(joint.kind))
+			if not flexible.is_empty():edges.append(flexible)
 		if str(joint.get("kind"))=="shaft":
 			var edge:=shaft_connection(a,b)
 			if not edge.is_empty() and not edges.any(func(e):return (e.a==edge.a and e.b==edge.b) or (e.a==edge.b and e.b==edge.a)):edges.append(edge)
@@ -694,7 +723,7 @@ static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) ->
 		if absf(local.y)+span<=_width(source)*0.23+0.00005:return "hinge"
 	# An exposed upper disc face can carry a rigid payload, while its lower
 	# mounting face remains available for a stationary support.
-	if kind in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ["bearing","hinge","dc_motor","servo","generator","coil"]:
+	if kind in ["shaft","rotor","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"] and face==3 and str(payload.type) not in ["bearing","hinge","dc_motor","servo","generator","coil"]:
 		var radius:=_v(source.dimensions).x*0.5
 		if _cap_intersects(source,payload,radius):return "rotor"
 	return ""
@@ -720,7 +749,7 @@ static func physical_connections(parts: Array,joints: Array=[]) -> Array:
 	var kinds:={}
 	for part in parts:kinds[part.id]=part.type
 	for joint in joints:
-		if joint.get("kind")!="magnetic":result.append(joint.duplicate(true))
+		if joint.get("kind") not in ["magnetic","belt","chain"]:result.append(joint.duplicate(true))
 		elif kinds.get(joint.b,"")=="magnetic_core":result.append({"a":joint.a,"b":joint.b,"kind":"slider"})
 	return result
 
@@ -808,7 +837,7 @@ func configure(design: Dictionary) -> String:
 	for part in design.get("parts",[]):
 		parts[str(part.id)]=part.duplicate(true)
 		_rest_poses[str(part.id)]=Transform3D(orientation(part),_v(part.position))
-		if str(part.type) in GEARS or str(part.type) in ["shaft","rotor","coil","magnetic_core"]:_moving_pose_ids.append(str(part.id))
+		if str(part.type) in GEARS or str(part.type) in ["shaft","rotor","coil","pulley","sprocket","magnetic_core"]:_moving_pose_ids.append(str(part.id))
 		if CATALOG.has(str(part.type)):_observed_ids.append(str(part.id))
 		if CATALOG.has(str(part.type)):
 			error=part_error(part)
@@ -981,7 +1010,7 @@ func _append_payload_transmissions(graph: Array) -> void:
 		if joint.kind=="slider" or not parts.has(joint.a) or not parts.has(joint.b):continue
 		var parent: Dictionary=parts[joint.a]
 		var child: Dictionary=parts[joint.b]
-		if parent.type not in ROTARY or child.type not in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:continue
+		if parent.type not in ROTARY or child.type not in ["shaft","rotor","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:continue
 		var alignment:=axis(parent).dot(axis(child))
 		if absf(alignment)<.99999:continue
 		if graph.any(func(e):return e.kind=="shaft" and ((e.a==joint.a and e.b==joint.b) or (e.a==joint.b and e.b==joint.a))):continue
@@ -1321,7 +1350,7 @@ func poses() -> Dictionary:
 			var coil: Dictionary=parts[_core_drivers[id][0]]
 			var direction:=axis(coil)*signf((position-_v(coil.position)).dot(axis(coil)))
 			position-=direction*float(_states[id].displacement)
-		elif str(part.type) in GEARS or part.type in ["shaft","rotor","coil"]:basis=basis*Basis(Vector3.UP,float(_states[id].angle)-deg_to_rad(float(part.parameters.get("initial_angle",0.0))))
+		elif str(part.type) in GEARS or part.type in ["shaft","rotor","coil","pulley","sprocket"]:basis=basis*Basis(Vector3.UP,float(_states[id].angle)-deg_to_rad(float(part.parameters.get("initial_angle",0.0))))
 		result[id]=Transform3D(basis,position)
 	var remaining:=_followers.duplicate()
 	var done:={}
@@ -1335,7 +1364,7 @@ func poses() -> Dictionary:
 			var moved: Transform3D=result[joint.a]
 			if joint.kind=="slider":
 				moved.origin+=moved.basis.y*float(_states[joint.a].displacement)
-			elif str(source.type) not in GEARS and source.type not in ["shaft","rotor","coil"]:moved=moved*Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
+			elif str(source.type) not in GEARS and source.type not in ["shaft","rotor","coil","pulley","sprocket"]:moved=moved*Transform3D(Basis(Vector3.UP,turn),Vector3.ZERO)
 			var delta:=moved*original.affine_inverse()
 			for member in _payload_members.get(joint.b,[joint.b]):
 				# Direct rotor payload follows the parent's pose, not a second spin.
@@ -1368,7 +1397,7 @@ func posed_parts() -> Array:
 func rotor_owner(id: String) -> String:
 	for joint in _followers:
 		if joint.kind!="slider" and id in _payload_members.get(joint.b,[joint.b]):return str(joint.a)
-	if parts.has(id) and str(parts[id].type) in ["shaft","rotor","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:return id
+	if parts.has(id) and str(parts[id].type) in ["shaft","rotor","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","coil"]:return id
 	return ""
 
 func angular_velocity(id: String) -> float:

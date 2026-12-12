@@ -1,0 +1,69 @@
+extends RefCounted
+## Cached flexible drive rendering: two straight tangent spans and circular wraps.
+static func _v(a: Array) -> Vector3:
+	return Vector3(float(a[0]),float(a[1]),float(a[2]))
+
+static func path(a: Dictionary,b: Dictionary,kind: String) -> Array[Vector3]:
+	var ca:=_v(a.position);var cb:=_v(b.position)
+	var axis:=Basis.from_euler(_v(a.rotation)*PI/180.0).y
+	var displacement:=cb-ca
+	var distance:=displacement.length()
+	if distance<1e-6:return []
+	if kind not in ["belt","chain"]:return [ca,cb]
+	var ra:=float(a.parameters.radius);var rb:=float(b.parameters.radius)
+	if distance<=ra+rb:return []
+	var direction:=displacement.normalized()
+	var side:=axis.cross(direction).normalized()
+	if side.length_squared()<.5:return []
+	var angle:=acos(clampf((ra-rb)/distance,-.99,.99))
+	var top:=direction*cos(angle)+side*sin(angle)
+	var bottom:=direction*cos(angle)-side*sin(angle)
+	var points: Array[Vector3]=[ca+ra*top,cb+rb*top]
+	for i in range(1,13):
+		var theta:=lerpf(angle,-angle,float(i)/12.0)
+		points.append(cb+rb*(direction*cos(theta)+side*sin(theta)))
+	points.append(ca+ra*bottom)
+	for i in range(1,13):
+		var theta:=lerpf(-angle,angle-TAU,float(i)/12.0)
+		points.append(ca+ra*(direction*cos(theta)+side*sin(theta)))
+	return points
+
+static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array) -> void:
+	var lookup: Dictionary={}
+	var retained: Dictionary={}
+	for part in parts:lookup[part.id]=part
+	for joint in joints:
+		var kind:=str(joint.kind)
+		if kind not in ["belt","chain","rope","spring","damper"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
+		var id:=kind+":"+str(joint.a)+":"+str(joint.b)
+		var points:=path(lookup[joint.a],lookup[joint.b],kind)
+		if points.size()<2:continue
+		retained[id]=true
+		var root: Node3D=holders.get(id)
+		if not is_instance_valid(root):
+			root=Node3D.new();parent.add_child(root);holders[id]=root
+		while root.get_child_count()>points.size()-1:
+			var child:=root.get_child(root.get_child_count()-1)
+			root.remove_child(child);child.queue_free()
+		while root.get_child_count()<points.size()-1:
+			var item:=MeshInstance3D.new()
+			var mesh:=CylinderMesh.new();mesh.top_radius=1.0;mesh.bottom_radius=1.0;mesh.height=1.0;mesh.radial_segments=6
+			item.mesh=mesh
+			var mat:=StandardMaterial3D.new()
+			mat.albedo_color=Color("aeb8c0") if kind=="chain" else Color("2c3134") if kind=="belt" else Color("b6a68a")
+			mat.roughness=.77;mat.metallic=.7 if kind=="chain" else .05
+			item.material_override=mat
+			root.add_child(item)
+		for i in range(points.size()-1):
+			var item:=root.get_child(i) as MeshInstance3D
+			var delta:=points[i+1]-points[i];var length:=delta.length()
+			item.visible=length>1e-6
+			if not item.visible:continue
+			var direction:=delta/length
+			var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
+			var radius: float=.0015 if kind=="chain" else .002
+			item.transform=Transform3D(Basis(right*radius,direction*length,right.cross(direction)*radius),(points[i]+points[i+1])*.5)
+	for id in holders.keys():
+		if retained.has(id):continue
+		var holder: Node3D=holders[id]
+		parent.remove_child(holder);holder.queue_free();holders.erase(id)
