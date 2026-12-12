@@ -1390,20 +1390,26 @@ func _display_part(id: String) -> Dictionary:
 		if part.id==id:return part
 	return {}
 
-func _wire_route(wire: Dictionary,parts: Array=[]) -> Array[Vector3]:
-	var lookup: Dictionary={}
-	for part in (parts if not parts.is_empty() else _display_parts()):lookup[part.id]=part
+func _wire_route(wire: Dictionary,parts: Array=[],cached_lookup: Dictionary={},cached_definitions: Variant=null) -> Array[Vector3]:
+	var lookup:=cached_lookup
+	if lookup.is_empty():
+		lookup={}
+		for part in (parts if not parts.is_empty() else _display_parts()):lookup[part.id]=part
+	var definitions: Dictionary=_definitions() if cached_definitions==null else cached_definitions
 	if not lookup.has(wire.a.part) or not lookup.has(wire.b.part):return []
-	var route: Array[Vector3]=[Electrical.terminal_position(lookup[wire.a.part],wire.a.pin,_definitions())]
+	var route: Array[Vector3]=[Electrical.terminal_position(lookup[wire.a.part],wire.a.pin,definitions)]
 	for point in simulation_wire_points.get(wire.id,wire.get("points",[])) if workspace=="simulate" else wire.get("points",[]):route.append(P.vector(point))
-	route.append(Electrical.terminal_position(lookup[wire.b.part],wire.b.pin,_definitions()))
+	route.append(Electrical.terminal_position(lookup[wire.b.part],wire.b.pin,definitions))
 	return route
 
 func _sync_wires(parts: Array) -> void:
 	if not is_instance_valid(scene):return
 	var retained: Dictionary={}
+	var lookup: Dictionary={}
+	for part in parts:lookup[part.id]=part
+	var definitions:=_definitions()
 	for wire in blueprint.get("wires",[]):
-		var route:=_wire_route(wire,parts)
+		var route:=_wire_route(wire,parts,lookup,definitions)
 		if route.size()<2:continue
 		retained[wire.id]=true
 		var holder: Node3D=wire_nodes.get(wire.id)
@@ -1411,6 +1417,10 @@ func _sync_wires(parts: Array) -> void:
 			holder=Node3D.new()
 			scene.add_child(holder)
 			wire_nodes[wire.id]=holder
+		var reading: Dictionary=simulation_wire_health.get(wire.id,{}) if workspace=="simulate" else {}
+		var signature: Array=[route,wire.get("thickness",.002),wire.get("color","49cdb8"),float(reading.get("health",1.0)),bool(reading.get("failed",false)),wire.id==selected_wire]
+		if holder.get_meta("wire_signature",[])==signature:continue
+		holder.set_meta("wire_signature",signature)
 		while holder.get_child_count()>route.size()-1:
 			var child:=holder.get_child(holder.get_child_count()-1)
 			holder.remove_child(child);child.queue_free()
@@ -1433,7 +1443,6 @@ func _sync_wires(parts: Array) -> void:
 			var radius:=maxf(float(wire.get("thickness",.002))*.5,.000025)
 			segment.transform=Transform3D(Basis(side*radius,axis*delta.length(),side.cross(axis)*radius),(route[i+1]+route[i])*.5)
 			var material:=segment.material_override as StandardMaterial3D
-			var reading: Dictionary=simulation_wire_health.get(wire.id,{}) if workspace=="simulate" else {}
 			var wear:=1.0-clampf(float(reading.get("health",1.0)),0.0,1.0)
 			var color:=Color(str(wire.get("color","49cdb8"))).lerp(Color("281d1b"),wear)
 			if bool(reading.get("failed",false)):

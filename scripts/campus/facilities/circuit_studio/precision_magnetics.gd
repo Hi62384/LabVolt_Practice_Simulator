@@ -160,28 +160,34 @@ func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: D
 		spatial.append({"record":target,"pose":pose,"x":pose.origin.x})
 	spatial.sort_custom(func(a,b):return float(a.x)<float(b.x))
 	var pairs: Array=[]
-	var seen: Dictionary={}
 	for first in sources:
 		if not poses.has(first.id):continue
 		var a: Transform3D=poses[first.id]
-		for item in spatial:
-			if float(item.x)<a.origin.x-reach_max:continue
+		# Binary-search the sweep interval instead of rescanning distant targets.
+		var low:=0;var high:=spatial.size()
+		while low<high:
+			var mid: int=(low+high)>>1
+			if float(spatial[mid].x)<a.origin.x-reach_max:low=mid+1
+			else:high=mid
+		for index in range(low,spatial.size()):
+			var item: Dictionary=spatial[index]
 			if float(item.x)>a.origin.x+reach_max:break
 			var second: Dictionary=item.record
-			if first.id==second.id:continue
-			var key:=pair_key(first.id,second.id)
-			if excluded.has(key) or seen.has(key):continue
+			if first.id==second.id or (second.source and str(first.id)>str(second.id)):continue
 			var b: Transform3D=item.pose
 			var reach:=maxf(float(first.range),float(second.range) if second.source else 0.0)
-			var gap:=a.origin.distance_to(b.origin)
-			if gap<1e-8 or gap>=reach:continue
-			seen[key]=true
+			var gap_squared:=a.origin.distance_squared_to(b.origin)
+			if gap_squared<1e-16 or gap_squared>=reach*reach:continue
+			var key:=pair_key(first.id,second.id)
+			if excluded.has(key):continue
+			var gap:=sqrt(gap_squared)
 			pairs.append({"a":first.id,"b":second.id,"gap":gap,"reach":reach,"key":key})
 	# Closest interactions receive finite-volume integration first, with
 	# deterministic ordering independent of catalogue insertion order.
-	pairs.sort_custom(func(a,b):return str(a.key)<str(b.key) if is_equal_approx(float(a.gap),float(b.gap)) else float(a.gap)<float(b.gap))
+	pairs.sort_custom(func(a,b):return str(a.key)<str(b.key) if float(a.gap)==float(b.gap) else float(a.gap)<float(b.gap))
 	if pairs.size()>MAX_PAIRS:pairs.resize(MAX_PAIRS);budget_limited=true
 	var work:=0
+	var near_clouds: Dictionary={};var far_clouds: Dictionary={}
 	for pair in pairs:
 		var a: Dictionary=by_id[pair.a];var b: Dictionary=by_id[pair.b]
 		var pa: Transform3D=poses[pair.a];var pb: Transform3D=poses[pair.b]
@@ -189,7 +195,10 @@ func forces(poses: Dictionary,signals: Dictionary,body_for: Dictionary,owners: D
 		var near:=float(pair.gap)<scale*4.0 and work+64<=NEAR_WORK
 		if float(pair.gap)<scale*4.0 and not near:budget_limited=true
 		if near:work+=64
-		pair.cloud_a=_cloud(a,pa,near);pair.cloud_b=_cloud(b,pb,near)
+		var clouds: Dictionary=near_clouds if near else far_clouds
+		if not clouds.has(pair.a):clouds[pair.a]=_cloud(a,pa,near)
+		if not clouds.has(pair.b):clouds[pair.b]=_cloud(b,pb,near)
+		pair.cloud_a=clouds[pair.a];pair.cloud_b=clouds[pair.b]
 		pair.softness=maxf(.00001,scale*.12)
 		pair.fade=1.0-smoothstep(float(pair.reach)*.8,float(pair.reach),float(pair.gap))
 		var ma: Vector3=moments.get(pair.a,Vector3.ZERO)

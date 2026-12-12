@@ -50,7 +50,8 @@ static func inverse_world(body: Dictionary) -> Basis:
 	if body.fixed:return Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO)
 	if not body.get("spatial",false):return Basis(Vector3.ZERO,Vector3.UP/float(body.yaw_inertia),Vector3.ZERO)
 	var orientation: Basis=body.rotation3d
-	return orientation*body.inverse3d*orientation.transposed()
+	var inverse_local: Basis=body.inverse3d
+	return orientation*inverse_local*orientation.transposed()
 
 static func velocity_at(body: Dictionary,point: Vector3) -> Vector3:
 	return Vector3(body.velocity)+angular(body).cross(point-(Vector3(body.center)+Vector3(body.offset)))

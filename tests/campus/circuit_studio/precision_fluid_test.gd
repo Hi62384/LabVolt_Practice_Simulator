@@ -76,6 +76,7 @@ func _sustained_engine() -> void:
 	runtime.close()
 
 func run() -> void:
+	_advanced_flow_fixture()
 	var nominal:=M.component("fluid_pipe")
 	var restricted:=nominal.duplicate(true)
 	restricted.parameters.radius*=.5;restricted.parameters.length*=2.0
@@ -312,3 +313,25 @@ func run() -> void:
 	if failures.is_empty():print("PRECISION_FLUID_PASS ",checks)
 	else:print("PRECISION_FLUID_FAIL ",checks," ",failures)
 	quit(0 if failures.is_empty() else 1)
+
+func _advanced_flow_fixture() -> void:
+	var choked:=F.gas_moles_per_second(300000,10000,300,.000001)
+	check(choked>0.0 and absf(choked-F.gas_moles_per_second(300000,100000,300,.000001))<1e-12,"Gas flow saturates below sonic critical pressure ratio")
+	check(F.gas_moles_per_second(300000,270000,300,.000001)<choked,"Subcritical flow depends on pressure ratio")
+	check(F.gas_moles_per_second(100000,100000,300,.000001)==0.0,"Equal pressure has no directed gas flow")
+	check(F.liquid_volume_per_second(1000000,.000001,1000.0)<.001,"High pressure liquid flow is orifice-limited")
+	var a:=M.component("air_reservoir",Vector3(0,.3,0))
+	var b:=M.component("air_reservoir",Vector3(.3,.3,0))
+	a.parameters.initial_pressure=300000.0;b.parameters.initial_pressure=100000.0
+	a.parameters.heat_loss=0.0;b.parameters.heat_loss=0.0
+	var design:=fixture([a,b],[link(a,b)])
+	design.simulation.advanced_flow=true
+	var fluid:=F.new()
+	fluid.configure(design)
+	var total:=float(fluid.nodes[a.id].quantity)+float(fluid.nodes[b.id].quantity)
+	var energy:=float(fluid.nodes[a.id].energy)+float(fluid.nodes[b.id].energy)
+	for i in 100:fluid.advance(.002,null)
+	check(absf(float(fluid.nodes[a.id].quantity)+float(fluid.nodes[b.id].quantity)-total)<1e-10,"Sealed compressible flow conserves moles")
+	check(absf(float(fluid.nodes[a.id].energy)+float(fluid.nodes[b.id].energy)-energy)<1e-7,"Enthalpy transport conserves closed-system energy")
+	check(float(fluid.readings[a.id].fluid_temperature)<float(a.parameters.initial_temperature),"Discharging insulated vessel cools")
+	check(float(fluid.readings[b.id].fluid_temperature)>float(b.parameters.initial_temperature),"Receiving insulated vessel warms")

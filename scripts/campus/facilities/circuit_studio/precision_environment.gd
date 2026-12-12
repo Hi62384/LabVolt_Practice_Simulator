@@ -1,5 +1,6 @@
 extends RefCounted
 const RopeRoute=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
+const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
 ## Bounded upright rigid assemblies in a planar workshop: gravity, floor
 ## contact, material friction, rolling traction, yaw and obstacle stops.
@@ -45,6 +46,10 @@ var _previous_linear_poses: Dictionary={}
 var _structural_edges: Array=[]
 var flexible_links: Array=[]
 var flexible_readings: Dictionary={}
+var cable_links: Array=[]
+var cable_readings: Dictionary={}
+var cable_routes: Dictionary={}
+var disabled_cables: Dictionary={}
 var _topology_dirty:=false
 
 func release_native() -> void:
@@ -160,6 +165,86 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 			_fast_kernel=script.new()
 			_fast_kernel.call("Configure",config,state)
 
+## Wire routing lengths and local terminals are compiled once. Inter-body
+## cables are massless, tension-only elastic constraints; no segment contacts.
+## Constants are an educational stranded-copper/insulation approximation.
+func configure_cables(definitions: Dictionary) -> void:
+	cable_links.clear();cable_readings.clear();cable_routes.clear();disabled_cables.clear()
+	if not bool(blueprint.get("simulation",{}).get("physical_cables",false)):return
+	for wire in blueprint.get("wires",[]):
+		var a: Dictionary=parts[wire.a.part];var b: Dictionary=parts[wire.b.part]
+		var pa:=Electrical.terminal_position(a,str(wire.a.pin),definitions)
+		var pb:=Electrical.terminal_position(b,str(wire.b.pin),definitions)
+		if not pa.is_finite() or not pb.is_finite():continue
+		var previous:=pa
+		var length:=0.0
+		for bend in wire.points:
+			var point:=P.vector(bend)
+			length+=previous.distance_to(point)
+			previous=point
+		length+=previous.distance_to(pb)
+		var rest:=maxf(length,.001)*1.02
+		var area:=PI*pow(maxf(.0001,float(wire.thickness))*.3,2)
+		cable_links.append({"id":wire.id,"a":a.id,"b":b.id,"local_a":P.pose(a).affine_inverse()*pa,"local_b":P.pose(b).affine_inverse()*pb,"rest":rest,"initial_a":pa,"initial_b":pb,"stiffness":2.0e9*area/rest,"breaking":maxf(.001,1.5e8*area),"broken":false})
+
+func _cable_inverse(id: String,point: Vector3,axis: Vector3,poses: Dictionary) -> float:
+	var inverse:=Rigid.effective_mass(bodies[body_for[id]],point,axis)
+	var owner:=str(mechanism.rotor_owner(id))
+	if not owner.is_empty():
+		var pivot:=world_pose(owner,poses[owner])
+		var lever:=pivot.basis.y.dot((point-pivot.origin).cross(axis))
+		inverse+=lever*lever*mechanism.inverse_inertia(owner)
+	return inverse
+
+func _apply_cables(poses: Dictionary,dt: float) -> void:
+	cable_readings.clear()
+	for cable in cable_links:
+		var id: String=cable.id
+		if bool(disabled_cables.get(id,false)):cable.broken=true
+		if body_for[cable.a]==body_for[cable.b]:continue
+		var a:=world_pose(cable.a,poses[cable.a])*Vector3(cable.local_a)
+		var b:=world_pose(cable.b,poses[cable.b])*Vector3(cable.local_b)
+		var span:=b-a
+		var length:=span.length()
+		var extension:=maxf(0.0,length-float(cable.rest))
+		var strain:=extension/float(cable.rest)
+		var force:=0.0
+		if not cable.broken and length>1e-8 and extension>0.0:
+			var direction:=span/length
+			var inverse:=_cable_inverse(cable.a,a,direction,poses)+_cable_inverse(cable.b,b,direction,poses)
+			var k:=float(cable.stiffness)
+			var damping:=2.0*sqrt(k/maxf(inverse,1e-9))*.35
+			var rate:=(_link_velocity(cable.b,b,poses)-_link_velocity(cable.a,a,poses)).dot(direction)
+			force=maxf(0.0,(k*extension+damping*rate)/(1.0+inverse*(dt*damping+dt*dt*k)))
+			if strain>.12 or force>float(cable.breaking):
+				cable.broken=true;force=0.0
+			else:
+				_apply_link_force(cable.a,a,direction*force,poses,dt)
+				_apply_link_force(cable.b,b,-direction*force,poses,dt)
+		cable_readings[id]={"tension":force,"strain":strain,"length":length,"rest_length":cable.rest,"mechanically_broken":bool(cable.broken)}
+		if cable.broken and not bool(disabled_cables.get(id,false)):
+			warnings.append("Electrical cable pulled apart: "+id.right(4))
+
+## Cheap render-only slack arc; physical reaction comes from the constraint,
+## not from visual mesh nodes. Preserve original bends until endpoints move.
+func update_cable_routes(poses: Dictionary) -> void:
+	cable_routes.clear()
+	for cable in cable_links:
+		if body_for[cable.a]==body_for[cable.b]:continue
+		var a:=world_pose(cable.a,poses[cable.a])*Vector3(cable.local_a)
+		var b:=world_pose(cable.b,poses[cable.b])*Vector3(cable.local_b)
+		if a.distance_squared_to(cable.initial_a)+b.distance_squared_to(cable.initial_b)<1e-10:continue
+		var length:=a.distance_to(b)
+		var slack:=maxf(0.0,float(cable.rest)-length)
+		var sag:=minf(length*.5,sqrt(slack*maxf(length,.001)*.5))
+		var bends: Array=[]
+		for index in range(1,6):
+			var t:=float(index)/6.0
+			var point:=a.lerp(b,t)+Vector3.DOWN*sag*sin(PI*t)
+			point.y=maxf(floor_height,point.y)
+			bends.append(P.encode(point))
+		cable_routes[cable.id]=bends
+
 func configure_environment(height: float,clearance: Callable=Callable()) -> void:
 	var previous:=floor_height
 	floor_height=height
@@ -250,6 +335,7 @@ func advance(delta: float) -> void:
 		var dt:=minf(remaining,MAX_CONTACT_STEP)
 		_apply_magnetic_forces(poses,dt)
 		_apply_flexible_forces(poses,dt)
+		if not cable_links.is_empty():_apply_cables(poses,dt)
 		if _topology_dirty:
 			structure.rebuild(blueprint,bodies,parts,_structural_edges)
 			_topology_dirty=false

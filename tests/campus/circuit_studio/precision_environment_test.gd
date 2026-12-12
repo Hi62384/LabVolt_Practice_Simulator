@@ -39,6 +39,7 @@ func _init() -> void:call_deferred("run")
 
 func run() -> void:
 	_spatial_body_fixture()
+	_cable_fixture()
 	var runtime:=R.new()
 	var pendulum:=P.empty("Gravity hinge regression")
 	var gravity_hinge:=M.component("hinge",Vector3(0,.3,0));gravity_hinge.rotation=[0,0,-90]
@@ -284,4 +285,33 @@ func _spatial_body_fixture() -> void:
 	var state: Dictionary=runtime.snapshot()
 	check(state.ok and Contact.support_point(state.parts[0],P.pose(state.parts[0]),Vector3.DOWN).y>=-Contact.CONTACT_EPS*2.0,"Spatial floor contact remains above support")
 	check(Vector3(runtime._bodies[0].omega3d).is_finite(),"Spatial angular state remains finite")
+	runtime.close()
+
+func _cable_fixture() -> void:
+	var runtime:=R.new()
+	var source:=E.make_part("battery",Vector3(0,.4,0))
+	var load:=E.make_part("resistor",Vector3(.25,.4,0))
+	var design:=P.empty("Physical cable")
+	design.parts=[source,load]
+	var wire:=E.new_wire({"part":source.id,"pin":"p0"},{"part":load.id,"pin":"p0"},[],"49cdb8",.001)
+	design.wires=[wire]
+	design.simulation={"fixed":true,"gravity":0.0,"physical_cables":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Physical cable configures: "+issue)
+	if not issue.is_empty():return
+	runtime.advance(.008)
+	check(float(runtime.snapshot().wire_measurements[wire.id].tension)==0.0,"Cable slack does not push endpoints")
+	var body: Dictionary=runtime._bodies[runtime._body_for[load.id]]
+	body.offset.x+=.015
+	runtime._environment._sync_simple_body(body)
+	runtime.advance(.008)
+	check(float(runtime.snapshot().wire_measurements[wire.id].tension)>0.0 or body.velocity.x<0.0,"Stretched cable applies a restoring pull")
+	body.offset.x+=.5
+	runtime._environment._sync_simple_body(body)
+	runtime.advance(.008)
+	runtime.advance(.008)
+	check(bool(runtime.snapshot().wire_measurements[wire.id].failed),"Overstretched cable becomes an electrical open circuit")
+	runtime.reset()
+	check(not bool(runtime.snapshot().wire_measurements[wire.id].failed),"Reset restores an intact cable")
 	runtime.close()

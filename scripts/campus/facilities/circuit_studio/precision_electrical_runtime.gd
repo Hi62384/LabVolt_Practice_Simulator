@@ -321,6 +321,17 @@ func _configure_wires() -> void:
 		wire_damage[wire.id].resistance=rating.resistance
 		wire_damage[wire.id].current_valid=false
 
+## A mechanical disconnect is latched like thermal failure and is consumed
+## by the next actual station solve. Reset reconstructs the original circuit.
+func break_wire(id: String) -> void:
+	if not wire_damage.has(id) or bool(wire_damage[id].failed):return
+	wire_damage[id].failed=true
+	wire_damage[id].health=0.0
+	wire_damage[id].current=0.0
+	wire_damage[id].current_valid=true
+	wire_damage[id].warning="Failed open · Cable tension"
+	station.failed_wire_pairs[_wire_pairs[id]]=true
+
 func _update_wire_damage(dt: float) -> void:
 	if wire_damage.is_empty() or not station.result.get("ok",false):return
 	var links: Array=station.solved_wires

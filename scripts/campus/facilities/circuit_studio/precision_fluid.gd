@@ -21,6 +21,8 @@ var cylinder_forces: Dictionary={}
 var cylinder_stiffness: Dictionary={}
 var turbine_torques: Dictionary={}
 var timing: Array=[]
+var advanced_flow:=false
+var _reverse_links:=false
 
 static func defaults(kind: String) -> Dictionary:
 	var p: Dictionary={"radius":.025,"length":.06,"medium":0,"initial_pressure":AMBIENT,"initial_temperature":293.15,"conductance":.0000001,"fuel_fraction":0.0,"pressure_rating":10000000.0,"seal_leak":0.0,"heat_loss":.05,"seal_temperature":650.0}
@@ -101,6 +103,8 @@ static func _density(medium: int) -> float:
 
 func configure(design: Dictionary,mechanical: RefCounted=null) -> void:
 	nodes.clear();links.clear();readings.clear();cylinder_forces.clear();cylinder_stiffness.clear();timing.clear();turbine_torques.clear()
+	advanced_flow=bool(design.get("simulation",{}).get("advanced_flow",false))
+	_reverse_links=false
 	var sources: Dictionary={}
 	for part in design.get("parts",[]):
 		if part.type=="crankshaft":sources[part.id]={"offset":deg_to_rad(float(part.parameters.initial_angle)),"phase":deg_to_rad(float(part.parameters.get("crank_phase",0.0)))}
@@ -158,6 +162,8 @@ func _transfer(a: Dictionary,b: Dictionary,quantity: float) -> void:
 		var fraction:=quantity/maxf(float(a.quantity),1e-30)
 		for key in ["fuel","oxygen","energy"]:
 			var delta:=float(a[key])*fraction
+			# Flow work crosses a gas control-volume boundary as enthalpy.
+			if advanced_flow and key=="energy":delta=minf(float(a.energy),delta*(1.0+R/CV))
 			a[key]-=delta;b[key]+=delta
 	a.quantity-=quantity;b.quantity+=quantity
 	_reset_vent(a);_reset_vent(b)
@@ -174,6 +180,22 @@ static func passage_conductance(part: Dictionary) -> float:
 
 func _conductance(a: Dictionary,b: Dictionary) -> float:
 	return minf(passage_conductance(a.part),passage_conductance(b.part))*minf(float(a.effective_opening),float(b.effective_opening))
+
+## Ideal-gas isentropic nozzle flow, with a sonic throat limit.
+## In advanced mode conductance is the effective orifice area in m².
+static func gas_moles_per_second(upstream: float,downstream: float,temperature: float,area: float,molar_mass: float=.029) -> float:
+	if upstream<=downstream or upstream<=0.0 or area<=0.0:return 0.0
+	var gamma:=1.0+R/CV
+	var critical:=pow(2.0/(gamma+1.0),gamma/(gamma-1.0))
+	var ratio:=clampf(downstream/upstream,critical,1.0)
+	var term:=maxf(0.0,pow(ratio,2.0/gamma)-pow(ratio,(gamma+1.0)/gamma))
+	return area*upstream*sqrt(2.0*gamma*molar_mass*term/(R*maxf(80.0,temperature)*(gamma-1.0)))/molar_mass
+
+static func liquid_volume_per_second(pressure_drop: float,area: float,density: float) -> float:
+	if pressure_drop<=0.0 or area<=0.0:return 0.0
+	# A laminar resistance at small pressure differences with an inertial
+	# orifice limit at large pressure differences; no full CFD mesh.
+	return minf(pressure_drop*.001*area,area*sqrt(2.0*pressure_drop/maxf(1.0,density)))
 
 func _move(link: Dictionary,dt: float,mechanical: RefCounted) -> void:
 	var a: Dictionary=nodes[link.a];var b: Dictionary=nodes[link.b]
@@ -198,10 +220,22 @@ func _move(link: Dictionary,dt: float,mechanical: RefCounted) -> void:
 	var source: Dictionary=a if dp>0.0 else b
 	var target: Dictionary=b if dp>0.0 else a
 	var q_per_volume:=float(source.quantity)/float(source.volume) if source.medium==0 else 1.0
-	var amount:=minf(absf(dp)*.001*conductance*dt*q_per_volume,float(source.quantity)*.20)
+	var amount:=absf(dp)*.001*conductance*dt*q_per_volume
+	if advanced_flow:
+		if source.medium==0:
+			var molar_mass:=lerpf(.029,FUEL_MOLAR_MASS,clampf(float(source.fuel)/maxf(float(source.quantity),1e-30),0.0,1.0))
+			amount=gas_moles_per_second(_pressure(target)+absf(dp),_pressure(target),_temperature(source),conductance,molar_mass)*dt
+		else:amount=liquid_volume_per_second(absf(dp),conductance,_density(int(source.medium)))*dt
+	amount=minf(amount,float(source.quantity)*.20)
 	# Bound a step by the pressure equalization amount. Avoid sign-flipping
 	# flow and extreme explicit liquid-compressibility oscillation.
-	amount=minf(amount,absf(dp)*.45/maxf(1e-12,_slope(source)+_slope(target)))
+	var slope:=_slope(source)+_slope(target)
+	if advanced_flow and source.medium==0:
+		# Both volumes see the source enthalpy rather than their local temperature.
+		var source_temperature:=maxf(80.0,_temperature(source))
+		var enthalpy_slope:=R*(1.0+R/CV)*source_temperature
+		slope=enthalpy_slope/float(source.volume)+(0.0 if target.part.type=="fluid_vent" else enthalpy_slope/float(target.volume))
+	amount=minf(amount,absf(dp)*.45/maxf(1e-12,slope))
 	if amount<=0.0:return
 	_transfer(source,target,amount)
 	var q:=amount/maxf(q_per_volume,1e-30)/dt
@@ -307,7 +341,11 @@ func advance(dt: float,mechanical: RefCounted) -> void:
 		_reset_vent(n)
 		_burn(n,dt)
 		_thermal_and_leak(n,dt)
-	for link in links:_move(link,dt,mechanical)
+	if advanced_flow and _reverse_links:
+		for index in range(links.size()-1,-1,-1):_move(links[index],dt,mechanical)
+	else:
+		for link in links:_move(link,dt,mechanical)
+	_reverse_links=not _reverse_links
 	_refresh()
 
 func _refresh() -> void:

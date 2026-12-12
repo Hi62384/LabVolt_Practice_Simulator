@@ -1492,12 +1492,13 @@ func _attachment_text(part: Dictionary,unanchored: Array) -> String:
 
 func _status() -> void:
 	if not is_instance_valid(status):return
-	var unanchored:=P.unanchored(blueprint).size()
 	if workspace=="simulate":
 		status.text="%s · %.3f s · %.2f× · %d components"%["Running" if running else "Paused",float(last_snapshot.get("time",0.0)),simulation_speed,blueprint.parts.size()]
 		var warnings: Array=last_snapshot.get("warnings",[])
 		if not warnings.is_empty():status.text+=" · "+str(warnings[0])
 		return
+	var disconnected:=P.unanchored(blueprint)
+	var unanchored:=disconnected.size()
 	status.text="%s · %d selected · %d components · %d disconnected · %s"%[view.tool.capitalize(),selection.size(),blueprint.parts.size(),unanchored,"%.3f mm snap"%(view.snap_step*1000.0) if view.snap_enabled else "Free placement"]
 	if unanchored>0:status.text+=" · Connect before fabrication"
 	if selection.size()==1:
@@ -1505,7 +1506,7 @@ func _status() -> void:
 		if not part.is_empty():
 			if is_instance_valid(mass_label):mass_label.text="Mass: "+_quantity(Mechanics.mass(part)*1000.0,"g")
 			if is_instance_valid(material_summary):_update_material_summary(part)
-			if is_instance_valid(attachment_label):attachment_label.text=_attachment_text(part,P.unanchored(blueprint))
+			if is_instance_valid(attachment_label):attachment_label.text=_attachment_text(part,disconnected)
 	var warning:=P.geometry_error(blueprint.parts,[],_definitions())
 	if not warning.is_empty():status.text+=" · "+warning+" · Resolve before saving/simulating"
 	if not invalid_fields.is_empty():status.text+=" · Correct the invalid inspector entry"
@@ -1701,6 +1702,21 @@ func _simulation_environment() -> void:
 		candidate.simulation=candidate.get("simulation",{}).duplicate()
 		candidate.simulation.spatial=on
 		_apply(candidate,"simulation.spatial",false))
+	_physics_toggle("Physical electrical cables","physical_cables","Enable cable tension, stretching and mechanical open-circuit failure between separate bodies.")
+	_physics_toggle("Compressible / orifice flow","advanced_flow","Use compressible gas flow with choking, enthalpy transport and pressure-dependent liquid restrictions.")
+
+func _physics_toggle(label: String,key: String,description: String) -> void:
+	var toggle:=CheckBox.new()
+	toggle.text=label
+	toggle.tooltip_text=description
+	toggle.button_pressed=bool(blueprint.get("simulation",{}).get(key,false))
+	inspector.add_child(toggle)
+	toggle.toggled.connect(func(on):
+		var candidate:=blueprint.duplicate(true)
+		candidate.simulation=candidate.get("simulation",{}).duplicate()
+		candidate.simulation[key]=on
+		_apply(candidate,"simulation."+key,false))
+
 
 func _functional_inspector(part: Dictionary) -> void:
 	if part.get("type")=="structural_block":return

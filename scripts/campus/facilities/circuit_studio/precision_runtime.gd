@@ -94,6 +94,9 @@ func reset() -> void:
 func _compile_bodies() -> void:
 	_environment=ContactEnvironment.new()
 	_environment.configure(blueprint,mechanical)
+	var definitions:=library.duplicate(true)
+	definitions.merge(blueprint.get("definitions",{}),true)
+	_environment.configure_cables(definitions)
 	_environment.configure_environment(environment_floor,_environment_clear)
 	_bodies=_environment.bodies
 	_body_for=_environment.body_for
@@ -174,7 +177,13 @@ func advance(delta: float,work_budget_usec: int=0) -> void:
 
 func _gravity(delta: float) -> void:
 	_environment.magnetic_signals=_latest_signals
+	if _has_circuit and not _environment.cable_links.is_empty():
+		for id in electrical.wire_damage:
+			if bool(electrical.wire_damage[id].failed):_environment.disabled_cables[id]=true
 	_environment.advance(delta)
+	if _has_circuit:
+		for id in _environment.cable_readings:
+			if bool(_environment.cable_readings[id].mechanically_broken):electrical.break_wire(id)
 
 func set_input(id: String,values: Dictionary) -> bool:
 	if _closed or values.size()>8 or var_to_bytes(values).size()>2048:return false
@@ -295,12 +304,16 @@ func snapshot() -> Dictionary:
 	for id in _environment.magnetics.readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.magnetics.readings[id],true)
+	_environment.update_cable_routes(poses)
+	for id in _environment.cable_readings:
+		if electrical_state.get("wire_measurements",{}).has(id):electrical_state.wire_measurements[id].merge(_environment.cable_readings[id],true)
 	var wire_points: Dictionary={}
 	var wires: Array=blueprint.get("wires",[]).duplicate(true)
 	for wire in wires:
 		if _body_for.get(wire.a.part,-1)==_body_for.get(wire.b.part,-2):
 			var transform: Transform3D=_environment.body_transform(_bodies[_body_for[wire.a.part]])
 			wire.points=wire.points.map(func(point):return P.encode(transform*P.vector(point)))
+		if _environment.cable_routes.has(wire.id):wire.points=_environment.cable_routes[wire.id].duplicate(true)
 		wire_points[wire.id]=wire.points.duplicate(true)
 	var warnings: Array=mechanical_state.diagnostics.duplicate()
 	warnings.append_array(_environment.warnings)
