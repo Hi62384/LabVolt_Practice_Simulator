@@ -232,6 +232,7 @@ static func expand(source: Dictionary) -> Dictionary:
 	var expanded: Array=[]
 	var segments: Array=[]
 	var authored_focuses: Array=[]
+	var displaced_cues: Array=[]
 	var catalog:=_catalog(source)
 	var director: bool=source.get("director") is Dictionary and not source.director.is_empty()
 	for unit in _spoken_units(source):
@@ -249,11 +250,33 @@ static func expand(source: Dictionary) -> Dictionary:
 		var last_action:=0
 		for action in original.get("actions",[]):
 			if not action is Dictionary:scheduled[0].append(action);continue
-			var slot:=_action_slot(action,parts,catalog,last_action)
+			var optional: bool=director and action.get("op") in ["show","highlight","label"]
+			var slot:=_action_slot(action,parts,catalog,0 if optional else last_action)
 			if director:
+				var preferred:=slot
 				while slot<parts.size() and scheduled[slot].any(func(other):return other is Dictionary and _panel_conflict(action,other,catalog)):slot+=1
+				if slot>=parts.size() and optional:
+					# Attention cues need not dictate the chronology of physical
+					# operations. Try a compatible earlier spoken clause.
+					for j in range(0,preferred):
+						if not scheduled[j].any(func(other):return other is Dictionary and _panel_conflict(action,other,catalog)):
+							slot=j;break
+				if slot>=parts.size() and not optional:
+					# A redundant show/highlight may yield to a real state
+					# change. Never drop or reorder a conflicting physical one.
+					for j in range(last_action,parts.size()):
+						var blockers: Array=scheduled[j].filter(func(other):return other is Dictionary and _panel_conflict(action,other,catalog))
+						if blockers.all(func(other):return other.get("op") in ["show","highlight","label"]):
+							for blocker in blockers:
+								scheduled[j].erase(blocker)
+								displaced_cues.append({"source_index":index,"action":blocker,"reason":"physical_operation_priority"})
+							slot=j;break
+				if slot>=parts.size() and optional:
+					displaced_cues.append({"source_index":index,"action":action,"reason":"redundant_attention_cue"})
+					continue
 				if slot>=parts.size():return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: Use successive clauses for operations on separate detailed panels."%index}
-			scheduled[slot].append(action.duplicate(true));last_action=slot
+			scheduled[slot].append(action.duplicate(true))
+			if not optional:last_action=slot
 		var labels:=_stage_annotations(original.get("annotations",[]),parts,catalog)
 		for ordinal in parts.size():
 			var part: Dictionary=parts[ordinal]
@@ -264,7 +287,7 @@ static func expand(source: Dictionary) -> Dictionary:
 				selected=_select_focus(focus,part,catalog,director,scheduled[ordinal],ordinal,parts.size())
 				if not selected.ok:return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: "%index+str(selected.reason)}
 				beat.focus=selected.focus
-			if parts.size()>1:
+			if parts.size()>1 or (director and scheduled[ordinal]!=original.get("actions",[])):
 				beat.actions=scheduled[ordinal]
 				beat.annotations=labels[ordinal]
 				if ordinal>0:beat.erase("show");beat.erase("hide")
@@ -272,7 +295,7 @@ static func expand(source: Dictionary) -> Dictionary:
 			segments.append({"source_index":index,"source_indices":unit.indices.duplicate(),"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason})
 	if expanded.size()>MAX_COMPILED_BEATS:return {"ok":false,"field":"beats","error":"beats: Narration exceeds forty bounded visual clauses; split the lesson into shorter scenes."}
 	output.beats=expanded
-	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
+	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"displaced_cues":displaced_cues,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
 
 static func remap_failure(failure: Dictionary,receipt: Dictionary) -> Dictionary:
 	if failure.get("ok",false):return failure

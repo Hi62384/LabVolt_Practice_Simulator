@@ -111,8 +111,35 @@ func test_narrated_lifecycle() -> void:
 	check(float(player.object_pose(player.objects.d1_mobile).alpha)<.01,"Irrelevant electron label fades away")
 	check(float(player.object_pose(player.objects.d1_flow).alpha)>.9,"Label retirement never stops physical motion")
 
+func test_rms_progression() -> void:
+	var source: Dictionary={"title":"RMS heating","director":{"panels":[{"id":"circuit","tool":"ac_circuit","options":{"peak_voltage":12,"resistance":3,"period":4}}]},"beats":[
+		{"say":"AC current flows in both directions. Watch conventional current.","focus":["circuit"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"circuit"},{"op":"show_waveform","target":"circuit"}]},
+		{"say":"The resistor heats regardless of polarity.","focus":["circuit/load"],"intent":"process","actions":[{"op":"transfer_energy","target":"circuit"}]},
+		{"say":"For RMS we square the current.","focus":["circuit"],"intent":"inspect"},
+		{"say":"Calculate their average over a complete cycle.","focus":["circuit"],"intent":"inspect"},
+		{"say":"Then take the square root.","focus":["circuit"],"intent":"result"},
+		{"say":"Compare AC with equivalent steady DC for the same average heating.","focus":["circuit"],"intent":"comparison","actions":[{"op":"set_mode","target":"circuit","mode":"ac"},{"op":"set_mode","target":"circuit","mode":"dc"}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"RMS choreography compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"RMS runtime loads")
+	player.seek(10.)
+	check(float(player.object_pose(player.objects.d1_sq_plot).alpha)>.9,"Squaring introduces a real squared-current graph")
+	check(float(player.object_pose(player.objects.d1_graph).alpha)<.1,"Only the relevant graph remains visible")
+	check(float(player.object_pose(player.objects.d1_direction_label).alpha)<.01,"Direction caption retires")
+	check(float(player.object_pose(player.objects.d1_note).alpha)<.01,"Redundant boilerplate is suppressed")
+	player.seek(14.)
+	check(float(player.object_pose(player.objects.d1_m_eq).alpha)>.9,"Mean calculation is a distinct stage")
+	player.seek(18.)
+	check(float(player.object_pose(player.objects.d1_r_answer).alpha)>.9,"Square root is a distinct stage")
+	player.seek(23.5)
+	check(absf(player.property(player.objects.d1_current,"value")-4./sqrt(2.))<.001,"Equivalent DC uses RMS, not peak current")
+	check(float(player.object_pose(player.objects.d1_e_fill0).alpha)>.9,"Heating comparison has its own visible evidence")
+
 func run() -> void:
 	test_narrated_lifecycle()
+	test_rms_progression()
 	test_same_instant_operations()
 	test_combined_measurement_actions()
 	test_long_seek_tracks()

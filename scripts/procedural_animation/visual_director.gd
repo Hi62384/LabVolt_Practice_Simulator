@@ -130,7 +130,9 @@ static func _build(root: String,panel: Dictionary,beats: Array,first: int,durati
 		"cantilever":return Assets.cantilever(root,opt)
 		"wave":return Assets.wave(root,opt,float(first)*BEAT_SECONDS)
 		"oscillator":return Assets.oscillator(root,opt,float(first)*BEAT_SECONDS)
-		"ac_circuit":return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS)
+		"ac_circuit":
+			var teach_rms: bool=beats.any(func(beat):return beat.get("focus",[]).any(func(id):return str(id).get_slice("/",0)==panel.id) and RegEx.create_from_string("\\b(rms|root mean square)\\b").search(str(beat.get("say","")).to_lower())!=null)
+			return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS,teach_rms)
 	return _fail("director.tool","Unknown tool.")
 
 static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
@@ -337,7 +339,14 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					if at==0.:expression=str(next)
 					elif not is_equal_approx(previous,next):expression+="+("+str(next-previous)+")*clampf((t-"+str(at)+")/0.002,0.0,1.0)"
 					scene.derived[parameter].expression=expression
-					motion_state[name+"_mode"]=next
+										motion_state[name+"_mode"]=next
+					if next==0. and not str(recipe.get("dc_level_name","")).is_empty():
+						var spoken: String=str(beat.get("say","")).to_lower()
+						if "steady" in spoken or "equivalent" in spoken or "heating" in spoken or "rms" in spoken or motion_state.has(name+"_rms_dc"):
+							var dc_name: String=recipe.dc_level_name
+							if not motion_state.has(name+"_rms_dc"):
+								scene.derived[dc_name].expression="1+(1/sqrt(2)-1)*clampf((t-"+str(at)+")/0.002,0,1)"
+								motion_state[name+"_rms_dc"]=true
 				"operate":
 					var tool: String=panels[name].tool
 					if tool=="transmission":
@@ -510,6 +519,8 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		if derived.has(name):return _fail("model."+name,"Competing model definition.")
 		derived[name]={"expression":formula,"min":parameter[1],"max":parameter[2]}
 		scene.parameters.erase(name)
+	var rms_receipts:=_rms_choreography(beats,recipes,active,index)
+	cue_receipts.append_array(rms_receipts)
 	var lifecycle:=_label_lifecycle(beats,recipes,panels,active,index,cue_receipts)
 	_compact_tracks(scene.objects)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("director","Expanded illustration exceeds the native scene budget. Use fewer panels or less repeated detail.")
@@ -708,6 +719,41 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 			receipts.append({"beat":i+1,"panel":name,"cue_names":selected.map(func(cue):return cue.cue),"object_ids":cue_ids,"label_ids":labels,"physical_motion_credit":false})
 	return receipts
 
+## The RMS view advances on mathematical words, not arbitrary cuts.
+## Every stage uses the same analytic sinusoidal reference.
+static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,index: Dictionary) -> Array:
+	var result: Array=[]
+	for name in recipes:
+		var recipe: Dictionary=recipes[name]
+		var rms: Dictionary=recipe.get("rms",{})
+		if rms.is_empty():continue
+		var stage:=-1
+		var root: String=recipe.root
+		for i in beats.size():
+			if name not in active[i]:continue
+			var spoken: String=str(beats[i].get("say","")).to_lower()
+			var events: Array=[]
+			for spec in [[0,"\\b(?:squar(?:e|ed|ing))(?! root)\\b"],[1,"\\b(?:calculate their average|average over|mean of|complete cycle)\\b"],[2,"\\b(?:take the square root|square root)\\b"],[3,"\\b(?:same average heating|equal average heating|same heating|equivalent dc|steady dc)\\b"]]:
+				var found:=RegEx.create_from_string(str(spec[1])).search(spoken)
+				if found!=null:events.append({"stage":spec[0],"fraction":float(found.get_start())/maxi(1,spoken.length())})
+			events.sort_custom(func(left,right):return float(left.fraction)<float(right.fraction))
+			var last_time:=float(i)*BEAT_SECONDS-.5
+			for event in events:
+				var next: int=int(event.stage)
+				if next<=stage or (next==1 and stage<0):continue
+				var at:=float(i)*BEAT_SECONDS+clampf(float(event.fraction)*3.,.2,2.8)
+				at=maxf(at,last_time+.7)
+				if at>=float(i+1)*BEAT_SECONDS-.15:continue
+				var circuit: Dictionary=index[recipe.roles.circuit]
+				if absf(_channel_at(circuit,"x",at))>.01:
+					_animate(circuit,"x",at,at+.35,0.);at+=.35
+				_show(index,recipe.roles.waveform,at,false)
+				for j in rms.groups.size():_show(index,rms.groups[j],at,j==next)
+				stage=next;last_time=at
+				var ids: Array=[rms.square_graph] if next==0 else [root+"_m_eq"] if next==1 else [root+"_r_answer"] if next==2 else [root+"_e_fill0",root+"_e_fill1"]
+				result.append({"beat":i+1,"panel":name,"cue_names":["rms_stage_"+str(stage)],"object_ids":ids,"label_ids":[],"at":at,"physical_motion_credit":false})
+	return result
+
 ## Physical state changes get distinct times. Flow and attention can
 ## persist alongside them without allocating a second demonstration.
 static func _action_schedule(actions: Array,begin: float) -> Array:
@@ -743,7 +789,10 @@ static func _label_lifecycle(beats: Array,recipes: Dictionary,panels: Dictionary
 		"flux_meter":["plane_label","relation"]
 	}
 	var by_beat: Dictionary={}
-	for row in cues:by_beat[str(row.beat)+":"+str(row.panel)]=row
+	for row in cues:
+		var key:=str(row.beat)+":"+str(row.panel)
+		if not by_beat.has(key):by_beat[key]={"object_ids":[],"cue_names":[]}
+		by_beat[key].object_ids.append_array(row.get("object_ids",[]));by_beat[key].cue_names.append_array(row.get("cue_names",[]))
 	for name in recipes:
 		var recipe: Dictionary=recipes[name]
 		var root: String=recipe.root
@@ -766,6 +815,10 @@ static func _label_lifecycle(beats: Array,recipes: Dictionary,panels: Dictionary
 				if i<beats.size() and name in active[i]:
 					var row: Dictionary=by_beat.get(str(i+1)+":"+str(name),{})
 					wants=id in row.get("object_ids",[])
+					var names: Array=row.get("cue_names",[])
+					if id==root+"_key":wants=names.any(func(cue):return cue in ["ion","positive","lattice"])
+					elif id==root+"_nucleus_lead":wants=names.any(func(cue):return cue in ["nucleus","positive","proton"])
+					elif id==root+"_electron_lead":wants=names.any(func(cue):return cue in ["electron","negative"])
 					if id==root+"_direction_label":
 						var words: String=str(beats[i].get("say","")).to_lower()
 						wants="conventional current" in words or ("direction" in words and "current" in words)

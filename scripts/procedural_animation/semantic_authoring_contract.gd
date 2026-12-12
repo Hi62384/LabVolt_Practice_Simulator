@@ -96,11 +96,18 @@ static func normalize_director_actions(source: Dictionary,changes: Array) -> voi
 			var tool: String=str(panel.get("tool",""))
 			if action.has("target"):action.target=target
 			if op=="operate" and tool in FLOW_TOOLS and action.keys().all(func(key):return key in ["op","target","sustain"]):
-				op="demonstrate_flow";action.erase("sustain")
+				op="connect" if tool in ["series_circuit","ac_circuit"] and RegEx.create_from_string("\\bconnect(?:ing|ed)?\\b").search(str(beat.get("say","")).to_lower())!=null else "demonstrate_flow";action.erase("sustain")
 			elif op=="label" and action.keys().all(func(key):return key in ["op","target"]):
 				op="highlight"
 			elif op in ["start_flow","flow"] and tool in FLOW_TOOLS and action.keys().all(func(key):return key in ["op","target","sustain"]):
 				op="demonstrate_flow";action.erase("sustain")
+			# A generic label/show cue does not manufacture a new panel.
+			# In particular, introductory charge-unit narration belongs to
+			# the existing conductor's unit illustration, not an atomic key.
+			if tool=="particle_structure" and op in ["highlight","show"] and "coulomb" in str(beat.get("say","")).to_lower():
+				for panel_id in panels:
+					if panels[panel_id].tool=="material_section":
+						action.target=str(panel_id)+"/charge_unit";break
 			action.op=op
 			if action!=before:_note(changes,"beats[%d].actions"%i,"director_operation_alias",before,action)
 			# Idempotent visibility commands must not restart a demonstration.
