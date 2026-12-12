@@ -221,7 +221,7 @@ static func _mechanical(part: Dictionary,out: Array) -> void:
 	match kind:
 		"crankshaft":
 			_ring(out,radius,float(p.bore),-length*.5,length*.1)
-			out.append(_cylinder(radius*.13,length*.4,Vector3(float(p.crank_throw),length*.30,0)))
+			out.append(_cylinder(radius*.13,length*.4,Basis(Vector3.UP,deg_to_rad(float(p.get("crank_phase",0.0))))*Vector3(float(p.crank_throw),length*.30,0)))
 		"hinge":
 			_ring(out,radius,radius*.55,-length*.5,-length*.25)
 			_ring(out,radius,radius*.55,length*.25,length*.38)
@@ -293,7 +293,7 @@ static func local_shapes(part: Dictionary) -> Array:
 	var p: Dictionary=part.get("parameters",{})
 	var key:=str(part.type)
 	if part.type=="electrical":key+="|"+str(p.get("catalog_id",""))+"|"+str(part.dimensions)
-	for field in ["height","module","teeth","face_width","pressure_angle","helix_angle","handedness","cone_angle","bore","radius","length","pitch_diameter","starts","crank_throw"]:
+	for field in ["height","module","teeth","face_width","pressure_angle","helix_angle","handedness","cone_angle","bore","radius","length","pitch_diameter","starts","crank_throw","crank_phase"]:
 		if p.has(field):key+="|"+str(p[field])
 	if _cache.has(key):return _cache[key]
 	var out: Array=[]

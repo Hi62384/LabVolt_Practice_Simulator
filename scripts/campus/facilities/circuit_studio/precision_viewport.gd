@@ -1,4 +1,7 @@
 extends Control
+const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
+var fluid_mode:=false
+var fluid_start: Dictionary={}
 const FlexibleArt=preload("res://scripts/campus/facilities/circuit_studio/precision_flexible_art.gd")
 var flexible_nodes: Dictionary={}
 ## One persistent camera, render target and scene per open editor. Geometry
@@ -191,6 +194,7 @@ func set_selection(ids: Array) -> void:
 func set_tool(value: String) -> void:
 	if not duplicate_template.is_empty():cancel_action()
 	tool=value
+	fluid_start.clear()
 	hovered_handle.clear()
 	if is_instance_valid(overlay):overlay.queue_redraw()
 	if value=="place":refresh_placement_preview()
@@ -207,6 +211,14 @@ func _part(id: String,source: Dictionary={}) -> Variant:
 	return null
 
 func _sync_nodes(parts: Array) -> void:
+	var crank_rest: Dictionary={}
+	if workspace!="simulate":
+		var lookup: Dictionary={}
+		for part in parts:lookup[part.id]=part
+		for joint in blueprint.get("joints",[]):
+			if joint.kind=="crank" and lookup.has(joint.a):
+				var p: Dictionary=lookup[joint.a].parameters
+				crank_rest[joint.b]=Mechanics.crank_kinematics(deg_to_rad(float(p.get("crank_phase",0.0))),float(p.crank_throw),float(p.rod_length)).x
 	var retained: Dictionary={}
 	var rigid: Dictionary={}
 	var geometry_parts: Array=blueprint.parts if workspace=="simulate" else parts
@@ -277,7 +289,7 @@ func _sync_nodes(parts: Array) -> void:
 		var plunger:=node.get_node_or_null("Plunger") as Node3D
 		if plunger!=null:
 			if not plunger.has_meta("initial_position"):plunger.set_meta("initial_position",plunger.position)
-			plunger.position=plunger.get_meta("initial_position")+Vector3.UP*(float(simulation_measurements.get(id,{}).get("displacement",0.0)) if workspace=="simulate" else 0.0)
+			plunger.position=plunger.get_meta("initial_position")+Vector3.UP*(float(simulation_measurements.get(id,{}).get("displacement",0.0)) if workspace=="simulate" else float(crank_rest.get(id,0.0)))
 		if workspace=="simulate":
 			if part.get("type")=="electrical":ElectricalArt.update_state(node,simulation_measurements.get(id,{}),simulation_inputs.get(id,{}).get("state",{}))
 	for id in nodes.keys():
@@ -503,6 +515,7 @@ func _draw_box(part: Dictionary,color: Color) -> void:
 func _draw_overlay() -> void:
 	if thumbnail_mode or inspection_only or not is_instance_valid(camera):return
 	_draw_wire_overlay()
+	_draw_fluid_overlay()
 	if marquee_active:
 		var box:=Rect2(marquee_origin,marquee_end-marquee_origin).abs()
 		overlay.draw_rect(box,Color(.30,.85,.78,.16))
@@ -1117,6 +1130,10 @@ func _duplicate_preview(at: Vector2) -> void:
 	overlay.queue_redraw()
 
 func cancel_action() -> bool:
+	if not fluid_start.is_empty():
+		fluid_start.clear()
+		if is_instance_valid(overlay):overlay.queue_redraw()
+		return true
 	if not duplicate_template.is_empty():
 		duplicate_template.clear();duplicate_candidate.clear();duplicate_preview_ids.clear()
 		proposal_error=""
@@ -1173,7 +1190,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
-				if event.pressed and (not duplicate_template.is_empty() or marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty()) and cancel_action():accept_event();return
+				if event.pressed and (not duplicate_template.is_empty() or marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty() or not fluid_start.is_empty()) and cancel_action():accept_event();return
 				if event.pressed:_clear_ghost();overlay.queue_redraw()
 				orbiting=event.pressed
 			MOUSE_BUTTON_MIDDLE:panning=event.pressed
@@ -1187,6 +1204,7 @@ func _gui_input(event: InputEvent) -> void:
 				if workspace=="simulate":
 					_simulation_click(event)
 					accept_event();return
+				if fluid_mode and tool=="select" and event.pressed and _fluid_click(event.position):accept_event();return
 				if tool=="wire":
 					_wire_click(event)
 					accept_event();return
@@ -1269,6 +1287,7 @@ func _gui_input(event: InputEvent) -> void:
 			_:return
 		accept_event()
 	elif event is InputEventMouseMotion:
+		if fluid_mode and not fluid_start.is_empty():overlay.queue_redraw()
 		if orbiting:
 			yaw-=event.relative.x*.009
 			pitch=clampf(pitch+event.relative.y*.009,-1.45,1.45)
@@ -1409,6 +1428,63 @@ func _sync_wires(parts: Array) -> void:
 		if not retained.has(id):
 			var holder: Node3D=wire_nodes[id]
 			scene.remove_child(holder);holder.queue_free();wire_nodes.erase(id)
+
+func set_fluid_mode(enabled: bool) -> void:
+	fluid_mode=enabled;fluid_start.clear()
+	if is_instance_valid(overlay):overlay.queue_redraw()
+
+func _fluid_ports() -> Array:
+	var result: Array=[]
+	for part in blueprint.get("parts",[]):
+		if part.type not in Mechanics.FLUID_TYPES:continue
+		for outlet in [false,true]:
+			if part.type=="fluid_vent" and outlet:continue
+			var point:=Fluid.port_position(part,outlet)
+			if camera.is_position_behind(point):continue
+			result.append({"id":part.id,"outlet":outlet,"world":point,"screen":camera.unproject_position(point)})
+	return result
+
+func _draw_fluid_overlay() -> void:
+	if not fluid_mode or tool!="select" or workspace=="simulate":return
+	var font:=get_theme_default_font()
+	for port in _fluid_ports():
+		var point: Vector2=port.screen
+		var color:=Color("f0b65a") if port.outlet else Color("62b9ef")
+		overlay.draw_circle(point,7.0,color)
+		overlay.draw_arc(point,8.0,0.0,TAU,20,Color.WHITE,1.0,true)
+		overlay.draw_string(font,point+Vector2(10,4),"OUT" if port.outlet else "IN",HORIZONTAL_ALIGNMENT_LEFT,-1,11,color)
+	if not fluid_start.is_empty():
+		var part: Variant=_part(str(fluid_start.id))
+		if part!=null:
+			var point:=Fluid.port_position(part,true)
+			if not camera.is_position_behind(point):overlay.draw_line(camera.unproject_position(point),get_local_mouse_position(),Color("f0b65a"),2.0,true)
+
+func _fluid_click(at: Vector2) -> bool:
+	var picked: Dictionary={}
+	var closest:=12.0
+	for port in _fluid_ports():
+		var distance: float=Vector2(port.screen).distance_to(at)
+		if distance<closest:
+			picked=port;closest=distance
+	if picked.is_empty():
+		if not fluid_start.is_empty():fluid_start.clear();overlay.queue_redraw();return true
+		return false
+	if picked.outlet:
+		fluid_start={"id":picked.id};feedback.emit("Choose the receiving IN port.");overlay.queue_redraw();return true
+	if fluid_start.is_empty():
+		feedback.emit("Choose an OUT port first.");return true
+	if picked.id==fluid_start.id:return true
+	var source: Dictionary=_part(str(fluid_start.id))
+	var target: Dictionary=_part(str(picked.id))
+	var kind: String="turbine_out" if source.type=="fluid_turbine" else "fuel_feed" if source.type=="fuel_injector" and int(target.parameters.medium)==0 else "fluid"
+	var candidate:=blueprint.duplicate(true)
+	if not candidate.has("joints"):candidate.joints=[]
+	candidate.joints.append({"a":source.id,"b":target.id,"kind":kind})
+	var issue:=Mechanics.joint_error(candidate)
+	if not issue.is_empty():feedback.emit(issue);return true
+	fluid_start.clear()
+	committed.emit(P.with_contacts(candidate))
+	overlay.queue_redraw();return true
 
 func _terminal_at(at: Vector2) -> Dictionary:
 	var result: Dictionary={}

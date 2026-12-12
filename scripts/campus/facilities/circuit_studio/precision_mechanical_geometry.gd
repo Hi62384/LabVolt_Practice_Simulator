@@ -289,7 +289,7 @@ static func build(part: Dictionary) -> Node3D:
 		"crankshaft":
 			var radius:=float(p.radius);var length:=float(p.length)
 			_add(root,_ring_mesh(radius,float(p.bore),length*.6),metal,Vector3(0,-length*.2,0),"Crank web")
-			_add(root,_cylinder(radius*.13,length*.4),steel,Vector3(float(p.crank_throw),length*.30,0),"Eccentric pin")
+			_add(root,_cylinder(radius*.13,length*.4),steel,Basis(Vector3.UP,deg_to_rad(float(p.get("crank_phase",0.0))))*Vector3(float(p.crank_throw),length*.30,0),"Eccentric pin")
 		"pulley":
 			var radius:=float(p.radius);var length:=float(p.length)
 			_add(root,_ring_mesh(radius*.84,float(p.bore),length),metal)

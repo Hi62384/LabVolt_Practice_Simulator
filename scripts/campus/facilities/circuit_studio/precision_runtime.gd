@@ -60,7 +60,7 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 			error=electrical.error
 			close()
 			return error
-	fluid=Fluid.new();fluid.configure(blueprint)
+	fluid=Fluid.new();fluid.configure(blueprint,mechanical)
 	_compile_bodies()
 	_disconnected=P.unanchored(blueprint)
 	time=0.0;_clock=0.0;_mechanical_clock=0.0;_integrated_signals.clear();_latest_signals.clear();_slow=false;paused=false;_closed=false

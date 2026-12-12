@@ -122,7 +122,7 @@ func _refresh() -> void:
 		if pose.size()==2:part.position=pose[0];part.rotation=pose[1]
 		var reading: Dictionary=state.get("measurements",{}).get(part.id,{})
 		if part.type=="servo":part.actuator_angle=float(reading.get("angle",0.0))-deg_to_rad(float(part.parameters.initial_angle))
-		elif part.type=="solenoid":part.actuator_displacement=float(reading.get("displacement",0.0))
+		elif part.type in ["solenoid","piston","hydraulic_cylinder","pneumatic_cylinder"]:part.actuator_displacement=float(reading.get("displacement",0.0))
 		var deformation: Dictionary=state.get("measurements",{}).get(part.id,{}).get("deformation",{})
 		if not deformation.is_empty():part.deformation=deformation
 	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{})})

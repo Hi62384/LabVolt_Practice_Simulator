@@ -74,7 +74,7 @@ static func defaults(kind: String) -> Dictionary:
 	match kind:
 		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
 		"attachment_hook":p={"radius":.007,"length":.014,"bore":.004,"link_length":0.0,"spring":250.0,"damping":2.0,"max_force":150.0}
-		"crankshaft":p.merge({"radius":.02,"length":.018,"bore":.004,"crank_throw":.009,"rod_length":.05},true)
+		"crankshaft":p.merge({"radius":.02,"length":.018,"bore":.004,"crank_throw":.009,"rod_length":.05,"crank_phase":0.0},true)
 		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95},true)
 		"sprocket":p.merge({"radius":.035,"length":.014,"bore":.006,"teeth":20,"efficiency":.97},true)
 		"hinge":p.merge({"length":0.08,"radius":0.008,"bore":0.0,"limited":false,"min_angle":-180.0,"max_angle":180.0},true)
@@ -198,6 +198,8 @@ static func schema(part: Dictionary) -> Array:
 	var p:=defaults(str(part.get("type","")))
 	var out: Array=[]
 	var definitions:={
+		"crank_phase":["Cylinder phase (four-stroke cycle)",0.0,720.0,1.0,"°"],
+		"seal_temperature":["Seal temperature rating",100.0,10000.0,10.0,"K"],
 		"crank_throw":["Crank throw (half stroke)",.0001,1.0,.001,"m"],
 		"rod_length":["Connecting rod length",.0002,5.0,.001,"m"],
 		"pressure_rating":["Seal pressure rating",101325.0,10000000.0,1000.0,"Pa"],
@@ -260,7 +262,7 @@ static func part_error(part: Dictionary) -> String:
 	var expected:=defaults(kind)
 	var p: Dictionary=part.parameters
 	# Newly introduced ratings have defaults for existing saved components.
-	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill"]
+	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature"]
 	for key in expected:
 		if not p.has(key) and key not in optional:return "Unknown or missing functional parameter"
 	for key in p:
@@ -1008,6 +1010,7 @@ func configure(design: Dictionary) -> String:
 		var script: Variant=load("res://scripts/electronics/PrecisionMechanicalKernel.cs")
 		if script!=null and script.can_instantiate():_kernel=script.new()
 	if _kernel!=null and _kernel.has_method("Configure"):_configure_kernel()
+	for id in _cranks:_step_fluid_cylinder(id,0.0)
 	return ""
 
 func _configure_kernel() -> void:
@@ -1446,7 +1449,7 @@ func _cylinder_mass(id: String) -> float:
 func _crank_coordinates(id: String) -> Vector2:
 	var crank: String=_cranks[id]
 	var p: Dictionary=parts[crank].parameters
-	return crank_kinematics(angular_position(crank)-deg_to_rad(float(p.initial_angle)),float(p.crank_throw),float(p.rod_length))
+	return crank_kinematics(angular_position(crank)-deg_to_rad(float(p.initial_angle))+deg_to_rad(float(p.get("crank_phase",0.0))),float(p.crank_throw),float(p.rod_length))
 
 func _prepare_cranks() -> void:
 	_crank_torques.clear()
@@ -1656,7 +1659,8 @@ func stop_at_displacement(id: String,value: float) -> void:
 		if _cranks.has(id):
 			var crank: String=_cranks[id]
 			var p: Dictionary=parts[crank].parameters
-			var theta:=angular_position(crank)-deg_to_rad(float(p.initial_angle))
+			var phase_offset:=deg_to_rad(float(p.get("crank_phase",0.0)))
+			var theta:=angular_position(crank)-deg_to_rad(float(p.initial_angle))+phase_offset
 			var phase:=fposmod(theta,TAU)
 			var lo:=0.0;var hi:=PI
 			for iteration in 32:
@@ -1664,7 +1668,7 @@ func stop_at_displacement(id: String,value: float) -> void:
 				if crank_kinematics(middle,float(p.crank_throw),float(p.rod_length)).x<value:lo=middle
 				else:hi=middle
 			var target:=lo if phase<=PI else TAU-lo
-			stop_at_angle(crank,theta-phase+target+deg_to_rad(float(p.initial_angle)))
+			stop_at_angle(crank,theta-phase+target+deg_to_rad(float(p.initial_angle))-phase_offset)
 		var state: Dictionary=_states[id]
 		state.displacement=clampf(value,0.0,float(parts[id].parameters.stroke))
 		state.velocity=0.0;state.locked=true

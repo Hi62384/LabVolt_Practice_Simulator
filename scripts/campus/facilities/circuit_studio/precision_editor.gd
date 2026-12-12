@@ -647,7 +647,7 @@ func _choose_catalogue(id: String) -> void:
 		if component.is_empty():component=Mechanics.component(id)
 	if component.is_empty():status.text="Component is unavailable";return
 	view.prototype=Subparts.enable(component)
-	_workspace("fluid" if workspace=="fluid" and component.type in Mechanics.FLUID_TYPES else "build")
+	_workspace("fluid" if workspace=="fluid" and component.type in Mechanics.FLUID_TYPES+["crankshaft"] else "build")
 	_tool("place")
 	_update_placement_metrics()
 	_refresh_inspector()
@@ -1619,6 +1619,7 @@ func _workspace(kind: String) -> void:
 	var was_fluid:=workspace=="fluid"
 	workspace=kind
 	view.set_workspace("build" if kind=="fluid" else kind)
+	view.set_fluid_mode(kind=="fluid")
 	view.set_tool("wire" if kind=="wire" else "select")
 	if kind in ["build","fluid"]:active_buttons[view.tool].button_pressed=true
 	workspace_buttons[kind].button_pressed=true
@@ -1629,7 +1630,7 @@ func _workspace(kind: String) -> void:
 	for control in build_only_controls:control.visible=kind in ["build","fluid"]
 	placement_bar.hide()
 	palette_panel.visible=kind!="simulate"
-	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","fluid":"Select two fluid parts and connect Fluid or Fuel feed · Pump outlet is first · Select to configure pressure and medium","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
+	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","fluid":"Click OUT then IN to connect a fluid line · Select components for pressure and timing settings","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
 	simulation_bar.visible=kind=="simulate"
 	title_field.editable=kind!="simulate"
 	save_button.disabled=kind=="simulate"

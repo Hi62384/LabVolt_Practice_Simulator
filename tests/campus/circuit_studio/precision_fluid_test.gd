@@ -175,6 +175,25 @@ func run() -> void:
 		check(runtime.set_input(pressure_source.id,{"refill":true}),"Owner refill command accepted")
 		check(absf(float(runtime.fluid.nodes[pressure_source.id].quantity)-initial_quantity)<1e-9,"Refill restores reservoir inventory without restoring damaged seal")
 		runtime.close()
+	# Two phase-offset cylinders coupled to a shared shaft.
+	var crank_a:=M.component("crankshaft",Vector3(0,.6,0))
+	var crank_b:=M.component("crankshaft",Vector3(0,.75,0))
+	crank_b.parameters.crank_phase=180.0
+	var common_shaft:=M.component("shaft",Vector3(0,.675,0))
+	common_shaft.parameters.radius=.004;common_shaft.parameters.length=.2;common_shaft=M.normalize(common_shaft)
+	var piston_a:=M.align_crank(crank_a,M.component("piston"))
+	var piston_b:=M.align_crank(crank_b,M.component("piston"))
+	var phased:=fixture([common_shaft,crank_a,crank_b,piston_a,piston_b],[link(crank_a,piston_a,"crank"),link(crank_b,piston_b,"crank")])
+	issue=runtime.configure(phased)
+	check(issue.is_empty(),"Phased twin cylinder assembly configures: "+issue)
+	if issue.is_empty():
+		check(absf(runtime.mechanical.linear_position(piston_a.id))<1e-8 and absf(runtime.mechanical.linear_position(piston_b.id)-2.0*float(crank_b.parameters.crank_throw))<1e-8,"Phased cylinders initialize at different dead centres")
+		check(runtime.set_input(common_shaft.id,{"torque":.1}),"Shared shaft starter")
+		for i in 40:runtime.advance(.002)
+		check(absf(runtime.mechanical.angular_velocity(crank_a.id)-runtime.mechanical.angular_velocity(crank_b.id))<1e-7,"Both crank disks share actual rotational speed")
+		check(runtime.mechanical.linear_position(piston_a.id)>0.0 and runtime.mechanical.linear_position(piston_b.id)<2.0*float(crank_b.parameters.crank_throw),"Phased pistons reciprocate in opposite portions of cycle")
+		runtime.close()
+	check(absf(F._window_integral(4.0*PI,TAU,3.0*PI)-F._window_integral(0.0,TAU,3.0*PI)-PI)<1e-9,"Cam interval integration retains a complete skipped valve window")
 	# Real rope body integration: taut link accelerates free payload while
 	# identical slack link has no effect. Mounts are explicit fixed joints.
 	var anchor:=P.block("steel",Vector3(0,.4,0),Vector3(.04,.04,.04))

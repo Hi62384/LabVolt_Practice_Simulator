@@ -1,4 +1,5 @@
 extends RefCounted
+const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
 ## Cached flexible drive rendering: two straight tangent spans and circular wraps.
 static func _v(a: Array) -> Vector3:
@@ -34,8 +35,10 @@ static func path(a: Dictionary,b: Dictionary,kind: String) -> Array[Vector3]:
 	if kind=="crank":
 		var basis:=Basis.from_euler(_v(a.rotation)*PI/180.0)
 		var cylinder_basis:=Basis.from_euler(_v(b.rotation)*PI/180.0)
-		var pin:=ca+basis.y*float(a.parameters.length)*.35+basis.x*float(a.parameters.crank_throw)
-		var cap:=cb+cylinder_basis.y*(float(b.parameters.length)*.5+float(b.get("actuator_displacement",0.0)))
+		var phase:=deg_to_rad(float(a.parameters.get("crank_phase",0.0)))
+		var pin:=ca+basis.y*float(a.parameters.length)*.35+basis*Basis(Vector3.UP,phase)*Vector3.RIGHT*float(a.parameters.crank_throw)
+		var initial:=Mechanics.crank_kinematics(phase,float(a.parameters.crank_throw),float(a.parameters.rod_length)).x
+		var cap:=cb+cylinder_basis.y*(float(b.parameters.length)*.5+float(b.get("actuator_displacement",initial)))
 		return [pin,cap]
 	if kind not in ["belt","chain"]:return [ca,cb]
 	var ra:=float(a.parameters.radius);var rb:=float(b.parameters.radius)

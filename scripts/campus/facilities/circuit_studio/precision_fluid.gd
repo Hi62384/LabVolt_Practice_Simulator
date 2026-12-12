@@ -23,7 +23,7 @@ var turbine_torques: Dictionary={}
 var timing: Array=[]
 
 static func defaults(kind: String) -> Dictionary:
-	var p: Dictionary={"radius":.025,"length":.06,"medium":0,"initial_pressure":AMBIENT,"initial_temperature":293.15,"conductance":.0000001,"fuel_fraction":0.0,"pressure_rating":10000000.0,"seal_leak":0.0,"heat_loss":.05}
+	var p: Dictionary={"radius":.025,"length":.06,"medium":0,"initial_pressure":AMBIENT,"initial_temperature":293.15,"conductance":.0000001,"fuel_fraction":0.0,"pressure_rating":10000000.0,"seal_leak":0.0,"heat_loss":.05,"seal_temperature":650.0}
 	match kind:
 		"fluid_turbine":p.merge({"radius":.025,"length":.04,"shaft_radius":.004,"shaft_length":.012,"efficiency":.75,"rated_rpm":1800.0,"friction":.00001,"damping":.00001,"load_torque":0.0,"inertia":0.0,"initial_angle":0.0},true)
 		"fluid_tank":p.merge({"radius":.04,"length":.10,"medium":1},true)
@@ -34,6 +34,7 @@ static func defaults(kind: String) -> Dictionary:
 		"fluid_pump":p.merge({"radius":.025,"length":.04,"opening":1.0,"pump_head":200000.0},true)
 		"fluid_vent":p.merge({"radius":.008,"length":.025,"opening":1.0},true)
 		"combustion_chamber":p.merge({"radius":.025,"length":.04},true)
+	if kind in ["piston","combustion_chamber"]:p.seal_temperature=2800.0
 	if kind in RESERVOIRS:p.initial_fill=1.0
 	if kind=="fuel_injector":p.medium=3
 	if kind in CYLINDERS:
@@ -98,26 +99,27 @@ static func _bulk(medium: int) -> float:
 static func _density(medium: int) -> float:
 	return 1000.0 if medium==1 else 860.0 if medium==2 else FUEL_DENSITY
 
-func configure(design: Dictionary) -> void:
+func configure(design: Dictionary,mechanical: RefCounted=null) -> void:
 	nodes.clear();links.clear();readings.clear();cylinder_forces.clear();cylinder_stiffness.clear();timing.clear();turbine_torques.clear()
 	var sources: Dictionary={}
 	for part in design.get("parts",[]):
-		if part.type=="crankshaft":sources[part.id]=deg_to_rad(float(part.parameters.initial_angle))
+		if part.type=="crankshaft":sources[part.id]={"offset":deg_to_rad(float(part.parameters.initial_angle)),"phase":deg_to_rad(float(part.parameters.get("crank_phase",0.0)))}
 	for part in design.get("parts",[]):
 		if part.type not in TYPES:continue
 		var p: Dictionary=part.parameters
-		var v:=_volume(part)
+		var v:=_volume(part,float(mechanical.linear_position(part.id)) if mechanical!=null and part.type in CYLINDERS else 0.0)
 		var medium:=int(p.medium)
 		var t:=float(p.initial_temperature)
-		var quantity:=float(p.initial_pressure)*v/(R*t) if medium==0 else v*maxf(0.0,1.0+(float(p.initial_pressure)-AMBIENT)/_bulk(medium))*float(p.get("initial_fill",1.0))
+		var quantity:=float(p.initial_pressure)*v/(R*t)*float(p.get("initial_fill",1.0)) if medium==0 else v*maxf(0.0,1.0+(float(p.initial_pressure)-AMBIENT)/_bulk(medium))*float(p.get("initial_fill",1.0))
 		var fuel:=quantity*float(p.fuel_fraction) if medium==0 else 0.0
 		nodes[part.id]={"part":part.duplicate(true),"medium":medium,"volume":v,"quantity":quantity,"energy":quantity*CV*t if medium==0 else 0.0,"temperature":t,"fuel":fuel,"oxygen":.21*maxf(0.0,quantity-fuel) if medium==0 else 0.0,"opening":float(p.get("opening",1.0)),"effective_opening":float(p.get("opening",1.0)),"burn_time":0.0,"burned_fuel":0.0,"flow":0.0,"pump_power":0.0,"initial_quantity":quantity,"seal_health":1.0,"leaked_mass":0.0,"turbine_power":0.0,"turbine_pressure_drop":0.0}
 	for joint in design.get("joints",[]):
 		if joint.kind in ["fluid","fuel_feed","turbine_out"] and nodes.has(joint.a) and nodes.has(joint.b):links.append(joint.duplicate())
 		elif joint.kind in TIMING_JOINTS and sources.has(joint.a) and nodes.has(joint.b):
-			timing.append({"source":joint.a,"target":joint.b,"kind":joint.kind,"offset":sources[joint.a],"last":0.0})
+			var source: Dictionary=sources[joint.a]
+			timing.append({"source":joint.a,"target":joint.b,"kind":joint.kind,"offset":float(source.offset)-float(source.phase),"last":float(source.phase)})
 			var n: Dictionary=nodes[joint.b]
-			n.timed=joint.kind;n.cycle_stage="Power";n.ignitions=0
+			n.timed=joint.kind;n.cycle_stage=cycle_stage(float(source.phase));n.cycle_angle=rad_to_deg(float(source.phase));n.ignitions=0
 			if joint.kind!="spark":n.effective_opening=0.0
 	_refresh()
 
@@ -225,6 +227,13 @@ func _burn(n: Dictionary,dt: float) -> void:
 	n.energy+=amount*HEAT_PER_MOLE
 	n.burned_fuel+=amount*FUEL_MOLAR_MASS
 
+## Integral of the open portion of a repeating 720-degree cam window.
+## Using interval overlap avoids skipping a valve window at high speed.
+static func _window_integral(theta: float,begin: float,end: float) -> float:
+	var cycles:=floorf(theta/CYCLE)
+	var phase:=theta-cycles*CYCLE
+	return cycles*(end-begin)+clampf(phase-begin,0.0,end-begin)
+
 func _update_timing(mechanical: RefCounted) -> void:
 	for record in timing:
 		var theta: float=mechanical.angular_position(record.source)-float(record.offset)
@@ -242,8 +251,13 @@ func _update_timing(mechanical: RefCounted) -> void:
 				n.burn_time=.12;n.ignitions=int(n.ignitions)+1
 			elif stage!="Power":n.burn_time=0.0
 			continue
-		var active: bool=forward and ((record.kind=="exhaust_cam" and stage=="Exhaust") or (record.kind in ["intake_cam","fuel_cam"] and stage=="Intake"))
-		n.effective_opening=float(n.opening) if active else 0.0
+		var begin: float=PI if record.kind=="exhaust_cam" else TAU
+		var end: float=begin+PI
+		var fraction:=0.0
+		if forward:
+			if theta-last>1e-8:fraction=clampf((_window_integral(theta,begin,end)-_window_integral(last,begin,end))/(theta-last),0.0,1.0)
+			else:fraction=1.0 if fposmod(theta,CYCLE)>=begin and fposmod(theta,CYCLE)<end else 0.0
+		n.effective_opening=float(n.opening)*fraction
 
 ## A rated seal can leak by configuration or lose integrity under
 ## overload. Gas leakage transports its mixture and internal energy;
@@ -256,7 +270,9 @@ func _thermal_and_leak(n: Dictionary,dt: float) -> void:
 		n.energy=lerpf(float(n.energy),target,1.0-exp(-float(p.get("heat_loss",.05))*dt))
 	var pressure:=_pressure(n)
 	var rating:=float(p.get("pressure_rating",10000000.0))
-	if pressure>rating:n.seal_health=maxf(0.0,float(n.seal_health)-(pressure/rating-1.0)*dt)
+	var thermal_ratio:=_temperature(n)/float(p.get("seal_temperature",2800.0 if n.part.type in ["piston","combustion_chamber"] else 650.0))
+	var overload:=maxf(0.0,pressure/rating-1.0)+maxf(0.0,thermal_ratio-1.0)
+	if overload>0.0:n.seal_health=maxf(0.0,float(n.seal_health)-overload*dt)
 	var leak:=float(p.get("seal_leak",0.0))+(1.0-float(n.seal_health))*1e-8
 	if leak<=0.0 or pressure<=AMBIENT or float(n.quantity)<=0.0:return
 	var density_factor:=float(n.quantity)/float(n.volume) if n.medium==0 else 1.0
