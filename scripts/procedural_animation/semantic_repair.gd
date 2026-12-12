@@ -5,12 +5,17 @@ extends RefCounted
 const Authoring=preload("res://scripts/procedural_animation/authoring_normalization.gd")
 const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
+const Recipes=preload("res://scripts/procedural_animation/semantic_recipe_lifting.gd")
+const Blueprints=preload("res://scripts/procedural_animation/semantic_blueprints.gd")
 const MAX_PATCH_FIELDS:=8
 const OBJECT_FIELDS=Contract.OBJECT_FIELDS
 const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","pivot","skin","petals","wings"]
 const BEAT_FIELDS=Contract.BEAT_FIELDS
 const LAYOUT_CODES:=["layout","overlap","unintended_overlap","geometry_clipping","clipping","label_overlap","label_ink_obstruction","annotation","readability","graph_plot_size","graph_annotation_overflow","rendered_text_size","label_clipping","visibility"]
 const CONTENT_CODES:=["physical_accuracy","wrong_formula","quantity_mismatch","motion_mismatch","missing_visual","incorrect_geometry","wrong_relationship","incorrect_motion","incorrect_quantity","scientific_error","model_mismatch","graph_mismatch","incorrect_connection"]
+const UNIT_DIMENSIONS: Dictionary={"voltage":"voltage","peak_voltage":"voltage","current":"current","resistance":"resistance","energy":"energy","charge":"charge","interval":"time","period":"time","cycles_per_second":"frequency"}
+const UNIT_NAMES: Dictionary={"voltage":["V","volt","volts","J/C","joule per coulomb","joules per coulomb"],"current":["A","amp","amps","ampere","amperes"],"resistance":["Ω","ohm","ohms"],"energy":["J","joule","joules"],"charge":["C","coulomb","coulombs"],"time":["s","second","seconds"],"frequency":["Hz","hertz","cycles/s"],"volume":["L","liter","liters","litre","litres"],"mass":["g","gram","grams"],"count":["item","items"]}
+const SMALL_NUMBERS: Dictionary={"zero":0.,"one":1.,"two":2.,"three":3.,"four":4.,"five":5.,"six":6.,"seven":7.,"eight":8.,"nine":9.,"ten":10.}
 
 static func _fail(message: String) -> Dictionary:
 	return {"ok":false,"error":message}
@@ -26,9 +31,74 @@ static func _refs(value: Variant) -> Variant:
 		if id not in unique:unique.append(id)
 	return unique
 
+## Parse an entire literal of the expected dimension. A model identifier is
+## never parsed, a wrong unit is never discarded, and illustrative prose is
+## not a measured value. This deliberately does not evaluate arithmetic.
+static func quantity_literal(value: Variant,dimension: String,model: Dictionary={}) -> Variant:
+	if not value is String:return value
+	if model.get("parameters",{}).has(value) or model.get("derived",{}).has(value):return value
+	var text: String=value.strip_edges()
+	var number: RegExMatch=RegEx.create_from_string("^([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten)(?:\\s*([^0-9\\s].*))?$").search(text)
+	if number==null:return value
+	var unit:=number.get_string(2).strip_edges()
+	if not unit.is_empty() and unit not in UNIT_NAMES.get(dimension,[]):return value
+	var token:=number.get_string(1)
+	# Spelled-out numbers need an explicit unit to avoid converting a name
+	# such as "one" into a quantity accidentally.
+	if SMALL_NUMBERS.has(token) and unit.is_empty():return value
+	if token.length()>64:return value
+	var exponent:=RegEx.create_from_string("[eE]([+-]?[0-9]+)$").search(token)
+	if exponent!=null and abs(int(exponent.get_string(1)))>308:return value
+	var parsed: float=float(SMALL_NUMBERS[token]) if SMALL_NUMBERS.has(token) else token.to_float()
+	return parsed if is_finite(parsed) else value
+
+static func _director_normalize(source: Dictionary,changes: Array) -> void:
+	if not source.get("director") is Dictionary:return
+	var panels: Variant=source.director.get("panels",[])
+	if not panels is Array:return
+	var model: Dictionary=source.get("model",{}) if source.get("model",{}) is Dictionary else {}
+	for index in panels.size():
+		var panel: Variant=panels[index]
+		if not panel is Dictionary:continue
+		var path: String="director.panels[%d]"%index
+		if panel.get("tool") is String:
+			var canonical: String=panel.tool.strip_edges().to_lower().replace("-","_").replace(" ","_")
+			if canonical in Contract.DIRECTOR_TOOLS and panel.tool!=canonical:
+				changes.append({"field":path+".tool","kind":"canonical_director_tool","before":panel.tool,"after":canonical});panel.tool=canonical
+		if not panel.get("options") is Dictionary:continue
+		for key in panel.options:
+			var dimension: String=str(UNIT_DIMENSIONS.get(key,""))
+			if key=="packet_weight":dimension=str({"C":"charge","L":"volume","g":"mass","items":"count"}.get(panel.options.get("unit",""),""))
+			if dimension.is_empty():continue
+			var before: Variant=panel.options[key]
+			var parsed: Variant=quantity_literal(before,dimension,model)
+			if typeof(before)!=typeof(parsed):
+				panel.options[key]=parsed
+				changes.append({"field":path+".options."+str(key),"kind":"dimension_checked_literal","before":before,"after":parsed})
+		# A provider can put energy-per-charge in its energy slot. That is
+		# not an energy literal: use E=(E/Q)*Q only when both explicit numeric
+		# charge and voltage corroborate the same dimensional relationship.
+		if panel.tool=="series_circuit" and panel.options.get("energy") is String and (panel.options.get("charge") is int or panel.options.get("charge") is float) and (panel.options.get("voltage") is int or panel.options.get("voltage") is float):
+			var energy_text: String=panel.options.energy
+			var per_charge: Variant=quantity_literal(energy_text,"voltage",model)
+			if ("per coulomb" in energy_text or "J/C" in energy_text) and (per_charge is int or per_charge is float) and float(panel.options.charge)>0. and is_equal_approx(float(per_charge),float(panel.options.voltage)):
+				panel.options.energy=float(per_charge)*float(panel.options.charge)
+				changes.append({"field":path+".options.energy","kind":"dimension_checked_energy_product","before":energy_text,"after":panel.options.energy,"charge":panel.options.charge,"voltage":panel.options.voltage})
+	var beats: Variant=source.get("beats",[])
+	if not beats is Array:return
+	for index in beats.size():
+		var beat: Variant=beats[index]
+		if not beat is Dictionary or not beat.get("actions") is Array:continue
+		for action in beat.actions:
+			if not action is Dictionary or not action.get("op") is String:continue
+			var canonical: String=action.op.strip_edges().to_lower().replace("-","_").replace(" ","_")
+			if canonical in Contract.DIRECTOR_ACTIONS+Contract.SEMANTIC_ACTIONS and canonical!=action.op:
+				changes.append({"field":"beats[%d].actions"%index,"kind":"canonical_director_operation","before":action.op,"after":canonical});action.op=canonical
+
 static func normalize(source: Dictionary) -> Dictionary:
 	var result:=source.duplicate(true)
 	var changes: Array=[]
+	_director_normalize(result,changes)
 	# The provider's non-strict schema sometimes emits empty optional fields.
 	# Empty raw_scene is not a request to replace an actual semantic scene.
 	if result.get("raw_scene") is Dictionary and result.raw_scene.is_empty() and result.get("objects") is Array and not result.objects.is_empty():
@@ -103,6 +173,8 @@ static func normalize(source: Dictionary) -> Dictionary:
 					else:actions.append(action)
 				if actions.size()!=beat.actions.size():beat.actions=actions
 	Contract.normalize(result,changes)
+	result=Recipes.normalize(result,changes)
+	result=Blueprints.normalize(result,changes)
 	return {"source":result,"changes":changes}
 
 static func _find(source: Dictionary,section: String,id: String) -> Dictionary:
@@ -117,6 +189,9 @@ static func _find(source: Dictionary,section: String,id: String) -> Dictionary:
 		if slash<1:return {}
 		var panel:=_find(source,"object",id.left(slash))
 		var geometry: Variant=panel.get("geometry",{})
+		if panel.is_empty():
+			panel=_find(source,"panel",id.left(slash))
+			if panel.get("tool")=="assembly":geometry=panel.get("options",{})
 		if geometry is Dictionary and geometry.get("parts",[]) is Array:
 			for row in geometry.parts:
 				if row is Dictionary and row.get("id")==id.substr(slash+1):return row
@@ -152,7 +227,7 @@ static func _field_allowed(source: Dictionary,target: Dictionary,layout_only: bo
 	var field: String=target.field
 	var row:=_find(source,section,id)
 	if row.is_empty():return false
-	if section=="panel":return not layout_only and field=="options" and row.get("options") is Dictionary
+	if section=="panel":return not layout_only and field in ["options","tool"]
 	if section=="beat":
 		if field not in BEAT_FIELDS:return false
 		return not layout_only or field in ["focus","show","hide","annotations","view"]
@@ -197,6 +272,13 @@ static func _annotation_address(field: String) -> Dictionary:
 
 static func _compiler_field(allowed: Array,source: Dictionary,field: String,error: String) -> void:
 	if field.begins_with("director."):
+		var panel_field:=RegEx.create_from_string("^director\\.panels\\[([0-9]+)\\]\\.(tool|options)$").search(field)
+		if panel_field!=null:
+			var rows: Variant=source.get("director",{}).get("panels",[])
+			var index:=int(panel_field.get_string(1))
+			if rows is Array and index<rows.size() and rows[index] is Dictionary:
+				_add(allowed,source,{"section":"panel","id":str(rows[index].get("id","")),"field":panel_field.get_string(2)},false,error)
+			return
 		var id:=field.trim_prefix("director.")
 		_add(allowed,source,{"section":"panel","id":id,"field":"options"},false,error)
 		return
@@ -214,6 +296,10 @@ static func _compiler_field(allowed: Array,source: Dictionary,field: String,erro
 	var member:=matched.get_string(3)
 	if kind=="beat" and member in ["follow","move","approach","rotate","scale","draw","orbit","motion"]:member="actions"
 	_add(allowed,source,{"section":kind,"id":id,"field":member},false,error)
+	# Visibility and operations are a dependency pair: a focus-only patch
+	# must not leave an operation pointing at a panel that it just hid.
+	if kind=="beat" and member in ["focus","actions"] and source.get("director") is Dictionary:
+		_add(allowed,source,{"section":"beat","id":id,"field":"actions" if member=="focus" else "focus"},false,"Keep operation targets visible while repairing this beat. "+error)
 
 static func compiler_scope(source: Dictionary,field: String,error: String,issues: Array=[]) -> Array:
 	var allowed: Array=[]
@@ -250,7 +336,7 @@ static func prompt(source: Dictionary,allowed: Array,exact_narration: String) ->
 	for panel in source.get("director",{}).get("panels",[]):
 		if panel is Dictionary:names.append({"id":panel.get("id"),"tool":panel.get("tool")})
 	var context: Dictionary={"allowed":excerpts,"available_objects":names,"model":source.get("model",{}),"narration":exact_narration}
-	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link|panel\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+JSON.stringify(context)
+	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link|panel\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Panel values are numbers without unit suffixes or exact declared quantity names; qualitative:true is required for a circuit without numerical measurements. Keep every operation's target visible in focus. When focus and actions are both allowed, repair that dependency together; do not delete the mechanism or its requested physical operation to make validation pass. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+JSON.stringify(context)
 	return result if result.length()<=18000 else ""
 
 static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionary:
@@ -268,5 +354,16 @@ static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionar
 		if target.section=="annotation" and target.field in ["quantity","unit"] and operation.value==null:row.erase(target.field)
 		else:row[target.field]=operation.value
 		changes.append(target)
+	if revised.get("director") is Dictionary:
+		for target in changes:
+			if target.section!="beat" or target.field not in ["focus","actions"]:continue
+			var beat:=_find(revised,"beat",str(target.id))
+			if not beat.get("focus") is Array or not beat.get("actions",[]) is Array:continue
+			var visible: Array=[]
+			for id in beat.focus:
+				if id is String:visible.append(id.get_slice("/",0))
+			for action in beat.get("actions",[]):
+				if action is Dictionary and action.get("target") is String and action.get("op") not in ["sweep","show"] and action.target.get_slice("/",0) not in visible:
+					return _fail("Patch hides an operation target. Repair focus and actions together without dropping the physical explanation.")
 	if JSON.stringify(revised).to_utf8_buffer().size()>24000:return _fail("Patched source exceeds the semantic byte budget.")
 	return {"ok":true,"source":revised,"changes":changes}

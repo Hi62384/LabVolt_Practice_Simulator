@@ -101,8 +101,8 @@ func run() -> void:
 	check(not Speech.valid_presentation_parts([],text),"Empty explicit parts are rejected")
 	check(not Speech.valid_presentation_parts(prepared_parts,text+" Changed."),"Mismatched prepared text is rejected")
 	var seventeen:=make_words(17)
-	check(not Speech.valid_presentation_parts(seventeen," ".join(seventeen)),"More than sixteen explicit provider parts are rejected")
-	check(Speech.presentation_parts(" ".join(seventeen),seventeen).is_empty(),"Prepared segmentation cannot silently discard a seventeenth beat")
+	check(Speech.valid_presentation_parts(seventeen," ".join(seventeen)),"Engine-expanded presentations can retain more than sixteen exact cues")
+	check(Speech.presentation_parts(" ".join(seventeen),seventeen)==seventeen,"Prepared segmentation retains the seventeenth visual cue exactly")
 	check(not Speech.valid_presentation_parts(["x".repeat(1601)],"x".repeat(1601)),"A provider part cannot exceed 1600 characters")
 	var compiled:=Slide.compile(spec(words),0)
 	check(compiled.get("ok",false),"Eight-beat production compiler accepts the complete narration: "+str(compiled.get("errors",[])))
@@ -124,10 +124,10 @@ func run() -> void:
 		check(mixed_compiled.part_beats==[0,0,1,2,3,4,5,6,7],"Both subdivisions retain the same original beat")
 		check(Speech.valid_presentation_parts(mixed_compiled.presentation_parts,mixed_line),"Long-beat subdivisions preserve all wording and size bounds")
 	var too_many: Array=[]
-	for index in 9:too_many.append(long_beat)
-	check(Speech.presentation_parts(" ".join(too_many),too_many).is_empty(),"Nine oversized beats fail the sixteen-provider-part bound explicitly")
+	for index in 49:too_many.append("A bounded cue keeps the declared marker visible.")
+	check(Speech.presentation_parts(" ".join(too_many),too_many).is_empty(),"Forty-nine explicit cues exceed the bounded speech contract")
 	var rejected:=Slide.compile(spec(too_many),0)
-	check(not rejected.get("ok",false),"Compiler refuses an otherwise legal beat count requiring eighteen provider parts")
+	check(not rejected.get("ok",false),"Compiler refuses a document beyond the bounded visual-cue count")
 
 	game=Harness.Game.new();game.add_child(game.school);game.add_child(game.lecture_classes);root.add_child(game)
 	faculty=Harness.Faculty.new();faculty.game=game;game.add_child(faculty)
@@ -190,7 +190,7 @@ func run() -> void:
 	await create_timer(.1).timeout
 	check(not guard_events.any(func(event):return event.stage=="part_audible"),"Rejected caches never emit audible cue receipts")
 	guard.clear_session();guard.queue_free()
-	check(synth.request("invalid_contract",1,"teacher"," ".join(seventeen),"too-many-parts",3,{"voice":"ash","presentation_parts":seventeen})=="invalid_presentation_parts","Scheduler rejects oversized explicit contracts before provider work")
+	check(synth.request("invalid_contract",1,"teacher"," ".join(too_many),"too-many-parts",3,{"voice":"ash","presentation_parts":too_many})=="invalid_presentation_parts","Scheduler rejects oversized explicit contracts before provider work")
 	options=prepare_route(compiled,2)
 	check(player.accept(ROOM,"Teacher",2,text,3,actor,combined,1.,options),"Matching prepared cache remains reusable")
 	await wait_until_finished(2)

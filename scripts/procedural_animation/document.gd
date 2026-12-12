@@ -14,12 +14,13 @@ const MAX_BYTES:=12000
 const OBJECTS:=36
 const MAX_BYTES_V2:=32000
 const OBJECTS_V2:=96
+const NUMERIC_KEYFRAMES_V2:=128
 const KINDS:=["rectangle","round_rect","spatial","ellipse","circle","polygon","path","line","arrow","text","equation","graph","particles","group","camera","point","arc","grid","coil","component","value","table"]
 const PROPERTIES:={"x":0.,"y":0.,"width":120.,"height":72.,"rotation":0.,"scale":1.,"alpha":1.,"stroke":3.,"progress":1.,"font":30.,"radius":18.,"x_min":-6.28,"x_max":6.28,"y_min":-1.5,"y_max":1.5,"u_min":0.,"u_max":TAU,"rate":.2,"phase":0.,"amplitude":.15,"value":0.,"angle_start":0.,"angle_end":360.,"turns":6.,"secondary_turns":4.,"rows":4.,"columns":8.,"jitter":0.,"closed_state":1.,"cursor":0.,"polarity":0.}
 const COLORS:=["071a28","102a39","e2edf4","82c8dc","46dfc1","ffc671","ff8184","b4adff"]
 const LAYOUTS:=["right","left","full"]
 const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements","relations","derived","simulation","transitions","critical_times","topology"]
-const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","legend","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial","curve_mode","paint","marker","route","outline_color","outline_width","label_background","label_padding","arrowhead","progress_mode","trajectory","track_easing","cursor_mode","model","quantity","connection","label_orientation","presentation_group"]
+const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","legend","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial","curve_mode","paint","marker","route","outline_color","outline_width","label_background","label_padding","arrowhead","progress_mode","trajectory","track_easing","cursor_mode","model","quantity","connection","label_orientation","presentation_group","zero_tolerance"]
 const BASE_NAMES:=["t","u","pi","tau","sim_t"]
 const TERMINAL_COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","motor","meter"]
 const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
@@ -529,6 +530,7 @@ static func compile(raw: Variant) -> Dictionary:
 			complexity+=4
 		if object.has("unit") and (kind not in ["value","component"] or not _text(object.unit,16)):return _fail("Invalid display unit.")
 		if not _number(object.get("precision",2),0.,6.) or int(object.get("precision",2))!=float(object.get("precision",2)):return _fail("Invalid numerical precision.")
+		if object.has("zero_tolerance") and (kind!="value" or not _number(object.zero_tolerance,0.,1.)):return _fail("Display zero tolerance belongs to numeric readouts and must be in 0..1.")
 		if object.has("motion") and (kind!="particles" or object.motion not in Authoring.PARTICLE_MOTIONS):return _issue_error(raw,str(id),"motion","invalid_particle_motion",Authoring.PARTICLE_MOTIONS,object.motion,"Motion belongs to particles and must be flow, oscillate, or thermal.")
 		if object.has("carrier") and (kind!="particles" or object.carrier not in Authoring.PARTICLE_CARRIERS):return _issue_error(raw,str(id),"carrier","invalid_charge_carrier",Authoring.PARTICLE_CARRIERS,object.carrier,"Invalid charge carrier. Use electron, packet, or particle on a particle field.")
 		if not object.get("closed",false) is bool:return _fail("Invalid closed-path flag.")
@@ -697,7 +699,7 @@ static func compile(raw: Variant) -> Dictionary:
 				morph_tracks[id]=morph
 				complexity+=ceili(float(morph.vertices)/8.)
 				continue
-			if not PROPERTIES.has(field) or not frames is Array or frames.is_empty() or frames.size()>24:return _fail("Invalid keyframes.")
+			if not PROPERTIES.has(field) or not frames is Array or frames.is_empty() or frames.size()>(NUMERIC_KEYFRAMES_V2 if modern else 24):return _fail("Invalid keyframes.")
 			var last:=-1.
 			for frame in frames:
 				if not frame is Array or frame.size()!=2 or not _number(frame[0],0.,raw.duration) or not _number(frame[1],-5000.,5000.) or float(frame[0])<=last:return _fail("Unsorted or invalid keyframes.")
@@ -716,6 +718,7 @@ static func compile(raw: Variant) -> Dictionary:
 		if measure.type=="crossings":
 			var source: Dictionary=objects.get(measure.source,{})
 			if source.get("type")!="particles" or source.get("motion","") not in ["flow","oscillate"] or not paths.has(measure.source):return _fail("A crossing detector needs directed path particles.")
+			if source.get("bindings",{}).has("progress") or source.get("tracks",{}).has("progress"):return _fail("Crossing measurements require measured rate history, not an illustrative cumulative path-progress override.")
 			if source.has("route") and morph_tracks.has(source.route):return _fail("Crossing measurements need a fixed route geometry.")
 			if measure.get("unit","")=="C" and (source.get("carrier","") not in ["packet","electron"] or float(measure.get("weight",1.))==0.):return _fail("A charge measurement must declare nonzero electron charge or explicitly illustrative charge packets.")
 			if source.get("carrier","")=="electron" and measure.get("unit","")=="C" and absf(absf(float(measure.get("weight",1.)))/1.602176634e-19-1.)>1e-6:return _fail("An individual electron carries 1.602176634e-19 coulombs in magnitude; use packet carriers for illustrative coulombs.")

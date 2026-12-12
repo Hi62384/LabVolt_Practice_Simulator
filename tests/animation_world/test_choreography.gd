@@ -74,5 +74,20 @@ func run() -> void:
 	pan.elements[0].scene.objects.append({"id":"view","type":"camera","bindings":{"x":"10*t"}})
 	var pan_report:=Choreography.probe(pan,options)
 	check(not pan_report.errors.is_empty() and pan_report.beats.all(func(row):return row.moving_geometry_count==0),"Moving the camera over stationary parts cannot satisfy a requested physical process")
+	var carriers:=composition()
+	carriers.elements[0].scene={"version":2,"title":"Repetitive charge field","duration":12.,"loop":true,"objects":[{"id":"wire","type":"line","x":120.,"y":270.,"width":680.,"height":0.,"stroke":4.},{"id":"charge","type":"particles","motion":"flow","count":6,"rate":.2,"points":[[120.,270.],[800.,270.]]}]}
+	for beat in carriers.beats:beat.focus_ids=["shot.wire","shot.charge"]
+	var carrier_audit:=Choreography.probe(carriers,options)
+	check(carrier_audit.beats.all(func(row):return row.moving_geometry_count>0),"A repetitive carrier field really does move")
+	check(not carrier_audit.errors.is_empty() and carrier_audit.findings.any(func(f):return f.code=="repetitive_carriers_without_progression"),"Splitting a homogeneous particle loop into small beats does not evade useful progression checks")
+	var counted:=carriers.duplicate(true)
+	counted.elements[0].scene.objects.append({"id":"quantity","type":"value","x":330.,"y":360.,"width":220.,"font":26.,"unit":"C","bindings":{"value":"t"}})
+	var counted_audit:=Choreography.probe(counted,options)
+	check(counted_audit.errors.is_empty(),"A changing visible measurement provides explanatory development alongside carrier motion")
+	var single:=carriers.duplicate(true)
+	single.beats=single.beats.slice(0,1)
+	single.beats[0].narration="Charge continues to move through this same wire while the explanation discusses current, the ampere, a coulomb, the measuring plane, and then the calculation of average current."
+	var long_audit:=Choreography.probe(single,{"beat_durations":[38.3],"timing_source":"measured_audio"})
+	check(long_audit.findings.any(func(f):return f.code=="overlong_visual_clause") and not long_audit.errors.is_empty(),"The measured 38-second single-cue failure is rejected despite physical particle motion")
 	print("ANIMATION_CHOREOGRAPHY ","PASS" if failures.is_empty() else "FAIL"," checks=",checks)
 	quit(0 if failures.is_empty() else 1)

@@ -60,7 +60,7 @@ static func _text_regions(player: RefCounted,item: Dictionary,transform: Transfo
 	var caption:=_caption(player,str(item.get("text","")))
 	if item.type=="value":
 		if not caption.is_empty():regions.append(_text_region(caption,Vector2(0.,-size-12.),maxi(18,roundi(size*.67)),font,outline,transform))
-		var number: String=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)))
+		var number: String=player.formatted_value(player.property(item,"value"),int(item.get("precision",2)),float(item.get("zero_tolerance",0.)))
 		if not str(item.get("unit","")).is_empty():number+=" "+str(item.unit)
 		regions.append(_text_region(number,Vector2.ZERO,size,font,outline,transform))
 	else:

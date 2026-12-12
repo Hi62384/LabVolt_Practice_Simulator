@@ -13,6 +13,7 @@ const SemanticReview=preload("res://scripts/campus/academics/educational_semanti
 const Playback=preload("res://scripts/procedural_animation/playback.gd")
 const PresentationLayout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const Content=preload("res://scripts/campus/academics/educational_presentation_content.gd")
+const MAX_BEATS:=40
 
 static func _references(block: Dictionary) -> Dictionary:
 	var refs:={str(block.id):{"element_id":str(block.id),"rect":block.rect,"kind":str(block.kind)}}
@@ -70,8 +71,8 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 			var player:=Playback.new();player.load_scene(element.scene);simulators[element.id]=player
 	document.references=refs
 	var value: Variant=spec.get("beats")
-	if not value is Array or value.is_empty() or value.size()>12:
-		errors.append("Use one to twelve reachable narration beats.");document.ok=false;document.errors=errors;return document
+	if not value is Array or value.is_empty() or value.size()>MAX_BEATS:
+		errors.append("Use one to forty reachable narration beats.");document.ok=false;document.errors=errors;return document
 	var visible: Array=[]
 	var previous_stage:=-1
 	var cursor:=0
@@ -151,7 +152,7 @@ static func compile_beats(spec: Dictionary,document: Dictionary) -> Dictionary:
 		ids[id]=true;starts.append(cursor);texts.append(text);cursor+=text.length()+1;beats.append(beat)
 	var narration:=" ".join(texts)
 	var parts:=Speech.presentation_parts(narration,texts)
-	if parts.is_empty():errors.append("Presentation narration must fit sixteen exact speech parts of at most 1600 characters without crossing a beat boundary.")
+	if parts.is_empty():errors.append("Presentation narration must fit forty-eight exact speech cues of at most 1600 characters without crossing a beat boundary.")
 	var mapping: Array[int]=[]
 	var offset:=0
 	for part in parts:

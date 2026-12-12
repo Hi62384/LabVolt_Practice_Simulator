@@ -4,6 +4,9 @@ extends RefCounted
 ## unknown physical constraints or infer a numerical measurement.
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
 const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","intent","observation_reason"]
+const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
+const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight"]
+const SEMANTIC_ACTIONS: Array=["move","approach","follow","rotate","hinge","scale","expand","compress","draw","sweep","flow","slide","surface_slide","grab","release","explode","reassemble","section","deform","morph","wave","flap","show","hide","highlight"]
 const LINK_FIELDS: Array=["id","from","to","from_socket","to_socket","route","label"]
 const RELATIONS: Array=["inside","around","attach","beside","above","below","left","right"]
 const INTENTS: Array=["introduce","name_parts","static_relationship","process","comparison","inspect","continuous","transform","result"]
@@ -404,6 +407,12 @@ static func _redundant_presentation_cycles(objects: Array,changes: Array) -> voi
 static func preflight(source: Dictionary) -> Array:
 	var issues: Array=[]
 	if source.has("raw_scene"):return issues
+	if source.get("director") is Dictionary and source.director.get("panels") is Array:
+		for index in source.director.panels.size():
+			var panel: Variant=source.director.panels[index]
+			if not panel is Dictionary:continue
+			if panel.get("tool") not in DIRECTOR_TOOLS:issues.append({"field":"director.panels[%d].tool"%index,"code":"unknown_director_tool","message":"Choose an exact supported engine tool: "+", ".join(DIRECTOR_TOOLS)+"."})
+			if not panel.get("options",{}) is Dictionary:issues.append({"field":"director.panels[%d].options"%index,"code":"invalid_director_options","message":"Tool options must be a dictionary using that tool's declared fields."})
 	var objects: Variant=source.get("objects")
 	if objects is Array:
 		for index in objects.size():
@@ -457,7 +466,16 @@ static func response_format() -> Dictionary:
 	props.carrier=_enum(["electron","packet","particle"])
 	props.motion=_enum(["flow","oscillate","thermal"])
 	var annotation:=_object({"target":string,"text":string,"quantity":string,"unit":string},["target","text"])
-	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(generic),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
+	# Even a non-strict provider format should expose the actual tool and
+	# operation names. Options remain tool-specific and are checked locally;
+	# the model does not have to discover spelling errors through a paid retry.
+	var operations: Array=DIRECTOR_ACTIONS.duplicate()
+	for op in SEMANTIC_ACTIONS:
+		if op not in operations:operations.append(op)
+	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string},"required":["op"]}
+	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
-	var root:=_object({"title":string,"director":generic,"objects":_array(_object(props,["id","shape"])),"beats":_array(beat),"links":_array(link),"model":generic,"circuit":{"type":"boolean"},"raw_scene":generic},["title","beats"])
+	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])
+	var director:=_object({"panels":{"type":"array","minItems":1,"maxItems":4,"items":panel}},["panels"])
+	var root:=_object({"title":string,"director":director,"objects":_array(_object(props,["id","shape"])),"beats":_array(beat),"links":_array(link),"model":generic,"circuit":{"type":"boolean"},"raw_scene":generic},["title","beats"])
 	return {"type":"json_schema","name":"animation_semantic_v2","strict":false,"schema":root}
