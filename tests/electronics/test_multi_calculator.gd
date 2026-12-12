@@ -118,6 +118,13 @@ func run() -> void:
 	var reader: Node=game.paper_ui
 	assert(reader.reading and reader.calculator_selector.visible and reader.calculator_selector.item_count==3)
 	assert(reader.calculator_selector.get_item_text(0)!=reader.calculator_selector.get_item_text(1))
+	for frame in 3:await process_frame
+	var toolbar: Control=reader.calculator_selector.get_parent().get_parent()
+	var toolbar_height: float=toolbar.size.y
+	var workspace_size: Vector2=reader.workspace_view.size
+	var selector_size: Vector2=reader.calculator_selector.size
+	assert(selector_size.y<=64.0 and selector_size.x<=181.0,"Calculator selector expanded the toolbar")
+	assert(reader.save_status.autowrap_mode==TextServer.AUTOWRAP_OFF,"Autosaved must not wrap vertically")
 	var original_page: Control=reader.page_view
 	_choose(reader,first)
 	assert(Profile.same(reader.calculator_widget.equipment_options,options),"Wrong configuration for first calculator")
@@ -157,6 +164,22 @@ func run() -> void:
 	game.hotbar._sync_dorm_items()
 	reader._refresh_calculators(paper)
 	assert(not reader.calculator_selector.visible and reader.mounted_calculator_id==first)
+	for frame in 3:await process_frame
+	assert(is_equal_approx(toolbar.size.y,toolbar_height) and reader.workspace_view.size.is_equal_approx(workspace_size),"Removing calculators must not resize the paper workspace")
+	assert(reader.page_view==original_page,"Calculator count must not rebuild the document")
+	# A long calculator label and opening the popup must not influence the
+	# fixed slot, even when all six hotbar slots are calculators.
+	for count in range(2,7):
+		reader.calculator_selector.clear()
+		for index in count:reader.calculator_selector.add_item("%d · "%(index+1)+"Long calculator model ".repeat(5))
+		reader.calculator_selector.select(0)
+		reader.calculator_selector.show()
+		for frame in 2:await process_frame
+		assert(reader.calculator_selector.size.is_equal_approx(selector_size) and is_equal_approx(toolbar.size.y,toolbar_height),"Calculator labels/count must not change geometry")
+		assert(reader.workspace_view.size.is_equal_approx(workspace_size),"Paper viewport shifted")
+	reader.calculator_selector.clear()
+	reader.calculator_choices.clear()
+	reader._refresh_calculators(paper)
 	var restricted: Dictionary=paper.duplicate(true)
 	restricted.project.course_id="MTH147"
 	restricted.math_policy={"calculator_allowed":false}

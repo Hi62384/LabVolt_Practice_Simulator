@@ -101,6 +101,68 @@ func run() -> void:
 			check(painted.get_data()==reference.get_data(),"retracing within one stroke leaves coverage unchanged")
 			var center := painted.get_pixel(painted.get_width()/2,painted.get_height()/2)
 			check(center.r==1.0 and center.g==1.0 and center.b==1.0 and center.a>.4,"mask preserves color and brush center")
+	# Real pencil gesture: a curved preview becomes a two-point line as soon as
+	# Shift is pressed, then returns to freehand from the constrained endpoint.
+	ink.strokes.clear()
+	var down := InputEventMouseButton.new()
+	down.button_index=MOUSE_BUTTON_LEFT
+	down.pressed=true
+	down.position=ink.size*Vector2(.1,.1)
+	ink._gui_input(down)
+	var draw_motion := InputEventMouseMotion.new()
+	draw_motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	draw_motion.position=ink.size*Vector2(.2,.4)
+	ink._gui_input(draw_motion)
+	draw_motion.position=ink.size*Vector2(.3,.2)
+	ink._gui_input(draw_motion)
+	check(ink.current.size()==3,"freehand retains corners")
+	var shift := InputEventKey.new()
+	shift.keycode=KEY_SHIFT;shift.pressed=true
+	ink._input(shift)
+	check(ink.current.size()==2,"Shift straightens a stroke without additional motion")
+	draw_motion.shift_pressed=true
+	draw_motion.position=ink.size*Vector2(.7,.7)
+	ink._gui_input(draw_motion)
+	check(ink.current.size()==2 and ink.current[0].is_equal_approx(Vector2(.1,.1)) and ink.current[1].is_equal_approx(Vector2(.7,.7)),"Shift preview tracks the original start and current pointer")
+	# Rendering a live preview must retain its texture after _draw returns.
+	ink.queue_redraw()
+	await process_frame
+	await process_frame
+	check(ink._draw_textures.size()==1,"active preview owns its render texture")
+	if not ink._draw_textures.is_empty():
+		var preview_ref: WeakRef=weakref(ink._draw_textures.back())
+		ink.masks.clear();ink.mask_bytes=0
+		await process_frame
+		check(is_instance_valid(preview_ref.get_ref()),"preview texture outlives draw callback and lookup cache")
+		draw_motion.position=ink.size*Vector2(.8,.6)
+		ink._gui_input(draw_motion)
+		await process_frame
+		await process_frame
+		check(ink._draw_textures.size()==1 and is_instance_valid(ink._draw_textures.back()),"repeated preview replaces its resource without retaining old frames")
+	draw_motion.shift_pressed=false
+	draw_motion.position=ink.size*Vector2(.85,.5)
+	ink._gui_input(draw_motion)
+	check(ink.current.size()==3,"releasing Shift resumes freehand drawing")
+	down.pressed=false
+	down.position=ink.size*Vector2(.9,.55)
+	ink._gui_input(down)
+	check(ink.current.is_empty() and ink.strokes.size()==1 and ink.strokes[0].points.size()==4 and ink.strokes[0].points.back().is_equal_approx(Vector2(.9,.55)),"finished stroke preserves line and freehand tail")
+	await process_frame
+	await process_frame
+	check(ink._draw_textures.size()==1,"committed stroke holds its texture")
+	if not ink._draw_textures.is_empty():
+		var completed_ref: WeakRef=weakref(ink._draw_textures[0])
+		ink.masks.clear();ink.mask_bytes=0
+		await process_frame
+		check(is_instance_valid(completed_ref.get_ref()),"cache eviction cannot free a currently drawn stroke")
+	# Shift held through release must persist exactly the two line endpoints.
+	down.pressed=true;down.shift_pressed=true;down.position=ink.size*Vector2(.2,.3)
+	ink._gui_input(down)
+	draw_motion.shift_pressed=true;draw_motion.position=ink.size*Vector2(.5,.9)
+	ink._gui_input(draw_motion)
+	down.pressed=false;down.position=ink.size*Vector2(.6,.8)
+	ink._gui_input(down)
+	check(ink.strokes.back().points.size()==2 and ink.strokes.back().points.back().is_equal_approx(Vector2(.6,.8)),"straight stroke stores exact final endpoint")
 	var wide_line := {"points":[Vector2(.1,.5),Vector2(.9,.5)],"color":"b94745","width":28.0}
 	var fragments: Array=Ink.erase_area([wide_line],Vector2(.5,.75),Vector2(.015,.010),Vector2(.5,.25))
 	check(fragments.size()==2,"fast eraser movement sweeps an uninterrupted gap")
