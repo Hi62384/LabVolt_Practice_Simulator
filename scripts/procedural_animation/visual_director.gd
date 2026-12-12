@@ -339,7 +339,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					if at==0.:expression=str(next)
 					elif not is_equal_approx(previous,next):expression+="+("+str(next-previous)+")*clampf((t-"+str(at)+")/0.002,0.0,1.0)"
 					scene.derived[parameter].expression=expression
-										motion_state[name+"_mode"]=next
+					motion_state[name+"_mode"]=next
 					if next==0. and not str(recipe.get("dc_level_name","")).is_empty():
 						var spoken: String=str(beat.get("say","")).to_lower()
 						if "steady" in spoken or "equivalent" in spoken or "heating" in spoken or "rms" in spoken or motion_state.has(name+"_rms_dc"):

@@ -7,6 +7,7 @@ const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
 const CORPUS:="res://tests/procedural_animation/recorded_director_failures_20261211.json"
+const DEC12_CORPUS:="res://tests/procedural_animation/recorded_director_failures_20261212.json"
 var failures: Array[String]=[]
 var checks:=0
 var cases: Array=[]
@@ -166,8 +167,12 @@ func native_frames() -> void:
 func run() -> void:
 	create_timer(150.).timeout.connect(func():printerr("RECORDED_DIRECTOR_REPLAY timeout");quit(1))
 	var corpus: Variant=JSON.parse_string(FileAccess.get_file_as_string(CORPUS))
-	check(corpus is Array and corpus.size()==10,"All ten recorded runs participate in the replay")
+	check(corpus is Array and corpus.size()==10,"All ten historical runs participate in the replay")
 	if not corpus is Array:quit(1);return
+	var latest: Variant=JSON.parse_string(FileAccess.get_file_as_string(DEC12_CORPUS))
+	check(latest is Array and latest.size()==8,"All eight December 12 reports participate in the replay")
+	if not latest is Array:quit(1);return
+	corpus.append_array(latest)
 	for recording: Dictionary in corpus:replay(recording)
 	await native_frames()
 	report.compiled_primary_count=report.primary_cases.filter(func(row):return row.compiled).size()
