@@ -40,6 +40,7 @@ func _init() -> void:call_deferred("run")
 func run() -> void:
 	_spatial_body_fixture()
 	_spatial_ccd_fixture()
+	_impact_fracture_fixture()
 	_cable_fixture()
 	var runtime:=R.new()
 	var pendulum:=P.empty("Gravity hinge regression")
@@ -343,3 +344,25 @@ func _spatial_ccd_fixture() -> void:
 	var floor_shape: Dictionary={"center":Vector3(0,.1,0),"basis":Basis.IDENTITY,"half":Vector3(.1,.1,.1),"round":false}
 	var manifold=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd").floor_points(floor_shape)
 	check(manifold.size()==4,"Flat spatial support uses all four face corners")
+
+func _impact_fracture_fixture() -> void:
+	var runtime:=R.new()
+	var glass:=P.block("glass",Vector3(0,.2,0),Vector3.ONE*.04)
+	var design:=P.empty("Brittle impact")
+	design.parts=[glass];design.simulation={"fixed":false,"gravity":0.0,"fracture_physics":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Brittle fracture fixture configures: "+issue)
+	if not issue.is_empty():return
+	var mass: float=runtime._bodies[0].mass
+	runtime._bodies[0].velocity=Vector3(0,-30,0)
+	runtime.advance(.008)
+	var snapshot:=runtime.snapshot()
+	check(snapshot.parts.size()==2 and runtime._bodies.size()==2,"Brittle impact creates two independently simulated fragments")
+	if runtime._bodies.size()==2:
+		check(absf(float(runtime._bodies[0].mass)+float(runtime._bodies[1].mass)-mass)<1e-6,"Fracture conserves material mass")
+		check(snapshot.fracture_geometry.size()==2,"Both fragment geometries are published")
+	check(design.parts.size()==1 and design.parts[0].dimensions==glass.dimensions,"Fracture never mutates saved construction")
+	runtime.reset()
+	check(runtime.snapshot().parts.size()==1 and runtime.snapshot().fracture_geometry.is_empty(),"Reset restores intact material")
+	runtime.close()

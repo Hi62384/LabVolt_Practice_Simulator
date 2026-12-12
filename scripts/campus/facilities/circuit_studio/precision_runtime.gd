@@ -269,8 +269,13 @@ func snapshot() -> Dictionary:
 	var measurements: Dictionary=electrical_state.get("measurements",{}).duplicate(true)
 	var poses: Dictionary=mechanical.poses()
 	var visible: Array=[]
-	for original in blueprint.parts:
-		var part: Dictionary=original.duplicate(true)
+	var originals: Array=blueprint.parts.duplicate()
+	var original_ids: Dictionary={}
+	for part in originals:original_ids[part.id]=true
+	for id in _environment.fracture_geometry:
+		if not original_ids.has(id):originals.append(_environment.fracture_geometry[id])
+	for original in originals:
+		var part: Dictionary=_environment.parts.get(original.id,original).duplicate(true)
 		var transform: Transform3D=_environment.world_pose(part.id,poses[part.id])
 		var body: Dictionary=_bodies[_body_for[part.id]]
 		part.position=P.encode(transform.origin)
@@ -279,6 +284,9 @@ func snapshot() -> Dictionary:
 		if part.type=="servo":part.actuator_angle=mechanical.angular_position(part.id)-deg_to_rad(float(part.parameters.initial_angle))
 		elif part.type=="solenoid" or part.type in Mechanical.CYLINDERS:part.actuator_displacement=float(mechanical.states[part.id].displacement)
 		visible.append(part)
+		if _environment.fracture_geometry.has(part.id):
+			if not measurements.has(part.id):measurements[part.id]={}
+			measurements[part.id].merge({"structural_failed":true,"fragment_of":_environment.fracture_roots[part.id],"mass":Mechanical.mass(part)},true)
 		if Mechanical.CATALOG.has(part.type):
 			if not measurements.has(part.id):measurements[part.id]={}
 			var reading: Dictionary=mechanical_state.parts[part.id].duplicate(true)
@@ -326,7 +334,7 @@ func snapshot() -> Dictionary:
 	if not _disconnected.is_empty():warnings.append("%d loose components are free to fall onto the floor."%_disconnected.size())
 	var inputs: Dictionary=electrical_state.get("inputs",{}).duplicate(true)
 	inputs.merge(fluid.input_records(),true)
-	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":inputs,"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections,"performance":{"work_usec":last_work_usec,"budget_usec":last_budget_usec,"queued_seconds":_clock,"dropped_seconds":dropped_time,"limited":_slow}}
+	_last_snapshot={"parts":visible,"wires":wires,"wire_points":wire_points,"wire_measurements":electrical_state.get("wire_measurements",{}),"measurements":measurements,"inputs":inputs,"audio":electrical_state.get("audio",{}),"warnings":warnings,"time":time,"pending":bool(electrical_state.get("pending",false)),"ok":error.is_empty(),"connections":mechanical_state.connections,"fracture_geometry":_environment.fracture_geometry.duplicate(true),"performance":{"work_usec":last_work_usec,"budget_usec":last_budget_usec,"queued_seconds":_clock,"dropped_seconds":dropped_time,"limited":_slow}}
 	return _last_snapshot.duplicate(true)
 
 func fluid_inventory() -> Dictionary:

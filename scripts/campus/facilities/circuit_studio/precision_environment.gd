@@ -55,6 +55,15 @@ var disabled_cables: Dictionary={}
 var strands:=Strand.new()
 var strand_links: Dictionary={}
 var strand_enabled:=false
+const MAX_FRAGMENTS:=64
+const FRACTURE_ENERGY={"glass":30.0,"ceramic":60.0,"concrete":150.0,"acrylic":300.0}
+var fracture_enabled:=false
+var fracture_geometry: Dictionary={}
+var fracture_roots: Dictionary={}
+var fracture_depth: Dictionary={}
+var fracture_pending: Dictionary={}
+var fracture_serial:=0
+var flexible_loads: Dictionary={}
 var _topology_dirty:=false
 
 func release_native() -> void:
@@ -84,6 +93,9 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	flexible_links.clear();flexible_readings.clear()
 	strands.clear();strand_links.clear()
 	strand_enabled=bool(design.get("simulation",{}).get("strand_physics",false))
+	fracture_enabled=bool(design.get("simulation",{}).get("fracture_physics",false))
+	fracture_geometry.clear();fracture_roots.clear();fracture_depth.clear();fracture_pending.clear();flexible_loads.clear();fracture_serial=0
+	var wired:=Electrical.wired_ids(design) if fracture_enabled else {}
 	var guides: Dictionary={}
 	for joint in blueprint.get("joints",[]):
 		if joint.kind=="rope_guide":
@@ -134,7 +146,16 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 			var delta:=P.center(piece)-center
 			yaw_inertia+=M.mass(piece)*((size.x*size.x+size.z*size.z)/12.0+delta.x*delta.x+delta.z*delta.z)
 		var body:={"members":members,"offset":Vector3.ZERO,"velocity":Vector3.ZERO,"yaw":0.0,"yaw_velocity":0.0,"center":center,"mass":mass,"yaw_inertia":maxf(yaw_inertia,1e-10),"fixed":bodies.is_empty() and bool(blueprint.get("simulation",{}).get("fixed",true))}
-		body.spatial=not body.fixed and bool(blueprint.get("simulation",{}).get("spatial",false))
+		var brittle:=false
+		if fracture_enabled and not body.fixed and members.size()==1:
+			var id: String=members[0]
+			var candidate: Dictionary=parts[id]
+			brittle=candidate.type=="structural_block" and FRACTURE_ENERGY.has(candidate.material) and not wired.has(id)
+			if brittle:
+				for joint in design.get("joints",[]):
+					if joint.a==id or joint.b==id:brittle=false;break
+			if brittle:fracture_roots[id]=id;fracture_depth[id]=0
+		body.spatial=not body.fixed and (bool(blueprint.get("simulation",{}).get("spatial",false)) or brittle)
 		if body.spatial:Rigid.configure(body,parts)
 		_cache_spatial_dimensions(body)
 		for id in members:body_for[id]=bodies.size()
@@ -200,7 +221,7 @@ func configure_cables(definitions: Dictionary) -> void:
 		var area:=PI*pow(maxf(.0001,float(wire.thickness))*.3,2)
 		var cable: Dictionary={"id":wire.id,"a":a.id,"b":b.id,"local_a":P.pose(a).affine_inverse()*pa,"local_b":P.pose(b).affine_inverse()*pb,"rest":rest,"initial_a":pa,"initial_b":pb,"stiffness":2.0e9*area/rest,"breaking":maxf(.001,1.5e8*area),"broken":false}
 		# Same-body endpoints on different rotors still need physical slack.
-		var moving:=body_for[a.id]!=body_for[b.id] or str(_owners[a.id])!=str(_owners[b.id])
+		var moving: bool=body_for[a.id]!=body_for[b.id] or str(_owners[a.id])!=str(_owners[b.id])
 		if strand_enabled and moving:
 			var seed: Array=[pa]
 			for bend in wire.points:seed.append(P.vector(bend))
@@ -372,6 +393,7 @@ func advance(delta: float) -> void:
 	var remaining:=minf(delta,0.1)
 	while remaining>1e-9:
 		var dt:=minf(remaining,MAX_CONTACT_STEP)
+		flexible_loads.clear()
 		_apply_magnetic_forces(poses,dt)
 		_apply_flexible_forces(poses,dt)
 		if not cable_links.is_empty():_apply_cables(poses,dt)
@@ -414,6 +436,9 @@ func advance(delta: float) -> void:
 		if not before_spatial.is_empty() and _resolve_spatial_sweeps(before_spatial,poses,dt):substep_changed=true
 		if substep_changed or not mechanism._followers.is_empty():
 			if _resolve_body_contacts(poses,dt):substep_changed=true
+		if not fracture_pending.is_empty():
+			_apply_impact_fractures(poses)
+			poses=mechanism.poses();substep_changed=true
 		changed=changed or substep_changed
 		remaining-=dt
 	# A moving arm can carry a gear into or out of engagement even when its
@@ -432,6 +457,100 @@ func advance(delta: float) -> void:
 # their current position, linear/angular velocity and mechanical state.
 # Only complex structural bodies use this path; the native simple-body
 # batch keeps its original indices and storage.
+## Cut the weakest of several independent support faces before severing
+## the entire component. The next structural step rebuilds the load paths.
+func fracture_support(record: Dictionary,poses: Dictionary) -> bool:
+	if _topology_dirty or record.supports.size()<2:return false
+	var best:=INF
+	var support:=""
+	var size: Vector3=record.size
+	for i in record.supports.size():
+		var face: Dictionary=record.support_faces[i]
+		var axis:=int(face.face)/2
+		var lo: Vector3=Vector3(face.low).max(-size*.5)
+		var hi: Vector3=Vector3(face.high).min(size*.5)
+		var area:=maxf(1e-10,maxf(0.0,hi[(axis+1)%3]-lo[(axis+1)%3])*maxf(0.0,hi[(axis+2)%3]-lo[(axis+2)%3]))
+		if area<best:best=area;support=str(record.supports[i])
+	if support.is_empty():return false
+	if not mechanism.fracture_attachment(support,str(record.id),[],poses,[support]):return false
+	_structural_edges=_structural_edges.filter(func(edge):return not ((edge.a==record.id and edge.b==support) or (edge.b==record.id and edge.a==support)))
+	_topology_dirty=true
+	warnings.append("One structural support failed; remaining supports redistribute the load.")
+	return true
+
+## Impact energy proxy for brittle fracture. A small, bounded fraction of
+## collision energy can propagate a planar crack. No generated energy or
+## arbitrary source-code/blueprint edits.
+func _queue_impact_fracture(id: String,normal: Vector3,impulse: float,speed: float) -> void:
+	if not fracture_enabled or not fracture_roots.has(id) or absf(speed)<1.0 or fracture_serial>=MAX_FRAGMENTS:return
+	if int(fracture_depth.get(id,0))>=3:return
+	var part: Dictionary=parts[id]
+	var body: Dictionary=bodies[body_for[id]]
+	if body.fixed or body.members.size()!=1 or not body.get("spatial",false):return
+	var size:=P.dimensions(part)
+	var axis:=0
+	# Prefer the longest dimension that can be split without tiny debris.
+	for i in [1,2]:
+		if size[i]>size[axis]:axis=i
+	if size[axis]<.008:return
+	var area:=size[(axis+1)%3]*size[(axis+2)%3]
+	var threshold:=area*float(FRACTURE_ENERGY.get(part.material,1000.0))
+	var available:=.025*absf(impulse*speed)*.5
+	if available<=threshold:return
+	var old: Dictionary=fracture_pending.get(id,{})
+	if old.is_empty() or available>float(old.energy):fracture_pending[id]={"axis":axis,"normal":normal,"energy":available,"cost":threshold}
+
+func _apply_impact_fractures(poses: Dictionary) -> void:
+	var pending:=fracture_pending.duplicate()
+	fracture_pending.clear()
+	var processed:=0
+	for id in pending:
+		if processed>=4 or fracture_serial>=MAX_FRAGMENTS:break
+		var original_part: Dictionary=parts[id]
+		var body: Dictionary=bodies[body_for[id]]
+		if body.members.size()!=1 or body.fixed:continue
+		var row: Dictionary=pending[id]
+		var axis:=int(row.axis)
+		var dimensions:=P.dimensions(original_part)
+		var direction:=P.orientation(original_part)[axis]
+		var offset:=direction*(dimensions[axis]*.25)
+		dimensions[axis]*=.5
+		var original:=body.duplicate(true)
+		var transform:=body_transform(original)
+		var root: String=fracture_roots[id]
+		var depth:=int(fracture_depth[id])+1
+		fracture_serial+=1
+		var next_id: String="part:"+("fragment:"+root+":"+str(fracture_serial)).sha256_text().left(24)
+		var first:=original_part.duplicate(true)
+		var second:=original_part.duplicate(true)
+		first.dimensions=P.encode(dimensions);second.dimensions=P.encode(dimensions)
+		first.position=P.encode(P.center(original_part)-offset)
+		second.position=P.encode(P.center(original_part)+offset)
+		second.id=next_id
+		first.name=str(original_part.name).left(65)+" fragment"
+		second.name=first.name
+		parts[id]=first;parts[next_id]=second
+		mechanism.parts[id]=first.duplicate(true);mechanism.parts[next_id]=second.duplicate(true)
+		mechanism._rest_poses[id]=P.pose(first);mechanism._rest_poses[next_id]=P.pose(second)
+		poses[id]=P.pose(first);poses[next_id]=P.pose(second)
+		_owners[next_id]=""
+		_recenter_body(body,[id],original,transform)
+		var fragment:=original.duplicate(true)
+		fragment.fixed=false;fragment.simple=false
+		_recenter_body(fragment,[next_id],original,transform)
+		body_for[next_id]=bodies.size()
+		bodies.append(fragment);_complex_bodies.append(fragment)
+		# Split the available residual crack energy symmetrically. Linear
+		# momentum and the pre-impact angular velocity are preserved.
+		var separation:=transform.basis*direction
+		var release_energy:=minf(maxf(0.0,float(row.energy)-float(row.cost))*.02,.125*float(original.mass))
+		var speed:=sqrt(2.0*release_energy/maxf(.00001,float(original.mass)))
+		body.velocity-=separation*speed;fragment.velocity+=separation*speed
+		fracture_roots[next_id]=root;fracture_depth[id]=depth;fracture_depth[next_id]=depth
+		fracture_geometry[id]=first.duplicate(true);fracture_geometry[next_id]=second.duplicate(true)
+		warnings.append("Brittle material fractured into separate physical pieces.")
+		processed+=1
+
 func fracture_branch(record: Dictionary,members: Array,poses: Dictionary) -> bool:
 	var index: int=body_for[record.id]
 	var body: Dictionary=bodies[index]
@@ -494,6 +613,11 @@ func _link_velocity(id: String,point: Vector3,poses: Dictionary) -> Vector3:
 	return velocity
 
 func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionary,dt: float,sync_now: bool=true) -> void:
+	if force.length_squared()<1e-20:return
+	if not structure.records.is_empty():
+		if not flexible_loads.has(id):flexible_loads[id]={"force":Vector3.ZERO,"torque":Vector3.ZERO}
+		flexible_loads[id].force+=force
+		flexible_loads[id].torque+=(point-world_pose(id,poses[id]).origin).cross(force)
 	var body: Dictionary=bodies[body_for[id]]
 	var owner:=str(mechanism.rotor_owner(id))
 	if not owner.is_empty():
@@ -1000,7 +1124,7 @@ func _center_frame(body: Dictionary) -> Transform3D:
 	return Transform3D(basis,Vector3(body.center)+Vector3(body.offset))
 
 func _capture_spatial_sweep(poses: Dictionary,dt: float) -> Array:
-	if not bool(blueprint.get("simulation",{}).get("spatial",false)) or bodies.size()<2:return []
+	if (not bool(blueprint.get("simulation",{}).get("spatial",false)) and fracture_roots.is_empty()) or bodies.size()<2:return []
 	var fast: Dictionary={}
 	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
 	for index in bodies.size():
@@ -1097,6 +1221,8 @@ func _resolve_spatial_sweeps(rows: Array,poses: Dictionary,dt: float) -> bool:
 		if speed<0.0 and inverse>1e-12:
 			var restitution:=minf(Materials.restitution(str(parts[hit.a_id].material)),Materials.restitution(str(parts[hit.b_id].material))) if speed<-REBOUND_THRESHOLD else 0.0
 			var impulse:=normal*(-(1.0+restitution)*speed/inverse)
+			_queue_impact_fracture(hit.a_id,normal,impulse.length(),speed)
+			_queue_impact_fracture(hit.b_id,-normal,impulse.length(),speed)
 			Rigid.impulse(first,point,impulse);Rigid.impulse(second,point,-impulse)
 			_record_contact(hit.a_id,impulse/dt,point,poses);_record_contact(hit.b_id,-impulse/dt,point,poses)
 		if not first.fixed:stopped[a.index]=true;_sync_simple_body(first)
@@ -1163,6 +1289,7 @@ func _step_spatial_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 			if speed>=0.0 or denom<=1e-12:continue
 			var rebound:=Materials.restitution(str(parts[row.id].material)) if iteration==0 and speed<-REBOUND_THRESHOLD and owner.is_empty() else 0.0
 			var value:=-(1.0+rebound)*speed/denom
+			_queue_impact_fracture(row.id,Vector3.UP,value,speed)
 			Rigid.impulse(body,point,Vector3.UP*value)
 			if not owner.is_empty():mechanism.apply_impulse(owner,lever*value)
 			row.normal+=value
@@ -1369,6 +1496,8 @@ func _resolve_body_contacts(poses: Dictionary,dt: float=MAX_CONTACT_STEP) -> boo
 			var impulse:=-(1.0+restitution)*relative/maxf(denominator,1e-12)
 			var applied:=normal*impulse
 			if spatial:
+				_queue_impact_fracture(hit_a.id,normal,impulse,relative)
+				_queue_impact_fracture(hit_b.id,-normal,impulse,relative)
 				Rigid.impulse(a,point,applied);Rigid.impulse(b,point,-applied)
 				var slip:=Rigid.velocity_at(a,point)-Rigid.velocity_at(b,point)
 				slip-=normal*slip.dot(normal)

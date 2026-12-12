@@ -14,7 +14,7 @@ const STRUCTURE_CHUNK_TARGET := 32768
 const MAX_PRECISION_TRANSFER_BYTES := 2097152
 const INTEREST_ENTER_DISTANCE_SQUARED := 42.0*42.0
 const INTEREST_LEAVE_DISTANCE_SQUARED := 50.0*50.0
-const PRECISION_MOTION_MAPS := ["poses","measurements","inputs","wire_points"]
+const PRECISION_MOTION_MAPS := ["poses","measurements","inputs","wire_points","wire_measurements","fracture_geometry"]
 signal placement_finished(blueprint_id: String, message: String)
 var game: Node
 var placed: Dictionary={}
@@ -429,7 +429,7 @@ func _precision_space_clear(bounds: AABB,key: String) -> bool:
 static func _precision_motion(snapshot: Dictionary) -> Dictionary:
 	var poses: Dictionary={}
 	for part in snapshot.get("parts",[]):poses[part.id]=[part.position.duplicate(),part.rotation.duplicate()]
-	return {"poses":poses,"measurements":snapshot.get("measurements",{}).duplicate(true),"inputs":snapshot.get("inputs",{}).duplicate(true),"audio":snapshot.get("audio",{}).duplicate(true),"wire_points":snapshot.get("wire_points",{}).duplicate(true),"warnings":snapshot.get("warnings",[]).duplicate(),"time":float(snapshot.get("time",0.0))}
+	return {"poses":poses,"measurements":snapshot.get("measurements",{}).duplicate(true),"inputs":snapshot.get("inputs",{}).duplicate(true),"audio":snapshot.get("audio",{}).duplicate(true),"wire_points":snapshot.get("wire_points",{}).duplicate(true),"wire_measurements":snapshot.get("wire_measurements",{}).duplicate(true),"fracture_geometry":snapshot.get("fracture_geometry",{}).duplicate(true),"warnings":snapshot.get("warnings",[]).duplicate(),"time":float(snapshot.get("time",0.0))}
 
 ## Only the 10 Hz broadcast path compares observations. A changed map entry is
 ## a complete part reading/pose/input/route; null removes an obsolete entry.

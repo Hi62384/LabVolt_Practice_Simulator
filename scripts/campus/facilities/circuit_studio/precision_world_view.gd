@@ -24,6 +24,10 @@ var parts: Dictionary={}
 var solid: StaticBody3D
 var sound: Node3D
 var wire_points: Dictionary={}
+var wire_health: Dictionary={}
+var fracture_geometry: Dictionary={}
+var last_motion: Dictionary={}
+var wire_mesh_cache: Dictionary={}
 var pointer_active:=false
 var physical_grab: Dictionary={}
 var active_surface: Node3D
@@ -80,9 +84,8 @@ func build(key: String,item: Dictionary) -> void:
 	for wire in blueprint.get("wires",[]):
 		var route:=Node3D.new();route.name="Wire";add_child(route);routes[wire.id]=route
 		var material:=StandardMaterial3D.new();material.albedo_color=Color(str(wire.color));material.roughness=.55
-		for _segment in wire.points.size()+1:
-			var segment:=MeshInstance3D.new();var tube:=CylinderMesh.new();tube.top_radius=float(wire.thickness)*.5;tube.bottom_radius=tube.top_radius;tube.radial_segments=8;tube.height=1.0
-			segment.mesh=tube;segment.material_override=material;route.add_child(segment)
+		route.set_meta("wire_material",material)
+		for _segment in wire.points.size()+1:_append_wire_segment(route,float(wire.thickness))
 	_update_wires()
 	FlexibleArt.sync(self,flexible_nodes,parts.values(),blueprint.get("joints",[]))
 	update_state(item.get("precision_motion",{}))
@@ -119,8 +122,56 @@ static func _cached_collision(part: Dictionary,art: Node3D,role: String,definiti
 	if _shape_order.size()>128:_shape_cache.erase(_shape_order.pop_front())
 	return result
 
+func _append_wire_segment(route: Node3D,diameter: float) -> void:
+	if not wire_mesh_cache.has(diameter):
+		var tube:=CylinderMesh.new()
+		tube.top_radius=diameter*.5;tube.bottom_radius=tube.top_radius;tube.radial_segments=8;tube.height=1.0
+		wire_mesh_cache[diameter]=tube
+	var segment:=MeshInstance3D.new()
+	segment.mesh=wire_mesh_cache[diameter];segment.material_override=route.get_meta("wire_material")
+	route.add_child(segment)
+
+func _sync_fracture_geometry(next: Dictionary) -> void:
+	if next==fracture_geometry:return
+	var original: Dictionary={}
+	for part in blueprint.parts:original[part.id]=part
+	for id in fracture_geometry:
+		if next.has(id):continue
+		if original.has(id):
+			var part: Dictionary=original[id]
+			var box:=BoxMesh.new();box.size=P.dimensions(part)
+			nodes[id].mesh=box;nodes[id].set_meta("rest_mesh",box)
+			var collision:=BoxShape3D.new();collision.size=box.size
+			shapes[id].shape=collision;targets[id].shape=collision;parts[id]=part.duplicate(true)
+		else:
+			for collection in [nodes,shapes,targets]:
+				if collection.has(id):
+					var node: Node=collection[id]
+					node.get_parent().remove_child(node);node.queue_free();collection.erase(id)
+			parts.erase(id)
+	for id in next:
+		var part: Dictionary=next[id]
+		if part.get("type","")!="structural_block":continue
+		var dimensions:=P.dimensions(part)
+		if not nodes.has(id):
+			var art:=MeshInstance3D.new();art.material_override=M.surface(str(part.material));add_child(art);nodes[id]=art
+			var collision_node:=CollisionShape3D.new();solid.add_child(collision_node);shapes[id]=collision_node
+			var target:=CollisionShape3D.new();add_child(target);targets[id]=target
+		var box:=BoxMesh.new();box.size=dimensions
+		nodes[id].mesh=box;nodes[id].set_meta("rest_mesh",box)
+		var collision:=BoxShape3D.new();collision.size=dimensions
+		shapes[id].shape=collision;targets[id].shape=collision
+		parts[id]=part.duplicate(true)
+		var transform:=P.pose(part)
+		nodes[id].transform=transform;shapes[id].transform=transform;targets[id].transform=transform
+	fracture_geometry=next.duplicate(true)
+
 func update_state(state: Dictionary) -> void:
+	if is_same(last_motion,state):return
+	last_motion=state
 	wire_points=state.get("wire_points",{})
+	wire_health=state.get("wire_measurements",{})
+	if state.has("fracture_geometry"):_sync_fracture_geometry(state.fracture_geometry)
 	for id in state.get("poses",{}):
 		if not parts.has(id):continue
 		var values: Array=state.poses[id]
@@ -177,6 +228,16 @@ func _update_wires() -> void:
 		for point in wire_points.get(wire.id,wire.points):points.append(P.vector(point))
 		points.append(E.terminal_position(parts[wire.b.part],wire.b.pin,blueprint.get("definitions",{})))
 		var route: Node3D=routes[wire.id]
+		var health: Dictionary=wire_health.get(wire.id,{})
+		var failed:=bool(health.get("failed",false))
+		var wear:=clampf(1.0-float(health.get("health",1.0)),0.0,1.0)
+		var signature: Array=[points,failed,wear]
+		if route.get_meta("route_signature",[])==signature:continue
+		route.set_meta("route_signature",signature)
+		var material: StandardMaterial3D=route.get_meta("wire_material")
+		material.albedo_color=Color(str(wire.color)).lerp(Color("442923"),wear)
+		while route.get_child_count()<points.size()-1:_append_wire_segment(route,float(wire.thickness))
+		for index in range(points.size()-1,route.get_child_count()):route.get_child(index).visible=false
 		for i in points.size()-1:
 			var segment:=route.get_child(i) as MeshInstance3D
 			var delta: Vector3=points[i+1]-points[i]
@@ -185,7 +246,8 @@ func _update_wires() -> void:
 			if not segment.visible:continue
 			var direction:=delta/length
 			var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
-			segment.transform=Transform3D(Basis(right,direction,right.cross(direction)).scaled(Vector3(1,length,1)),(points[i]+points[i+1])*.5)
+			var visible_length:=length*.82 if failed and i==int((points.size()-2)/2) else length
+			segment.transform=Transform3D(Basis(right,direction,right.cross(direction)).scaled(Vector3(1,visible_length,1)),(points[i]+points[i+1])*.5)
 
 ## The campus caller supplies the player's world ray and owns input permission.
 ## The nearest physical component occludes controls behind it. Nested controls

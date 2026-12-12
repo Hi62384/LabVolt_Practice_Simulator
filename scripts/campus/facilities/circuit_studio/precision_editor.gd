@@ -1705,6 +1705,7 @@ func _simulation_environment() -> void:
 	_physics_toggle("Physical electrical cables","physical_cables","Enable cable tension, stretching and mechanical open-circuit failure between separate bodies.")
 	_physics_toggle("Compressible / orifice flow","advanced_flow","Use compressible gas flow with choking, enthalpy transport and pressure-dependent liquid restrictions.")
 	_physics_toggle("Colliding ropes and cables","strand_physics","Simulate sag, mass, tension and bounded strand collision. Guided pulley routes retain their exact analytic solver.")
+	_physics_toggle("Progressive material failure","fracture_physics","Enable cyclic fatigue, progressive support failure and impact fracture of isolated brittle blocks.")
 
 func _physics_toggle(label: String,key: String,description: String) -> void:
 	var toggle:=CheckBox.new()
@@ -2087,6 +2088,7 @@ func _update_readout() -> void:
 		if cable.is_empty():readout.text="No cable measurements";return
 		var current:=_quantity(float(cable.get("current",0.0)),"A") if cable.get("current_valid",false) else "Unavailable"
 		readout.text="Current: "+current+"\nEstimated continuous rating: "+" "+_quantity(float(cable.get("rated_current",0.0)),"A")+"\nEstimated temperature: "+String.num(float(cable.get("temperature",20.0)),1)+" °C\nCondition: "+String.num(float(cable.get("health",1.0))*100.0,1)+"%"
+		if cable.has("tension"):readout.text+="\nTension: "+_quantity(float(cable.tension),"N")+"\nStrain: "+_display_number(float(cable.get("strain",0.0))*100.0)+"%"
 		if not str(cable.get("warning","")).is_empty():readout.text+="\n⚠ "+str(cable.warning)
 		return
 	if selection.is_empty():return
@@ -2098,6 +2100,7 @@ func _update_readout() -> void:
 	var labels: Dictionary={"rpm":"Speed","torque":"Local drive torque","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","magnetic_force":"Magnetic force","external_field":"External field","external_emf":"Induced voltage","stress_pa":"Structural stress","strain":"Axial strain","deflection":"Beam deflection","structural_health":"Structural condition","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
+	if values.has("fatigue_damage"):lines.append("Fatigue damage: "+_display_number(float(values.fatigue_damage)*100.0)+"% · "+_display_number(float(values.get("fatigue_cycles",0.0)))+" equivalent cycles")
 	if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
 	if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
 	if values.get("link_broken",false):lines.append("⚠ Flexible link failed under load or lost its guide")

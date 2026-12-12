@@ -409,6 +409,12 @@ func nested_inputs(host: TestWorld,client: TestWorld) -> void:
 	var segment: Node3D=physical.routes[design.wires[0].id].get_child(0)
 	var endpoint:=E.terminal_position(design.parts[1],"p0",design.definitions)
 	check(segment.position.is_equal_approx((endpoint+moved_point)*.5) and physical.blueprint.wires[0].points==design.wires[0].points,"world cable bends follow live body transform without mutating construction")
+	var extra_points: Array=[]
+	for i in 10:extra_points.append(P.encode(moved_point+Vector3(float(i)*.001,0,0)))
+	physical.update_state({"wire_points":{design.wires[0].id:extra_points},"wire_measurements":{design.wires[0].id:{"failed":true,"health":0.0}}})
+	check(physical.routes[design.wires[0].id].get_child_count()>=11,"Deployed renderer grows its cable segment pool for a simulated strand")
+	physical.update_state({"wire_points":{design.wires[0].id:[]}})
+	check(not physical.routes[design.wires[0].id].get_child(1).visible,"Deployed renderer hides unused cable segments after reset")
 	var panel:=LivePanel.new();host.add_child(panel);panel.open_invention(host.game,key)
 	panel._submit(pcb.id,{"device_path":"first","pressed":true})
 	panel._submit(pcb.id,{"device_path":"second","pressed":true})

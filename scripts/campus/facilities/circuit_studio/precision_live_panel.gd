@@ -117,6 +117,14 @@ func _refresh() -> void:
 	var item: Dictionary=world.placed[key]
 	var state: Dictionary=item.get("precision_motion",{})
 	var visible: Array=item.precision.parts.duplicate(true)
+	var geometry: Dictionary=state.get("fracture_geometry",{})
+	var present: Dictionary={}
+	for index in visible.size():
+		var id: String=visible[index].id
+		present[id]=true
+		if geometry.has(id):visible[index]=geometry[id].duplicate(true)
+	for id in geometry:
+		if not present.has(id):visible.append(geometry[id].duplicate(true))
 	for part in visible:
 		var pose: Array=state.get("poses",{}).get(part.id,[])
 		if pose.size()==2:part.position=pose[0];part.rotation=pose[1]
@@ -125,7 +133,7 @@ func _refresh() -> void:
 		elif part.type in ["solenoid","piston","hydraulic_cylinder","pneumatic_cylinder"]:part.actuator_displacement=float(reading.get("displacement",0.0))
 		var deformation: Dictionary=state.get("measurements",{}).get(part.id,{}).get("deformation",{})
 		if not deformation.is_empty():part.deformation=deformation
-	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{})})
+	viewport.set_simulation({"parts":visible,"measurements":state.get("measurements",{}),"inputs":state.get("inputs",{}),"wire_points":state.get("wire_points",{}),"wire_measurements":state.get("wire_measurements",{})})
 	var text:="Host simulation · %.3f s\n"%float(state.get("time",0.0))
 	var reading: Dictionary=state.get("measurements",{}).get(selected,{})
 	if reading.is_empty():text+="Select a component to inspect its measurements."
