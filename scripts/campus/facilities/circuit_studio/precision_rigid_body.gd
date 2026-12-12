@@ -12,6 +12,10 @@ static func inertia(members: Array,parts: Dictionary,center: Vector3) -> Basis:
 		var size:=P.dimensions(part)
 		var r:=P.center(part)-center
 		var diag:=Vector3(size.y*size.y+size.z*size.z,size.x*size.x+size.z*size.z,size.x*size.x+size.y*size.y)*(mass/12.0)
+		# Circular rotors use their cylindrical inertia instead of a box.
+		if part.type in M.ROTARY or part.type in M.FLUID_TYPES or part.type in ["bearing","magnet","magnetic_core","commutator"]:
+			var rx:=size.x*.5;var rz:=size.z*.5
+			diag=Vector3(mass*(3.0*rz*rz+size.y*size.y)/12.0,mass*(rx*rx+rz*rz)*.25,mass*(3.0*rx*rx+size.y*size.y)/12.0)
 		var basis:=P.orientation(part)
 		var local:=basis*Basis(Vector3(diag.x,0,0),Vector3(0,diag.y,0),Vector3(0,0,diag.z))*basis.transposed()
 		for i in 3:
@@ -86,3 +90,34 @@ static func integrate(body: Dictionary,gravity: float,dt: float) -> void:
 	var momentum: Vector3=orientation*inertia_local*orientation.transposed()*omega
 	body.rotation3d=(Basis(omega/speed,speed*dt)*orientation).orthonormalized()
 	body.omega3d=(inverse_world(body)*momentum).limit_length(40.0)
+
+## A face/edge contact manifold gives spatial boxes stable resting support
+## and preserves the actual torque when a tilted corner strikes first.
+static func floor_points(shape: Dictionary,tolerance: float=.00002) -> Array[Vector3]:
+	var best:=P.shape_point(shape,Vector3.DOWN)
+	var points: Array[Vector3]=[]
+	var basis: Basis=shape.basis
+	var center: Vector3=shape.center
+	var h: Vector3=shape.half
+	if shape.get("sphere",false):return [best]
+	if shape.get("round",false):
+		var axial:=absf(basis.y.y)
+		if axial>1.0-1e-6:
+			var cap:=center+basis.y*(-signf(basis.y.y)*h.y)
+			for direction in [basis.x,-basis.x,basis.z,-basis.z]:
+				points.append(cap+Vector3(direction)*h.x)
+		elif axial<1e-6:
+			points.append(best+basis.y*h.y);points.append(best-basis.y*h.y)
+		else:points.append(best)
+		return points
+	if shape.has("vertices"):
+		for vertex in shape.vertices:
+			var point: Vector3=center+basis*vertex
+			if point.y<=best.y+tolerance:points.append(point)
+	else:
+		for bit in 8:
+			var local:=Vector3(h.x if bit&1 else -h.x,h.y if bit&2 else -h.y,h.z if bit&4 else -h.z)
+			var point:=center+basis*local
+			if point.y<=best.y+tolerance:points.append(point)
+	if points.is_empty():points.append(best)
+	return points

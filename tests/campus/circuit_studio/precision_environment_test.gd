@@ -39,6 +39,7 @@ func _init() -> void:call_deferred("run")
 
 func run() -> void:
 	_spatial_body_fixture()
+	_spatial_ccd_fixture()
 	_cable_fixture()
 	var runtime:=R.new()
 	var pendulum:=P.empty("Gravity hinge regression")
@@ -315,3 +316,30 @@ func _cable_fixture() -> void:
 	runtime.reset()
 	check(not bool(runtime.snapshot().wire_measurements[wire.id].failed),"Reset restores an intact cable")
 	runtime.close()
+
+func _spatial_ccd_fixture() -> void:
+	var runtime:=R.new()
+	var wall:=P.block("steel",Vector3(0,.5,0),Vector3(.006,.4,.4))
+	var projectile:=P.block("steel",Vector3(-.12,.5,0),Vector3.ONE*.02)
+	var design:=P.empty("Spatial thin wall")
+	design.parts=[wall,projectile];design.simulation={"fixed":true,"gravity":0.0,"spatial":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Configure fast spatial projectile: "+issue)
+	if issue.is_empty():
+		runtime._bodies[1].velocity=Vector3(30,0,0)
+		runtime.advance(.008)
+		check(P.center(runtime.snapshot().parts[1]).x<-.012,"Continuous spatial contact catches a thin component between endpoints")
+		check(float(runtime._bodies[1].velocity.x)<=.0001,"Continuous impact applies actual opposing momentum")
+		runtime.close()
+	var C=preload("res://scripts/campus/facilities/circuit_studio/precision_spatial_ccd.gd")
+	var bar: Dictionary={"center":Vector3.ZERO,"basis":Basis.IDENTITY,"half":Vector3(.1,.005,.005),"round":false}
+	var obstruction: Dictionary={"center":Vector3.ZERO,"basis":Basis.IDENTITY,"half":Vector3.ONE*.012,"round":false}
+	var aa:=Transform3D(Basis.IDENTITY,Vector3.ZERO)
+	var ab:=Transform3D(Basis(Vector3.UP,PI*.5),Vector3.ZERO)
+	var bb:=Transform3D(Basis.IDENTITY,Vector3(.06,0,-.06))
+	var hit:=C.sweep(bar,obstruction,aa,ab,bb,bb)
+	check(not hit.is_empty() and float(hit.fraction)>0.0 and float(hit.fraction)<1.0,"Rotating bar catches intermediate obstacle despite clear endpoints")
+	var floor_shape: Dictionary={"center":Vector3(0,.1,0),"basis":Basis.IDENTITY,"half":Vector3(.1,.1,.1),"round":false}
+	var manifold=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd").floor_points(floor_shape)
+	check(manifold.size()==4,"Flat spatial support uses all four face corners")

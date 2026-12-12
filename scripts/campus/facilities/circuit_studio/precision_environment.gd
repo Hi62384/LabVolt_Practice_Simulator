@@ -3,6 +3,7 @@ const RopeRoute=preload("res://scripts/campus/facilities/circuit_studio/precisio
 const Electrical=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const Rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
 const Strand=preload("res://scripts/campus/facilities/circuit_studio/precision_strand_solver.gd")
+const CCD=preload("res://scripts/campus/facilities/circuit_studio/precision_spatial_ccd.gd")
 ## Bounded upright rigid assemblies in a planar workshop: gravity, floor
 ## contact, material friction, rolling traction, yaw and obstacle stops.
 ## A contact impulse exchanges momentum with the actual transmission inertia.
@@ -135,6 +136,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		var body:={"members":members,"offset":Vector3.ZERO,"velocity":Vector3.ZERO,"yaw":0.0,"yaw_velocity":0.0,"center":center,"mass":mass,"yaw_inertia":maxf(yaw_inertia,1e-10),"fixed":bodies.is_empty() and bool(blueprint.get("simulation",{}).get("fixed",true))}
 		body.spatial=not body.fixed and bool(blueprint.get("simulation",{}).get("spatial",false))
 		if body.spatial:Rigid.configure(body,parts)
+		_cache_spatial_dimensions(body)
 		for id in members:body_for[id]=bodies.size()
 		bodies.append(body)
 	for id in parts:
@@ -381,6 +383,7 @@ func advance(delta: float) -> void:
 		if structure.deferred_solids>0 and not "Structural detail queued to preserve simulation performance." in warnings:warnings.append("Structural detail queued to preserve simulation performance.")
 		contact_loads.clear()
 		if not structure.records.is_empty():poses=mechanism.poses()
+		var before_spatial:=_capture_spatial_sweep(poses,dt)
 		var substep_changed:=_step_simple_bodies(dt)
 		for body in _complex_bodies:
 			var before: Vector3=body.offset
@@ -408,6 +411,7 @@ func advance(delta: float) -> void:
 					if spatial:body.rotation3d=previous_basis;body.omega3d=Vector3.ZERO;body.sleeping=false
 					if "An assembly has reached a workshop obstacle." not in warnings:warnings.append("An assembly has reached a workshop obstacle.")
 			if not before.is_equal_approx(body.offset) or absf(angle)>1e-8:substep_changed=true
+		if not before_spatial.is_empty() and _resolve_spatial_sweeps(before_spatial,poses,dt):substep_changed=true
 		if substep_changed or not mechanism._followers.is_empty():
 			if _resolve_body_contacts(poses,dt):substep_changed=true
 		changed=changed or substep_changed
@@ -471,6 +475,7 @@ func _recenter_body(body: Dictionary,members: Array,original: Dictionary,transfo
 	var moved_center:=transform*center
 	var old_center: Vector3=original.center+original.offset
 	body.members=members;body.mass=total;body.center=center
+	_cache_spatial_dimensions(body)
 	body.yaw_inertia=maxf(1e-10,inertia);body.offset=moved_center-center
 	body.velocity=Vector3(original.velocity)+Rigid.angular(original).cross(moved_center-old_center)
 	body.yaw=original.yaw;body.yaw_velocity=original.yaw_velocity
@@ -979,6 +984,126 @@ func _swept_first_hit(sweep: Dictionary,obstacle: bool) -> float:
 
 ## Narrow phase uses the existing physical component shapes; floor impulses
 ## include both compound angular inertia and any mounted rotor inertia.
+func _cache_spatial_dimensions(body: Dictionary) -> void:
+	var minimum:=INF
+	var radius:=0.0
+	for id in body.members:
+		if parts[id].type=="physical_input":continue
+		var size:=P.dimensions(parts[id])
+		minimum=minf(minimum,minf(size.x,minf(size.y,size.z)))
+		radius=maxf(radius,P.center(parts[id]).distance_to(body.center)+size.length()*.5)
+	body.ccd_min=maxf(.0001,minimum if is_finite(minimum) else .01)
+	body.ccd_radius=radius
+
+func _center_frame(body: Dictionary) -> Transform3D:
+	var basis: Basis=body.rotation3d if body.get("spatial",false) else Basis(Vector3.UP,float(body.yaw))
+	return Transform3D(basis,Vector3(body.center)+Vector3(body.offset))
+
+func _capture_spatial_sweep(poses: Dictionary,dt: float) -> Array:
+	if not bool(blueprint.get("simulation",{}).get("spatial",false)) or bodies.size()<2:return []
+	var fast: Dictionary={}
+	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
+	for index in bodies.size():
+		var body: Dictionary=bodies[index]
+		if not body.get("spatial",false) or body.fixed or body.sleeping:continue
+		var speed:=Vector3(body.velocity).length()+Rigid.angular(body).length()*float(body.ccd_radius)+gravity*dt
+		if speed*dt>float(body.ccd_min)*.35:fast[index]=true
+	if fast.is_empty():return []
+	var result: Array=[]
+	for index in bodies.size():
+		var body: Dictionary=bodies[index]
+		result.append({"index":index,"body":body,"start":_center_frame(body),"bounds":_bounds(body,poses),"fast":fast.has(index)})
+	return result
+
+func _ccd_shapes(row: Dictionary,poses: Dictionary) -> Array:
+	if row.has("shapes"):return row.shapes
+	var result: Array=[]
+	var body: Dictionary=row.body
+	var origin:=Transform3D(Basis.IDENTITY,-Vector3(body.center))
+	for id in body.members:
+		if parts[id].type=="physical_input":continue
+		var part:=motion_piece(id)
+		var local: Transform3D=origin*structure.adjustments.get(id,Transform3D.IDENTITY)*poses[id]
+		for shape in P.collision_shapes(part,local,true,false):
+			result.append({"id":id,"part":part,"shape":shape,"bounds":CCD.sweep_bounds(shape,row.start,row.finish)})
+	row.shapes=result
+	return result
+
+func _rewind_spatial(row: Dictionary,t: float) -> void:
+	var body: Dictionary=row.body
+	if body.fixed:return
+	var pose:=CCD.pose_at(row.start,row.finish,t)
+	body.offset=pose.origin-Vector3(body.center)
+	if body.get("spatial",false):body.rotation3d=pose.basis
+	else:body.yaw=pose.basis.get_euler().y
+	_sync_simple_body(body)
+
+func _resolve_spatial_sweeps(rows: Array,poses: Dictionary,dt: float) -> bool:
+	for row in rows:
+		var body: Dictionary=row.body
+		row.finish=_center_frame(body)
+		var angular:=CCD.angle(row.start,row.finish)
+		var bulge:=float(body.ccd_radius)*(1.0-cos(minf(PI,angular)*.5))
+		var prior: AABB=row.bounds
+		row.bounds=prior.merge(_bounds(body,poses)).grow(bulge+CCD.SKIN)
+	rows.sort_custom(func(a,b):return a.bounds.position.x<b.bounds.position.x)
+	var hits: Array=[]
+	var work:=0
+	var limited:=false
+	for i in rows.size():
+		var a: Dictionary=rows[i]
+		for j in range(i+1,rows.size()):
+			var b: Dictionary=rows[j]
+			if b.bounds.position.x>a.bounds.end.x:break
+			if not (a.fast or b.fast) or (a.body.fixed and b.body.fixed) or not a.bounds.intersects(b.bounds):continue
+			var best: Dictionary={}
+			for sa in _ccd_shapes(a,poses):
+				for sb in _ccd_shapes(b,poses):
+					if not sa.bounds.intersects(sb.bounds):continue
+					# Intentional mechanical engagement retains its existing
+					# geometry-specific collision rules.
+					if M.allowed_overlap(sa.part,sb.part):continue
+					work+=1
+					if work>CCD.MAX_PAIRS:
+						limited=true;break
+					var hit:=CCD.sweep(sa.shape,sb.shape,a.start,a.finish,b.start,b.finish)
+					if not hit.is_empty() and (best.is_empty() or float(hit.fraction)<float(best.fraction)):
+						best=hit;best.a_id=sa.id;best.b_id=sb.id
+				if limited:break
+			if not best.is_empty():best.a=a;best.b=b;hits.append(best)
+			if limited:break
+		if limited:break
+	if limited:
+		# Do not silently let a fast untested body tunnel after the work cap.
+		for row in rows:
+			if not row.fast:continue
+			_rewind_spatial(row,0.0)
+			row.body.velocity=Vector3.ZERO;row.body.omega3d=Vector3.ZERO
+		warnings.append("Dense fast-body contacts reached the continuous collision budget.")
+		return true
+	hits.sort_custom(func(a,b):return float(a.fraction)<float(b.fraction))
+	var stopped: Dictionary={}
+	for hit in hits:
+		var a: Dictionary=hit.a;var b: Dictionary=hit.b
+		var first: Dictionary=a.body;var second: Dictionary=b.body
+		if stopped.has(a.index) or stopped.has(b.index):continue
+		var t:=maxf(0.0,float(hit.fraction)-.00001)
+		_rewind_spatial(a,t);_rewind_spatial(b,t)
+		var point: Vector3=hit.point
+		var normal: Vector3=hit.normal
+		var relative:=Rigid.velocity_at(first,point)-Rigid.velocity_at(second,point)
+		var speed:=relative.dot(normal)
+		var inverse:=Rigid.effective_mass(first,point,normal)+Rigid.effective_mass(second,point,normal)
+		if speed<0.0 and inverse>1e-12:
+			var restitution:=minf(Materials.restitution(str(parts[hit.a_id].material)),Materials.restitution(str(parts[hit.b_id].material))) if speed<-REBOUND_THRESHOLD else 0.0
+			var impulse:=normal*(-(1.0+restitution)*speed/inverse)
+			Rigid.impulse(first,point,impulse);Rigid.impulse(second,point,-impulse)
+			_record_contact(hit.a_id,impulse/dt,point,poses);_record_contact(hit.b_id,-impulse/dt,point,poses)
+		if not first.fixed:stopped[a.index]=true;_sync_simple_body(first)
+		if not second.fixed:stopped[b.index]=true;_sync_simple_body(second)
+		if "Continuous spatial contact prevented a crossing." not in warnings:warnings.append("Continuous spatial contact prevented a crossing.")
+	return not stopped.is_empty()
+
 func _step_spatial_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 	if body.sleeping and Vector3(body.velocity).is_zero_approx() and Vector3(body.omega3d).is_zero_approx():return
 	var previous_sleep:=float(body.sleep_time)
@@ -988,16 +1113,30 @@ func _step_spatial_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 	var contacts: Array=[]
 	for id in body.members:
 		if parts[id].type=="physical_input":continue
-		var point:=support_point(motion_piece(id),world_pose(id,poses[id]),Vector3.DOWN)
-		lowest=minf(lowest,point.y)
-		contacts.append({"id":id,"point":point})
+		for shape in P.collision_shapes(motion_piece(id),world_pose(id,poses[id]),true,false):
+			for point in Rigid.floor_points(shape,CONTACT_EPS):
+				lowest=minf(lowest,point.y)
+				contacts.append({"id":id,"point":point})
 	if lowest>floor_height+CONTACT_EPS:
 		body.sleep_time=0.0
 		return
 	var correction:=maxf(0.0,floor_height-lowest)
 	body.offset.y+=correction
 	var supports: Array=[]
-	for row in contacts:
+	# Prefer support extrema instead of allowing hundreds of redundant face
+	# points to multiply solver work on a large resting compound.
+	var grounded: Array=contacts.filter(func(row):return float(row.point.y)<=lowest+CONTACT_EPS)
+	if grounded.size()>12:
+		var selected: Array=[]
+		var used: Dictionary={}
+		for direction in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK,Vector3(1,0,1),Vector3(-1,0,1),Vector3(1,0,-1),Vector3(-1,0,-1)]:
+			var best:=-INF;var index:=-1
+			for i in grounded.size():
+				var value:=Vector3(grounded[i].point).dot(direction)
+				if value>best:best=value;index=i
+			if index>=0 and not used.has(index):selected.append(grounded[index]);used[index]=true
+		grounded=selected
+	for row in grounded:
 		var point: Vector3=row.point+Vector3.UP*correction
 		if point.y>floor_height+CONTACT_EPS:continue
 		var owner:=str(_owners[row.id])
