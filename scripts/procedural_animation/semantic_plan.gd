@@ -109,6 +109,9 @@ static func _size(raw: Dictionary,target: Dictionary) -> Vector2:
 		"particles":default=Vector2(120.,64.)
 		"component":default=Vector2(130.,56.)
 		"spatial":default=Vector2(280.,230.)
+	if shape=="caption" and raw.get("label") is String:
+		var needed:=ThemeDB.fallback_font.get_string_size(raw.label,HORIZONTAL_ALIGNMENT_LEFT,-1.,22).x+16.
+		return Vector2(clampf(needed,100.,480.),50.)
 	if raw.has("size"):return _vec(raw.size)*UNIT
 	if shape in Illustrations.TYPES:default=Illustrations.default_size(shape)
 	if not target.is_empty():

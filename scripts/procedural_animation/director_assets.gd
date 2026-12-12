@@ -48,9 +48,9 @@ static func material_section(root: String,opt: Dictionary) -> Dictionary:
 	var internal:=root+"_interior";objects.append(group(internal,root))
 	if opt.get("lattice",true):
 		for row in 2:
-			for column in 6:
-				var x:=112.+float(column)*122.;var y:=143.+float(row)*84.
-				var id:=root+"_ion"+str(row*6+column)
+			for column in 5:
+				var x:=132.+float(column)*144.;var y:=143.+float(row)*84.
+				var id:=root+"_ion"+str(row*5+column)
 				objects.append(disc(id,internal,x,y,21.,COLORS[material],GOLD,4))
 				objects.append(line(id+"_h",internal,x-6.,y,x+6.,y,GOLD,2.4,5))
 				objects.append(line(id+"_v",internal,x,y-6.,x,y+6.,GOLD,2.4,5))
@@ -99,36 +99,36 @@ static func particle_structure(root: String,opt: Dictionary) -> Dictionary:
 ## carrier route passes through both device terminals; probes switch polarity
 ## without rotating the instrument. Quantities are supplied by the author.
 static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
-	if not _known(opt,["voltage","energy","charge","label","flow_rate","load"]) or opt.get("load","resistor") not in ["resistor","led","motor","lamp"] or not _quantity(opt.get("voltage",0.)) or not _number(opt.get("flow_rate",.22),.03,2.):return _fail("Circuit needs a voltage quantity or stated value, a bounded flow rate and supported load.")
+	if not _known(opt,["voltage","energy","charge","label","flow_rate","load"]) or opt.get("load","resistor") not in ["resistor","led","motor"] or not _quantity(opt.get("voltage")) or not _number(opt.get("flow_rate",.22),.03,2.):return _fail("Circuit needs a voltage quantity or stated value, a bounded flow rate and supported load.")
 	if opt.has("energy")!=opt.has("charge") or (opt.has("energy") and (not _quantity(opt.energy) or not _quantity(opt.charge))):return _fail("Energy and charge readouts must be declared together.")
-	var voltage:=str(opt.get("voltage",0.))
+	var voltage:=str(opt.voltage)
 	var title: String=str(opt.get("label","Series circuit"))
 	if not _short(title,42):return _fail("Use a short circuit label.")
 	var battery:=root+"_battery";var load:=root+"_load"
-	var objects: Array=[label(root+"_title",root,title,42,43,32),{"id":battery,"type":"component","symbol":"battery","parent":root,"x":105.,"y":110.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":GOLD,"stroke":4.,"layer":8},{"id":load,"type":"component","symbol":"resistor" if opt.get("load","resistor")=="lamp" else opt.get("load","resistor"),"parent":root,"x":440.,"y":110.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":INK,"stroke":4.,"layer":8}]
+	var objects: Array=[label(root+"_title",root,title,42,43,32),{"id":battery,"type":"component","symbol":"battery","parent":root,"x":135.,"y":160.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":GOLD,"stroke":4.,"layer":8,"polarity":1.},{"id":load,"type":"component","symbol":opt.get("load","resistor"),"parent":root,"x":455.,"y":160.,"width":140.,"height":72.,"rotation":90.,"pivot":[70.,36.],"color":INK,"stroke":4.,"layer":8}]
 	# Pivot means the actual terminals are center ±70 along the rotated axis.
 	# Wires connect by sockets rather than relying on illustrative coordinates.
 	var first:=root+"_w1";var second:=root+"_w2"
 	for pair in [[first,"terminal_a"],[second,"terminal_b"]]:
 		objects.append({"id":pair[0],"type":"path","parent":root,"connection":{"from":{"object":battery,"socket":pair[1]},"to":{"object":load,"socket":pair[1]},"route":"straight"},"color":"a6c9d8","stroke":6.,"layer":2})
 	var path:=root+"_loop"
-	objects.append(route(path,root,[[105,40],[440,40],[440,180],[105,180]],"8bb8c400",1.,true))
+	objects.append(route(path,root,[[135,90],[455,90],[455,230],[135,230]],"a6c9d800",1.,true))
 	# Use the actual terminal coordinates; the closed carrier track has the
 	# same geometry as both wires and both schematic device lead axes.
 	var flow:=root+"_flow"
 	objects.append(particles(flow,root,path,8,float(opt.get("flow_rate",.22)),"packet",CYAN))
-	objects.append(label(root+"_battery_label",root,"Source",47,229,27,GOLD))
-	objects.append(label(root+"_load_label",root,"Load",403,229,27))
+	objects.append(label(root+"_battery_label",root,"Source",88,269,27,GOLD))
+	objects.append(label(root+"_load_label",root,"Load",415,269,27))
 	var probe_group:=root+"_probes";objects.append(group(probe_group,root))
 	# Each probe pair is independently colored and wired to the actual nodes.
 	var forward:=root+"_forward";var reverse:=root+"_reverse"
 	objects.append(group(forward,probe_group));objects.append(group(reverse,probe_group))
-	for pair in [[forward,40.,180.],[reverse,180.,40.]]:
+	for pair in [[forward,90.,230.],[reverse,230.,90.]]:
 		var owner: String=pair[0]
-		objects.append(route(owner+"_red",owner,[[105,pair[1]],[25,pair[1]],[25,275],[599,275],[599,240]],"ff967d",3.))
-		objects.append(route(owner+"_blue",owner,[[105,pair[2]],[68,pair[2]],[68,299],[688,299],[688,240]],BLUE,3.))
-		objects.append(disc(owner+"_a",owner,105,float(pair[1]),5.,"ff967d","ff967d",11))
-		objects.append(disc(owner+"_b",owner,105,float(pair[2]),5.,BLUE,BLUE,11))
+		objects.append(route(owner+"_red",owner,[[135,pair[1]],[25,pair[1]],[25,285],[599,285],[599,240]],"ff967d",3.))
+		objects.append(route(owner+"_blue",owner,[[135,pair[2]],[51,pair[2]],[51,305],[688,305],[688,240]],BLUE,3.))
+		objects.append(disc(owner+"_a",owner,135,float(pair[1]),5.,"ff967d","ff967d",11))
+		objects.append(disc(owner+"_b",owner,135,float(pair[2]),5.,BLUE,BLUE,11))
 	objects.append(rect(root+"_meter",probe_group,550,95,248,145,"28485d",MUTED,10,16.))
 	objects.append(rect(root+"_screen",probe_group,566,116,216,74,"122c3a",CYAN,11,6.))
 	objects.append(label(root+"_meter_label",probe_group,"Voltmeter",573,87,25))
@@ -162,7 +162,7 @@ static func flux_meter(root: String,opt: Dictionary,at: float,duration: float) -
 	var finish:=minf(duration,at+interval)
 	var objects: Array=[label(root+"_title",root,title,44,46,32),rect(root+"_tube",root,43,79,754,124,"416577","9bc8d8",1,25.),rect(root+"_inside",root,57,94,726,94,"133649","6b9aaf",2,18.),route(path,root,[[66,140],[774,140]],"5d889b",3.),particles(flow,root,path,count,rate,"packet" if unit=="C" else "particle",CYAN)]
 	objects.append(rect(root+"_plane",root,410,66,20,150,"ffce7733",GOLD,13,5.))
-	objects.append(label(root+"_plane_label",root,"Measurement plane",288,68,24,GOLD))
+	objects.append(label(root+"_plane_label",root,"Measurement plane",288,63,24,GOLD))
 	for index in 3:objects.append(rect(root+"_card"+str(index),root,43.+float(index)*252.,232,237,94,"243e53","678b9d",2,10.))
 	objects.append(label(root+"_q_label",root,"Passed amount",55,259,24))
 	objects.append(label(root+"_t_label",root,"Elapsed time",308,259,24))
@@ -189,3 +189,59 @@ static func ratio(root: String,opt: Dictionary) -> Dictionary:
 	objects.append(label(root+"_divide",root,"÷",276,183,35,INK))
 	objects.append(label(root+"_equals",root,"=",554,183,35,INK))
 	return {"ok":true,"objects":objects,"main":root+"_card0","roles":{},"features":["shared_model_readouts","ratio_comparison"],"operations":[]}
+
+## Fixed-center rotary transmission. Radii are the authored ratio; the
+## tangent path, pulley profile and follower rotation all share that ratio.
+static func transmission(root: String,opt: Dictionary) -> Dictionary:
+	if not _known(opt,["driver_radius","driven_radius","label"]) or not _number(opt.get("driver_radius"),.5,2.) or not _number(opt.get("driven_radius"),.5,2.):return _fail("Transmission needs two stated relative radii in .5–2.")
+	var ra:=float(opt.driver_radius);var rb:=float(opt.driven_radius)
+	var scale_factor:=96./maxf(ra,rb);ra*=scale_factor;rb*=scale_factor
+	var a:=Vector2(218,176);var b:=Vector2(615,176)
+	var axis: Vector2=(b-a).normalized()
+	var angle:=acos(clampf((ra-rb)/a.distance_to(b),-1.,1.))
+	var points: Array=[]
+	for i in 25:
+		var p:=b+axis.rotated(lerpf(angle,-angle,float(i)/24.))*rb
+		points.append([p.x,p.y])
+	for i in 25:
+		var p:=a+axis.rotated(lerpf(-angle,angle-TAU,float(i)/24.))*ra
+		points.append([p.x,p.y])
+	var title: String=str(opt.get("label","Fixed-centre transmission"))
+	if not _short(title,44):return _fail("Use a short transmission label.")
+	var path:=root+"_belt"
+	var objects: Array=[label(root+"_title",root,title,45,43,32),route(path,root,points,"9fbfcb",8.,true)]
+	for row in [[root+"_driver",a,ra],[root+"_driven",b,rb]]:
+		var id: String=row[0];var center: Vector2=row[1];var radius: float=row[2]
+		objects.append(group(id,root,center.x,center.y))
+		objects.append(disc(id+"_rim",id,0,0,radius,"456173",GOLD if id.ends_with("_driver") else CYAN,5))
+		objects.append(disc(id+"_hub",id,0,0,radius*.19,"a9bdc7",INK,7))
+		for spoke in 5:
+			var p:=Vector2.from_angle(TAU*float(spoke)/5.)*radius*.82
+			objects.append(line(id+"_s"+str(spoke),id,p.x*.23,p.y*.23,p.x,p.y,"b7d0dc",8.,6))
+		objects.append(disc(id+"_mark",id,radius*.67,0,radius*.10,GOLD,GOLD,9))
+	objects.append(label(root+"_inlabel",root,"Driver",174,326,28,GOLD))
+	objects.append(label(root+"_outlabel",root,"Driven",570,326,28,CYAN))
+	# A marker traverses the same belt arc-length as the wheels. The
+	# director installs the phase expression from the driver track.
+	var marker:=root+"_marker"
+	objects.append({"id":marker,"type":"point","parent":root,"radius":7.,"color":GOLD,"layer":12,"follow":{"path":path,"progress":"0"}})
+	var math: Script=load("res://scripts/procedural_animation/motion_math.gd")
+	var length: float=float(math.compile_path(points,true).length)
+	return {"ok":true,"objects":objects,"main":root+"_driver_rim","roles":{"driver":root+"_driver","driven":root+"_driven","marker":marker},"features":["two_rotating_wheels","tangent_belt","no_slip_ratio","belt_marker"],"operations":["operate"],"ratio":ra/rb,"radius":ra,"path_length":length}
+
+## An axial piston-cylinder mechanism with rigid rod and handle, a
+## transparent section and visible chamber compression/expansion. This
+## does not claim a pressure law unless a model is supplied separately.
+static func piston(root: String,opt: Dictionary) -> Dictionary:
+	if not _known(opt,["label","material","fluid"]) or opt.get("material","metal") not in COLORS or opt.get("fluid","gas") not in ["gas","liquid"]:return _fail("Piston needs material and gas/liquid chamber.")
+	var title: String=str(opt.get("label","Piston and cylinder cutaway"))
+	if not _short(title,45):return _fail("Use a short mechanism label.")
+	var piston_id:=root+"_piston";var fill:=root+"_fluid"
+	var objects: Array=[label(root+"_title",root,title,44,44,32),rect(root+"_housing",root,165,95,590,170,COLORS[opt.get("material","metal")],INK,2,18.),rect(root+"_chamber",root,182,111,556,138,"153747","91b6c7",3,10.),rect(fill,root,410,119,319,122,"4ca3b055",CYAN,4,8.),group(piston_id,root,410,180)]
+	objects.append(rect(piston_id+"_seal",piston_id,-20,-63,40,126,"6c8190",INK,10,7.))
+	objects.append(rect(piston_id+"_rod",piston_id,-230,-12,215,24,"acbfc9",INK,8,5.))
+	objects.append(rect(piston_id+"_handle",piston_id,-245,-52,24,104,"c0a178",GOLD,9,7.))
+	objects.append(label(root+"_rodlabel",root,"Rigid rod and seal",45,318,27))
+	objects.append(label(root+"_fluidlabel",root,"Variable chamber",529,318,27,CYAN))
+	objects.append(rect(root+"_port",root,738,158,47,44,"6d8c9a",INK,7,4.))
+	return {"ok":true,"objects":objects,"main":root+"_housing","roles":{"piston":piston_id,"fluid":fill},"features":["cutaway_housing","piston_seal","rigid_rod","variable_chamber"],"operations":["operate"],"fluid":str(opt.get("fluid","gas"))}

@@ -236,6 +236,19 @@ static func _fixed_transmission(source: Dictionary,beat: Dictionary,scales: Dict
 	next.actions=retained
 	return {"source":plan,"beat":next,"notes":notes}
 
+static func score(candidate: Dictionary) -> float:
+	var sections: Array=candidate.get("scenes",[])
+	if sections.is_empty():return -1.
+	var available_chars:=0;var total_chars:=0;var intact_actions:=0
+	for section: Dictionary in sections:
+		var length:=str(section.get("narration","")).length()
+		total_chars+=length
+		if section.get("result",{}).is_empty():continue
+		available_chars+=length
+		var receipt: Dictionary=section.result.compiled.get("receipt",{})
+		for beat in receipt.get("director_quality",{}).get("beats",[]):intact_actions+=int(beat.get("changing_objects",0))
+	return 1000.*float(available_chars)/float(maxi(1,total_chars))+(300. if candidate.get("kind")=="full_source_preview" else 0.)+minf(80.,float(intact_actions))-float(sections.size())
+
 static func recover(raw: Dictionary,exact: String="",accept: Callable=Callable(),guard: Callable=Callable()) -> Dictionary:
 	var source: Dictionary=Repair.normalize(raw).source
 	var beats: Variant=source.get("beats",[])

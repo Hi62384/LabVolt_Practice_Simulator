@@ -6,7 +6,8 @@ const Assets=preload("res://scripts/procedural_animation/director_assets.gd")
 const Spatial=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
-const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph"]
+const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
+const TOOLS=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston"]
 const BEAT_SECONDS:=4.
 const MAX_PANELS:=4
 
@@ -20,6 +21,8 @@ static func prompt(request: String) -> String:
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
 	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle. Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. "
 	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {voltage:declared name or stated number,energy?,charge?,load:resistor/led/motor,label?}; demonstrate_flow, transfer_energy, measure_between, reverse_probes. "
+	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
+	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,label?}; true crossing count/timer/average. Compare different stated rates using distinct fixed experiments. "
 	return result
 
@@ -38,7 +41,7 @@ static func _set(object: Dictionary,channel: String,at: float,v: float) -> void:
 static func _show(index: Dictionary,id: String,at: float,visible: bool) -> void:
 	if index.has(id):_set(index[id],"alpha",at,1. if visible else 0.)
 static func _animate(object: Dictionary,channel: String,at: float,finish: float,v: float) -> void:
-	var old: float=float(object.get(channel,0.))
+	var old: float=float(object.get(channel,1. if channel in ["alpha","scale"] else 0.))
 	var keys: Array=object.get("tracks",{}).get(channel,[])
 	if not keys.is_empty():old=float(keys[-1][1])
 	if keys.is_empty() and at>0.:_track(object,channel,0.,old)
@@ -66,6 +69,8 @@ static func _build(root: String,panel: Dictionary,beats: Array,first: int,durati
 		"ratio":return Assets.ratio(root,opt)
 		"assembly":return _assembly(root,panel,beats)
 		"graph":return _graph(root,opt)
+		"transmission":return Assets.transmission(root,opt)
+		"piston":return Assets.piston(root,opt)
 	return _fail("director.tool","Unknown tool.")
 
 static func compile(source: Dictionary) -> Dictionary:
@@ -126,7 +131,7 @@ static func compile(source: Dictionary) -> Dictionary:
 		_show(index,str(roles.get("probes","")),0.,false)
 		_show(index,str(roles.get("reverse","")),0.,false)
 		_show(index,str(roles.get("energy","")),0.,false)
-	var sweeps: Dictionary={};var reversed: Dictionary={};var action_receipts: Array=[]
+	var sweeps: Dictionary={};var reversed: Dictionary={};var motion_state: Dictionary={};var action_receipts: Array=[]
 	for i in beats.size():
 		var beat: Dictionary=beats[i];var at:=float(i)*BEAT_SECONDS
 		var visible: Array=active[i]
@@ -156,6 +161,25 @@ static func compile(source: Dictionary) -> Dictionary:
 			var roles: Dictionary=recipe.roles
 			if op not in recipe.operations:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+".")
 			match op:
+				"operate":
+					var tool: String=panels[name].tool
+					if tool=="transmission":
+						if not _number(action.get("turns"),-3.,3.) or absf(float(action.turns))<.001:return _fail("beats[%d].operate"%i,"Transmission needs a nonzero bounded number of driver turns.")
+						var prior: float=float(motion_state.get(name,0.))
+						var next: float=prior+360.*float(action.turns)
+						_animate(index[roles.driver],"rotation",at,at+3.68,next)
+						_animate(index[roles.driven],"rotation",at,at+3.68,next*float(recipe.ratio))
+						index[roles.driver].track_easing={"rotation":"linear"};index[roles.driven].track_easing={"rotation":"linear"}
+						var marker: Dictionary=index[roles.marker]
+						var delta: float=-deg_to_rad(next-prior)*float(recipe.radius)/float(recipe.path_length)
+						marker.follow.progress+="+"+str(delta)+"*clampf((t-"+str(at)+")/3.68,0,1)"
+						motion_state[name]=next
+					elif tool=="piston":
+						if not _number(action.get("to"),0.,1.):return _fail("beats[%d].operate"%i,"Piston position is a fraction in 0..1.")
+						var x: float=lerpf(410.,620.,float(action.to))
+						_animate(index[roles.piston],"x",at,at+3.68,x)
+						_animate(index[roles.fluid],"x",at,at+3.68,x)
+						_animate(index[roles.fluid],"width",at,at+3.68,729.-x)
 				"reveal_interior":
 					_show(index,roles.interior,at,true)
 					var cover: Dictionary=index[roles.cover]
@@ -201,19 +225,24 @@ static func compile(source: Dictionary) -> Dictionary:
 	# executable director operations have been expanded away.
 	for beat in beats:
 		beat.erase("actions");beat.erase("show");beat.erase("hide");beat.erase("annotations")
-	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":{"ok":true,"issues":[]},"model_measurements":expected}}
+	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected}}
 
 ## Sample actual runtime geometry, carrier locations, native transforms and
 ## numeric values. Presentation-only panning cannot satisfy process motion.
 static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes: Dictionary,active: Array,expected: Array) -> Dictionary:
 	var player:=Player.new()
-	if not player.load_scene(scene):return {"ok":false,"issues":[{"message":"Director scene could not be sampled."}]}
-	var issues: Array=[];var samples: Array=[]
+	if not player.load_scene(scene):return {"ok":false,"issues":[{"message":"Director scene could not be sampled."}],"layout":{"ok":false,"issues":[{"message":"Director layout could not be sampled."}]}}
+	var issues: Array=[];var samples: Array=[];var layout_issues: Array=[];var layout_seen: Dictionary={}
+	var allowed:=Rect2(0.,76.,960.,427.)
 	for i in beats.size():
 		var begin:=float(i)*BEAT_SECONDS
 		var before: Dictionary={};var changed: Dictionary={};var geometry_count:=0
 		for fraction in [.08,.34,.62,.88]:
 			player.seek(begin+float(fraction)*BEAT_SECONDS)
+			var layout:=InkLayout.sample(player,Transform2D.IDENTITY,allowed)
+			for issue: Dictionary in InkLayout.sample_issues(layout,18.):
+				var key:=str(issue.code)+":"+str(issue.field)
+				if not layout_seen.has(key):layout_seen[key]=true;layout_issues.append(issue)
 			var snapshot: Dictionary={}
 			var count:=0
 			for item: Dictionary in player.ordered:
@@ -235,7 +264,7 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 					if not snapshot.has(id):changed[id]=true
 			before=snapshot
 		var intent: String=str(beats[i].get("intent","inspect"))
-		var moving_required: bool=intent in ["process","continuous","transform"] and not beats[i].get("actions",[]).is_empty()
+		var moving_required: bool=intent in ["process","continuous","transform"] and not beats[i].get("actions",[]).any(func(action):return action is Dictionary and action.get("op") in ["measure_between","reverse_probes"])
 		if geometry_count<2 and not active[i].any(func(name):return recipes[name].features.has("native_spatial_assembly") or recipes[name].features.has("shared_model_graph")):issues.append({"beat":i+1,"code":"insufficient_visual_structure","message":"Beat %d has no recognizable multi-part visual subject."%(i+1)})
 		if moving_required and changed.is_empty():issues.append({"beat":i+1,"code":"missing_physical_motion","message":"Beat %d describes a process but no visible physical state changes."%(i+1)})
 		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"panels":active[i]})
@@ -243,4 +272,4 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 		player.seek(float(measurement.at))
 		var actual: float=float(player.measurements.get(measurement.measurement,NAN))
 		if not is_finite(actual) or absf(actual-float(measurement.amount))>.0001:issues.append({"code":"measurement_mismatch","message":"Illustrated packet crossings do not match the declared experiment.","expected":measurement.amount,"actual":actual})
-	return {"ok":issues.is_empty(),"issues":issues,"beats":samples,"evidence":"sampled runtime geometry, physical poses and measured crossings; not a human or rendered semantic review"}
+	return {"ok":issues.is_empty(),"issues":issues,"beats":samples,"layout":{"ok":layout_issues.is_empty(),"issues":layout_issues,"sample_count":beats.size()*4},"evidence":"sampled runtime geometry, physical poses, label metrics and measured crossings; not a human or rendered semantic review"}
