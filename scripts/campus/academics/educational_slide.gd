@@ -14,6 +14,7 @@ const SemanticVisuals=preload("res://scripts/campus/academics/semantic_visual_au
 const CONTENT:=Rect2(42,145,1516,520)
 const TITLE:=Rect2(42,20,1516,112)
 const MAX_ELEMENTS:=4
+const MAX_BEATS:=40 # Engine-expanded short clauses; provider semantic source stays at twelve.
 const BEAT_INTENTS:=["introduce","name_parts","static_relationship","process","comparison","inspect","continuous","transform","result"]
 const BEAT_TRANSITIONS:=["reset_replay","freeze_inspect","viewpoint","zoom","comparison","crossfade","return_state"]
 
@@ -100,7 +101,7 @@ static func generated_input_error(spec: Variant) -> String:
 	var elements: Variant=spec.get("elements")
 	if not elements is Array or elements.is_empty() or elements.size()>32:return "Presentation needs one to 32 element objects."
 	var beats: Variant=spec.get("beats")
-	if not beats is Array or beats.is_empty() or beats.size()>12:return "Presentation needs one to twelve narration beats."
+	if not beats is Array or beats.is_empty() or beats.size()>MAX_BEATS:return "Presentation needs one to forty bounded narration beats."
 	if spec.has("semantic_roles"):
 		var roles: Variant=spec.semantic_roles
 		if not roles is Dictionary or roles.size()>32:return "Semantic roles must be a dictionary of references."
@@ -143,7 +144,7 @@ static func normalize_generated(spec: Dictionary,construction_receipts: Dictiona
 	# narration. Full structural admission remains the responsibility of
 	# build(); malformed containers are never filled in with invented data.
 	if not result.get("elements") is Array or not result.get("beats") is Array:return result
-	if result.elements.size()>32 or result.beats.size()>12:return result
+	if result.elements.size()>32 or result.beats.size()>MAX_BEATS:return result
 	for element in result.elements:
 		if not element is Dictionary or not _valid_stage(element.get("stage",0)):return result
 	for beat in result.beats:

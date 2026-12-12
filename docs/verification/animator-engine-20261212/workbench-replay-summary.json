@@ -1,0 +1,308 @@
+{
+  "engine": "Godot4.5.1 stable Mono f62fdbde1",
+  "test": "tests/animation_world/test_recorded_director_generation.gd",
+  "basis": "Production Generation.generate with the exact FIRST JSON response from each of the ten December 11 reports, replayed in segment mode. In-process synthetic provider deliberately rejects independent approval. Native run uses actual production renderer, JPEG payloads and serialized reviewer packets. Separate valid-source topic-mode fixture exercises rendered-review overflow.",
+  "fresh_model_inference": false,
+  "paid_tts": false,
+  "provider_latency_or_cost_measured": false,
+  "reference_visual_parity_established": false,
+  "native": {
+    "passed": true,
+    "checks": 218,
+    "first_responses": 10,
+    "actual_image_review_calls": 10,
+    "sampled_frames": 80,
+    "compiled_cues": 107,
+    "encoded_review_chars_range": [
+      17878,
+      21955
+    ],
+    "encoded_review_char_limit": 22000,
+    "jpeg_bytes_range": [
+      193187,
+      224786
+    ],
+    "jpeg_byte_limit": 262144,
+    "all_candidate_slide_and_full_frame_hashes_exact": true,
+    "layout_error_count": 0,
+    "beat_alignment_error_count": 0,
+    "approved_cases": 0
+  },
+  "headless": {
+    "passed": true,
+    "checks": 162,
+    "first_responses": 10,
+    "requests_per_case": [
+      2
+    ],
+    "all_exact_narration": true,
+    "all_complete_previews": true,
+    "approved_cases": 0
+  },
+  "historical_failure_codec": {
+    "source_frames": 8,
+    "layout_errors_preserved": 22,
+    "original_chars": 14171,
+    "packed_chars": 6075,
+    "exact_roundtrip": true,
+    "purpose": "Lossless evidence serialization regression retaining pre-fix production readability failures; not current visual approval."
+  },
+  "rendered_overflow_guard": {
+    "actual_capture_reached": true,
+    "encoded_chars": 23299,
+    "encoded_char_limit": 22000,
+    "captured_jpeg_bytes": 195241,
+    "requests": [
+      "teaching_content"
+    ],
+    "review_calls": 0,
+    "image_review_calls": 0,
+    "complete_preview": true,
+    "exact_narration": true,
+    "approved": false,
+    "budget_diagnostic_flushed_to_validation_journal": true
+  },
+  "rerun_regressions": [
+    {
+      "test": "semantic_generation",
+      "checks": 85,
+      "passed": true
+    },
+    {
+      "test": "semantic_validation",
+      "checks": 85,
+      "passed": true
+    },
+    {
+      "test": "segment_minisegment_plan",
+      "passed": true
+    }
+  ],
+  "remaining_limits": [
+    "Historical first-response replay does not measure fresh topic-generation behavior or paid-provider latency/cost.",
+    "Native largest packet has 45 encoded characters of headroom. Larger complete evidence may still exceed the unchanged cap; overflow is explicit and cannot receive text-only substitute approval.",
+    "The synthetic reviewer deliberately rejects all cases; this test does not establish independent scientific approval or exact reference parity."
+  ],
+  "cases": [
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-03-29_227687539",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 9,
+      "input_words": 96,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 193187,
+      "encoded_review_chars": 18449,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-06-33_411419478",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 9,
+      "input_words": 96,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 212272,
+      "encoded_review_chars": 17910,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-15-52_970399845",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 10,
+      "input_words": 101,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 195241,
+      "encoded_review_chars": 21816,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-17-09_1047774859",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 9,
+      "input_words": 101,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 211108,
+      "encoded_review_chars": 17878,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-17-46_1085083609",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 12,
+      "input_words": 125,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 210761,
+      "encoded_review_chars": 21955,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-19-53_1211976304",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 12,
+      "input_words": 125,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 203531,
+      "encoded_review_chars": 21905,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-20-13_1232070492",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 12,
+      "input_words": 125,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 211153,
+      "encoded_review_chars": 21929,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-21-15_1293395258",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 10,
+      "input_words": 118,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 224786,
+      "encoded_review_chars": 19219,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-21-52_1330340878",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 13,
+      "input_words": 133,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 196984,
+      "encoded_review_chars": 18119,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    },
+    {
+      "id": "Animation_World_Debug_2026-12-11_23-22-54_1392482636",
+      "requests": 2,
+      "request_purposes": [
+        "teaching_content",
+        "segment_review"
+      ],
+      "local_compile_attempts": 1,
+      "compiled_cues": 11,
+      "input_words": 118,
+      "complete_preview": true,
+      "exact_narration": true,
+      "approved": false,
+      "actual_image_review_calls": 1,
+      "jpeg_bytes": 216743,
+      "encoded_review_chars": 19446,
+      "candidate_and_slide_hashes_exact": true,
+      "full_frame_evidence_hash_exact": true,
+      "sampled_frames": 8,
+      "layout_error_count": 0,
+      "beat_alignment_error_count": 0
+    }
+  ]
+}

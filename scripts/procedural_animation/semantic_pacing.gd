@@ -1,0 +1,254 @@
+extends RefCounted
+## Expand inexpensive semantic authoring into bounded spoken visual clauses.
+## This changes timing/staging only: never rewrite narration, invent a value,
+## repeat a physical operation or grant semantic approval.
+const MAX_AUTHORED_BEATS:=12
+const MAX_COMPILED_BEATS:=40
+const TARGET_WORDS:=16
+const SPLIT_WORDS:=18
+const MAX_CLAUSE_CHARACTERS:=115
+const STOP_WORDS:=["a","an","the","this","that","these","those","is","are","be","to","of","on","in","at","and","or","for","from","with","by","as","it","its","their","we","you","our","can","then","now","one","two","show","look","view","illustrative"]
+const OP_WORDS:={"reveal_interior":["inside","interior","cutaway","atom","structure"],"demonstrate_flow":["flow","move","drift","current","circulate"],"measure_between":["voltage","measure","difference","probe","volt"],"reverse_probes":["reverse","swap","exchange","opposite","negative"],"transfer_energy":["energy","transfer","joule","heat","convert"],"show_waveform":["wave","graph","sine","sinusoidal","plot"],"draw":["draw","trace","line","plot"],"rotate":["rotate","turn","rotation"],"hinge":["open","close","hinge"],"move":["move","travel","slide"],"flow":["flow","current","move"],"sweep":["increase","decrease","change","vary"]}
+
+static func _words(value: String) -> PackedStringArray:
+	return RegEx.create_from_string("\\s+").sub(value," ",true).strip_edges().split(" ",false)
+
+static func _tokens(value: String) -> Array[String]:
+	var found: Array[String]=[]
+	for match_value: RegExMatch in RegEx.create_from_string("[a-zA-Z][a-zA-Z0-9]*").search_all(value.to_lower()):
+		var word:=match_value.get_string()
+		if word.ends_with("s") and word.length()>4:word=word.left(-1)
+		if word.length()>1 and word not in STOP_WORDS and word not in found:found.append(word)
+	return found
+
+static func _boundary(word: String) -> int:
+	var ending:=word.rstrip("\"'”’)]")
+	if ending.ends_with(".") and ending.to_lower() in ["mr.","mrs.","ms.","dr.","prof.","vs.","e.g.","i.e.","a.c.","d.c."]:return 0
+	if ending.ends_with(".") or ending.ends_with("!") or ending.ends_with("?"):return 3
+	if ending.ends_with(";") or ending.ends_with(":"):return 2
+	if ending.ends_with(","):return 1
+	return 0
+
+static func clauses(text: String,force_split: bool=false) -> Array:
+	var words:=_words(text)
+	if words.size()<=SPLIT_WORDS and text.length()<=MAX_CLAUSE_CHARACTERS and not force_split:return [{"text":text,"start":0,"end":words.size()}]
+	var result: Array=[]
+	var cursor:=0
+	while cursor<words.size():
+		var remaining:=words.size()-cursor
+		var remainder:=" ".join(words.slice(cursor))
+		if remaining<=TARGET_WORDS and (remainder.length()<=MAX_CLAUSE_CHARACTERS or remaining<6) and (not force_split or not result.is_empty() or remaining<10):
+			result.append({"text":" ".join(words.slice(cursor)),"start":cursor,"end":words.size()});break
+		var limit:=mini(TARGET_WORDS,remaining)
+		if force_split and result.is_empty() and remaining<=TARGET_WORDS:limit=maxi(5,ceili(float(remaining)*.5))
+		var text_size:=0
+		for n in limit:
+			text_size+=words[cursor+n].length()+1
+			if text_size>MAX_CLAUSE_CHARACTERS and n>=6:limit=n;break
+		var count:=limit
+		if remaining-count<5 and remaining>count:count=ceili(float(remaining)*.5)
+		var best_score:=-INF
+		for n in range(5,count+1):
+			if remaining-n<5 and remaining-n>0:continue
+			var punctuation:=_boundary(words[cursor+n-1])
+			if punctuation==0:continue
+			var score:=float(punctuation)*4.-absf(float(n)-13.)*.5
+			if score>best_score:best_score=score;count=n
+		result.append({"text":" ".join(words.slice(cursor,cursor+count)),"start":cursor,"end":cursor+count})
+		cursor+=count
+	return result
+
+static func _catalog(source: Dictionary) -> Dictionary:
+	var catalog: Dictionary={}
+	var objects: Array=source.get("objects",[]) if source.get("objects",[]) is Array else []
+	for object in objects:
+		if object is Dictionary and object.get("id") is String:
+			var names:=str(object.id)+" "+str(object.get("label",""))+" "+str(object.get("symbol",object.get("shape","")))
+			catalog[object.id]={"tokens":_tokens(names),"raw":object}
+	if source.get("director") is Dictionary and source.director.get("panels") is Array:
+		for panel in source.director.panels:
+			if not panel is Dictionary or not panel.get("id") is String:continue
+			var options: Dictionary=panel.get("options",{}) if panel.get("options",{}) is Dictionary else {}
+			var names:=str(panel.id)+" "+str(options.get("label",""))+" "+str(options.get("material",""))+" "+str(options.get("load",""))
+			if panel.get("tool")=="particle_structure":names+=" atom nucleus proton electron"
+			catalog[panel.id]={"tokens":_tokens(names),"named_tokens":_tokens(str(panel.id)+" "+str(options.get("label",""))+" "+str(options.get("material",""))),"raw":panel}
+	return catalog
+
+static func _score(tokens: Array,keywords: Array) -> int:
+	var value:=0
+	for token in tokens:
+		if token in keywords:value+=1
+	return value
+
+static func _panel(id: String,catalog: Dictionary) -> String:
+	return id if catalog.has(id) else id.get_slice("/",0)
+
+static func _keywords(id: String,catalog: Dictionary) -> Array:
+	var key:=_panel(id,catalog)
+	return catalog[key].tokens if catalog.has(key) else _tokens(id)
+
+static func _rich_panels(focus: Array,catalog: Dictionary,director: bool) -> Array:
+	var panels: Array=[]
+	if not director:return panels
+	for id in focus:
+		if not id is String:continue
+		var key:=_panel(id,catalog)
+		if catalog.has(key) and catalog[key].raw.get("tool","")!="assembly" and key not in panels:panels.append(key)
+	return panels
+
+static func _mechanism_plot(focus: Array,catalog: Dictionary) -> bool:
+	var panels: Array=[]
+	for id in focus:
+		if not id is String:return false
+		var name:=_panel(id,catalog)
+		if not catalog.has(name):return false
+		if name not in panels:panels.append(name)
+	return panels.size()==2 and panels.any(func(name):return catalog[name].raw.get("tool")=="assembly") and panels.any(func(name):return catalog[name].raw.get("tool")=="graph")
+
+static func _panel_conflict(action: Dictionary,other: Dictionary,catalog: Dictionary) -> bool:
+	# A targetless shared-model update is not a competing visual panel.
+	var target:=_panel(str(action.get("target","")),catalog)
+	var previous:=_panel(str(other.get("target","")),catalog)
+	if target.is_empty() or previous.is_empty() or not catalog.has(target) or not catalog.has(previous) or target==previous:return false
+	return not _mechanism_plot([target,previous],catalog)
+
+static func _action_slot(action: Dictionary,parts: Array,catalog: Dictionary,start: int=0) -> int:
+	var keywords: Array=OP_WORDS.get(str(action.get("op","")),[])
+	var target_words:=_keywords(str(action.get("target",action.get("quantity",""))),catalog)
+	var best:=start
+	var score:=-1
+	for i in range(start,parts.size()):
+		var tokens:=_tokens(parts[i].text)
+		var rank:=_score(tokens,keywords)*3+_score(tokens,target_words)*4
+		if rank>score:best=i;score=rank
+	return best
+
+static func _select_focus(original: Array,part: Dictionary,catalog: Dictionary,director: bool,actions: Array,ordinal: int,total: int) -> Dictionary:
+	if director and original.any(func(id):return not id is String or not catalog.has(_panel(str(id),catalog))):return {"ok":true,"focus":original.duplicate(),"reason":"invalid_authored_reference"}
+	var required: Array=[]
+	for action in actions:
+		if not action is Dictionary:continue
+		for field in ["target","path"]:
+			if action.get(field) is String and catalog.has(_panel(action[field],catalog)) and action[field] not in required:required.append(action[field])
+	if director and _rich_panels(required,catalog,true).size()>1:return {"ok":false,"reason":"Narration clause combines operations on separate detailed panels; place those operations in successive spoken clauses."}
+	var focus: Array=[]
+	var tokens:=_tokens(part.text)
+	var highest:=0
+	for id in original:
+		if not id is String:focus.append(id);continue
+		var score:=_score(tokens,_keywords(id,catalog))
+		if score>highest:focus=[id];highest=score
+		elif score>0 and score==highest:focus.append(id)
+	var reason:="named_content" if highest>0 else "authored_focus"
+	if director:
+		if not required.is_empty():focus=required.duplicate();reason="visible_action_target"
+		else:
+			# Resolve an explicit named view already present in the source.
+			# A model may focus the atom while saying "inside the copper wire";
+			# the declared names make the intended panel unambiguous locally.
+			var named: Array=[];var best_named:=0;var authored_named:=0
+			for id in original:
+				if id is String and catalog.has(_panel(id,catalog)):authored_named=maxi(authored_named,_score(tokens,catalog[_panel(id,catalog)].get("named_tokens",[])))
+			for id in catalog:
+				if catalog[id].raw.get("tool","")=="assembly":continue
+				var rank:=_score(tokens,catalog[id].get("named_tokens",[]))
+				if rank>best_named:named=[id];best_named=rank
+				elif rank>0 and rank==best_named:named.append(id)
+			if named.size()==1 and best_named>authored_named:
+				focus=named;reason="explicit_declared_panel"
+			elif focus.is_empty():
+				if original.size()>1 and total>1:
+					focus=[original[mini(original.size()-1,floori(float(ordinal)*float(original.size())/float(total)))]];reason="authored_panel_order"
+				else:focus=original.duplicate()
+		if _rich_panels(focus,catalog,true).size()>1:focus=[focus[0]]
+		# The authored mechanism and its shared-model plot are a single
+		# instructional view; operating one must not discard the other.
+		if _mechanism_plot(original,catalog):
+			var paired:=original.map(func(id):return _panel(str(id),catalog))
+			if not focus.is_empty() and focus.all(func(id):return _panel(str(id),catalog) in paired) and required.all(func(id):return _panel(str(id),catalog) in paired):
+				focus=original.duplicate();reason="paired_mechanism_plot"
+	else:
+		if focus.is_empty():focus=original.duplicate()
+		for id in required:
+			if id not in focus:focus.append(id)
+	return {"ok":true,"focus":focus,"reason":reason}
+
+static func _stage_annotations(labels: Array,parts: Array,catalog: Dictionary) -> Array:
+	var staged: Array=[]
+	for _part in parts:staged.append([])
+	for label in labels:
+		if not label is Dictionary:staged[0].append(label);continue
+		var keywords:=_tokens(str(label.get("text","")))
+		var target_words:=_keywords(str(label.get("target","")),catalog)
+		var best:=0;var score:=-1
+		for i in parts.size():
+			var tokens:=_tokens(parts[i].text)
+			var rank:=_score(tokens,keywords)*2+_score(tokens,target_words)
+			if rank>score:best=i;score=rank
+		staged[best].append(label.duplicate(true))
+	return staged
+
+static func expand(source: Dictionary) -> Dictionary:
+	var output:=source.duplicate(true)
+	var beats: Array=source.get("beats",[])
+	var expanded: Array=[]
+	var segments: Array=[]
+	var authored_focuses: Array=[]
+	var catalog:=_catalog(source)
+	var director: bool=source.get("director") is Dictionary and not source.director.is_empty()
+	for index in beats.size():
+		var original: Dictionary=beats[index]
+		var focus: Array=original.get("focus",[])
+		authored_focuses.append({"source_index":index,"expanded_index":expanded.size(),"focus":focus.duplicate(true)})
+		var rich:=_rich_panels(focus,catalog,director)
+		var parts:=clauses(str(original.say),rich.size()>1)
+		# An explicit raw renderer scene owns its timeline. Repartition its
+		# presentation windows below; never regenerate or stretch its tracks.
+		var scheduled: Array=[]
+		for _part in parts:scheduled.append([])
+		var last_action:=0
+		for action in original.get("actions",[]):
+			if not action is Dictionary:scheduled[0].append(action);continue
+			var slot:=_action_slot(action,parts,catalog,last_action)
+			if director:
+				while slot<parts.size() and scheduled[slot].any(func(other):return other is Dictionary and _panel_conflict(action,other,catalog)):slot+=1
+				if slot>=parts.size():return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: Use successive clauses for operations on separate detailed panels."%index}
+			scheduled[slot].append(action.duplicate(true));last_action=slot
+		var labels:=_stage_annotations(original.get("annotations",[]),parts,catalog)
+		for ordinal in parts.size():
+			var part: Dictionary=parts[ordinal]
+			var beat:=original.duplicate(true)
+			beat.say=part.text
+			var selected: Dictionary={"ok":true,"focus":focus.duplicate(),"reason":"authored_focus"}
+			if parts.size()>1 or director:
+				selected=_select_focus(focus,part,catalog,director,scheduled[ordinal],ordinal,parts.size())
+				if not selected.ok:return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: "%index+str(selected.reason)}
+				beat.focus=selected.focus
+			if parts.size()>1:
+				beat.actions=scheduled[ordinal]
+				beat.annotations=labels[ordinal]
+				if ordinal>0:beat.erase("show");beat.erase("hide")
+			expanded.append(beat)
+			segments.append({"source_index":index,"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason})
+	if expanded.size()>MAX_COMPILED_BEATS:return {"ok":false,"field":"beats","error":"beats: Narration exceeds forty bounded visual clauses; split the lesson into shorter scenes."}
+	output.beats=expanded
+	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
+
+static func remap_failure(failure: Dictionary,receipt: Dictionary) -> Dictionary:
+	if failure.get("ok",false):return failure
+	var result:=failure.duplicate(true)
+	var segments: Array=receipt.get("segments",[])
+	var pattern:=RegEx.create_from_string("beats\\[(\\d+)\\]")
+	for field in ["field","error"]:
+		if not result.get(field) is String:continue
+		var matches:=pattern.search_all(result[field])
+		matches.reverse()
+		for found: RegExMatch in matches:
+			var index:=int(found.get_string(1))
+			if index>=segments.size():continue
+			var text: String=result[field]
+			result[field]=text.left(found.get_start())+"beats[%d]"%int(segments[index].source_index)+text.substr(found.get_end())
+	if result.get("errors") is Array:result.errors=result.errors.map(func(value):return remap_failure({"error":value},receipt).get("error",value))
+	if result.get("issues") is Array:result.issues=result.issues.map(func(value):return remap_failure(value,receipt) if value is Dictionary else value)
+	result.pacing=receipt
+	return result

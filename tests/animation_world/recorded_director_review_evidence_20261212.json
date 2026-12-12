@@ -1,0 +1,894 @@
+{
+  "evidence": "Actual 800 x 350 production renderer capture before the readability fix, recorded 2026-12-12. Retained failures exercise lossless serialization; this is not current visual approval.",
+  "source_case": "Animation_World_Debug_2026-12-11_23-15-52_970399845",
+  "provider_evidence": {
+    "frames": [
+      {
+        "beat": "beat1",
+        "fraction": 0.0,
+        "frame": 1,
+        "layout_issues": [
+          {
+            "actual": {
+              "font_pixels": 16.8618261814117,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d1_key",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d1_key",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 0.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.8618261814117,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d1_mobile",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d1_mobile",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 0.0,
+            "severity": "error"
+          }
+        ],
+        "omitted_visible_objects": 4,
+        "scene_times": {
+          "visual": 0.0
+        },
+        "simulation_times": {
+          "visual": 0.0
+        },
+        "visible_objects": [
+          "visual.d1_base",
+          "visual.d1_inside",
+          "visual.d1_rim",
+          "visual.d1_route",
+          "visual.d1_cutface",
+          "visual.d1_ion0",
+          "visual.d1_ion1",
+          "visual.d1_ion2",
+          "visual.d1_ion3",
+          "visual.d1_ion4",
+          "visual.d1_ion5",
+          "visual.d1_ion6",
+          "visual.d1_ion7",
+          "visual.d1_ion8",
+          "visual.d1_ion9",
+          "visual.d1_flow"
+        ]
+      },
+      {
+        "beat": "beat2",
+        "fraction": 0.5,
+        "frame": 2,
+        "layout_issues": [
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_plane_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_plane_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 6.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_q_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_q_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 6.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_t_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_t_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 6.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_avg_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_avg_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 6.0,
+            "severity": "error"
+          }
+        ],
+        "omitted_visible_objects": 2,
+        "scene_times": {
+          "visual": 6.0
+        },
+        "simulation_times": {
+          "visual": 6.0
+        },
+        "visible_objects": [
+          "visual.d2_tube",
+          "visual.d2_inside",
+          "visual.d2_card0",
+          "visual.d2_card1",
+          "visual.d2_card2",
+          "visual.d2_path",
+          "visual.d2_timerbar",
+          "visual.d2_flow",
+          "visual.d2_plane",
+          "visual.d2_title",
+          "visual.d2_plane_label",
+          "visual.d2_q_label",
+          "visual.d2_t_label",
+          "visual.d2_avg_label",
+          "visual.d2_relation",
+          "visual.d2_q_value"
+        ]
+      },
+      {
+        "beat": "beat3",
+        "fraction": 0.5,
+        "frame": 3,
+        "layout_issues": [
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d4_plane_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d4_plane_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 10.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d4_q_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d4_q_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 10.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d4_t_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d4_t_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 10.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d4_avg_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d4_avg_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 10.0,
+            "severity": "error"
+          }
+        ],
+        "omitted_visible_objects": 2,
+        "scene_times": {
+          "visual": 10.0
+        },
+        "simulation_times": {
+          "visual": 10.0
+        },
+        "visible_objects": [
+          "visual.d4_tube",
+          "visual.d4_inside",
+          "visual.d4_card0",
+          "visual.d4_card1",
+          "visual.d4_card2",
+          "visual.d4_path",
+          "visual.d4_timerbar",
+          "visual.d4_flow",
+          "visual.d4_plane",
+          "visual.d4_title",
+          "visual.d4_plane_label",
+          "visual.d4_q_label",
+          "visual.d4_t_label",
+          "visual.d4_avg_label",
+          "visual.d4_relation",
+          "visual.d4_q_value"
+        ]
+      },
+      {
+        "beat": "beat5",
+        "fraction": 0.5,
+        "frame": 4,
+        "layout_issues": [
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_plane_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_plane_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 18.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_q_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_q_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 18.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_t_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_t_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 18.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_avg_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_avg_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 18.0,
+            "severity": "error"
+          }
+        ],
+        "omitted_visible_objects": 2,
+        "scene_times": {
+          "visual": 18.0
+        },
+        "simulation_times": {
+          "visual": 18.0
+        },
+        "visible_objects": [
+          "visual.d2_tube",
+          "visual.d2_inside",
+          "visual.d2_card0",
+          "visual.d2_card1",
+          "visual.d2_card2",
+          "visual.d2_path",
+          "visual.d2_timerbar",
+          "visual.d2_flow",
+          "visual.d2_plane",
+          "visual.d2_title",
+          "visual.d2_plane_label",
+          "visual.d2_q_label",
+          "visual.d2_t_label",
+          "visual.d2_avg_label",
+          "visual.d2_relation",
+          "visual.d2_q_value"
+        ]
+      },
+      {
+        "beat": "beat6",
+        "fraction": 0.5,
+        "frame": 5,
+        "layout_issues": [
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_plane_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_plane_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 22.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_q_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_q_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 22.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_t_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_t_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 22.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d2_avg_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d2_avg_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 22.0,
+            "severity": "error"
+          }
+        ],
+        "omitted_visible_objects": 2,
+        "scene_times": {
+          "visual": 22.0
+        },
+        "simulation_times": {
+          "visual": 22.0
+        },
+        "visible_objects": [
+          "visual.d2_tube",
+          "visual.d2_inside",
+          "visual.d2_card0",
+          "visual.d2_card1",
+          "visual.d2_card2",
+          "visual.d2_path",
+          "visual.d2_timerbar",
+          "visual.d2_flow",
+          "visual.d2_plane",
+          "visual.d2_title",
+          "visual.d2_plane_label",
+          "visual.d2_q_label",
+          "visual.d2_t_label",
+          "visual.d2_avg_label",
+          "visual.d2_relation",
+          "visual.d2_q_value"
+        ]
+      },
+      {
+        "beat": "beat8",
+        "fraction": 0.5,
+        "frame": 6,
+        "layout_issues": [
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d4_plane_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d4_plane_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 30.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d4_q_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d4_q_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 30.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d4_t_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d4_t_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 30.0,
+            "severity": "error"
+          },
+          {
+            "actual": {
+              "font_pixels": 16.1873531341553,
+              "minimum": 18.0
+            },
+            "category": "layout",
+            "code": "rendered_text_size",
+            "element_id": "visual",
+            "field": "d4_avg_label",
+            "message": "Text is below the minimum readable size after all display transforms.",
+            "object_id": "d4_avg_label",
+            "repair_scope": [
+              "x",
+              "y",
+              "anchor",
+              "tracks",
+              "bindings",
+              "parent",
+              "composition"
+            ],
+            "scene_time": 30.0,
+            "severity": "error"
+          }
+        ],
+        "omitted_visible_objects": 2,
+        "scene_times": {
+          "visual": 30.0
+        },
+        "simulation_times": {
+          "visual": 30.0
+        },
+        "visible_objects": [
+          "visual.d4_tube",
+          "visual.d4_inside",
+          "visual.d4_card0",
+          "visual.d4_card1",
+          "visual.d4_card2",
+          "visual.d4_path",
+          "visual.d4_timerbar",
+          "visual.d4_flow",
+          "visual.d4_plane",
+          "visual.d4_title",
+          "visual.d4_plane_label",
+          "visual.d4_q_label",
+          "visual.d4_t_label",
+          "visual.d4_avg_label",
+          "visual.d4_relation",
+          "visual.d4_q_value"
+        ]
+      },
+      {
+        "beat": "beat9",
+        "fraction": 0.5,
+        "frame": 7,
+        "scene_times": {
+          "visual": 34.0
+        },
+        "simulation_times": {
+          "visual": 34.0
+        },
+        "visible_objects": [
+          "visual.d3_card0",
+          "visual.d3_card1",
+          "visual.d3_card2",
+          "visual.d3_label0",
+          "visual.d3_label1",
+          "visual.d3_label2",
+          "visual.d3_divide",
+          "visual.d3_equals",
+          "visual.d3_val0",
+          "visual.d3_val1",
+          "visual.d3_val2"
+        ]
+      },
+      {
+        "beat": "beat10",
+        "fraction": 1.0,
+        "frame": 8,
+        "scene_times": {
+          "visual": 40.0
+        },
+        "simulation_times": {
+          "visual": 40.0
+        },
+        "visible_objects": [
+          "visual.d3_card0",
+          "visual.d3_card1",
+          "visual.d3_card2",
+          "visual.d3_label0",
+          "visual.d3_label1",
+          "visual.d3_label2",
+          "visual.d3_divide",
+          "visual.d3_equals",
+          "visual.d3_val0",
+          "visual.d3_val1",
+          "visual.d3_val2"
+        ]
+      }
+    ],
+    "full_evidence_retained_locally": true,
+    "motion": {
+      "events": [],
+      "limits": "Finite samples, not proof; travel tracks visible ink features and includes camera motion. origin_travel_px separates object translation. State changes do not imply physical travel; intentional holds are allowed.",
+      "moving_objects": {
+        "visual.d1_base": {
+          "max_deg_s": 0.0,
+          "max_px_s": 2.7,
+          "motion_channels": [
+            "shape_extent"
+          ],
+          "origin_travel_px": 0.0,
+          "reversals": 1,
+          "travel_px": 2.3
+        },
+        "visual.d1_cover": {
+          "max_deg_s": 0.0,
+          "max_px_s": 452.0,
+          "motion_channels": [
+            "shape_extent"
+          ],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "travel_px": 472.7
+        },
+        "visual.d1_flow": {
+          "max_deg_s": 0.0,
+          "max_px_s": 102.5,
+          "motion_channels": [
+            "particles"
+          ],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "travel_px": 362.2
+        },
+        "visual.d2_avg_value": {
+          "max_deg_s": 0.0,
+          "max_px_s": 0.0,
+          "motion_channels": [],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "text_changes": 53,
+          "travel_px": 0.0,
+          "value_changes": 53
+        },
+        "visual.d2_flow": {
+          "max_deg_s": 0.0,
+          "max_px_s": 170.9,
+          "motion_channels": [
+            "particles"
+          ],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "travel_px": 1842.2
+        },
+        "visual.d2_q_value": {
+          "max_deg_s": 0.0,
+          "max_px_s": 0.0,
+          "motion_channels": [],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "text_changes": 15,
+          "travel_px": 0.0,
+          "value_changes": 15
+        },
+        "visual.d2_t_value": {
+          "max_deg_s": 0.0,
+          "max_px_s": 0.0,
+          "motion_channels": [],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "text_changes": 56,
+          "travel_px": 0.0,
+          "value_changes": 56
+        },
+        "visual.d2_timerbar": {
+          "max_deg_s": 0.0,
+          "max_px_s": 5.6,
+          "motion_channels": [
+            "shape_extent"
+          ],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "travel_px": 60.7
+        },
+        "visual.d4_avg_value": {
+          "max_deg_s": 0.0,
+          "max_px_s": 0.0,
+          "motion_channels": [],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "text_changes": 50,
+          "travel_px": 0.0,
+          "value_changes": 50
+        },
+        "visual.d4_flow": {
+          "max_deg_s": 0.0,
+          "max_px_s": 386.7,
+          "motion_channels": [
+            "particles"
+          ],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "travel_px": 2771.5
+        },
+        "visual.d4_q_value": {
+          "max_deg_s": 0.0,
+          "max_px_s": 0.0,
+          "motion_channels": [],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "text_changes": 22,
+          "travel_px": 0.0,
+          "value_changes": 22
+        },
+        "visual.d4_t_value": {
+          "max_deg_s": 0.0,
+          "max_px_s": 0.0,
+          "motion_channels": [],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "text_changes": 50,
+          "travel_px": 0.0,
+          "value_changes": 50
+        },
+        "visual.d4_timerbar": {
+          "max_deg_s": 0.0,
+          "max_px_s": 7.2,
+          "motion_channels": [
+            "shape_extent"
+          ],
+          "origin_travel_px": 0.0,
+          "reversals": 0,
+          "travel_px": 51.4
+        }
+      },
+      "omitted_moving_objects": 0,
+      "sample_count": 165,
+      "timing_source": "representative_estimate"
+    }
+  }
+}

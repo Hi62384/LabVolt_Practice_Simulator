@@ -153,11 +153,30 @@ static func _difference(before: Dictionary,after: Dictionary) -> Dictionary:
 		if not after.has(id):hidden.append(id)
 	return {"motion":moved,"state":state_changes,"change":changed,"shown":shown,"hidden":hidden}
 
-static func _visibility_events(events: Dictionary,difference: Dictionary) -> void:
+static func _visibility_events(events: Dictionary,difference: Dictionary,at: float,beat_index: int,state: Dictionary) -> void:
 	for field in ["shown","hidden"]:
 		for id in difference[field]:
 			var record: Dictionary=events.get_or_add(id,{"shown":0,"hidden":0})
 			record[field]=int(record[field])+1
+			if field=="shown" and not record.has("first_shown"):
+				record.first_shown=at;record.first_beat=beat_index
+				if _is_label(state.get(id,{})):record.first_label=str(state[id].get("label",""))
+			elif field=="hidden" and record.has("first_shown") and not record.has("first_hidden"):record.first_hidden=at
+
+static func _first_instructional_reveal(id: String,event: Dictionary,initial: Dictionary,until: float,beat_index: int,narration: String) -> bool:
+	if initial.has(id) or int(event.get("first_beat",-1))!=beat_index or not event.has("first_label"):return false
+	if float(event.get("first_hidden",until))-float(event.get("first_shown",until))<2.:return false
+	# A label first introduced for a narrated concept remains a new teaching
+	# event when it is legitimately revisited in a later recap. Short pulses,
+	# initially visible captions and subsequent appearances receive no credit.
+	var ignored: Array=["the","and","for","are","was","has","its","our","not","but","can","you","one","two","per","this","that","with","from","into","then","have","will","your","their","what","when","where","which","same","unit","units"]
+	# Short technical words such as ohm, amp, ion and gas still identify a
+	# narrated concept when typography uses a compact label like "R: ohm".
+	for token: RegExMatch in RegEx.create_from_string("[a-z]{3,}").search_all(str(event.first_label).to_lower()):
+		var word:=token.get_string()
+		if word in ignored:continue
+		if RegEx.create_from_string("\\b"+word+"(?:s|es)?\\b").search(narration.to_lower())!=null:return true
+	return false
 
 static func _add_unique(destination: Array,source: Array) -> void:
 	for id in source:
@@ -200,11 +219,16 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 	var moving: Array=[]
 	var staged: Array=[]
 	var visibility_events: Dictionary={}
+	var initially_visible: Dictionary={}
 	var dense_seconds:=0.
 	var idle_run:=0.
 	var longest_idle:=0.
 	var idle_beats: Array=[]
 	var has_explicit_process:=false
+	var repetitive_flow_seconds:=0.
+	var repetitive_flow_beats: Array=[]
+	var longest_repetitive_flow:=0.
+	var stagnant_flow_beats: Array=[]
 	for index in document.beats.size():
 		var beat: Dictionary=document.beats[index]
 		var current:=Slide.apply_beat(document,index)
@@ -232,11 +256,19 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 		var physical_active:=0.
 		var prior_fraction:=0.
 		var start_counts: Dictionary={}
+		var explanatory_changes: Array=[]
+		var boundary_changes: Array=[]
 		for fraction in FRACTIONS:
 			for id in players:
 				var player: RefCounted=players[id]
 				var scene_time:=float(starts[id].clock)
-				if windows.has(id) and windows[id] is Array and windows[id].size()==2:scene_time=lerpf(float(windows[id][0]),float(windows[id][1]),float(fraction))
+				if windows.has(id) and windows[id] is Array and windows[id].size()==2:
+					scene_time=lerpf(float(windows[id][0]),float(windows[id][1]),float(fraction))
+					# A following cue's reveal belongs to that cue, not to the
+					# otherwise static sentence that just ended. Keep its final
+					# sample inside the current interval; boundary evidence is
+					# collected separately when the next beat starts.
+					if fraction==1. and index+1<document.beats.size():scene_time=maxf(float(windows[id][0]),scene_time-.01)
 				elif starts[id].playing:scene_time+=speech_seconds*float(fraction)*float(starts[id].speed)
 				player.seek(scene_time,elapsed+speech_seconds*float(fraction))
 			var state:=_state(players,current)
@@ -244,17 +276,24 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 			for key in snapshot:counts[key]=maxi(int(counts.get(key,0)),int(snapshot[key]))
 			if float(fraction)==0.:
 				first_state=state;start_counts=snapshot
+				if index==0:initially_visible=state
 				if index>0:
 					var boundary:=_difference(prior_end,state)
-					_visibility_events(visibility_events,boundary)
+					_visibility_events(visibility_events,boundary,elapsed,index,state)
 					_add_unique(shown,boundary.shown);_add_unique(hidden,boundary.hidden)
+					# Numeric measurements, captions and actual source polarity
+					# communicate a new state. A running carrier field alone does not.
+					for id in boundary.change:
+						if (_is_label(state.get(id,{})) and str(prior_end.get(id,{}).get("label",""))!=str(state.get(id,{}).get("label",""))) or id in boundary.state:boundary_changes.append(id)
 				previous=state
 				continue
 			var diff:=_difference(previous,state)
-			_visibility_events(visibility_events,diff)
+			_visibility_events(visibility_events,diff,elapsed+speech_seconds*float(fraction),index,state)
 			_add_unique(motion_ids,diff.motion);_add_unique(change_ids,diff.change)
 			_add_unique(state_ids,diff.state)
 			_add_unique(shown,diff.shown);_add_unique(hidden,diff.hidden)
+			for id in diff.change:
+				if (_is_label(state.get(id,{})) and str(previous.get(id,{}).get("label",""))!=str(state.get(id,{}).get("label",""))) or id in diff.state:_add_unique(explanatory_changes,[id])
 			if not diff.change.is_empty() or not diff.shown.is_empty() or not diff.hidden.is_empty():
 				active+=float(fraction)-prior_fraction
 				last_action=float(fraction)
@@ -275,6 +314,10 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 		rows.append(row)
 		row.state_transformations=state_ids
 		row.physical_action_sample_fraction=snappedf(physical_active,.01)
+		row.explanatory_content_changes=explanatory_changes.size()+boundary_changes.size()
+		row.narration_word_count=str(beat.get("narration","")).split(" ",false).size()
+		var carriers_only:=not motion_ids.is_empty() and motion_ids.all(func(id):return previous.get(id,first_state.get(id,{})).get("kind","")=="particles")
+		row.carrier_motion_only=carriers_only
 		total+=seconds;elapsed+=speech_seconds
 		if int(counts.get("labels",0))>=7 and int(counts.get("words",0))>=16 and int(counts.get("objects",0))>=16 and int(counts.get("unfocused_labels",0))>=4:dense_seconds+=seconds
 		if not meaningful:
@@ -284,19 +327,35 @@ static func probe(spec: Dictionary,options: Dictionary={}) -> Dictionary:
 			errors.append("Visual progression: beat "+str(beat.id)+" is marked "+intent+" but no physical action or meaningful state transformation occurs during its narration. Labels, blinking and camera movement alone do not demonstrate a process. Add or retime the actual action, or identify a genuine static explanation with the appropriate intent.")
 		elif dynamic and seconds>=10. and not motion_ids.is_empty() and active>0. and static_tail>=6. and static_tail/seconds>=.65:
 			errors.append("Visual progression: beat "+str(beat.id)+" finishes its visible change after roughly "+str(snappedf(seconds-static_tail,.1))+" seconds, then holds the same image through "+str(snappedf(static_tail,.1))+" seconds of a process explanation. Align the authored animation window with the spoken action.")
+		if seconds>=10. and int(row.narration_word_count)>18:
+			findings.append({"code":"overlong_visual_clause","severity":"warning","actual":{"beat":str(beat.id),"seconds":snappedf(seconds,.1),"words":row.narration_word_count},"reason":"A long spoken cue needs successive visual ideas aligned with its narration; a single moving element is insufficient."})
 	var cyclic: Array=[]
 	for id in visibility_events:
 		var event: Dictionary=visibility_events[id]
 		if int(event.shown)>1 or int(event.hidden)>1:cyclic.append(id)
-	for row: Dictionary in rows:
+	for row_index in rows.size():
+		var row: Dictionary=rows[row_index]
+		var first_instructional: Array=row.revealed.filter(func(id):return id in cyclic and _first_instructional_reveal(str(id),visibility_events[id],initially_visible,elapsed,row_index,str(document.beats[row_index].get("narration",""))))
 		row.cyclic_visibility=row.revealed.filter(func(id):return id in cyclic)
-		row.revealed=row.revealed.filter(func(id):return id not in cyclic)
+		row.first_instructional_reveals=first_instructional
+		row.revealed=row.revealed.filter(func(id):return id not in cyclic or id in first_instructional)
 		row.retired=row.retired.filter(func(id):return id not in cyclic)
 		row.staging_changes=row.revealed.size()+row.retired.size()
+		# Count distinct instructional states after recurring blinking has
+		# been removed, preserving a caption's genuine first teaching exposure.
+		if row.carrier_motion_only and row.state_transformations.is_empty() and row.explanatory_content_changes==0 and row.staging_changes==0:
+			repetitive_flow_seconds+=float(row.seconds);repetitive_flow_beats.append(str(row.beat))
+			if repetitive_flow_seconds>longest_repetitive_flow:
+				longest_repetitive_flow=repetitive_flow_seconds;stagnant_flow_beats=repetitive_flow_beats.duplicate()
+		else:repetitive_flow_seconds=0.;repetitive_flow_beats.clear()
 		_add_unique(staged,row.revealed);_add_unique(staged,row.retired)
 		row.revealed=row.revealed.slice(0,12);row.retired=row.retired.slice(0,12)
 	if longest_idle>=8. and longest_idle>=total*.25 and not moving.is_empty():
 		findings.append({"code":"long_unchanged_explanation","severity":"warning","actual":{"longest_unchanged_seconds":snappedf(longest_idle,.1),"estimated_total_seconds":snappedf(total,.1),"beats":idle_beats.slice(0,8)},"reason":"The presentation contains a long stretch with unchanged visible content after or around movement. Check that each beat teaches a real new visual relationship. A justified focused static comparison is fine; repeated narration over a finished illustration is not."})
+	if longest_repetitive_flow>=14.:
+		var reason:="A carrier field repeats through "+str(snappedf(longest_repetitive_flow,.1))+" seconds while the explained content, measured state and visible context stay unchanged. Stage the narrated concepts, show a real measurement or change the demonstrated relationship; a moving particle field alone cannot satisfy visual progression."
+		findings.append({"code":"repetitive_carriers_without_progression","severity":"error","actual":{"seconds":snappedf(longest_repetitive_flow,.1),"beats":stagnant_flow_beats},"reason":reason})
+		errors.append("Visual progression: "+reason)
 	if rows.size()>=3 and total>=15. and dense_seconds>=total*.65 and staged.size()<=2:
 		var reason:="Most of the explanation keeps many visible labels and objects on screen without staging. Reveal only relevant details, retire obsolete labels, and isolate the current relationship. Merely highlighting a different object or moving a single decorative shape is not progressive explanation."
 		findings.append({"code":"crowded_unchanging_composition","severity":"warning","actual":{"dense_seconds":snappedf(dense_seconds,.1),"total_seconds":snappedf(total,.1),"distinct_visibility_changes":staged.size(),"moving_geometry_count":moving.size()},"reason":reason})

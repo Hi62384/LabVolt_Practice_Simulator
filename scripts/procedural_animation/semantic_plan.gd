@@ -14,7 +14,8 @@ const Annotations=preload("res://scripts/procedural_animation/semantic_annotatio
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
 const Director=preload("res://scripts/procedural_animation/visual_director.gd")
-const VERSION:=18
+const Pacing=preload("res://scripts/procedural_animation/semantic_pacing.gd")
+const VERSION:=19
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -584,8 +585,17 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 	var spaces:=RegEx.create_from_string("\\s+")
 	if script.length()<20 or script.length()>6000:return _fail("beats","Complete narration must contain 20–6000 characters.")
 	if not exact_narration.is_empty() and spaces.sub(script," ",true).strip_edges()!=spaces.sub(exact_narration," ",true).strip_edges():return _fail("beats.say","Exact narration mode must preserve every submitted word in order.")
+	var paced:=Pacing.expand(source)
+	if not paced.ok:return paced
+	var result:=_compile_staged(paced.source,script,paced.receipt)
+	if result.get("ok",false):result.receipt.pacing=paced.receipt
+	else:result=Pacing.remap_failure(result,paced.receipt)
+	return result
+
+static func _compile_staged(source: Dictionary,script: String,pacing: Dictionary) -> Dictionary:
+	var beats: Array=source.beats
 	if source.get("director") is Dictionary and not source.director.is_empty():
-		var directed:=Director.compile(source)
+		var directed:=Director.compile(source,pacing)
 		if not directed.ok:return directed
 		return _slide(source.title,script,directed.beats,directed.scene,directed.records,directed.receipt)
 	if source.has("raw_scene"):
@@ -600,7 +610,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		for item: Dictionary in checked.scene.objects:empty_records[item.id]={"id":item.id,"body_id":item.id}
 		for beat: Dictionary in beats:
 			if not _valid_ids(beat.get("focus",[]),empty_records) or not beat.get("actions",[]).is_empty() or not beat.get("show",[]).is_empty() or not beat.get("hide",[]).is_empty() or not beat.get("annotations",[]).is_empty():return _fail("raw_scene.beats","Custom escape hatch supplies its own geometry and choreography; only narration, focus and intent belong in beats.")
-		return _slide(source.title,script,beats,checked.scene,empty_records,{"escape_hatch":true,"object_count":checked.scene.objects.size()})
+		return _slide(source.title,script,beats,checked.scene,empty_records,{"escape_hatch":true,"object_count":checked.scene.objects.size(),"pacing":pacing})
 	var raw_objects: Variant=source.get("objects")
 	if not raw_objects is Array or raw_objects.is_empty() or raw_objects.size()>MAX_OBJECTS:return _fail("objects","Use 1–24 semantic objects; repeated details are expanded locally.")
 	# Compile compact spatial subassemblies before ordinary planar layout.
@@ -1075,6 +1085,14 @@ static func _slide(title: String,script: String,beats: Array,scene: Dictionary,r
 		if focus.is_empty():focus=["visual"]
 		var intent: String=str(beat.get("intent","process" if not beat.get("actions",[]).is_empty() else "static_relationship"))
 		var compiled: Dictionary={"id":"beat%d"%(index+1),"narration":beat.say,"stage":0,"intent":intent,"focus_ids":focus,"reveal_ids":["visual"] if index==0 else [],"animation_windows":{"visual":[duration*float(index)/float(beats.size()),duration*float(index+1)/float(beats.size())]}}
+		# An authored raw scene owns the original time intervals. Split its
+		# spoken cue without moving another beat's operation or restarting it.
+		if receipt.get("escape_hatch",false) and index<receipt.get("pacing",{}).get("segments",[]).size():
+			var segment: Dictionary=receipt.pacing.segments[index]
+			var siblings: Array=receipt.pacing.segments.filter(func(row):return row.source_index==segment.source_index)
+			var words:=maxi(1,int(siblings[-1].word_end))
+			var span:=duration/float(receipt.pacing.source_beat_count)
+			compiled.animation_windows.visual=[span*(float(segment.source_index)+float(segment.word_start)/float(words)),span*(float(segment.source_index)+float(segment.word_end)/float(words))]
 		if index==0:compiled.animation_commands=[{"target":"visual","command":{"op":"play"}}]
 		if intent in ["introduce","name_parts","static_relationship","inspect","result"]:compiled.observation_reason=str(beat.get("observation_reason","Inspect the named visual relationship."))
 		compiled_beats.append(compiled)
