@@ -259,7 +259,7 @@ static func hook_resistors(design: Dictionary) -> Array:
 	for joint in design.get("joints",[]):
 		if joint.kind not in ["fixed","rotor","hinge"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
 		if lookup[joint.b].type!="attachment_hook" or not used.has(joint.b):continue
-		if lookup[joint.a].type!="structural_block":continue
+		if lookup[joint.a].type not in ["structural_block","shaft","rotor","crankshaft","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]:continue
 		if not mounts.has(joint.a):mounts[joint.a]=[]
 		mounts[joint.a].append(joint.b)
 	var result: Array=[]

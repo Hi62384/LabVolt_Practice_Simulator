@@ -1106,7 +1106,19 @@ static func separated(design: Dictionary,ids: Array) -> Dictionary:
 	_prune_groups(result)
 	return result
 
+## Surface-mounted markers are part of the object they belong to. Copy
+## and delete them with that object, so dangling rope or wire links cannot
+## make ordinary editing operations invalid.
+static func _include_surface_markers(design: Dictionary,ids: Array) -> Array:
+	var result:=ids.duplicate()
+	var types: Dictionary={}
+	for part in design.get("parts",[]):types[part.id]=part.type
+	for joint in design.get("joints",[]):
+		if joint.kind in ["fixed","rotor","hinge","slider"] and joint.a in result and types.get(joint.b) in ["attachment_hook","physical_input"] and joint.b not in result:result.append(joint.b)
+	return result
+
 static func remove_parts(design: Dictionary,ids: Array) -> Dictionary:
+	ids=_include_surface_markers(design,ids)
 	var result:=design.duplicate(true)
 	result.parts=result.parts.filter(func(part):return part.id not in ids)
 	if result.has("wires"):result.wires=result.wires.filter(func(wire):return wire.a.part not in ids and wire.b.part not in ids)
@@ -1118,7 +1130,7 @@ static func remove_parts(design: Dictionary,ids: Array) -> Dictionary:
 ## Copy a frozen snapshot, remapping every component and group identity.
 ## Internal attachment edges are regenerated from the new geometry.
 static func copied(design: Dictionary,ids: Array,offset: Vector3) -> Dictionary:
-	var chosen:=leaves(design,ids)
+	var chosen:=_include_surface_markers(design,leaves(design,ids))
 	var result: Dictionary={"parts":[],"groups":[],"wires":[],"joints":[],"definitions":design.get("definitions",{}).duplicate(true)}
 	var remap: Dictionary={}
 	for part in design.parts:
@@ -1156,27 +1168,71 @@ static func copied(design: Dictionary,ids: Array,offset: Vector3) -> Dictionary:
 
 ## A route belongs to a moved assembly only when BOTH endpoints experience
 ## the same rigid transform. Moving one endpoint leaves user bend points put.
+## Re-seat a marker on a parent's actual geometry. Prefer the closest box
+## face in parent coordinates, then use a true solid ray (including bores
+## and moving surfaces). This allows moving a hook across different faces.
+static func reseat_marker(parent: Dictionary,marker: Dictionary) -> Dictionary:
+	var t:=pose(parent)
+	var h:=dimensions(parent)*.5
+	var marker_basis:=orientation(marker)
+	var contact:=center(marker)-marker_basis.y*dimensions(marker).y*.5
+	var local:=t.affine_inverse()*contact
+	var hint:=t.basis.inverse()*marker_basis.y
+	var face:=0;var best:=-INF
+	for i in 3:
+		var score:=absf(local[i])-h[i]+absf(hint[i])*1e-7
+		if score>best:best=score;face=i
+	var side:=signf(local[face])
+	if side==0.0:side=1.0 if hint[face]>=0.0 else -1.0
+	var normal: Vector3=t.basis[face]*side
+	var q:=local.clamp(-h,h);q[face]=h[face]*side
+	var reach:=maxf(dimensions(parent).length(),.0001)*2.0
+	var hit:=ray_hit(t*q+normal*reach,-normal,[parent])
+	if hit.is_empty():
+		var radial: Vector3=(contact-center(parent)).normalized()
+		if radial.is_zero_approx():radial=normal
+		hit=ray_hit(center(parent)+radial*reach,-radial,[parent])
+	if hit.is_empty():return {}
+	var n: Vector3=hit.normal
+	var tangent:=marker_basis.x-n*marker_basis.x.dot(n)
+	if tangent.length_squared()<1e-10:tangent=n.cross(Vector3.FORWARD if absf(n.z)<.9 else Vector3.RIGHT)
+	tangent=tangent.normalized()
+	var basis:=Basis(tangent,n,tangent.cross(n)).orthonormalized()
+	var result:=marker.duplicate(true)
+	result.position=encode(Vector3(hit.point)+n*dimensions(marker).y*.5)
+	result.rotation=encode(basis.get_euler()*180.0/PI)
+	return result
+
 static func move_routes(before: Dictionary,after: Dictionary) -> Dictionary:
 	var result:=after.duplicate(true)
 	var previous: Dictionary={}
 	var current: Dictionary={}
 	for part in before.parts:previous[part.id]=part
 	for part in after.parts:current[part.id]=part
-	# Keep an unchanged hook on its parent's moving/resized mounting surface.
+	# Keep attached markers on a moved or resized mounting surface. An
+	# independent marker drag is projected onto that same solid instead
+	# of severing its mount or dropping a cable behind.
 	for joint in result.get("joints",[]):
-		if joint.kind not in ["fixed","rotor","hinge"] or not previous.has(joint.a) or not previous.has(joint.b) or not current.has(joint.a) or not current.has(joint.b):continue
-		var old_hook: Dictionary=previous[joint.b];var new_hook: Dictionary=current[joint.b]
-		if old_hook.type!="attachment_hook" or old_hook.position!=new_hook.position or old_hook.rotation!=new_hook.rotation:continue
+		if joint.kind not in ["fixed","rotor","hinge","slider"] or not previous.has(joint.a) or not previous.has(joint.b) or not current.has(joint.a) or not current.has(joint.b):continue
+		var old_marker: Dictionary=previous[joint.b];var new_marker: Dictionary=current[joint.b]
+		if old_marker.type not in ["attachment_hook","physical_input"]:continue
 		var old_parent: Dictionary=previous[joint.a];var new_parent: Dictionary=current[joint.a]
-		if old_parent.position==new_parent.position and old_parent.rotation==new_parent.rotation and old_parent.dimensions==new_parent.dimensions:continue
-		var old_pose:=pose(old_parent);var new_pose:=pose(new_parent)
-		var contact:=center(old_hook)-orientation(old_hook).y*dimensions(old_hook).y*.5
-		var anchor: Vector3=old_pose.affine_inverse()*contact
-		anchor*=dimensions(new_parent)/dimensions(old_parent)
-		var basis: Basis=new_pose.basis*old_pose.basis.inverse()*orientation(old_hook)
-		var updated: Dictionary=new_hook.duplicate(true)
-		updated.position=encode(new_pose*anchor+basis.y*dimensions(new_hook).y*.5)
-		updated.rotation=encode(basis.get_euler()*180.0/PI)
+		var moved: bool=old_marker.position!=new_marker.position or old_marker.rotation!=new_marker.rotation or old_marker.dimensions!=new_marker.dimensions
+		var parent_changed: bool=old_parent.position!=new_parent.position or old_parent.rotation!=new_parent.rotation or old_parent.dimensions!=new_parent.dimensions
+		if not moved and not parent_changed:continue
+		var updated:=new_marker.duplicate(true)
+		if parent_changed and old_marker.position==new_marker.position and old_marker.rotation==new_marker.rotation:
+			var old_pose:=pose(old_parent);var new_pose:=pose(new_parent)
+			var contact:=center(old_marker)-orientation(old_marker).y*dimensions(old_marker).y*.5
+			var anchor: Vector3=old_pose.affine_inverse()*contact
+			anchor*=dimensions(new_parent)/dimensions(old_parent)
+			var basis: Basis=new_pose.basis*old_pose.basis.inverse()*orientation(old_marker)
+			updated.position=encode(new_pose*anchor+basis.y*dimensions(new_marker).y*.5)
+			updated.rotation=encode(basis.get_euler()*180.0/PI)
+		var seated:=reseat_marker(new_parent,updated)
+		if not seated.is_empty():updated=seated
+		var contact_point:=center(updated)-orientation(updated).y*dimensions(updated).y*.5
+		joint.kind=Mechanics.marker_mount_kind(new_parent,contact_point)
 		for i in result.parts.size():
 			if result.parts[i].id==joint.b:result.parts[i]=updated;break
 		current[joint.b]=updated

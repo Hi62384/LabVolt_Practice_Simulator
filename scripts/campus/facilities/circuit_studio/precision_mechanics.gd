@@ -641,7 +641,7 @@ static func joint_error(design: Dictionary) -> String:
 		var signature:=str(joint.kind)+":"+str(joint.a)+":"+str(joint.b)
 		if used.has(signature):return "Duplicate mechanical joint"
 		used[signature]=true
-		if b.type=="attachment_hook" and joint.kind in ["fixed","rotor","hinge"]:
+		if b.type=="attachment_hook" and joint.kind in ["fixed","rotor","hinge","slider"]:
 			if a.type=="attachment_hook" or hook_mounts.has(b.id):return "A hook needs a single physical mounting component"
 			hook_mounts[b.id]=a.id
 		match str(joint.kind):
@@ -660,7 +660,7 @@ static func joint_error(design: Dictionary) -> String:
 				if not fluid_error.is_empty():return fluid_error
 				if joint.kind=="fluid" and used.has("fluid:"+str(joint.b)+":"+str(joint.a)):return "Duplicate fluid connection"
 			"slider":
-				if a.type not in CYLINDERS or not _touching(a,b):return "Select a pressure cylinder and its touching moving payload"
+				if a.type not in CYLINDERS+["solenoid"] or not _touching(a,b):return "Select a linear actuator and its touching moving payload"
 				if follower_parent.has(joint.b):return "A moving component cannot have two parents"
 				follower_parent[joint.b]=joint.a
 			"rope","spring","damper":
@@ -800,6 +800,27 @@ static func _cap_intersects(source: Dictionary,payload: Dictionary,radius: float
 	var half:=_v(payload.dimensions)*0.5
 	var closest:=Vector3(clampf(local.x,-half.x,half.x),clampf(local.y,-half.y,half.y),clampf(local.z,-half.z,half.z))
 	return local.distance_to(closest)<=radius+0.00001
+
+## A hook or grab volume belongs to the actual surface it touches:
+## stationary motor/hinge housing is not the same thing as its moving output.
+static func marker_mount_kind(parent: Dictionary,contact: Vector3) -> String:
+	var kind:=str(parent.type)
+	var local:=orientation(parent).inverse()*(contact-_v(parent.position))
+	var radial:=Vector2(local.x,local.z).length()
+	if kind in ["dc_motor","generator","servo"]:
+		var p: Dictionary=parent.parameters
+		var housing_end: float=(float(p.length)-float(p.shaft_length))*.5
+		return "rotor" if local.y>housing_end+.000001 and radial<=float(p.shaft_radius)*1.1 else "fixed"
+	if kind=="hinge":
+		var p: Dictionary=parent.parameters
+		if absf(local.y)<=float(p.length)*.23+.00001:return "hinge"
+		if local.y>float(p.length)*.38 and radial<=float(p.radius)*.57:return "hinge"
+		return "fixed"
+	if kind in CYLINDERS+["solenoid"]:
+		var p: Dictionary=parent.parameters
+		return "slider" if local.y>float(p.length)*.20+.000001 and radial<=float(p.radius)*.36 else "fixed"
+	if kind in ROTARY and kind not in ["bearing"]:return "rotor"
+	return "fixed"
 
 static func _moving_contact(source: Dictionary,payload: Dictionary,face: int) -> String:
 	var kind:=str(source.type)

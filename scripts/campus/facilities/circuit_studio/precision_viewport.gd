@@ -673,18 +673,23 @@ func _placement_preview(at: Vector2) -> void:
 	draft=P.scaled_part(draft,placement_multiplier)
 	draft.id="part:000000000000000000000000"
 	var mechanical_preview: bool=draft.type in Mechanics.GEARS and snap_enabled and not Input.is_key_pressed(KEY_CTRL)
-	if mechanical_preview:
+	var surface_marker: bool=draft.type in ["attachment_hook","physical_input"]
+	if surface_marker:
+		var ray:=_ray(at)
+		var surfaces: Array=blueprint.parts.filter(func(part):return part.type not in ["attachment_hook","physical_input"])
+		ghost=P.placement(ray[0],ray[1],draft,surfaces,0.0,[],true,false,false)
+	elif mechanical_preview:
 		var ray:=_ray(at)
 		ghost=P.placement(ray[0],ray[1],draft,blueprint.parts,snap_step,[],true,false,false)
 	else:ghost=_placement(at,draft)
 	var snapped_mechanism:=false
-	if not ghost.is_empty() and snap_enabled and not Input.is_key_pressed(KEY_CTRL) and Mechanics.CATALOG.has(str(ghost.get("type"))):
+	if not ghost.is_empty() and snap_enabled and not Input.is_key_pressed(KEY_CTRL) and not surface_marker and Mechanics.CATALOG.has(str(ghost.get("type"))):
 		var best:=INF
 		var snapped: Dictionary={}
 		var attraction:=maxf(.003,minf(.08,P.dimensions(ghost).length()*.4))
 		var pointer_ray:=_ray(at)
 		for target in blueprint.parts:
-			if not Mechanics.CATALOG.has(str(target.get("type"))) or target.type=="physical_input" or ghost.type=="physical_input":continue
+			if not Mechanics.CATALOG.has(str(target.get("type"))) or target.type in ["physical_input","attachment_hook"] or ghost.type in ["physical_input","attachment_hook"]:continue
 			var pointed_gear: bool=target.type in Mechanics.GEARS and ghost.type in Mechanics.GEARS
 			if P.world_bounds(target).grow(attraction).intersects(P.world_bounds(ghost)) or pointed_gear:
 				var requested:=ghost
@@ -979,16 +984,24 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			var unsnapped_pose:=_moved(unquantized,reference)
 			var aligned:=_mechanical_move_snap(unsnapped_pose)
 			if aligned!=unsnapped_pose:candidate=aligned;transform_warning="Mechanical engagement"
-	proposal_error=P.transition_error(start.parts,candidate.parts,selection,_definitions()) if obstruct_enabled else P.geometry_error(candidate.parts,selection,_definitions(),true)
+	# Reflowed neighbours, supports and surface-mounted markers are also
+	# part of the proposed edit, not just the selected gear or block.
+	var preview:=P.move_routes(start,candidate)
+	var old_parts: Dictionary={}
+	for part in start.parts:old_parts[part.id]=part
+	var affected: Array=[]
+	for part in preview.parts:
+		if old_parts.get(part.id,{})!=part:affected.append(part.id)
+	proposal_error=P.transition_error(start.parts,preview.parts,affected,_definitions()) if obstruct_enabled else P.geometry_error(preview.parts,affected,_definitions(),true)
 	proposed=candidate
-	proposal_dirty=proposed!=start
+	proposal_dirty=preview!=start
 	var persistent:=blueprint
-	blueprint=P.move_routes(start,proposed)
-	_sync_nodes(proposed.parts)
+	blueprint=preview
+	_sync_nodes(preview.parts)
 	blueprint=persistent
 	var warning:=transform_warning
 	if not obstruct_enabled:
-		proposal_overlap=P.geometry_error(candidate.parts,selection,_definitions())
+		proposal_overlap=P.geometry_error(preview.parts,affected,_definitions())
 		warning=proposal_overlap
 	feedback.emit(("Release to confirm · "+("Right click to cancel" if warning.is_empty() else warning)) if proposal_error.is_empty() else proposal_error)
 	overlay.queue_redraw()
@@ -1035,7 +1048,7 @@ func _center_move_snap(at: Vector2,candidate: Dictionary,centered: bool=true) ->
 
 func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 	var moved: Dictionary=_part(selection[0],candidate)
-	if moved.is_empty() or not Mechanics.CATALOG.has(str(moved.type)):return candidate
+	if moved.is_empty() or moved.type in ["physical_input","attachment_hook"] or not Mechanics.CATALOG.has(str(moved.type)):return candidate
 	var attraction:=maxf(.002,minf(.035,P.dimensions(moved).length()*.22))
 	var best:=attraction
 	var result:=candidate
@@ -1045,7 +1058,7 @@ func _mechanical_move_snap(candidate: Dictionary) -> Dictionary:
 		var aligned:=Mechanics.snap_to(moved,target)
 		if moved.type in Mechanics.GEARS and target.type in Mechanics.GEARS:
 			if Mechanics.engagement(aligned,target).is_empty():continue
-		elif moved.type=="physical_input" or target.type=="physical_input" or not Mechanics.allowed_overlap(aligned,target):continue
+		elif target.type in ["physical_input","attachment_hook"] or not Mechanics.allowed_overlap(aligned,target):continue
 		var gap:=P.center(aligned).distance_to(P.center(moved))
 		if gap>best:continue
 		var trial:=candidate.duplicate(true)
@@ -1194,10 +1207,11 @@ func _gui_input(event: InputEvent) -> void:
 							part.id=P.new_id()
 							if part.type in ["physical_input","attachment_hook"]:
 								var ray:=_ray(event.position)
-								var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+								var surfaces: Array=blueprint.parts.filter(func(piece):return piece.type not in ["physical_input","attachment_hook"])
+								var hit:=P.ray_hit(ray[0],ray[1],surfaces)
 								if not hit.is_empty():
 									var parent: Dictionary=_part(hit.id)
-									var joint_kind: String="rotor" if parent.type in ["shaft","rotor","hinge","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear"] else "fixed"
+									var joint_kind:=Mechanics.marker_mount_kind(parent,hit.point)
 									if not candidate.has("joints"):candidate.joints=[]
 									candidate.joints.append({"a":hit.id,"b":part.id,"kind":joint_kind})
 							candidate.parts.append(part)

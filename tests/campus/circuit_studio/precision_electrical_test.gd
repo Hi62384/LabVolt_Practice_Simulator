@@ -155,6 +155,21 @@ func run() -> void:
 	check(runtime.configure(bulk),"wired structural wood configures")
 	runtime.step(.001)
 	check(absf(float(runtime.snapshot().measurements[bulk_load.id].current))<copper_current*.001,"dry wood bulk resistance strongly reduces current")
+	# The universal surface hooks must feed the real shared circuit solver,
+	# not just produce a resistor description in the construction editor.
+	var M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+	var hook_board:=P.block("copper",Vector3(0,.2,0),Vector3(.16,.04,.08))
+	var left_hook:=M.component("attachment_hook",Vector3(-.05,.227,0))
+	var right_hook:=M.component("attachment_hook",Vector3(.05,.227,0))
+	var hook_circuit: Dictionary={"parts":[bulk_battery,bulk_load,hook_board,left_hook,right_hook],"wires":[wire(bulk_battery,0,left_hook,0),wire(right_hook,0,bulk_load,0),wire(bulk_load,1,bulk_battery,1)],"joints":[{"a":hook_board.id,"b":left_hook.id,"kind":"fixed"},{"a":hook_board.id,"b":right_hook.id,"kind":"fixed"}],"attachments":[]}
+	check(runtime.configure(hook_circuit),"Configure wired copper surface hooks in actual circuit solver")
+	runtime.step(.001)
+	var hook_current:=absf(float(runtime.snapshot().measurements[bulk_load.id].current))
+	check(hook_current>.001,"Current crosses copper between arbitrary hooks")
+	hook_circuit.parts[2].material="softwood"
+	check(runtime.configure(hook_circuit),"Configure same surface hooks on insulating wood")
+	runtime.step(.001)
+	check(absf(float(runtime.snapshot().measurements[bulk_load.id].current))<hook_current*.001,"Hook circuit obeys parent material resistivity")
 	check(runtime.configure(design),"configure actual circuit station")
 	check(runtime.step(.001).ok,"open circuit solves")
 	near(float(runtime.snapshot().measurements[resistor.id].current),0,1e-8,"open switch blocks resistor current")

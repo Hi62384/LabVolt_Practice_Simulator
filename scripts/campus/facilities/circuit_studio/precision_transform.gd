@@ -334,10 +334,13 @@ static func _gear_support(design: Dictionary,id: String) -> Array:
 	return [id]
 
 static func _gear_pinned(part: Dictionary,design: Dictionary,own_support: Array) -> bool:
-	for other in design.parts:
-		if other.id in own_support:continue
-		var connection:=Mechanics.shaft_connection(part,other)
-		if not connection.is_empty() and connection.kind=="shaft":return true
+	for member in design.parts:
+		if member.id not in own_support:continue
+		if member.id!=part.id and member.type!="shaft":continue
+		for other in design.parts:
+			if other.id in own_support:continue
+			var connection:=Mechanics.shaft_connection(member,other)
+			if not connection.is_empty() and connection.kind=="shaft":return true
 	return false
 
 ## Reflow a connected external gear train, preserving its old centre-line
@@ -431,12 +434,16 @@ static func reflow_mesh(before: Dictionary,after: Dictionary,id: String,preserve
 	var updates: Dictionary={}
 	for member in solved:
 		var target: Dictionary=solved[member]
-		var delta:=P.center(target)-P.center(current[member])
+		var delta:=P.center(target)-P.center(previous[member])
+		# Translate the generated support laterally from its pre-edit gear centre.
+		# An axial size edit must not lift the bearing off its foundation.
+		var support_axis:=Mechanics.axis(previous[member])
+		delta-=support_axis*delta.dot(support_axis)
 		updates[member]=target
 		for support_id in supports[member]:
 			if support_id==member or not current.has(support_id) or updates.has(support_id):continue
 			var support: Dictionary=current[support_id].duplicate(true)
-			support.position=P.encode(P.center(support)+delta)
+			support.position=P.encode(P.center(previous[support_id])+delta)
 			updates[support_id]=support
 	for i in result.parts.size():
 		if updates.has(result.parts[i].id):result.parts[i]=updates[result.parts[i].id]
