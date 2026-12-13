@@ -69,7 +69,7 @@ func build(campus: Node3D) -> bool:
  return true
 
 # Keep role=table so paper, laptop, kit and food placement still works.
-# The desk is personal to the local player, independent of table placement.
+# Table 01 retains the original personal save; other tables use stable per-table keys.
 func interact(target: StaticBody3D) -> bool:
  if not is_instance_valid(target) or not tables.has(target):return false
  if not is_instance_valid(game) or not game.front.in_game or not game.player.enabled:return true
@@ -80,7 +80,8 @@ func interact(target: StaticBody3D) -> bool:
  table_caption.text="Table %02d" % (tables.find(target)+1)
  game.release_mouse()
  panel_layer.show()
- workspace.open(str(game.school.local_identity))
+ var owner:=str(game.school.local_identity)
+ workspace.open(owner if tables.find(target)==0 else owner+"|study/"+str(target.name))
  return true
 
 func _build_panel() -> void:
@@ -97,27 +98,19 @@ func _build_panel() -> void:
  panel_layer.add_child(screen)
  screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var desk_back:=ColorRect.new()
- desk_back.color=Color("c7b99f")
+ desk_back.color=Color("172731")
  desk_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
  screen.add_child(desk_back)
  desk_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- workspace=DeskWorkspace.new()
- workspace.game=game
- screen.add_child(workspace)
- workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- desk_view=workspace.install_art(DESK_ART)
- panel_body=workspace
- desk_frame=workspace.canvas
-
  var margin:=MarginContainer.new()
  screen.add_child(margin)
- margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+ margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  margin.mouse_filter=Control.MOUSE_FILTER_IGNORE
- for edge in ["left","right"]:margin.add_theme_constant_override("margin_"+edge,24)
- for edge in ["top","bottom"]:margin.add_theme_constant_override("margin_"+edge,14)
+ for edge in ["left","right"]:margin.add_theme_constant_override("margin_"+edge,16)
+ for edge in ["top","bottom"]:margin.add_theme_constant_override("margin_"+edge,10)
  var column:=VBoxContainer.new()
  column.mouse_filter=Control.MOUSE_FILTER_IGNORE
- column.add_theme_constant_override("separation",8)
+ column.add_theme_constant_override("separation",6)
  margin.add_child(column)
 
  var header:=HBoxContainer.new()
@@ -143,12 +136,18 @@ func _build_panel() -> void:
  header.add_child(close_button)
  close_button.pressed.connect(close_panel)
 
- # Put spawn and storage controls above the illustration.
+ # Independent top controls, clipped workspace and bottom storage drawer.
  var toolbar:=VBoxContainer.new()
  toolbar.mouse_filter=Control.MOUSE_FILTER_IGNORE
  column.add_child(toolbar)
- column.move_child(toolbar,1)
- workspace.build_toolbar(toolbar)
+ workspace=DeskWorkspace.new()
+ workspace.game=game
+ workspace.size_flags_vertical=Control.SIZE_EXPAND_FILL
+ column.add_child(workspace)
+ desk_view=workspace.install_art(DESK_ART)
+ panel_body=workspace
+ desk_frame=workspace.canvas
+ workspace.build_toolbar(toolbar,column)
  panel_layer.hide()
 
 func panel_open() -> bool:
@@ -156,6 +155,7 @@ func panel_open() -> bool:
 
 func close_panel(resume: bool=true) -> void:
  if not panel_open():return
+ if resume and workspace.close_expanded():return
  workspace.close()
  panel_layer.hide()
  active_table=null

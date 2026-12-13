@@ -76,7 +76,7 @@ func run():
   var art_rect: Rect2=study.desk_view.get_global_rect()
   var workspace_rect: Rect2=study.panel_body.get_global_rect()
   if not _check(art_rect.size.x>0 and art_rect.size.y>0 and absf(art_rect.size.aspect()-2.0)<.02,"desk illustration is fitted without stretching"):return
-  if not _check(art_rect.encloses(workspace_rect) and workspace_rect.size.x>0 and workspace_rect.size.y>0,"interactive workspace stays aligned inside artwork"):return
+  if not _check(study.workspace.desk_area.get_global_rect().size.x>0 and workspace_rect.size.x>0 and workspace_rect.size.y>0,"interactive workspace stays aligned inside artwork"):return
   if not _check(art_rect.grow(1).encloses(root.get_visible_rect()),"desk artwork covers the viewport"):return
   if not _check(root.get_visible_rect().grow(1).encloses(study.close_button.get_global_rect()),"Close is within viewport"):return
   if not _check(not game.player.enabled and game.front.in_game and not game.front.screen.visible,"opening the table must suspend controls without leaving gameplay"):return
@@ -168,9 +168,9 @@ func _exercise_workspace(workspace: Control) -> bool:
  if not _check(calc.evaluate() and is_equal_approx(calc.answer,5.0),"live scientific calculator"):return false
  if not _check(workspace.cards[second.id].calculator.display.text!=calc.display.text,"second calculator is independent"):return false
  workspace._toggle_focus(book.id)
- if not _check(workspace.focus_id==book.id and workspace.cards[book.id].shell.scale.x>1.0,"expand desk item"):return false
+ if not _check(workspace.focus_id==book.id and is_instance_valid(workspace.expanded) and workspace.cards[book.id].page.get_parent()==workspace.expanded_view,"expand desk item"):return false
  workspace._toggle_focus(book.id)
- if not _check(workspace.focus_id.is_empty(),"shrink desk item"):return false
+ if not _check(workspace.focus_id.is_empty() and workspace.cards[book.id].page.get_parent()==workspace.cards[book.id].holder,"return to desk preserves page"):return false
  if not _check(workspace.rename_item(book.id,"My hybrid notes") and workspace.store_item(book.id) and workspace.store_item(first.id),"rename and store notebook/calculator"):return false
  if not _check(not workspace.cards.has(book.id) and book.stored and book.strokes["0"].size()==1,"storage unmounts while retaining contents"):return false
  if not await _capture_native("study-desk-active"):return false

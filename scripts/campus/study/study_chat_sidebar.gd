@@ -13,7 +13,7 @@ var cancel: Button
 var collapse: Button
 var collapsed:=false
 var resizing:=false
-var dock_width:=330.0
+var dock_width:=300.0
 var history: Array=[]
 
 func build(owner: Node,desk: Control) -> void:
@@ -44,6 +44,7 @@ func build(owner: Node,desk: Control) -> void:
 	game.study_assistant.reply.connect(_ai_reply)
 	game.study_assistant.availability_changed.connect(_availability)
 	game.study_assistant.progress.connect(_progress)
+	workspace.resized.connect(_apply_width)
 	_apply_width()
 
 func open_chat() -> void:
@@ -63,9 +64,10 @@ func _availability(enabled: bool) -> void:
 	if not enabled:toggle.set_pressed_no_signal(false)
 
 func _apply_width() -> void:
-	var width:=34.0 if collapsed else clampf(dock_width,240.0,maxf(240.0,workspace.size.x*.58))
+	var width:=48.0 if collapsed else clampf(dock_width,200.0,maxf(200.0,workspace.size.x*.36))
 	offset_left=-width
 	offset_right=0
+	workspace.set_chat_width(width)
 
 func _collapse() -> void:
 	collapsed=not collapsed
@@ -79,7 +81,7 @@ func _collapse() -> void:
 func _input(event: InputEvent) -> void:
 	if not visible or not resizing:return
 	if event is InputEventMouseMotion:
-		dock_width=clampf(dock_width-event.relative.x,240.0,maxf(240.0,workspace.size.x*.58))
+		dock_width=clampf(dock_width-event.relative.x,200.0,maxf(200.0,workspace.size.x*.36))
 		_apply_width()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:resizing=false

@@ -34,7 +34,13 @@ const LOGICAL := Vector2(1440,720)
 const SIZES := {"paper":Vector2(302,446),"notebook":Vector2(350,510),"pencil_case":Vector2(310,260),"calculator":Vector2(330,560),"browser":Vector2(660,490),"document":Vector2(302,446),"breadboard":Vector2(800,390)}
 const NAMES := ["Paper","Notebook","Pencil case","Calculator","Browser viewport"]
 var model := Store.new()
+var desk_area: Control
 var canvas: Control
+var expanded: PanelContainer
+var expanded_id := ""
+var expanded_view: Control
+var expanded_label: Label
+var resize_anchor := Vector2.ZERO
 var cards := {}
 var opened := false
 var dirty := false
@@ -64,12 +70,18 @@ var drag_offset := Vector2.ZERO
 func _ready() -> void:
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	clip_contents=true
+	desk_area=Control.new()
+	desk_area.name="DeskArea"
+	desk_area.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	desk_area.clip_contents=true
+	add_child(desk_area)
+	desk_area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	canvas=Control.new()
 	canvas.name="DeskItems"
 	canvas.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	add_child(canvas)
+	desk_area.add_child(canvas)
 	canvas.size=LOGICAL
-	resized.connect(_fit_canvas)
+	desk_area.resized.connect(_fit_canvas)
 	_fit_canvas()
 	set_process(false)
 
@@ -85,30 +97,48 @@ func install_art(texture: Texture2D) -> TextureRect:
 	canvas.move_child(art,0)
 	return art
 
+func set_chat_width(value: float) -> void:
+	if is_instance_valid(desk_area):
+		desk_area.offset_right=-maxf(0.0,value)
+
 func _fit_canvas() -> void:
-	if not is_instance_valid(canvas):return
-	var factor := maxf(size.x/LOGICAL.x,size.y/LOGICAL.y)*desk_zoom
-	canvas.scale=Vector2.ONE*maxf(.001,factor)
-	var excess: Vector2=(LOGICAL*factor-size).max(Vector2.ZERO)*.5
-	desk_pan=desk_pan.clamp(-excess,excess)
-	canvas.position=(size-LOGICAL*factor)*.5+desk_pan
+	if not is_instance_valid(canvas) or desk_area.size.x<1 or desk_area.size.y<1:return
+	var room:=desk_area.size
+	var factor:=maxf(.001,minf(room.x/LOGICAL.x,room.y/LOGICAL.y)*desk_zoom)
+	canvas.scale=Vector2.ONE*factor
+	# Permit moving the table well past the viewport centre, retaining a visible edge.
+	var scaled:=LOGICAL*factor
+	var limit: Vector2=(scaled+room)*.5-Vector2(minf(scaled.x*.18,room.x*.18),minf(scaled.y*.18,room.y*.18))
+	desk_pan=desk_pan.clamp(-limit,limit)
+	canvas.position=(room-scaled)*.5+desk_pan
 
 func _zoom_desk(point: Vector2, factor: float) -> void:
-	var before:=canvas.get_local_mouse_position()
-	desk_zoom=clampf(desk_zoom*factor,1.0,3.5)
+	var before:=canvas.get_global_transform().affine_inverse()*point
+	desk_zoom=clampf(desk_zoom*factor,.55,4.5)
 	_fit_canvas()
-	var after:=canvas.get_local_mouse_position()
+	var after:=canvas.get_global_transform().affine_inverse()*point
 	desk_pan+=(after-before)*canvas.scale
 	_fit_canvas()
+
+func reset_view() -> void:
+	desk_zoom=1.0
+	desk_pan=Vector2.ZERO
+	_fit_canvas()
+
+func _place_in_view(item: Dictionary,point: Vector2) -> void:
+	var target: Vector2=SIZES[item.kind]*clampf(float(item.state.get("desk_scale",1.0)),.45,2.0)
+	var travel: Vector2=(LOGICAL-target).max(Vector2.ONE)
+	var local:=canvas.get_global_transform().affine_inverse()*point
+	item.position=((local-target*.5)/travel).clamp(Vector2.ZERO,Vector2.ONE)
 
 func _button(parent: Node, title: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text=title
-	b.pressed.connect(action)
+	if action.is_valid():b.pressed.connect(action)
 	parent.add_child(b)
 	return b
 
-func build_toolbar(parent: Control) -> void:
+func build_toolbar(parent: Control,storage_parent: Control=null) -> void:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation",6)
 	parent.add_child(row)
@@ -126,6 +156,11 @@ func build_toolbar(parent: Control) -> void:
 	calc_menu.name="CalculatorTypes";popup.add_child(calc_menu)
 	popup.add_submenu_item("Paper","PaperTypes")
 	popup.add_submenu_item("Calculator","CalculatorTypes")
+	var books:=PopupMenu.new();books.name="NotebookTypes";popup.add_child(books)
+	var styles: Array=Equipment.NOTEBOOK_PAGE_TYPES.duplicate();styles.append("hybrid")
+	for i in styles.size():books.add_item(str(styles[i]).capitalize(),i)
+	books.id_pressed.connect(func(i):spawn_item("notebook",str(styles[i]),16))
+	popup.add_submenu_item("Notebook","NotebookTypes")
 	popup.add_item("Pencil case",20)
 	popup.add_item("Browser",21)
 	popup.add_item("Import file…",22)
@@ -142,6 +177,9 @@ func build_toolbar(parent: Control) -> void:
 	status=Label.new()
 	status.theme_type_variation="MutedLabel"
 	row.add_child(status)
+	_button(row,"Reset view",reset_view)
+	var storage_toggle:=_button(row,"Storage",func():tray.visible=not tray.visible)
+	storage_toggle.tooltip_text="Show or hide the storage drawer"
 	tool_bar=HBoxContainer.new()
 	parent.add_child(tool_bar)
 	for pair in [["answer","Pointer"],["pencil","Pencil"],["eraser","Eraser"],["text","Text"],["equation","Equation"]]:
@@ -169,22 +207,25 @@ func build_toolbar(parent: Control) -> void:
 	font_size.value_changed.connect(func(value):text_defaults.font_size=int(value);_refresh_tools())
 	tool_bar.add_child(font_size)
 	var help := Label.new()
-	help.text="Wheel / Ctrl+wheel: zoom · Middle drag: pan"
+	help.text="Wheel: zoom · Middle drag: pan"
 	help.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	tool_bar.add_child(help)
 	tray=PanelContainer.new()
 	tray.name="StudyStorageTray"
 	var tray_style:=StyleBoxFlat.new()
-	tray_style.bg_color=Color("a19179e8")
+	tray_style.bg_color=Color("927c62")
 	tray_style.border_color=Color("675c4e")
 	tray_style.set_border_width_all(2)
 	tray_style.set_corner_radius_all(9)
 	tray_style.set_content_margin_all(6)
 	tray.add_theme_stylebox_override("panel",tray_style)
-	parent.add_child(tray)
-	tray.custom_minimum_size.y=76
+	(storage_parent if is_instance_valid(storage_parent) else parent).add_child(tray)
+	tray.custom_minimum_size.y=102
+	tray.clip_contents=true
 	var scroll:=ScrollContainer.new()
 	scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	tray.add_child(scroll)
 	backlog_rows=HBoxContainer.new()
 	backlog_rows.add_theme_constant_override("separation",8)
@@ -246,6 +287,7 @@ func _poll_document() -> void:
 	item.state={"document_uid":job.uid}
 	item.name=str(job.title).left(80)
 	item.page_count=int(result.pages)
+	_place_in_view(item,desk_area.get_global_rect().get_center())
 	_mount(item)
 	dirty=true
 	_refresh_tools();_refresh_backlog();_save()
@@ -275,6 +317,7 @@ func open(owner_identity: String) -> void:
 		tray_images.clear()
 		dirty=false
 	opened=true
+	reset_view()
 	focus_id=""
 	drag_id=""
 	tool="answer"
@@ -289,10 +332,13 @@ func open(owner_identity: String) -> void:
 			add_child(study_chat)
 			study_chat.build(game,self)
 		study_chat.open_chat()
+		study_chat._apply_width()
 
 func close() -> void:
 	if not opened:return
+	close_expanded()
 	if is_instance_valid(study_chat):study_chat.close_chat()
+	set_chat_width(0.0)
 	_flush_all(true)
 	_save()
 	for id in cards.keys():_unmount(id)
@@ -311,7 +357,8 @@ func spawn_item(kind: String,ruling := "lined",pages := 16,initial_state: Dictio
 		status.text="Desk or storage is full."
 		return {}
 	item.state=initial_state.duplicate(true)
-	if not focus_id.is_empty():_toggle_focus(focus_id)
+	close_expanded()
+	_place_in_view(item,desk_area.get_global_rect().get_center())
 	_mount(item)
 	dirty=true
 	_refresh_tools()
@@ -320,9 +367,11 @@ func spawn_item(kind: String,ruling := "lined",pages := 16,initial_state: Dictio
 
 func store_item(id: String) -> bool:
 	if not cards.has(id):return false
+	if expanded_id==id:close_expanded()
 	_flush_card(id,true)
 	if not model.store(id):return false
-	_capture_tray_image(id)
+	# Render object artwork, never a crop of the composited viewport or other UI.
+	tray_images[id]=_tray_preview(model.find(id))
 	_unmount(id)
 	dirty=true
 	_refresh_tools()
@@ -341,6 +390,7 @@ func restore_item(id: String) -> bool:
 	return true
 
 func delete_item(id: String) -> bool:
+	if expanded_id==id:close_expanded()
 	if not model.remove(id):return false
 	tray_images.erase(id)
 	if cards.has(id):_unmount(id)
@@ -384,15 +434,19 @@ func _refresh_backlog() -> void:
 		count+=1
 		var id: String=item.id
 		var tile:=Button.new()
-		tile.custom_minimum_size=Vector2(104,60)
+		tile.custom_minimum_size=Vector2(126,84)
+		tile.add_theme_constant_override("icon_max_width",110)
 		tile.flat=true
 		tile.tooltip_text=_description(item)+" · drag onto desk"
-		tile.icon=tray_images.get(id,_tray_preview(item))
+		if not tray_images.has(id):tray_images[id]=_tray_preview(item)
+		tile.icon=tray_images[id]
 		tile.expand_icon=true
 		tile.text=""
 		tile.add_theme_color_override("font_color",Color("302820"))
 		tile.gui_input.connect(func(event):
 			if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:tray_drag=id)
+		tile.pressed.connect(func():
+			if model.find(id).get("stored",false):restore_item(id))
 		backlog_rows.add_child(tile)
 	if count==0:
 		var hint:=Label.new()
@@ -406,7 +460,8 @@ func _icon_button(parent: Node, icon_name: String, hint: String, action: Callabl
 	b.flat=true
 	b.icon=Widgets.icon(icon_name)
 	b.expand_icon=true
-	b.custom_minimum_size=Vector2(27,27)
+	b.custom_minimum_size=Vector2(32,32)
+	b.add_theme_constant_override("icon_max_width",20)
 	b.tooltip_text=hint
 	b.focus_mode=Control.FOCUS_NONE
 	if action.is_valid():b.pressed.connect(action)
@@ -421,33 +476,39 @@ func _description(item: Dictionary) -> String:
 
 func _mount(item: Dictionary) -> void:
 	var id: String=item.id
-	var shell := PanelContainer.new()
+	var shell := Control.new()
 	shell.name="DeskItem_"+id
-	shell.clip_contents=true
-	shell.add_theme_stylebox_override("panel",StyleBoxEmpty.new())
+	shell.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	canvas.add_child(shell)
-	var stack:=VBoxContainer.new()
-	stack.add_theme_constant_override("separation",2)
-	shell.add_child(stack)
+	var body := VBoxContainer.new()
+	body.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	shell.add_child(body)
+	body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var bar:=PanelContainer.new()
+	bar.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var bar_style:=StyleBoxFlat.new();bar_style.bg_color=Color("1c3442");bar_style.border_color=Color("718a96");bar_style.set_border_width_all(1);bar_style.set_corner_radius_all(6);bar_style.set_content_margin_all(3)
+	bar.add_theme_stylebox_override("panel",bar_style)
+	shell.add_child(bar)
 	var header:=HBoxContainer.new()
+	header.add_theme_constant_override("separation",3)
 	header.alignment=BoxContainer.ALIGNMENT_CENTER
-	stack.add_child(header)
+	bar.add_child(header)
 	var title:=Label.new()
 	title.text=_description(item)
 	title.hide()
 	header.add_child(title)
-	var move:=_icon_button(header,"mode_select","Move · double click to rename",Callable())
+	var move:=_button(header,"Move",Callable())
+	move.tooltip_text="Drag to move · double-click to rename"
 	move.mouse_default_cursor_shape=Control.CURSOR_MOVE
 	move.gui_input.connect(func(event):_drag(event,id,move))
-	var zoom:=_icon_button(header,"search","Expand or restore",func():_toggle_focus(id))
-	var scale_button:=_icon_button(header,"settings","Drag to resize proportionally",Callable())
+	var zoom:=_button(header,"Edit" if item.kind=="breadboard" else "Open",func():_toggle_focus(id))
+	var scale_button:=_button(header,"Size",Callable())
+	scale_button.tooltip_text="Drag right to enlarge, left to shrink"
 	scale_button.mouse_default_cursor_shape=Control.CURSOR_FDIAGSIZE
 	scale_button.gui_input.connect(func(event):_resize_item(event,id))
-	_icon_button(header,"trash","Delete item",func():_ask_delete(id))
-	var body := VBoxContainer.new()
-	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	stack.add_child(body)
-	cards[id]={"shell":shell,"body":body,"zoom":zoom,"item":item,"title":title,"header":header}
+	_button(header,"Store",func():store_item(id))
+	_button(header,"Delete",func():_ask_delete(id))
+	cards[id]={"shell":shell,"body":body,"zoom":zoom,"item":item,"title":title,"header":header,"bar":bar}
 	match item.kind:
 		"paper","notebook","document":_mount_page(id)
 		"breadboard":_mount_board(id)
@@ -455,7 +516,8 @@ func _mount(item: Dictionary) -> void:
 		"calculator":_mount_calculator(id)
 		"browser":_mount_browser(id)
 	_layout_card(id)
-	shell.minimum_size_changed.connect(func():_layout_card(id))
+	bar.minimum_size_changed.connect(func():_layout_header(id))
+	_layout_header(id)
 
 func _layout_card(id: String) -> void:
 	if not cards.has(id):return
@@ -464,35 +526,107 @@ func _layout_card(id: String) -> void:
 	var target: Vector2=SIZES[card.item.kind]
 	shell.size=target
 	var object_scale:=clampf(float(card.item.state.get("desk_scale",1.0)),.45,2.0)
-	if focus_id==id:object_scale=minf((LOGICAL.x-40.0)/maxf(1.0,shell.size.x),(LOGICAL.y-100.0)/maxf(1.0,shell.size.y))
 	shell.scale=Vector2.ONE*object_scale
 	var travel: Vector2=(LOGICAL-shell.size*shell.scale).max(Vector2.ZERO)
-	shell.position=travel*.5 if focus_id==id else Vector2(card.item.position)*travel
-	card.zoom.tooltip_text="Restore size" if focus_id==id else "Expand"
+	shell.position=Vector2(card.item.position)*travel
+	_layout_header(id)
+
+func _layout_header(id: String) -> void:
+	if not cards.has(id):return
+	var card: Dictionary=cards[id]
+	var bar: Control=card.bar
+	var shell: Control=card.shell
+	var inverse:=1.0/maxf(.001,canvas.scale.x*shell.scale.x)
+	bar.scale=Vector2.ONE*inverse
+	bar.size=bar.get_combined_minimum_size()
+	bar.position=Vector2(0,-bar.size.y*inverse)
 
 func _resize_item(event: InputEvent,id: String) -> void:
 	if not cards.has(id):return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			if focus_id==id:_toggle_focus(id)
 			resize_id=id
 			resize_origin=canvas.get_local_mouse_position()
 			resize_initial=float(cards[id].item.state.get("desk_scale",1.0))
+			resize_anchor=cards[id].shell.position
 		else:resize_id=""
-	elif event is InputEventMouseMotion and resize_id==id:
-		var amount: Vector2=canvas.get_local_mouse_position()-resize_origin
-		cards[id].item.state.desk_scale=clampf(resize_initial+(amount.x+amount.y)/400.0,.45,2.0)
-		_layout_card(id)
-		dirty=true
+
+func _resize_motion() -> void:
+	if not cards.has(resize_id):return
+	var card: Dictionary=cards[resize_id]
+	var amount: Vector2=canvas.get_local_mouse_position()-resize_origin
+	card.item.state.desk_scale=clampf(resize_initial+amount.x/maxf(1.0,SIZES[card.item.kind].x),.45,2.0)
+	var travel: Vector2=(LOGICAL-SIZES[card.item.kind]*float(card.item.state.desk_scale)).max(Vector2.ONE)
+	card.item.position=(resize_anchor/travel).clamp(Vector2.ZERO,Vector2.ONE)
+	_layout_card(resize_id)
+	dirty=true
 
 func _toggle_focus(id: String) -> void:
 	if not cards.has(id):return
-	var previous := focus_id
-	focus_id="" if previous==id else id
-	if not previous.is_empty():_layout_card(previous)
-	if not focus_id.is_empty():
-		_layout_card(focus_id)
-		cards[focus_id].shell.move_to_front()
+	if expanded_id==id:
+		close_expanded()
+		return
+	close_expanded()
+	var card: Dictionary=cards[id]
+	if not card.has("page"):
+		# Non-document objects retain their desk position; their specialized editor
+		# can be supplied independently of the desk camera.
+		card.shell.move_to_front()
+		return
+	_flush_card(id,true)
+	expanded_id=id
+	focus_id=id
+	expanded=PanelContainer.new()
+	expanded.name="ExpandedStudyPage"
+	var style:=StyleBoxFlat.new();style.bg_color=Color("172731");style.set_content_margin_all(12)
+	expanded.add_theme_stylebox_override("panel",style)
+	add_child(expanded)
+	expanded.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column:=VBoxContainer.new();expanded.add_child(column)
+	var top:=HFlowContainer.new();column.add_child(top)
+	var title:=Label.new();title.text=card.item.name;title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(title)
+	_button(top,"Previous",func():turn_page(id,-1))
+	expanded_label=Label.new();top.add_child(expanded_label)
+	_button(top,"Next",func():turn_page(id,1))
+	for pair in [["pencil","Pencil"],["eraser","Eraser"],["text","Text"],["equation","Equation"],["answer","Pointer"]]:
+		var selected_tool: String=pair[0]
+		var control:=_button(top,pair[1],func():select_tool(selected_tool))
+		control.disabled=selected_tool!="answer" and not _has_case()
+	_button(top,"Fit",func():expanded_view.fit())
+	_button(top,"Return to desk",func():close_expanded())
+	expanded_view=preload("res://scripts/ui/paper_workspace/workspace/viewport.gd").new()
+	expanded_view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	expanded_view.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	expanded_view.clip_contents=true
+	column.add_child(expanded_view)
+	expanded_view.mount(card.page)
+	_update_expanded_page()
+	expanded_view.fit.call_deferred()
+
+func _update_expanded_page() -> void:
+	if is_instance_valid(expanded_label) and cards.has(expanded_id):
+		var item: Dictionary=cards[expanded_id].item
+		expanded_label.text="%d / %d"%[int(item.page)+1,item.page_count]
+
+func close_expanded() -> bool:
+	if not is_instance_valid(expanded):return false
+	if cards.has(expanded_id):
+		var card: Dictionary=cards[expanded_id]
+		if card.has("page"):
+			card.page.finish()
+			_snapshot_page(card)
+			if card.page.get_parent()!=card.holder:
+				card.page.reparent(card.holder,false)
+				card.fit.call()
+			dirty=true
+	remove_child(expanded)
+	expanded.queue_free()
+	expanded=null
+	expanded_view=null
+	expanded_label=null
+	expanded_id=""
+	focus_id=""
+	return true
 
 func _drag(event: InputEvent,id: String,title: Control) -> void:
 	if not cards.has(id):return
@@ -505,7 +639,6 @@ func _drag(event: InputEvent,id: String,title: Control) -> void:
 				_ask_rename(id)
 				title.accept_event()
 				return
-			if focus_id==id:_toggle_focus(id)
 			shell.move_to_front()
 			drag_id=id
 			drag_offset=canvas.get_local_mouse_position()-shell.position
@@ -521,42 +654,71 @@ func _drag(event: InputEvent,id: String,title: Control) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not opened or not is_visible_in_tree():return
-	if event is InputEventMouseMotion and panning:
-		desk_pan+=event.relative
-		_fit_canvas()
-		get_viewport().set_input_as_handled()
+	if is_instance_valid(expanded):
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
+			panning=event.pressed and expanded_view.get_global_rect().has_point(event.position)
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseMotion and panning:
+			expanded_view.move_by(event.relative)
+			get_viewport().set_input_as_handled()
+		elif event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and expanded_view.get_global_rect().has_point(event.position):
+			expanded_view.zoom_at(expanded_view.get_local_mouse_position(),1.12 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/1.12)
+			get_viewport().set_input_as_handled()
 		return
+	if event is InputEventMouseMotion:
+		if panning:
+			desk_pan+=event.relative
+			_fit_canvas()
+			get_viewport().set_input_as_handled()
+			return
+		if not resize_id.is_empty():
+			_resize_motion()
+			get_viewport().set_input_as_handled()
+			return
+		if cards.has(drag_id):
+			var card: Dictionary=cards[drag_id]
+			var shell: Control=card.shell
+			var travel: Vector2=(LOGICAL-shell.size*shell.scale).max(Vector2.ONE)
+			shell.position=(canvas.get_local_mouse_position()-drag_offset).clamp(Vector2.ZERO,travel)
+			card.item.position=shell.position/travel
+			dirty=true
+			get_viewport().set_input_as_handled()
+			return
 	if not event is InputEventMouseButton:return
 	if event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		resize_id=""
 		if not tray_drag.is_empty():
 			var stored_id:=tray_drag
 			tray_drag=""
-			if not tray.get_global_rect().has_point(event.position) and get_global_rect().has_point(event.position):
+			if desk_area.get_global_rect().has_point(event.position):
 				var item:=model.find(stored_id)
-				if not item.is_empty():item.position=(canvas.get_local_mouse_position()/LOGICAL).clamp(Vector2.ZERO,Vector2.ONE)
+				if not item.is_empty():_place_in_view(item,event.position)
 				restore_item(stored_id)
+				get_viewport().set_input_as_handled()
 			return
-		if not drag_id.is_empty() and tray.get_global_rect().has_point(event.position):
+		if not drag_id.is_empty():
 			var moved:=drag_id
 			drag_id=""
-			store_item(moved)
+			if tray.visible and tray.get_global_rect().has_point(event.position):store_item(moved)
 			get_viewport().set_input_as_handled()
 			return
 	if event.button_index==MOUSE_BUTTON_MIDDLE:
-		panning=event.pressed and get_global_rect().has_point(event.position)
+		if event.pressed and not desk_area.get_global_rect().has_point(event.position):return
+		panning=event.pressed
 		get_viewport().set_input_as_handled()
 		return
-	if not get_global_rect().has_point(event.position):return
-	if is_instance_valid(study_chat) and study_chat.get_global_rect().has_point(event.position):return
+	if not desk_area.get_global_rect().has_point(event.position):return
 	var children:=canvas.get_children()
 	children.reverse()
 	var hit: Control
+	var hit_item: Dictionary={}
 	for child in children:
 		if child is Control and str(child.name).begins_with("DeskItem_") and child.get_global_rect().has_point(event.position):
 			hit=child
+			hit_item=model.find(str(child.name).trim_prefix("DeskItem_"))
 			break
-	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and (event.ctrl_pressed or hit==null):
-		if tray.get_global_rect().has_point(event.position):return
+	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		if hit_item.get("kind","")=="browser" and not event.ctrl_pressed:return
 		_zoom_desk(event.position,1.12 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/1.12)
 		get_viewport().set_input_as_handled()
 	elif event.pressed and event.button_index==MOUSE_BUTTON_LEFT and hit!=null:hit.move_to_front()
@@ -601,11 +763,14 @@ func _mount_page(id: String) -> void:
 	body.add_child(holder)
 	var sheet := Page.new()
 	holder.add_child(sheet)
+	card.holder=holder
 	card.page=sheet
 	var fit := func():
+		if sheet.get_parent()!=holder:return
 		var factor := minf(holder.size.x/Page.DIMENSIONS.x,holder.size.y/Page.DIMENSIONS.y)
 		sheet.scale=Vector2.ONE*maxf(.001,factor)
 		sheet.position=(holder.size-Page.DIMENSIONS*factor)*.5
+	card.fit=fit
 	holder.resized.connect(fit)
 	fit.call()
 	sheet.changed.connect(func():
@@ -624,6 +789,7 @@ func _load_page(card: Dictionary) -> void:
 		card.prev.disabled=item.page==0
 		card.next.disabled=item.page==item.page_count-1 and (item.kind=="document" or item.page_count>=Store.MAX_PAGES)
 	if card.has("types"):card.types.select(Equipment.NOTEBOOK_PAGE_TYPES.find(model.page_ruling(item)))
+	_update_expanded_page()
 
 func turn_page(id: String,delta: int) -> bool:
 	if not cards.has(id):return false
@@ -706,10 +872,20 @@ func _mount_calculator(id: String) -> void:
 	calc.model=str(card.item.state.get("model","calculator"))
 	calc.equipment_options=card.item.state.get("configuration",{}).duplicate(true)
 	calc.graph_storage_key="study_"+model.identity.sha256_text().left(16)+"_"+id
-	var center := CenterContainer.new()
+	var center := Control.new()
+	center.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	center.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	card.body.add_child(center)
 	center.add_child(calc)
+	var fit_calculator:=func():
+		var natural:=calc.get_combined_minimum_size().max(Vector2(1,1))
+		calc.size=natural
+		var factor:=minf(center.size.x/natural.x,center.size.y/natural.y)
+		calc.scale=Vector2.ONE*maxf(.001,factor)
+		calc.position=(center.size-natural*factor)*.5
+	center.resized.connect(fit_calculator)
+	calc.minimum_size_changed.connect(fit_calculator)
+	fit_calculator.call_deferred()
 	card.calculator=calc
 	var saved: Dictionary=card.item.state
 	if not saved.is_empty():
@@ -794,9 +970,12 @@ func _process(delta: float) -> void:
 	_poll_document()
 	for id in cards:
 		var card: Dictionary=cards[id]
+		_layout_header(id)
 		var header: Control=card.header
-		var hovered: bool=card.shell.get_global_rect().has_point(get_global_mouse_position()) or drag_id==id or resize_id==id
-		header.modulate.a=1.0 if hovered else 0.0
+		var bar: Control=card.bar
+		var region:=bar.get_global_rect().grow(10.0)
+		var hovered: bool=not is_instance_valid(expanded) and (region.has_point(get_global_mouse_position()) or drag_id==id or resize_id==id)
+		bar.modulate.a=1.0 if hovered else 0.0
 		for child in header.get_children():
 			if child is Control:child.mouse_filter=Control.MOUSE_FILTER_STOP if hovered else Control.MOUSE_FILTER_IGNORE
 	elapsed+=delta
@@ -846,18 +1025,6 @@ func assistant_context(_question: String) -> Dictionary:
 		context=JSON.stringify(info)
 	return {"context":context,"manifest":manifest,"sources":sources,"identity":model.identity}
 
-func _capture_tray_image(id: String) -> void:
-	if DisplayServer.get_name()=="headless" or not cards.has(id):return
-	var frame:=get_viewport().get_texture().get_image()
-	if frame==null or frame.is_empty():return
-	var rect: Rect2=cards[id].body.get_global_rect()
-	rect=rect.intersection(Rect2(Vector2.ZERO,Vector2(frame.get_size())))
-	if rect.size.x<4.0 or rect.size.y<4.0:return
-	var image:=frame.get_region(Rect2i(rect))
-	var fit:=minf(100.0/float(image.get_width()),68.0/float(image.get_height()))
-	image.resize(maxi(1,roundi(image.get_width()*fit)),maxi(1,roundi(image.get_height()*fit)),Image.INTERPOLATE_LANCZOS)
-	tray_images[id]=ImageTexture.create_from_image(image)
-
 func _tray_preview(item: Dictionary) -> Texture2D:
 	var body: String=""
 	match str(item.kind):
@@ -877,5 +1044,5 @@ func _tray_preview(item: Dictionary) -> Texture2D:
 			for y in [24,28,34,38]:
 				for x in range(9,74,5):body+='<circle cx="%d" cy="%d" r="1" fill="#56595a"/>'%[x,y]
 	var image:=Image.new()
-	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60" viewBox="0 0 80 60">'+body+'</svg>')
+	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 80 60">'+body+'</svg>')
 	return ImageTexture.create_from_image(image)
