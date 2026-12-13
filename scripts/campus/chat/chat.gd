@@ -110,7 +110,7 @@ func _bubble(peer: int,message: String) -> void:
 func _process(delta: float) -> void:
  if not is_instance_valid(game) or not is_instance_valid(game.front):return
  clock+=delta
- layer.visible=game.front.in_game and not game.front.screen.visible
+ layer.visible=game.front.in_game and not game.front.screen.visible and not (is_instance_valid(game.get("study_assistant")) and game.study_assistant.local_open())
  if typing and not layer.visible:_unfocus()
  var target:=1.0 if typing or hovering or clock-last_message<IDLE_SECONDS else 0.0
  panel.modulate.a=move_toward(panel.modulate.a,target,delta*2.0)

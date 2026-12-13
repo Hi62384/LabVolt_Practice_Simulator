@@ -740,18 +740,24 @@ func exercise_visual_questions() -> bool:
 	# The parallel request and its immediate follow-up require two admissions.
 	# Wait for a genuinely completed lecture action between drawing scenarios,
 	# rather than spending all of one action's finite question allowance.
-	var previous_delivery:=int(state.get("lecture_metrics",{}).get("delivered_actions",0))
+	var previous_delivery:=-1
 	for shape in ["series","parallel"]:
+		var required_slots:=2 if shape=="parallel" else 1
 		if not await until(func():
 			var active: Dictionary=game.faculty.speech_player.active.get(ROOM,{})
-			return int(state.get("lecture_metrics",{}).get("delivered_actions",0))>previous_delivery and not state.get("lecture_presentation_slide",{}).is_empty() and int(active.get("item",{}).get("priority",0))==2
-		,"active narration and fresh question budget before requested "+shape+" drawing"):return false
+			var slide: Dictionary=state.get("lecture_presentation_slide",{})
+			var completed:=int(state.get("lecture_metrics",{}).get("delivered_actions",0))
+			var activity: Dictionary=game.faculty._ai_activity(ROOM)
+			return phase()=="lesson" and activity.get("id","")==class_id and activity.get("teacher","")==teacher and completed>maxi(0,previous_delivery) and not slide.is_empty() and not slide.get("hidden",false) and int(active.get("item",{}).get("priority",0))==2 and not game.faculty.lesson_question_active(ROOM) and not game.lecture_classes.lecture_paused(ROOM) and game.lecture_classes._inside(1,ROOM) and game.faculty.lecture_question_capacity(1,ROOM)>=required_slots
+		,"active narration and actual available question slots before requested "+shape+" drawing"):return false
 		previous_delivery=int(state.get("lecture_metrics",{}).get("delivered_actions",0))
 		var history_before: int=state.get("lecture_question_visuals",[]).size()
 		var question:="Please draw a series circuit on the board and explain the single current path." if shape=="series" else "Please draw a parallel circuit on the board and explain its separate branches."
+		var slots_before: int=game.faculty.lecture_question_capacity(1,ROOM)
 		game.faculty._question_request(1,ROOM,question,teacher,class_id)
 		var admitted: bool=game.faculty.ai_busy.get(1,"")==ROOM or game.faculty.questions.any(func(entry):return int(entry.peer)==1 and str(entry.room)==ROOM and not entry.has("student")) or state.has("question_visual_transaction")
-		if not check(admitted,"Visual request was not admitted with a fresh lecture-action budget: "+shape):return false
+		var admission_evidence: Dictionary={"shape":shape,"slots_before":slots_before,"slots_after":game.faculty.lecture_question_capacity(1,ROOM),"inside":game.lecture_classes._inside(1,ROOM),"paused":game.lecture_classes.lecture_paused(ROOM),"phase":phase(),"class_matches":game.faculty._ai_activity(ROOM).get("id","")==class_id,"teacher_matches":game.faculty._ai_activity(ROOM).get("teacher","")==teacher}
+		if not check(admitted and int(admission_evidence.slots_after)==slots_before-1,"Visual request must consume exactly one real admission: "+JSON.stringify(admission_evidence)):return false
 		if not await visual_until(func():return state.has("question_visual_transaction"),"accepted "+shape+" drawing"):return false
 		var transaction: Dictionary=state.question_visual_transaction
 		var checkpoint: Dictionary=transaction.presentation.duplicate(true)

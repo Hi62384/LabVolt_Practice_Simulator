@@ -23,14 +23,7 @@ static func path(a: Dictionary,b: Dictionary,kind: String) -> Array[Vector3]:
 			spring_points.append(ca.lerp(cb,t)+(.004*envelope)*(right*cos(TAU*t*6.0)+up*sin(TAU*t*6.0)))
 		spring_points.append(cb)
 		return spring_points
-	if kind=="rope":
-		var rope_points: Array[Vector3]=[]
-		var rest:=float(a.parameters.get("link_length",0.0))
-		var slack:=maxf(0.0,rest-distance)
-		for i in range(9):
-			var t:=float(i)/8.0
-			rope_points.append(ca.lerp(cb,t)+Vector3.DOWN*minf(distance*.5,sqrt(slack*distance*.5))*sin(PI*t))
-		return rope_points
+	if kind=="rope":return [ca,cb]
 	if kind in ["fluid","fuel_feed","turbine_out"]:
 		return [Fluid.port_position(a,true),Fluid.port_position(b,false)]
 	if kind=="crank":
@@ -75,10 +68,10 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		var id:=kind+":"+str(joint.a)+":"+str(joint.b)
 		var reading: Dictionary=measurements.get(joint.a,{}).get("link_states",{}).get(id,{})
 		var drive: Dictionary=measurements.get(joint.a,{}).get("drive_states",{}).get(id,{})
-		if reading.get("broken",false) or drive.get("broken",false):continue
+		if (reading.get("broken",false) and kind!="rope") or drive.get("broken",false):continue
 		# Unchanged routes need no new pulley tangents or segment transforms.
 		var source: Dictionary=lookup[joint.a];var target: Dictionary=lookup[joint.b]
-		var signature: Array=[source.position,target.position,source.rotation,target.rotation,source.parameters,target.parameters,source.get("actuator_displacement",null),target.get("actuator_displacement",null),guides.get(joint.a,[]),reading.get("signs",[]),drive.get("status",""),reading.get("points",[])]
+		var signature: Array=[source.position,target.position,source.rotation,target.rotation,source.parameters,target.parameters,source.get("actuator_displacement",null),target.get("actuator_displacement",null),guides.get(joint.a,[]),reading.get("signs",[]),drive.get("status",""),reading.get("points",[]),reading.get("broken",false)]
 		var cached: Node3D=holders.get(id)
 		if is_instance_valid(cached) and cached.get_meta("route_signature",[])==signature:
 			retained[id]=true;continue
@@ -89,7 +82,18 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 			var route:=RopeRoute.solve(_v(lookup[joint.a].position),_v(lookup[joint.b].position),guides[joint.a],reading.get("signs",[]))
 			if route.is_empty():continue
 			points.assign(route.points)
+		if kind=="rope":
+			points.assign(RopeRoute.slack_points(points,float(reading.get("rest",source.parameters.get("link_length",0.0)))))
 		if points.size()<2:continue
+		var broken_gap:=-1
+		if kind=="rope" and reading.get("broken",false):
+			var rest:=float(reading.get("rest",source.parameters.get("link_length",0.0)))
+			var left:=RopeRoute.broken_tail(_v(source.position),rest*.5,float(reading.get("floor",0.0)),-1.0)
+			var right:=RopeRoute.broken_tail(_v(target.position),rest*.5,float(reading.get("floor",0.0)),1.0)
+			right.reverse()
+			points.assign(left)
+			broken_gap=points.size()-1
+			points.append_array(right)
 		retained[id]=true
 		var root: Node3D=holders.get(id)
 		if not is_instance_valid(root):
@@ -110,11 +114,14 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		for i in range(points.size()-1):
 			var item:=root.get_child(i) as MeshInstance3D
 			var delta:=points[i+1]-points[i];var length:=delta.length()
-			item.visible=length>1e-6
+			item.visible=length>1e-6 and i!=broken_gap
 			if not item.visible:continue
 			var direction:=delta/length
 			var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
 			var radius: float=.0015 if kind=="chain" else .002
+			if kind=="rope":
+				radius=float(reading.get("rope_radius",.002))
+				for guide in guides.get(joint.a,[]):radius=minf(radius,float(guide.get("rope_radius",.002)))
 			if kind=="belt":
 				var pulley_axis:=Basis.from_euler(_v(lookup[joint.a].rotation)*PI/180.0).y
 				right=direction.cross(pulley_axis).normalized()

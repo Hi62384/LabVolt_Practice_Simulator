@@ -100,7 +100,7 @@ func selected_state() -> Dictionary:
 	var price := int(definition.get("price", 0))
 	var dollars := int(profile.get("dollars", 0))
 	if unlimited_funds():
-		return {"status": "available", "message": "Buy for $%d · unlimited playtest funds" % price, "price": price, "unlimited": true}
+		return {"status": "available", "message": "Free purchase (playtest)", "price": price, "unlimited": true}
 	if dollars < price:
 		return {"status": "insufficient_funds", "message": "Need $%d more" % (price - dollars), "price": price}
 	return {"status": "available", "message": "Buy for $%d" % price, "price": price}

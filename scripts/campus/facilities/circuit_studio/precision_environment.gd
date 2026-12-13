@@ -47,6 +47,8 @@ var _previous_linear: Dictionary={}
 var _previous_linear_poses: Dictionary={}
 var _structural_edges: Array=[]
 var flexible_links: Array=[]
+var passive_guides: Array=[]
+var guide_readings: Dictionary={}
 var flexible_readings: Dictionary={}
 var cable_links: Array=[]
 var cable_readings: Dictionary={}
@@ -90,7 +92,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		parts[part.id]=part;adjacent[part.id]=[]
 		if part.type in ["rack","solenoid","magnetic_core"]+M.CYLINDERS:_linear_sources.append(part.id)
 		if str(part.type) in M.ROTARY or str(part.type) in ["bearing","rack","commutator"]:_spatial_component_count+=1
-	flexible_links.clear();flexible_readings.clear()
+	flexible_links.clear();flexible_readings.clear();passive_guides.clear();guide_readings.clear()
 	strands.clear();strand_links.clear()
 	strand_enabled=bool(design.get("simulation",{}).get("strand_physics",false))
 	fracture_enabled=bool(design.get("simulation",{}).get("fracture_physics",false))
@@ -109,8 +111,10 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		for guide_id in guide_ids:route_guides.append(RopeRoute.guide(parts[guide_id]))
 		var route:=RopeRoute.solve(P.center(hook),P.center(other),route_guides)
 		var rest:=float(hook.parameters.link_length)
-		if rest<=0.0:rest=float(route.get("length",P.center(hook).distance_to(P.center(other))))
-		var link: Dictionary={"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force),"breaking":float(hook.parameters.get("break_force",250.0)),"guides":guide_ids,"signs":route.get("signs",[]),"broken":false}
+		var taut:=float(route.get("length",P.center(hook).distance_to(P.center(other))))
+		if rest<=0.0:rest=taut
+		if joint.kind=="rope":rest=maxf(rest,taut)
+		var link: Dictionary={"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force),"breaking":float(hook.parameters.get("break_force",250.0)),"guides":guide_ids,"active_guides":guide_ids.duplicate(),"signs":route.get("signs",[]),"broken":false}
 		var strand_id: String="rope:"+str(joint.a)+":"+str(joint.b)
 		if strand_enabled and joint.kind=="rope" and guide_ids.is_empty() and rest>.001:
 			if strands.add(strand_id,[P.center(hook),P.center(other)],rest,.002,.018,float(link.stiffness),float(link.limit),float(link.breaking)):
@@ -163,6 +167,18 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	for id in parts:
 		_owners[id]=mechanism.rotor_owner(id)
 		if not str(_owners[id]).is_empty() and str(_owners[id]) not in _joint_sources:_joint_sources.append(str(_owners[id]))
+	for guide in M.guide_links(blueprint.parts):
+		var rail_body: int=body_for[guide.a]
+		var moving_body: int=body_for[guide.b]
+		if rail_body==moving_body or (bodies[rail_body].fixed and bodies[moving_body].fixed):continue
+		guide.failed=false
+		guide.reaction=Vector3.ZERO
+		guide.moment=Vector3.ZERO
+		guide.relative_basis=P.orientation(parts[guide.a]).inverse()*P.orientation(parts[guide.b])
+		passive_guides.append(guide)
+		for index in [rail_body,moving_body]:
+			var body: Dictionary=bodies[index]
+			if not body.fixed and not body.spatial:body.spatial=true;Rigid.configure(body,parts)
 	var poses: Dictionary=mechanism.poses()
 	_structural_edges=edges.duplicate(true)
 	structure.configure(design,bodies,parts,edges)
@@ -405,10 +421,11 @@ func advance(delta: float) -> void:
 	var changed:=false
 	var remaining:=minf(delta,0.1)
 	while remaining>1e-9:
-		var dt:=minf(remaining,MAX_CONTACT_STEP)
+		var dt:=minf(remaining,MAX_CONTACT_STEP if flexible_links.is_empty() and passive_guides.is_empty() else 0.002)
 		flexible_loads.clear()
 		_apply_magnetic_forces(poses,dt)
 		_apply_flexible_forces(poses,dt)
+		_apply_passive_guides(poses,dt,true)
 		if not cable_links.is_empty():_apply_cables(poses,dt)
 		if not strand_links.is_empty():_apply_strands(poses,dt)
 		if _topology_dirty:
@@ -449,6 +466,7 @@ func advance(delta: float) -> void:
 		if not before_spatial.is_empty() and _resolve_spatial_sweeps(before_spatial,poses,dt):substep_changed=true
 		if substep_changed or not mechanism._followers.is_empty():
 			if _resolve_body_contacts(poses,dt):substep_changed=true
+		_apply_passive_guides(poses,dt,false)
 		if not fracture_pending.is_empty():
 			_apply_impact_fractures(poses)
 			poses=mechanism.poses();substep_changed=true
@@ -649,18 +667,26 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 		if not body_for.has(link.a) or not body_for.has(link.b):continue
 		var a:=world_pose(link.a,poses[link.a]).origin
 		var b:=world_pose(link.b,poses[link.b]).origin
-		var participants: Array=[link.a];participants.append_array(link.guides);participants.append(link.b)
-		var points: Array=[a]
 		var guides: Array=[]
 		for id in link.guides:
 			var transform:=world_pose(id,poses[id])
-			points.append(transform.origin)
-			guides.append({"id":id,"center":transform.origin,"axis":transform.basis.y,"radius":float(parts[id].parameters.radius)*.84,"width":float(parts[id].parameters.length)})
+			var guide:=RopeRoute.guide(parts[id])
+			guide.center=transform.origin;guide.axis=transform.basis.y
+			guides.append(guide)
+		if link.kind=="rope":guides=RopeRoute.contacts(a,b,guides,link.active_guides)
+		var active: Array=guides.map(func(g):return g.id)
+		var signs: Array=link.signs if active==link.active_guides else []
+		var route:=RopeRoute.solve(a,b,guides,signs)
+		if route.is_empty():
+			guides.clear();active.clear();route=RopeRoute.solve(a,b,[])
+		link.active_guides=active;link.signs=route.get("signs",[])
+		var participants: Array=[link.a];participants.append_array(active);participants.append(link.b)
+		var points: Array=[a]
+		for g in guides:points.append(g.center)
 		points.append(b)
-		var route:=RopeRoute.solve(a,b,guides,link.signs)
-		if route.is_empty():link.broken=true
 		var length:=float(route.get("length",a.distance_to(b)))
 		var force:=0.0
+		var traction: Dictionary={}
 		if not bool(link.broken):
 			var directions: Array=route.forces
 			var velocity:=0.0
@@ -682,22 +708,34 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 				var body: Dictionary=bodies[index]
 				var lever: Vector3=body_levers[index]
 				inverse_mass+=Vector3(body_directions[index]).length_squared()/float(body.mass)+lever.dot(Rigid.inverse_world(body)*lever)
-			for owner in rotor_levers:inverse_mass+=pow(float(rotor_levers[owner]),2.0)*mechanism.inverse_inertia(owner)
+			inverse_mass+=mechanism.joint_inverse_mass(rotor_levers)
 			var extension:=length-float(link.rest)
 			var stiffness:=0.0 if link.kind=="damper" else float(link.stiffness)
 			var damping:=float(link.damping)
 			force=(stiffness*extension+damping*velocity)/(1.0+inverse_mass*(dt*damping+dt*dt*stiffness))
-			if link.kind=="rope":force=maxf(0.0,force) if extension>=0.0 else 0.0
+			if link.kind=="rope":
+				force=RopeRoute.tension(length,float(link.rest),velocity,inverse_mass,dt)
+				if inverse_mass<=1e-12:force=maxf(0.0,extension*maxf(stiffness,100000.0))
 			if absf(force)>float(link.breaking):link.broken=true;force=0.0
 			else:
-				force=clampf(force,-float(link.limit),float(link.limit))
+				if link.kind!="rope":force=clampf(force,-float(link.limit),float(link.limit))
 				for i in participants.size():_apply_link_force(participants[i],points[i],Vector3(directions[i])*force,poses,dt)
+				if link.kind=="rope" and force>1e-9 and not guides.is_empty():
+					traction=_rope_traction(participants,points,guides,route,poses,force,float(link.breaking),dt)
 		var key:=str(link.kind)+":"+str(link.a)+":"+str(link.b)
 		for id in participants:
 			var reading: Dictionary=flexible_readings.get(id,{"link_force":0.0,"link_length":length,"link_rest_length":float(link.rest),"link_states":{},"link_broken":false})
 			reading.link_force+=absf(force)
 			reading.link_broken=bool(reading.link_broken) or bool(link.broken)
-			reading.link_states[key]={"broken":bool(link.broken),"rest":float(link.rest),"signs":link.signs}
+			reading.link_states[key]={"broken":bool(link.broken),"rest":float(link.rest),"signs":link.signs,"active_guides":link.active_guides}
+			if link.kind=="rope":
+				reading.link_states[key].points=route.points.map(func(point):return P.encode(point))
+				reading.link_states[key].floor=floor_height
+				reading.link_states[key].guide_count=guides.size()
+				var thickness:=.002
+				for guide in guides:thickness=minf(thickness,float(guide.rope_radius))
+				reading.link_states[key].rope_radius=thickness
+				if traction.has(id):reading.merge(traction[id],true)
 			flexible_readings[id]=reading
 
 ## Advance all physical strands together so different ropes/cables collide.
@@ -1530,3 +1568,153 @@ func _resolve_body_contacts(poses: Dictionary,dt: float=MAX_CONTACT_STEP) -> boo
 		changed=true
 		if "Loose assemblies have made physical contact." not in warnings:warnings.append("Loose assemblies have made physical contact.")
 	return changed
+
+## Project carriage assemblies onto their guide axis, preserving relative
+## orientation and clamping their centre inside the rod's available stroke.
+## Rope material transport through the i-th groove. The two span length
+## gradients are averaged, so one constraint transfers tension rather than
+## accelerating the entire rope. The angular Jacobian includes the pulley
+## surface speed. Impulses are equal/opposite and bounded by the capstan law.
+func _rope_traction(ids: Array,points: Array,guides: Array,route: Dictionary,poses: Dictionary,tension_n: float,breaking: float,dt: float) -> Dictionary:
+	var result: Dictionary={}
+	var segments: Array=route.get("segments",[])
+	var wraps: Array=route.get("wraps",[])
+	if segments.size()!=ids.size()-1 or wraps.size()!=guides.size():return result
+	for i in guides.size():
+		var g: Dictionary=guides[i]
+		var k:=i+1
+		var guide_id: String=ids[k]
+		var axis:=Vector3(g.axis).normalized()
+		var radius:=float(g.radius)
+		var spin:=signf(axis.dot((Vector3(segments[i].to)-Vector3(g.center)).cross(Vector3(segments[i].direction))))
+		var angular_j: Vector3=-axis*spin*radius
+		var gradients: Array[Vector3]=[]
+		var body_j: Dictionary={};var body_l: Dictionary={};var rotor_j: Dictionary={}
+		var speed:=0.0
+		for j in ids.size():
+			var gradient:=Vector3.ZERO
+			if j==0:gradient=Vector3(segments[0].direction)*.5
+			elif j==ids.size()-1:gradient=Vector3(segments[-1].direction)*.5
+			elif j==k:gradient=-(Vector3(segments[j-1].direction)+Vector3(segments[j].direction))*.5
+			elif j<k:gradient=(Vector3(segments[j].direction)-Vector3(segments[j-1].direction))*.5
+			else:gradient=(Vector3(segments[j-1].direction)-Vector3(segments[j].direction))*.5
+			gradients.append(gradient)
+			var id: String=ids[j]
+			var point: Vector3=points[j]
+			var index: int=body_for[id]
+			var body: Dictionary=bodies[index]
+			var direct:=angular_j if j==k else Vector3.ZERO
+			speed+=_link_velocity(id,point,poses).dot(gradient)+Rigid.angular(body).dot(direct)
+			if not body.fixed:
+				body_j[index]=Vector3(body_j.get(index,Vector3.ZERO))+gradient
+				body_l[index]=Vector3(body_l.get(index,Vector3.ZERO))+(point-Vector3(body.center)-Vector3(body.offset)).cross(gradient)+direct
+			var owner:=str(mechanism.rotor_owner(id))
+			if not owner.is_empty():
+				var rotor:=world_pose(owner,poses[owner])
+				var lever:=rotor.basis.y.dot((point-rotor.origin).cross(gradient)+direct)
+				rotor_j[owner]=float(rotor_j.get(owner,0.0))+lever
+				speed+=mechanism.angular_velocity(owner)*rotor.basis.y.dot(direct)
+		var inverse: float=mechanism.joint_inverse_mass(rotor_j)
+		for index in body_j:
+			var body: Dictionary=bodies[index]
+			var lever: Vector3=body_l[index]
+			inverse+=Vector3(body_j[index]).length_squared()/float(body.mass)+lever.dot(Rigid.inverse_world(body)*lever)
+		var coefficient:=float(parts[guide_id].parameters.get("rope_friction",.3))
+		var cap:=minf(RopeRoute.traction_limit(tension_n,coefficient,float(wraps[i])),2.0*maxf(0.0,breaking-tension_n))
+		var impulse:=clampf(-speed/inverse,-cap*dt,cap*dt) if inverse>1e-12 else 0.0
+		for j in ids.size():_apply_link_force(ids[j],points[j],gradients[j]*(impulse/dt),poses,dt)
+		var pulley_body: Dictionary=bodies[body_for[guide_id]]
+		if not pulley_body.fixed:
+			Rigid.angular_impulse(pulley_body,angular_j*impulse)
+			_sync_simple_body(pulley_body)
+		var pulley_owner:=str(mechanism.rotor_owner(guide_id))
+		if not pulley_owner.is_empty():
+			var pulley_pose:=world_pose(pulley_owner,poses[pulley_owner])
+			mechanism.apply_impulse(pulley_owner,pulley_pose.basis.y.dot(angular_j)*impulse)
+		var difference:=absf(impulse)/dt
+		result[guide_id]={"rope_slip_speed":absf(speed+inverse*impulse),"rope_traction_force":difference,"rope_torque":difference*radius,"rope_friction_loss":maxf(0.0,-impulse*speed-.5*inverse*impulse*impulse)/dt,"rope_tension_low":maxf(0.0,tension_n-difference*.5),"rope_tension_high":tension_n+difference*.5}
+	return result
+
+## A prismatic joint must react on BOTH connected assemblies. The rail is
+## not an infinite-mass target unless the construction actually anchors it.
+## Solve transverse motion, rotation, end stops and axial friction with
+## point/angular impulses. Record overload before releasing the constraint.
+func _apply_passive_guides(poses: Dictionary,dt: float,apply_friction: bool) -> void:
+	guide_readings.clear()
+	for link in passive_guides:
+		if not body_for.has(link.a) or not body_for.has(link.b):continue
+		var rail: Dictionary=bodies[body_for[link.a]]
+		var carriage: Dictionary=bodies[body_for[link.b]]
+		if rail==carriage:continue
+		var p: Dictionary=parts[link.b].parameters
+		if apply_friction:link.reaction=Vector3.ZERO;link.moment=Vector3.ZERO
+		var rail_pose:=world_pose(link.a,poses[link.a])
+		var carriage_pose:=world_pose(link.b,poses[link.b])
+		var direction:=rail_pose.basis.y.normalized()
+		var delta:=carriage_pose.origin-rail_pose.origin
+		var reach:=float(link.reach)
+		var raw_travel:=delta.dot(direction)
+		var travel:=clampf(raw_travel,-reach,reach)
+		var target:=rail_pose.origin+direction*travel
+		var error:=carriage_pose.origin-target
+		var rating:=float(p.guide_load)
+		if not bool(link.failed):
+			var axes: Array[Vector3]=[rail_pose.basis.x.normalized(),rail_pose.basis.z.normalized()]
+			for axis in axes:
+				var relative: Vector3=Rigid.velocity_at(carriage,carriage_pose.origin)-Rigid.velocity_at(rail,target)
+				var inverse:=Rigid.effective_mass(rail,target,axis)+Rigid.effective_mass(carriage,carriage_pose.origin,axis)
+				if inverse>1e-12:
+					var bias:=clampf(error.dot(axis)*.22/dt,-1.0,1.0)
+					var impulse:=axis*(-(relative.dot(axis)+bias)/inverse)
+					Rigid.impulse(carriage,carriage_pose.origin,impulse)
+					Rigid.impulse(rail,target,-impulse)
+					link.reaction+=impulse
+			var axial_speed: float=(Rigid.velocity_at(carriage,carriage_pose.origin)-Rigid.velocity_at(rail,target)).dot(direction)
+			var axial_inverse:=Rigid.effective_mass(rail,target,direction)+Rigid.effective_mass(carriage,carriage_pose.origin,direction)
+			if axial_inverse>1e-12:
+				var axial_impulse:=0.0
+				if (raw_travel>=reach-1e-6 and axial_speed>0.0) or (raw_travel<=-reach+1e-6 and axial_speed<0.0) or absf(raw_travel)>reach+1e-6:
+					axial_impulse=-(axial_speed+clampf((raw_travel-travel)*.22/dt,-1.0,1.0))/axial_inverse
+				elif apply_friction:
+					var drag:=float(p.guide_friction)+absf(axial_speed)*float(p.guide_damping)
+					axial_impulse=clampf(-axial_speed/axial_inverse,-drag*dt,drag*dt)
+				Rigid.impulse(carriage,carriage_pose.origin,direction*axial_impulse)
+				Rigid.impulse(rail,target,-direction*axial_impulse)
+				link.reaction+=direction*axial_impulse
+			var desired_basis: Basis=rail_pose.basis*link.relative_basis
+			var q: Quaternion=(desired_basis.get_rotation_quaternion()*carriage_pose.basis.get_rotation_quaternion().inverse()).normalized()
+			if q.w<0.0:q=-q
+			var angular_error:=q.get_axis()*q.get_angle() if absf(q.w)<.9999999 else Vector3.ZERO
+			var rail_tensor:=Rigid.inverse_world(rail)
+			var carriage_tensor:=Rigid.inverse_world(carriage)
+			for axis in [rail_pose.basis.x.normalized(),direction,rail_pose.basis.z.normalized()]:
+				var inverse:=Vector3(axis).dot(rail_tensor*Vector3(axis)+carriage_tensor*Vector3(axis))
+				if inverse<=1e-12:continue
+				var relative:=Rigid.angular(carriage)-Rigid.angular(rail)
+				var correction:=clampf(angular_error.dot(axis)*.22/dt,-4.0,4.0)
+				var angular_impulse: Vector3=Vector3(axis)*(correction-relative.dot(axis))/inverse
+				Rigid.angular_impulse(carriage,angular_impulse)
+				Rigid.angular_impulse(rail,-angular_impulse)
+				link.moment+=angular_impulse
+			var load: float=Vector3(link.reaction).length()/dt+Vector3(link.moment).length()/(dt*maxf(.001,float(p.length)*.5))
+			if load>rating:
+				link.failed=true
+				if not "Sliding guide exceeded its load rating." in warnings:warnings.append("Sliding guide exceeded its load rating.")
+			elif not apply_friction:
+				# Remove residual positional error without changing velocities
+				# or teleporting the free rail's entire mass.
+				var inv_rail:=0.0 if rail.fixed else 1.0/float(rail.mass)
+				var inv_carriage:=0.0 if carriage.fixed else 1.0/float(carriage.mass)
+				var total:=inv_rail+inv_carriage
+				if total>0.0:
+					if not rail.fixed:rail.offset+=error*(inv_rail/total)
+					if not carriage.fixed:carriage.offset-=error*(inv_carriage/total)
+			for body in [rail,carriage]:
+				if not body.fixed:_sync_simple_body(body)
+		var reading: Dictionary={"guide_status":"Overloaded / released" if bool(link.failed) else ("End stop" if absf(travel)>=reach-1e-6 else "Engaged"),"guide_failed":bool(link.failed),"guide_position":travel,"guide_travel":reach*2.0,"guide_force":Vector3(link.reaction).length()/dt,"guide_moment":Vector3(link.moment).length()/dt,"guide_rating":rating,"guide_speed":(Rigid.velocity_at(carriage,carriage_pose.origin)-Rigid.velocity_at(rail,target)).dot(direction)}
+		guide_readings[link.b]=reading
+		if not guide_readings.has(link.a):guide_readings[link.a]=reading.duplicate()
+		else:
+			guide_readings[link.a].guide_force+=reading.guide_force
+			guide_readings[link.a].guide_moment+=reading.guide_moment
+			guide_readings[link.a].guide_failed=bool(guide_readings[link.a].guide_failed) or bool(reading.guide_failed)

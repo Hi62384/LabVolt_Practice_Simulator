@@ -95,35 +95,9 @@ func _mount_calculator(body: VBoxContainer = null) -> void:
 	call_deferred("_on_resized")
 
 func _style_physical_calculator() -> void:
-	# Visual overrides only: the original calculator owns every key callback,
-	# display, memory, angle mode, and expression implementation.
-	calculator.rotation = 0.0
-	calculator.custom_minimum_size.x = 350
-	calculator.add_theme_stylebox_override("panel", _bezel_style())
-	var body := calculator.get_child(0) as VBoxContainer
-	if body == null:
-		return
-	var lcd := body.get_child(1) as PanelContainer
-	if lcd != null:
-		var glass := StyleBoxFlat.new()
-		glass.bg_color = Color("b7c8b3")
-		glass.border_color = Color("718b83")
-		glass.set_border_width_all(2)
-		glass.set_corner_radius_all(5)
-		glass.set_content_margin_all(10)
-		lcd.add_theme_stylebox_override("panel", glass)
-	var grid := body.get_child(body.get_child_count() - 1) as GridContainer
-	if grid == null:
-		return
-	for child in grid.get_children():
-		if child is Button:
-			var key := child as Button
-			key.custom_minimum_size = Vector2(54, 42)
-			key.add_theme_stylebox_override("normal", _key_style(key.text))
-			var hover_style := _key_style(key.text)
-			hover_style.bg_color = hover_style.bg_color.lightened(0.13)
-			key.add_theme_stylebox_override("hover", hover_style)
-			key.add_theme_stylebox_override("pressed", hover_style)
+	# All contexts use the calculator's own configured body and key theme.
+	calculator.rotation=0.0
+
 
 func _bezel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

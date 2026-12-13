@@ -19,12 +19,37 @@ TOKEN = re.compile(r"^[a-f0-9]{32}$")
 VOICE = re.compile(r"^a[fm]_[a-z]+$")
 MAX_REQUEST = 24000
 MAX_PCM = 16000000
+HEARTBEAT_GRACE = 45.0
+IO_RETRY_DELAYS = (.01, .03, .08, .15)
+
+
+def retry_io(operation):
+    for delay in (*IO_RETRY_DELAYS, None):
+        try:
+            return operation()
+        except PermissionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+
+
+def safe_unlink(path):
+    # A cancelled request can race a Windows file handle held by the host.
+    # Cleanup must never crash the otherwise healthy model process.
+    try:
+        retry_io(lambda: path.unlink(missing_ok=True))
+    except OSError:
+        return False
+    return True
 
 
 def atomic_json(path, value):
     temp = path.with_name(path.name + ".worker-tmp")
-    temp.write_text(json.dumps(value), encoding="utf-8")
-    os.replace(temp, path)
+    retry_io(lambda: temp.write_text(json.dumps(value), encoding="utf-8"))
+    try:
+        retry_io(lambda: os.replace(temp, path))
+    finally:
+        safe_unlink(temp)
 
 
 def verify_file(path, expected):
@@ -214,21 +239,33 @@ def process_request(root, request, render):
         return
     stem = root / token
     cancel = stem.with_suffix(".cancel")
+    claimed = stem.with_suffix(".processing.json")
+    running = stem.with_suffix(".running.json")
     output = stem.with_suffix(".wav")
     temp = stem.with_suffix(".wav.tmp")
     result = stem.with_suffix(".result.json")
+    # Move the request out of the pending queue before reading it. A host
+    # cancelling the original filename can no longer race the claimed file.
+    try:
+        retry_io(lambda: os.replace(request, claimed))
+    except OSError:
+        return
+    stage = "read"
     try:
         if cancel.exists():
             return
-        data = read_request(request)
-        # Remove dialogue from disk before the expensive operation.
-        request.unlink(missing_ok=True)
+        data = read_request(claimed)
+        safe_unlink(claimed)
+        stage = "validation"
         validate(data)
+        stage = "synthesis"
+        atomic_json(running, {"started_ms": round(time.monotonic() * 1000)})
         start = time.monotonic()
         cpu_start = time.process_time()
         pcm, rate = render(data)
         elapsed = time.monotonic() - start
         cpu_elapsed = time.process_time() - cpu_start
+        stage = "output"
         if rate != 24000 or not 0 < len(pcm) <= MAX_PCM or len(pcm) % 2:
             raise ValueError("Invalid PCM output")
         if cancel.exists():
@@ -240,22 +277,28 @@ def process_request(root, request, render):
             wav.writeframes(pcm)
         if cancel.exists():
             return
-        os.replace(temp, output)
+        retry_io(lambda: os.replace(temp, output))
         duration = len(pcm) / (2 * rate)
         atomic_json(result, {"ok": True, "synthesis_ms": round(elapsed * 1000),
                              "audio_ms": round(duration * 1000), "real_time_factor": elapsed / duration,
                              "cpu_ms": round(cpu_elapsed * 1000), "peak_memory_bytes": memory_bytes()})
-    except Exception:
-        # Never log private dialogue or environment paths.
+    except Exception as error:
+        # Never publish private dialogue or arbitrary exception prose.
         if not cancel.exists():
-            atomic_json(result, {"ok": False, "code": "kokoro_render_failed"})
+            safe_unlink(output)
+            try:
+                atomic_json(result, {"ok": False, "code": "kokoro_render_failed",
+                                     "stage": stage, "error_type": type(error).__name__})
+            except OSError:
+                # Host watchdog will recover this request; continue serving
+                # subsequent requests instead of losing the entire worker.
+                pass
     finally:
-        request.unlink(missing_ok=True)
-        temp.unlink(missing_ok=True)
+        for path in (claimed, running, temp):
+            safe_unlink(path)
         if cancel.exists():
-            output.unlink(missing_ok=True)
-            result.unlink(missing_ok=True)
-            cancel.unlink(missing_ok=True)
+            for path in (output, result, cancel):
+                safe_unlink(path)
 
 
 def next_request(root):
@@ -275,9 +318,26 @@ def next_request(root):
 
 def parent_alive(root):
     try:
-        return time.time() - (root / "heartbeat").stat().st_mtime < 30
+        return time.time() - (root / "heartbeat").stat().st_mtime < HEARTBEAT_GRACE
     except OSError:
         return False
+
+
+class HeartbeatLease:
+    """A brief file-stat failure is not proof that the game has exited."""
+    def __init__(self, root):
+        self.root = root
+        self.last_observed = time.monotonic() if parent_alive(root) else None
+
+    def alive(self):
+        try:
+            age = time.time() - (self.root / "heartbeat").stat().st_mtime
+            if age >= HEARTBEAT_GRACE:
+                return False
+            self.last_observed = time.monotonic() - max(0., age)
+            return True
+        except OSError:
+            return self.last_observed is not None and time.monotonic() - self.last_observed < HEARTBEAT_GRACE
 
 
 def main():
@@ -312,27 +372,32 @@ def main():
     if args.spool is None:
         parser.error("--spool is required unless --self-test is used")
     root = args.spool
+    lease = HeartbeatLease(root)
     try:
         render = render_engine(args.model, args.voices, args.threads)
         atomic_json(root / "ready.json", {"ok": True, "version": VERSION})
-        while parent_alive(root):
+        while lease.alive():
             request = next_request(root)
             if request is None:
                 for marker in root.glob("*.cancel"):
                     if TOKEN.fullmatch(marker.stem):
                         try:
-                            if time.time() - marker.stat().st_mtime > 120:marker.unlink(missing_ok=True)
+                            if time.time() - marker.stat().st_mtime > 120:safe_unlink(marker)
                         except OSError:pass
                 time.sleep(.04)
             else:
                 process_request(root, request, render)
-    except Exception:
-        atomic_json(root / "fatal.json", {"ok": False, "code": "kokoro_engine_unavailable"})
+    except Exception as error:
+        try:
+            atomic_json(root / "fatal.json", {"ok": False, "code": "kokoro_engine_unavailable",
+                                             "error_type": type(error).__name__})
+        except OSError:
+            pass
         return 1
     finally:
         for request in root.glob("*.request.json"):
             if TOKEN.fullmatch(request.name.removesuffix(".request.json")):
-                request.unlink(missing_ok=True)
+                safe_unlink(request)
     return 0
 
 

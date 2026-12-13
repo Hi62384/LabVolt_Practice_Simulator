@@ -4074,7 +4074,7 @@ func _classmate_reply(room: String,class_id: String,actor: String,line: String,s
  voice_channel_rooms[channel]=room
  var text:=CharacterSpeech.complete(SpeechMath.display(line))
  speech_player.configure(bool(game.client_preferences.values.teacher_speech),bool(game.client_preferences.values.teacher_subtitles))
- if not speech_player.accept(channel,str(profile.name),serial,text,3,model,null,1.0,{"expect_audio":provider,"character_id":actor,"conversation_id":class_id,"authoritative_audio":multiplayer.is_server(),"muted":tracking_only,"show_subtitles":not tracking_only}):return
+ if not speech_player.accept(channel,str(profile.name),serial,text,3,model,null,1.0,{"expect_audio":provider,"character_id":actor,"conversation_id":class_id,"authoritative_audio":multiplayer.is_server(),"muted":tracking_only,"show_subtitles":not tracking_only,"reply_caption_fallback":not tracking_only,"reply_caption_range":7.2}):return
  _character_gesture(channel,model,mood,raised,gesture)
  reaction_pose[channel].speech_serial=serial;reaction_pose[channel].erase("requested_pose")
  reaction_pose[channel].affect=affect;reaction_pose[channel].person_id=actor
@@ -4105,6 +4105,25 @@ func lecture_voice_requires_host(target: Dictionary) -> bool:
  # Its released-source marker also identifies explicit offline curricula.
  return formal.get("room",{}).get("id","")==room and ((formal.get("kind","")=="lecture" and formal.get("ordinary_lecture",true)) or formal.get("ordinary_lab",false)) and (formal.has("lecture_curriculum") or ClassLessonPlan.coverage_driven(formal,game.school.presentation))
 
+# Non-consuming admission information for callers that need to choose a
+# teaching window. A previous action's exhausted allowance is not current.
+func lecture_question_capacity(peer: int,room: String) -> int:
+ if not multiplayer.is_server() or not game.session.roster.has(peer):return 0
+ var state:=_lecture_question_state(room)
+ if state.is_empty():return 0
+ var activity:=_ai_activity(room)
+ var budget: Dictionary=state.get("_lecture_question_budget",{})
+ var completed:=int(state.get("lecture_metrics",{}).get("delivered_actions",0))
+ if budget.get("class_id","")!=activity.get("id","") or budget.get("teacher","")!=activity.get("teacher","") or int(budget.get("completed",-1))!=completed:return 2
+ return _remaining_question_slots(budget,_lecture_question_identity(peer))
+
+func _lecture_question_identity(peer: int) -> String:
+ var identity:=str(game.school.identities.get(peer,""))
+ return "peer:"+str(peer) if identity.is_empty() else identity
+
+static func _remaining_question_slots(budget: Dictionary,identity: String) -> int:
+ return maxi(0,mini(4-int(budget.get("total",0)),2-int(budget.get("students",{}).get(identity,0))))
+
 func _lecture_question_admission(peer: int,room: String,context: Dictionary={},onset: bool=false) -> String:
  var state:=_lecture_question_state(room)
  if state.is_empty():return "unrestricted"
@@ -4124,8 +4143,7 @@ func _lecture_question_admission(peer: int,room: String,context: Dictionary={},o
     if not turn.submitted and natural_voice.is_current(int(turn.get("peer",0)),str(turn.get("token",""))):recording[previous]=turn
   budget={"class_id":str(activity.get("id","")),"teacher":str(activity.get("teacher","")),"completed":completed,"total":0,"students":{},"turns":recording}
   state._lecture_question_budget=budget
- var identity:=str(game.school.identities.get(peer,""))
- if identity.is_empty():identity="peer:"+str(peer)
+ var identity:=_lecture_question_identity(peer)
  var manual: bool=context.get("mode")=="manual"
  var token:=str(context.get("request_id","") if manual else context.get("token",""))
  var key:="%d:%d:%s:%s"%[peer,int(activity.get("_lecture_generation",0)),"manual" if manual else "voice",token] if not token.is_empty() else ""
@@ -4135,7 +4153,7 @@ func _lecture_question_admission(peer: int,room: String,context: Dictionary={},o
   if accepted.submitted:return "duplicate"
   accepted.submitted=true
   return "accepted"
- if int(budget.total)>=4 or int(budget.students.get(identity,0))>=2:return "deferred"
+ if _remaining_question_slots(budget,identity)<=0:return "deferred"
  budget.total=int(budget.total)+1
  budget.students[identity]=int(budget.students.get(identity,0))+1
  if not key.is_empty():budget.turns[key]={"submitted":not onset,"peer":peer,"token":token}
@@ -5539,7 +5557,7 @@ func _show_reaction(room: String,id: String,text: String,point: Vector3,serial: 
   if priority==2 and _ai_activity(room).get("phase","")=="lesson" and bool(delivery.get("ok",false)):_educational_voice_delivery(delivery)
   if provider:delivery=audio_delivery.duplicate(true)
   var lecture_caption:=_lesson_caption_fallback(room,priority,local_room)
-  var options:={"expect_audio":provider or use_openai,"authoritative_audio":multiplayer.is_server(),"character_id":id,"conversation_id":str(_ai_activity(room).get("id","")),"delivery":delivery,"lecture_caption_fallback":lecture_caption}
+  var options:={"expect_audio":provider or use_openai,"authoritative_audio":multiplayer.is_server(),"character_id":id,"conversation_id":str(_ai_activity(room).get("id","")),"delivery":delivery,"lecture_caption_fallback":lecture_caption,"reply_caption_fallback":priority==3,"reply_caption_range":16.0}
   if priority==2 or (priority==3 and _lecture_host_state(room).get("question_visual_transaction",{}).get("mode","")=="presentation"):
    var slide: Dictionary=_lecture_host_state(room).get("lecture_presentation_slide",{})
    options.merge(LectureRuntime.presentation_speech_options(slide,text))
@@ -6225,7 +6243,7 @@ func _ambient_speech(target: Dictionary,line: String,mood: String,affect: Dictio
  if not is_instance_valid(model):return
  var channel:=_voice_channel(target)
  speech_player.configure(bool(game.client_preferences.values.teacher_speech),bool(game.client_preferences.values.teacher_subtitles))
- if not speech_player.accept(channel,str(target.get("name","")),serial,line,3,model,null,1.0,{"expect_audio":provider,"authoritative_audio":multiplayer.is_server(),"character_id":str(target.id)}):return
+ if not speech_player.accept(channel,str(target.get("name","")),serial,line,3,model,null,1.0,{"expect_audio":provider,"authoritative_audio":multiplayer.is_server(),"character_id":str(target.id),"reply_caption_fallback":true,"reply_caption_range":12.0}):return
  if provider:pending_voice[_voice_key(channel,serial)]={"serial":serial,"teacher":str(target.id),"text":line,"priority":3,"at":Time.get_ticks_msec(),"room":str(target.room)}
  _character_gesture(channel,model,mood,false)
  reaction_pose[channel].speech_serial=serial;reaction_pose[channel].affect=affect;reaction_pose[channel].person_id=str(target.id)

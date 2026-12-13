@@ -1,0 +1,117 @@
+name: Collected campus and invention changes
+on:
+  push:
+    branches: [dev/collected-campus-invention-20261212]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: collected-campus-invention-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  combined-regression:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and import
+        id: import
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-collected"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v4.5.1-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          $godot = "$engineDir/$engine/$($engine)_console.exe"
+          "GODOT=$godot" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/collected-logs" | Out-Null
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          & $godot --headless --path . --import --log-file "$env:RUNNER_TEMP/collected-logs/import.log"
+          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          if (Select-String -Path "$env:RUNNER_TEMP/collected-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Focused and integration regressions
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, tempfile
+          logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "collected-logs"
+          tests = [
+              ("lecture-rewards", "tests/economy/temporary_playtest/test_lecture_rewards.gd", "PASS lecture reward policy"),
+              ("rope-guide", "tests/campus/circuit_studio/precision_rope_guide_regression.gd", "PRECISION_ROPE_GUIDE PASS"),
+              ("study-context", "tests/campus/academics/test_study_context.gd", "STUDY_CONTEXT PASS"),
+              ("calculator-skin", "tests/electronics/test_calculator_shared_skin.gd", "CALCULATOR_SHARED_SKIN PASS"),
+              ("desk-store", "tests/campus/academics/test_study_desk_store.gd", "STUDY_DESK_STORE PASS"),
+              ("mechanics", "tests/campus/circuit_studio/precision_mechanics_test.gd", "PRECISION_MECHANICS_PASS"),
+              ("environment", "tests/campus/circuit_studio/precision_environment_test.gd", "PRECISION_ENVIRONMENT_PASS"),
+              ("catalogue", "tests/campus/circuit_studio/precision_catalogue_art_test.gd", "PRECISION_CATALOGUE_ART PASS"),
+              ("desk-room", "tests/campus/academics/test_study_room.gd", "STUDY_TABLES PASS"),
+              ("printer", "tests/campus/printer_room/test_print_room.gd", "PRINTER_TESTS"),
+              ("campus", "tests/campus/world/world_tests.gd", "WORLD_TESTS"),
+          ]
+          failed = []
+          for name, script, marker in tests:
+              with tempfile.TemporaryDirectory(prefix="collected-regression-") as data:
+                  env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, XDG_DATA_HOME=data)
+                  env.pop("OPENAI_API_KEY", None)
+                  try:
+                      p = subprocess.run([env["GODOT"], "--headless", "--path", ".", "--script", "res://" + script],
+                          env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          encoding="utf-8", errors="replace", timeout=240)
+                      output, code = p.stdout, p.returncode
+                  except subprocess.TimeoutExpired as e:
+                      output = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else e.stdout or ""
+                      output += "\nTEST TIMEOUT"
+                      code = 124
+                  (logs / (name + ".log")).write_text(output, encoding="utf-8")
+                  print(name, output[-9000:])
+                  if code or marker not in output or any(s in output for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed", "TEST TIMEOUT")) or (name in ("printer", "campus") and "failures=0" not in output):
+                      failed.append(name)
+          assert not failed, failed
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Collected-change regressions failed' }
+      - name: Native visual verification
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $env:COLLECTED_VISUAL_DIR = "$env:RUNNER_TEMP/collected-logs/visual"
+          $env:LABVOLT_PRECISION_VISUAL_DIR = $env:COLLECTED_VISUAL_DIR
+          New-Item -ItemType Directory -Force $env:COLLECTED_VISUAL_DIR | Out-Null
+          $tests = @(
+            @("calculator", "res://tests/electronics/test_calculator_shared_skin.gd", "CALCULATOR_VISUAL PASS"),
+            @("desk", "res://tests/campus/academics/test_study_room.gd", "STUDY_TABLES PASS"),
+            @("printer", "res://tests/campus/printer_room/test_print_room.gd", "failures=0"),
+            @("workspaces", "res://tests/campus/circuit_studio/precision_workspaces_visual_test.gd", "PRECISION_WORKSPACES_VISUAL PASS"),
+            @("catalogue", "res://tests/campus/circuit_studio/precision_catalogue_art_test.gd", "PRECISION_CATALOGUE_ART PASS")
+          )
+          $failed = @()
+          foreach ($test in $tests) {
+            $env:APPDATA = "$env:RUNNER_TEMP/collected-native-$($test[0])"
+            $env:LOCALAPPDATA = $env:APPDATA
+            New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+            $log = "$env:RUNNER_TEMP/collected-logs/visual-$($test[0]).log"
+            $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script',$test[1],'--log-file',$log) -PassThru -NoNewWindow
+            if (!$proc.WaitForExit(180000)) { $proc.Kill($true); $failed += $test[0]; continue }
+            if (Test-Path $log) { Get-Content $log -Tail 60 }
+            if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch $test[2] -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed' -Quiet)) { $failed += $test[0] }
+          }
+          foreach ($image in @('calculator-front.png','calculator-rear.png','calculator-ui.png','study-desk-active.png','study-desk-storage.png','printer-room.png')) {
+            if (!(Test-Path (Join-Path $env:COLLECTED_VISUAL_DIR $image))) { $failed += "Missing screenshot $image" }
+          }
+          if ($failed.Count -gt 0) { throw "Native visual regressions: $($failed -join ', ')" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: collected-regression-logs
+          path: ${{ runner.temp }}/collected-logs
+          if-no-files-found: warn

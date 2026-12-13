@@ -41,6 +41,7 @@ var hearing_manual:=false
 var hearing_visible:=false
 var hearing_visibility_at:=0
 var diagnostic: Dictionary={"target":"","reason":"NPC recognition is disabled.","state":"off","last_error":"","segments":0}
+var recent_stages: Array[Dictionary]=[]
 
 func build(owner: Node, owner_faculty: Node) -> void:
  game=owner;faculty=owner_faculty
@@ -526,6 +527,8 @@ static func stage_message(stage: String,_message: String="",_transcript: String=
 func show_stage(target: Dictionary,stage: String,message: String="",transcript: String="",manual: bool=false) -> void:
  var label:=stage_message(stage,message,transcript)
  if label.is_empty():return
+ recent_stages.append({"at_ms":Time.get_ticks_msec(),"stage":stage,"target":str(target.get("id","")),"manual":manual,"detail":message.left(240) if stage in ["transcription_failed","response_failed","tts_failed"] else ""})
+ while recent_stages.size()>64:recent_stages.pop_front()
  var duration:=120000 if stage in ["response_generating","tts_generating","playback_started"] else 30000 if stage=="recording_submitted" else 6000
  show_hearing(target,label,duration,manual)
 

@@ -174,9 +174,9 @@ func _ready() -> void:
 	central.add_child(toolbar)
 	var tool_panel:=_toolbar_group(toolbar,"Tools")
 	var tools:=ButtonGroup.new()
-	for tool in ["select","move","scale","rotate","place"]:
+	for tool in ["select","move","scale","rotate","place","rope"]:
 		var b:=_tool_button(tool_panel,tool.capitalize(),tool,_tool.bind(tool))
-		b.tooltip_text={"select":"Select · V · individual axis handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R"}[tool]
+		b.tooltip_text={"select":"Select · V · individual axis handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R","rope":"Rope · click hook, pulleys, end hook"}[tool]
 		b.toggle_mode=true
 		b.button_group=tools
 		b.button_pressed=tool=="select"
@@ -294,7 +294,7 @@ func _ready() -> void:
 	view.input_requested.connect(_simulation_input)
 	view.probe_requested.connect(_probe_endpoint)
 	view.feedback.connect(func(message):status.text=message)
-	hint_label=_label(central,"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select")
+	hint_label=_label(central,"Drag to move · Rings rotate · Face handles resize · Shift multi-select · Ctrl select part")
 	hint_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint_label.theme_type_variation="MutedLabel"
 	var detail_split:=HSplitContainer.new()
@@ -421,6 +421,7 @@ func _glyph(id: String) -> Texture2D:
 		"scale":"M3 3H10V10H3ZM14 14H21V21H14ZM10 10L14 14M15 3H21V9M21 3L15 9M3 15V21H9M3 21L9 15",
 		"rotate":"M20 9A8 8 0 1 0 20 15M20 3V9H14",
 		"place":"M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22",
+		"rope":"M3 6C1 20 12 21 12 11S23 2 21 18",
 		"undo":"M8 4L3 9L8 14M3 9H14A6 6 0 0 1 14 21",
 		"redo":"M16 4L21 9L16 14M21 9H10A6 6 0 0 0 10 21",
 		"fit":"M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15M9 9H15V15H9Z",
@@ -454,9 +455,12 @@ func _category_art(id: String) -> String:
 		"composites":return '<rect x="2" y="2" width="20" height="20" rx="2" fill="#344a59"/><path d="M3 5H9V11H3ZM9 11H15V17H9ZM15 5H21V11H15ZM3 17H9V21H3ZM15 17H21V21H15Z" fill="#8da4ae"/><path d="M9 5H15V11H9ZM3 11H9V17H3ZM15 11H21V17H15Z" fill="#526b7d"/>'
 		"magnetic materials":return '<path d="M3 3H9V13A3 3 0 0 0 15 13V3H21V13A9 9 0 0 1 3 13Z" fill="#c65d67" stroke="#ee9794"/><path d="M3 3H9V8H3ZM15 3H21V8H15Z" fill="#8cb3e1"/>'
 		"flexible drives","pulley","sprocket","attachment_hook":return '<circle cx="7" cy="12" r="4" stroke="#f5dfb5" stroke-width="2" fill="none"/><circle cx="17" cy="12" r="4" stroke="#f5dfb5" stroke-width="2" fill="none"/><path d="M7 8H17M7 16H17" stroke="#dfbb85" stroke-width="1.6"/>'
+		"fluid & gas":return '<path d="M12 2C9 7 5 11 5 16A7 7 0 0 0 19 16C19 11 15 7 12 2Z" fill="#65afce" stroke="#b4e2f3"/><path d="M9 17Q10 20 14 19" stroke="#d9f2fd" fill="none" stroke-width="2"/>'
+		"engine mechanisms":return '<circle cx="7" cy="17" r="5" fill="#bda577" stroke="#f7dbac"/><path d="M9 15L17 6" stroke="#d0dce0" stroke-width="3"/><rect x="14" y="2" width="8" height="7" rx="1" fill="#839cab"/>'
+		"linear guides":return '<path d="M12 1V23" stroke="#a9c0ce" stroke-width="4"/><rect x="4" y="8" width="16" height="9" rx="2" fill="#c8a566" stroke="#f0d8aa"/><path d="M12 8V17" stroke="#56768c" stroke-width="2"/>'
 		"manual controls","physical_input":return '<path d="M7 13V5A1.5 1.5 0 0 1 10 5V11V3A1.5 1.5 0 0 1 13 3V10V4A1.5 1.5 0 0 1 16 4V11V7A1.5 1.5 0 0 1 19 7V16Q19 22 13 22Q8 22 5 17L2 13Q2 10 5 11L7 13Z" fill="#dfbb85" stroke="#f5dfb5" stroke-width="1.2" stroke-linejoin="round"/>'
 		"hinges & shafts":return '<path d="M2 15L14 3L21 10L9 22Z" fill="#94a9b8" stroke="#dbe7eb"/><path d="M5 12L12 19M10 7L17 14" stroke="#526779" stroke-width="3"/><circle cx="6" cy="18" r="2" fill="#e4bb6b"/><circle cx="17" cy="7" r="2" fill="#e4bb6b"/>'
-		"spur gears","helical gears","bevel gears","face gears","internal gears","worm drives","rack & pinion":
+		"gears","spur gears","helical gears","bevel gears","face gears","internal gears","worm drives","rack & pinion":
 			var gear:='<path d="M9 2H15L16 6L20 5L23 10L20 13L21 18L16 22L12 20L8 22L3 18L4 13L1 10L4 5L8 6Z" fill="#c9ab6d" stroke="#f4d6a2"/><circle cx="12" cy="12" r="4.5" fill="#233949"/>'
 			match id:
 				"helical gears":return gear+'<path d="M3 11L8 6M14 21L20 15M17 6L21 10" stroke="#8c7045" stroke-width="2"/>'
@@ -590,10 +594,12 @@ func _catalogue_icon(entry: Dictionary) -> Texture2D:
 		if swatch!=null:return swatch
 		kind="block"
 	var color:=str(entry.get("color",M.info(str(entry.id).trim_prefix("material:")).get("color","64cfbe"))).trim_prefix("#")
-	var key:=kind+":"+color
+	var key:=kind+":"+str(entry.id)+":"+color
 	if icon_cache.has(key):return icon_cache[key]
 	var body:=""
-	if kind=="physical_input":body=_category_art("physical_input")
+	body=_part_icon_art(kind,entry.get("entry",{}))
+	if not body.is_empty():pass
+	elif kind=="physical_input":body=_category_art("physical_input")
 	elif kind in Mechanics.WHEELS or kind=="attachment_hook":body=_category_art(kind)
 	elif kind=="block":body='<path d="M3 8L13 3L23 8V20L13 24L3 20Z" fill="#'+color+'"/><path d="M3 8L13 13L23 8M13 13V24" fill="none" stroke="#edf5f5" opacity=".55"/>'
 	elif kind in ["R","D","LED","C","polar_cap","L","variable_resistor","variable_cap","variable_inductor"]:
@@ -615,7 +621,7 @@ func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	elif kind in ["button","toggle","pot","io_encoder","io_selector"]:
 		body='<rect x="4" y="9" width="18" height="14" rx="3" fill="#6b8799"/><circle cx="13" cy="11" r="7" fill="#cb7167"/><path d="M13 7V12" stroke="#fff0cc" stroke-width="2"/>'
 	else:
-		body='<path d="M1 7H25M1 13H25M1 19H25" stroke="#c9bc8e" stroke-width="2"/><rect x="5" y="3" width="16" height="21" rx="2" fill="#3e6c68"/><rect x="9" y="7" width="8" height="13" rx="1" fill="#1d2c39"/>'
+		body=_package_icon(entry.get("entry",{}),kind)
 	var image:=Image.new()
 	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 26 26">'+body+'</svg>')
 	var texture:=ImageTexture.create_from_image(image)
@@ -686,7 +692,7 @@ func _selection(ids: Array) -> void:
 	for id in incoming:
 		if id not in ordered:ordered.append(id)
 	raw_selection=ordered
-	selection=P.expand_rigid(blueprint,raw_selection)
+	selection=P.leaves(blueprint,raw_selection) if view.individual_selection else P.expand_rigid(blueprint,raw_selection)
 	field_edit_key=""
 	invalid_fields.clear()
 	view.set_selection(selection)
@@ -699,6 +705,7 @@ func _tree_selected(item: TreeItem,_column: int,selected: bool) -> void:
 	var id: String=str(item.get_metadata(0))
 	if id.is_empty():return
 	selected_wire="";view.selected_wire=""
+	view.individual_selection=false
 	if selected and id not in raw_selection:raw_selection.append(id)
 	elif not selected:raw_selection.erase(id)
 	selection=P.expand_rigid(blueprint,raw_selection)
@@ -1443,7 +1450,7 @@ func _install_blueprint(candidate: Dictionary,rebuild: bool) -> void:
 	var ids: Array=blueprint.parts.map(func(part):return part.id)
 	ids.append_array(P.group_map(blueprint).keys())
 	raw_selection=raw_selection.filter(func(id):return id in ids)
-	selection=P.expand_rigid(blueprint,raw_selection)
+	selection=P.leaves(blueprint,raw_selection) if view.individual_selection else P.expand_rigid(blueprint,raw_selection)
 	view.set_blueprint(blueprint)
 	view.set_selection(selection)
 	_refresh_tree()
@@ -1562,6 +1569,7 @@ func _group(kind: String) -> void:
 	_commit(candidate)
 	if not P.group_map(blueprint).has(group.id):return
 	raw_selection=[group.id]
+	view.individual_selection=false
 	selection=P.expand_rigid(blueprint,raw_selection)
 	view.set_selection(selection)
 	_refresh_tree();_refresh_inspector();_status()
@@ -1631,7 +1639,7 @@ func _workspace(kind: String) -> void:
 	for control in build_only_controls:control.visible=kind in ["build","fluid"]
 	placement_bar.hide()
 	palette_panel.visible=kind!="simulate"
-	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","fluid":"Click OUT then IN to connect a fluid line · Select components for pressure and timing settings","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
+	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift multi-select · Ctrl select part","fluid":"Click OUT then IN to connect a fluid line · Select components for pressure and timing settings","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
 	simulation_bar.visible=kind=="simulate"
 	title_field.editable=kind!="simulate"
 	save_button.disabled=kind=="simulate"
@@ -1643,7 +1651,7 @@ func _workspace(kind: String) -> void:
 
 func _process(delta: float) -> void:
 	if workspace=="build" and is_instance_valid(view) and is_instance_valid(hint_label):
-		var hint: String={"select":"Drag to move · Rings rotate · Face handles resize · Shift for multi-select","move":"Drag to move · Axis and plane handles constrain motion","rotate":"Drag to rotate · Rings constrain axis","scale":"Drag to resize · Shift for symmetric scale","place":"Click to place · Escape cancels"}.get(view.tool,"Build components")
+		var hint: String={"select":"Drag to move · Rings rotate · Face handles resize · Shift multi-select · Ctrl select part","move":"Drag to move · Axis and plane handles constrain motion","rotate":"Drag to rotate · Rings constrain axis","scale":"Drag to resize · Shift for symmetric scale","place":"Click to place · Escape cancels"}.get(view.tool,"Build components")
 		if view.dragging and str(view.handle.get("kind",""))=="move":
 			var active:= " · Centered surface snap ACTIVE" if Input.is_key_pressed(KEY_CTRL) else " · Surface snap ACTIVE" if Input.is_key_pressed(KEY_SHIFT) else ""
 			hint="Hold Shift: snap to surface · Hold Ctrl: center on surface"+active
@@ -1788,6 +1796,11 @@ func _functional_inspector(part: Dictionary) -> void:
 			var multiplier:=1000.0 if unit=="m" else 1.0
 			number.text=_display_number(float(current)*multiplier)
 			var minimum:=float(field.get("minimum",field.get("min",-1e15)))*multiplier
+			if field.key=="link_length" and part.type=="attachment_hook":
+				var route:=Mechanics.RopeRoute.blueprint_route(blueprint,str(part.id))
+				if not route.is_empty():
+					minimum=maxf(minimum,float(route.length)*multiplier)
+					number.text=_display_number(maxf(float(current)*multiplier,minimum))
 			var maximum:=float(field.get("maximum",field.get("max",1e15)))*multiplier
 			number.tooltip_text=("mm" if unit=="m" else unit)+" · "+str(minimum)+" … "+str(maximum)
 			row.add_child(number)
@@ -1824,6 +1837,9 @@ func _functional_change(key: String,value: Variant) -> void:
 			candidate.parts[i]=configured.part
 		else:
 			if not part.has("parameters"):part.parameters={}
+			if key=="link_length" and part.type=="attachment_hook":
+				var route:=Mechanics.RopeRoute.blueprint_route(candidate,str(part.id))
+				if not route.is_empty():value=maxf(float(value),float(route.length))
 			part.parameters[key]=value
 			candidate.parts[i]=Transforms.preserve_mount(blueprint.parts[i],Mechanics.normalize(part),blueprint)
 	_apply(candidate,"functional."+key,false)
@@ -2069,6 +2085,15 @@ func _simulation_inspector() -> void:
 	var schema:=Electrical.input_schema(part,_definitions())
 	var input_record: Dictionary=last_snapshot.get("inputs",{}).get(part.id,{})
 	_input_controls(inspector,part.id,input_record.get("schema",schema),input_record)
+	if part.get("type","")=="physical_input":
+		_label(inspector,"Maximum grab force (N)")
+		var limit:=SpinBox.new()
+		limit.min_value=.01;limit.max_value=10000.0;limit.step=.01
+		limit.value=float(last_snapshot.get("measurements",{}).get(part.id,{}).get("max_force",part.parameters.max_force))
+		limit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		inspector.add_child(limit)
+		var part_id:=str(part.id)
+		limit.value_changed.connect(func(value):_simulation_input(part_id,{"max_force":value}))
 	if str(part.get("type","")) in Mechanics.ROTARY:
 		preload("res://scripts/campus/facilities/circuit_studio/precision_input_controls.gd").rotary(inspector,part.id,_simulation_input)
 	var entry:=Electrical.entry(part,_definitions())
@@ -2106,7 +2131,17 @@ func _update_readout() -> void:
 	if values.has("fatigue_damage"):lines.append("Fatigue damage: "+_display_number(float(values.fatigue_damage)*100.0)+"% · "+_display_number(float(values.get("fatigue_cycles",0.0)))+" equivalent cycles")
 	if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
 	if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
-	if values.get("link_broken",false):lines.append("⚠ Flexible link failed under load or lost its guide")
+	if values.has("link_rest_length"):lines.append("Unstretched length: "+_quantity(float(values.link_rest_length),"m"))
+	if values.get("link_broken",false):lines.append("⚠ Flexible link failed under load")
+	if values.has("rope_torque"):
+		lines.append("Rope traction: "+_quantity(float(values.rope_traction_force),"N")+" · "+_quantity(float(values.rope_torque),"N·m"))
+		lines.append("Span tensions: "+_quantity(float(values.rope_tension_low),"N")+" / "+_quantity(float(values.rope_tension_high),"N"))
+		lines.append("Rope slip: "+_quantity(float(values.rope_slip_speed),"m/s")+" · Loss: "+_quantity(float(values.rope_friction_loss),"W"))
+	if values.has("guide_status"):
+		lines.append("Sliding guide: "+str(values.guide_status))
+		lines.append("Position: "+_quantity(float(values.guide_position),"m")+" · Speed: "+_quantity(float(values.guide_speed),"m/s"))
+		lines.append("Reaction: "+_quantity(float(values.guide_force),"N")+" / "+_quantity(float(values.guide_rating),"N"))
+		lines.append("Reaction moment: "+_quantity(float(values.guide_moment),"N·m"))
 	if values.has("flex_drive_status"):
 		lines.append("Drive condition: "+str(values.flex_drive_status))
 		lines.append("Traction force: "+_quantity(float(values.flex_drive_force),"N")+" / "+_quantity(float(values.flex_drive_limit),"N"))
@@ -2297,3 +2332,61 @@ func _compact_theme() -> void:
 
 func mark_saved() -> void:
 	if is_instance_valid(save_state):save_state.text="Saved"
+
+## Compact physical silhouettes, independent of the generic category glyphs.
+func _part_icon_art(kind: String,model: Dictionary) -> String:
+	match kind:
+		"attachment_hook":return '<path d="M6 21V11A7 7 0 0 1 20 11V21" stroke="#c7d6dc" stroke-width="4" fill="none"/><path d="M2 22H10M16 22H24" stroke="#8da7b5" stroke-width="3"/>'
+		"pulley":return '<circle cx="13" cy="13" r="10" fill="#748e9c" stroke="#dce7ea" stroke-width="2"/><circle cx="13" cy="13" r="7" fill="none" stroke="#344b57" stroke-width="3"/><circle cx="13" cy="13" r="2.5" fill="#e2c189"/>'
+		"sprocket":return '<path d="M10 1H16V5L20 3L24 8L21 11L25 14L22 20L18 19L16 25H10L8 20L4 22L1 16L5 13L1 10L5 4L9 6Z" fill="#98adb7" stroke="#c9d5dc"/><circle cx="13" cy="13" r="5" fill="#263c48"/><circle cx="13" cy="13" r="2" fill="#d7b97d"/>'
+		"linear_rail":return '<path d="M5 22L22 5" stroke="#879da9" stroke-width="5" stroke-linecap="round"/><path d="M5 21L21 5" stroke="#e0eaf0" stroke-width="1.4"/><rect x="2" y="20" width="7" height="4" fill="#4b6878"/>'
+		"linear_carriage":return '<rect x="5" y="3" width="16" height="20" rx="3" fill="#8da7b7" stroke="#d5e1e8"/><ellipse cx="13" cy="6" rx="5" ry="3" fill="#1f3542"/><path d="M8 10V20M18 10V20" stroke="#486775" stroke-width="2"/>'
+		"fluid_tank","fuel_tank","air_reservoir","fluid_chamber","combustion_chamber":
+			var fill:=str({"fluid_tank":"4f99c6","fuel_tank":"c99b54","air_reservoir":"a0b9c8","fluid_chamber":"689a96","combustion_chamber":"cc7150"}[kind])
+			var body:='<rect x="5" y="4" width="16" height="18" rx="5" fill="#'+fill+'" stroke="#d5e2e8"/><path d="M10 1H16V5M10 22V25H16" stroke="#d9e2e5" stroke-width="2"/>'
+			if kind=="combustion_chamber":body+='<path d="M13 7Q9 13 12 14Q15 11 16 17Q16 21 12 21Q6 19 9 13Z" fill="#ffd377"/>'
+			elif kind=="fluid_tank" or kind=="fuel_tank":body+='<path d="M6 14Q10 11 13 14T20 14V21H6Z" fill="#294e69" opacity=".65"/>'
+			else:body+='<circle cx="13" cy="12" r="4" fill="#eff0d9"/><path d="M13 12L15 9" stroke="#304b59" stroke-width="1.5"/>'
+			return body
+		"piston","hydraulic_cylinder","pneumatic_cylinder","solenoid":
+			var fill:=str({"piston":"9caebb","hydraulic_cylinder":"487fa7","pneumatic_cylinder":"5da899","solenoid":"be8057"}[kind])
+			return '<rect x="5" y="11" width="16" height="12" rx="2" fill="#'+fill+'" stroke="#dae4e9"/><path d="M13 2V12" stroke="#cddce3" stroke-width="4"/><path d="M3 10H23M3 23H23" stroke="#536c7b" stroke-width="2"/><path d="M17 13V21M9 13V21" stroke="#e2d7bf" stroke-width="1.4"/>'
+		"fluid_pipe":return '<path d="M3 20H14Q20 20 20 14V3" fill="none" stroke="#8eacbf" stroke-width="7"/><path d="M3 17V23M17 3H23" stroke="#d8e5e8" stroke-width="3"/>'
+		"fluid_hose":return '<path d="M3 5C24 5 2 21 23 21" stroke="#253b44" stroke-width="7" fill="none"/><path d="M3 5C24 5 2 21 23 21" stroke="#8cacb5" stroke-width="4" fill="none" stroke-dasharray="2 2"/><path d="M1 2V8M25 18V24" stroke="#d8d6b8" stroke-width="3"/>'
+		"fluid_valve":return '<path d="M1 13H25" stroke="#bacbd0" stroke-width="5"/><path d="M5 7L13 13L21 7V19L13 13L5 19Z" fill="#749fa9" stroke="#e1e8e8"/><path d="M13 13V4M7 4H19" stroke="#dca976" stroke-width="2"/>'
+		"fluid_pump":return '<circle cx="12" cy="14" r="9" fill="#659baf" stroke="#cddfe5" stroke-width="2"/><path d="M12 5V1H24V7H19M1 13H5" fill="none" stroke="#b5cad4" stroke-width="4"/><path d="M9 9L18 14L9 19Z" fill="#e6cca1"/>'
+		"fluid_turbine":return '<circle cx="13" cy="13" r="10" fill="#587f91" stroke="#cce0e9" stroke-width="2"/><path d="M13 13L10 4Q20 5 18 10L13 13L22 15Q18 23 13 18L13 13L5 17Q2 8 9 9Z" fill="#c6d4d9"/><circle cx="13" cy="13" r="2" fill="#dcb977"/>'
+		"fluid_vent":return '<path d="M2 7H24M2 13H24M2 19H24" stroke="#9cb8c9" stroke-width="4" stroke-linecap="round"/><path d="M5 2L21 24" stroke="#dce8ed" stroke-width="1.5"/>'
+		"liquid_outlet","fuel_injector":return '<path d="M8 3H18L16 13L13 17L10 13Z" fill="#a0b5c2" stroke="#d9e4e7"/><path d="M13 18V24M10 18L6 24M16 18L20 24" stroke="#65b3e2" stroke-width="2" stroke-linecap="round"/>'
+		"liquid_collector":return '<path d="M3 3H23L16 17V23H10V17Z" fill="#729eb4" stroke="#d0e3ec"/><path d="M5 7H21L19 11H7Z" fill="#68c1e7"/>'
+		"crankshaft":return '<circle cx="8" cy="17" r="7" fill="#8fa6b4" stroke="#d3e0e8"/><path d="M10 15L19 5" stroke="#d9c28b" stroke-width="4" stroke-linecap="round"/><circle cx="19" cy="5" r="3" fill="#d5e1e6"/>'
+		"bearing":return '<circle cx="13" cy="13" r="10" fill="#8fa5b2" stroke="#e1ebf0" stroke-width="2"/><circle cx="13" cy="13" r="7" fill="#2a4051" stroke="#bacbd3" stroke-width="2"/><circle cx="13" cy="13" r="4" fill="#142c3a"/><circle cx="13" cy="5" r="2" fill="#f0d3a1"/><circle cx="21" cy="13" r="2" fill="#f0d3a1"/>'
+		"shaft","rotor","hinge","magnetic_core":return '<path d="M4 22L22 4" stroke="#a9bfcb" stroke-width="6" stroke-linecap="round"/><path d="M5 21L21 5" stroke="#e3eced" stroke-width="1.8"/>' if kind=="shaft" else '<ellipse cx="13" cy="13" rx="10" ry="8" fill="#819baa" stroke="#d8e3e7"/><path d="M5 17L21 9" stroke="#b6c8d1" stroke-width="3"/><circle cx="13" cy="13" r="3" fill="#29414f"/>'
+		"magnet":return _category_art("magnetic materials")
+		"spur_gear","helical_gear","bevel_gear","face_gear","internal_gear","worm","worm_wheel","rack":
+			return _category_art(str({"spur_gear":"spur gears","helical_gear":"helical gears","bevel_gear":"bevel gears","face_gear":"face gears","internal_gear":"internal gears","worm":"worm drives","worm_wheel":"worm drives","rack":"rack & pinion"}[kind]))
+		"LED","photodiode","io_rgb":return '<path d="M6 16V24M19 16V24" stroke="#bccbd0" stroke-width="2"/><path d="M6 16V9A6.5 6.5 0 0 1 19 9V16Z" fill="#e57263" stroke="#ffd4bc"/><path d="M9 6L11 4" stroke="#fff0db" stroke-width="2"/><path d="M5 17H20" stroke="#ec9b81" stroke-width="3"/>'
+		"photoresistor":return '<path d="M1 13H25" stroke="#b8cad4" stroke-width="2"/><circle cx="13" cy="13" r="9" fill="#deca98" stroke="#f2e2bd"/><path d="M7 7L18 9L7 12L18 15L7 18" fill="none" stroke="#985a45" stroke-width="2"/>'
+		"solar_panel":return '<rect x="2" y="3" width="22" height="18" rx="1" fill="#42658f" stroke="#c7d9e4"/><path d="M9 3V21M17 3V21M2 9H24M2 15H24" stroke="#8ab7d7" stroke-width="1"/><path d="M3 23H23" stroke="#9eb5c4" stroke-width="2"/>'
+		"speaker","buzzer","piezo","io_vibration":return '<circle cx="13" cy="13" r="10" fill="#4d6777" stroke="#b2c8d4" stroke-width="2"/><circle cx="13" cy="13" r="7" fill="#263b4b"/><circle cx="13" cy="13" r="3" fill="#8ca7b8"/><path d="M9 24H17" stroke="#d1b27c" stroke-width="2"/>'
+		"spi_display","seven_segment","io_graphic","hd44780","hd44780_20x4","ssd1306","ili9341","xpt2046","ws2812","io_pixels","io_bar","io_matrix","io_keypad":return _category_art("displays and outputs")
+		"fuse","quartz","oscillator":return '<path d="M1 13H25" stroke="#bdcbd5" stroke-width="2"/><rect x="5" y="8" width="16" height="10" rx="3" fill="#b7c8d0" stroke="#e1e7ea"/><rect x="9" y="10" width="8" height="6" fill="#3b6174"/><path d="M10 13H16" stroke="#d3b56d" stroke-width="1.5"/>'
+		"signal_transformer":return '<path d="M1 6H6M1 20H6M20 6H25M20 20H25" stroke="#cdd5dc" stroke-width="2"/><rect x="6" y="4" width="14" height="18" rx="2" fill="#566c79"/><path d="M8 6V20M11 6V20M15 6V20M18 6V20" stroke="#c88658" stroke-width="2"/>'
+		"bjt","mosfet","jfet","regulator":return '<path d="M7 15V24M13 15V24M19 15V24" stroke="#b9cbd3" stroke-width="2"/><rect x="5" y="4" width="16" height="13" rx="3" fill="#465d6d" stroke="#9eafbd"/><path d="M8 7H18" stroke="#d1dce1" stroke-width="2"/>'
+		"variable_resistor","variable_cap","variable_inductor","io_encoder","io_selector","io_joystick","io_slider":return '<rect x="3" y="10" width="20" height="13" rx="2" fill="#7396ac"/><circle cx="13" cy="10" r="7" fill="#b3c2cc" stroke="#e7e9e8"/><path d="M13 5V10" stroke="#34586e" stroke-width="3"/>'
+	return ""
+
+## Pin-count-aware package for actual ICs and custom modules, not a
+## universal placeholder shared by motors, sensors, pulleys and fluid parts.
+func _package_icon(model: Dictionary,kind: String) -> String:
+	var pins: Variant=model.get("pins",[])
+	var count:=clampi(pins.size() if pins is Array or pins is Dictionary else 8,4,40)
+	var side:=clampi(ceili(float(count)*.5),2,12)
+	var body:='<rect x="6" y="3" width="14" height="20" rx="2" fill="#354e5e" stroke="#b8ccd5"/><path d="M10 3Q13 8 16 3" fill="#91a4af"/><circle cx="9" cy="7" r="1" fill="#cddbbd"/>'
+	for i in side:
+		var y:=4.0+18.0*(float(i)+.5)/float(side)
+		body+='<path d="M1 %sH6M20 %sH25" stroke="#cfbb91" stroke-width="1.4"/>'%[str(y),str(y)]
+	if kind in ["logic","flip74","shift595"]:body+='<path d="M9 10H14Q21 13 14 17H9Z" fill="#86b9a4"/>'
+	elif kind in ["opamp","timer555"]:body+='<path d="M9 9L18 13L9 18Z" fill="#e5c087"/>'
+	else:body+='<rect x="9" y="10" width="8" height="7" rx="1" fill="#79a397"/><path d="M10 12H16M10 15H16" stroke="#d4e1db" stroke-width="1"/>'
+	return body

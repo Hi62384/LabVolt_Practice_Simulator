@@ -48,15 +48,17 @@ const CATALOG={
 	"hinge":["Rotating hinge","Mechanical","Hinges & shafts",10],
 	"shaft":["Drive shaft","Mechanical","Hinges & shafts",8],
 	"bearing":["Shaft bearing","Mechanical","Hinges & shafts",12],
+	"linear_rail":["Linear guide rod","Mechanical","Linear guides",10],
+	"linear_carriage":["Sliding carriage","Mechanical","Linear guides",12],
 	"rotor":["Rotor disc","Mechanical","Hinges & shafts",10],
-	"spur_gear":["Spur gear","Mechanical","Spur gears",14],
-	"helical_gear":["Helical gear","Mechanical","Helical gears",18],
-	"bevel_gear":["Bevel gear","Mechanical","Bevel gears",20],
-	"face_gear":["Face gear","Mechanical","Face gears",20],
-	"worm":["Worm screw","Mechanical","Worm drives",18],
-	"worm_wheel":["Worm wheel","Mechanical","Worm drives",22],
-	"internal_gear":["Internal ring gear","Mechanical","Internal gears",25],
-	"rack":["Linear gear rack","Mechanical","Rack & pinion",16],
+	"spur_gear":["Spur gear","Mechanical","Gears",14],
+	"helical_gear":["Helical gear","Mechanical","Gears",18],
+	"bevel_gear":["Bevel gear","Mechanical","Gears",20],
+	"face_gear":["Face gear","Mechanical","Gears",20],
+	"worm":["Worm screw","Mechanical","Gears",18],
+	"worm_wheel":["Worm wheel","Mechanical","Gears",22],
+	"internal_gear":["Internal ring gear","Mechanical","Gears",25],
+	"rack":["Linear gear rack","Mechanical","Gears",16],
 	"dc_motor":["DC motor","Electrical","Actuators",24],
 	"servo":["PWM servo","Electrical","Actuators",32],
 	"generator":["DC generator","Electrical","Electromagnetic components",28],
@@ -82,11 +84,13 @@ static func defaults(kind: String) -> Dictionary:
 		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
 		"attachment_hook":p={"radius":.007,"length":.014,"bore":.004,"link_length":0.0,"spring":250.0,"damping":2.0,"max_force":150.0,"break_force":250.0}
 		"crankshaft":p.merge({"radius":.02,"length":.018,"bore":.004,"crank_throw":.009,"rod_length":.05,"crank_phase":0.0},true)
-		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95,"drive_force_limit":500.0,"slip_damping":30.0},true)
+		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95,"drive_force_limit":500.0,"slip_damping":30.0,"rope_friction":0.3},true)
 		"sprocket":p.merge({"radius":.035,"length":.014,"bore":.006,"teeth":20,"efficiency":.97,"drive_force_limit":500.0},true)
 		"hinge":p.merge({"length":0.08,"radius":0.008,"bore":0.0,"limited":false,"min_angle":-180.0,"max_angle":180.0},true)
 		"shaft":p.merge({"length":0.1,"radius":0.005,"bore":0.0},true)
 		"bearing":p={"length":0.02,"radius":0.016,"bore":0.006,"friction":0.00001,"damping":0.00002}
+		"linear_rail":p={"length":0.25,"radius":0.005}
+		"linear_carriage":p={"length":0.035,"radius":0.014,"bore":0.0052,"guide_friction":0.1,"guide_damping":0.08,"guide_load":500.0}
 		"rotor":p.merge({"length":0.012,"radius":0.04,"bore":0.006},true)
 		"spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear":
 			p.merge({"teeth":24,"module":0.002,"face_width":0.012,"bore":0.006,"pressure_angle":20.0,"efficiency":0.97},true)
@@ -223,7 +227,11 @@ static func schema(part: Dictionary) -> Array:
 		"pump_head":["Pump pressure head",0.0,10000000.0,1000.0,"Pa"],
 		"drive_force_limit":["Belt traction / chain tensile limit",.01,100000.0,.1,"N"],
 		"slip_damping":["Sliding belt traction coefficient",.01,10000.0,.1,"N·s/m"],
+		"rope_friction":["Rope groove friction",0.0,2.0,.01,""],
 		"break_force":["Flexible link breaking force",.01,100000.0,.1,"N"],
+		"guide_friction":["Sliding friction",0.0,10000.0,.01,"N"],
+		"guide_damping":["Sliding damping",0.0,10000.0,.01,"N·s/m"],
+		"guide_load":["Guide load rating",.01,100000.0,.1,"N"],
 		"link_length":["Link rest length (0 = initial distance)",0.0,20.0,.001,"m"],
 		"width":["Width",0.0001,10.0,0.001,"m"],"depth":["Depth",0.0001,10.0,0.001,"m"],
 		"max_force":["Maximum grab force",0.01,10000.0,0.1,"N"],"grab_stiffness":["Grab stiffness",0.1,100000.0,1.0,"N/m"],"grab_damping":["Grab damping",0.0,10000.0,0.1,"N·s/m"],
@@ -272,7 +280,7 @@ static func part_error(part: Dictionary) -> String:
 	var expected:=defaults(kind)
 	var p: Dictionary=part.parameters
 	# Newly introduced ratings have defaults for existing saved components.
-	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature","break_force","drive_force_limit","slip_damping"]
+	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature","break_force","drive_force_limit","slip_damping","rope_friction"]
 	for key in expected:
 		if not p.has(key) and key not in optional:return "Unknown or missing functional parameter"
 	for key in p:
@@ -470,6 +478,8 @@ static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	return _edge(a,b,"bearing" if bk=="bearing" else "shaft",1.0 if alignment>=0.0 else -1.0)
 
 static func allowed_overlap(a: Dictionary,b: Dictionary) -> bool:
+	if (a.type=="linear_rail" and b.type=="linear_carriage") or (a.type=="linear_carriage" and b.type=="linear_rail"):
+		return not guide_pair(a if a.type=="linear_rail" else b,b if b.type=="linear_carriage" else a).is_empty()
 	if a.type in ["physical_input","attachment_hook"] or b.type in ["physical_input","attachment_hook"]:return true
 	if not engagement(a,b).is_empty():return true
 	if not shaft_connection(a,b).is_empty():return true
@@ -541,6 +551,13 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 	if not result.has("parameters") or not target.has("parameters"):return result
 	var kind:=str(result.type)
 	var target_kind:=str(target.type)
+	if kind=="linear_carriage" and target_kind=="linear_rail":
+		if float(result.parameters.bore)<float(target.parameters.radius) or _width(result)>_width(target):return result
+		var reach:=(_width(target)-_width(result))*.5
+		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
+		result.position=_enc(_v(target.position)+axis(target)*clampf(axial,-reach,reach))
+		result.rotation=target.rotation.duplicate()
+		return result
 	var bore_snap:=_snap_bore(part,target)
 	if not bore_snap.is_empty():return bore_snap
 	if kind in ["shaft","hinge"] and target.parameters.has("bore") and target_kind not in ["shaft","hinge"]:
@@ -729,7 +746,7 @@ static func joint_error(design: Dictionary) -> String:
 		if rope_ends.get(source,[]).size()!=1:return "A guided rope origin needs exactly one outgoing rope"
 		var route_guides: Array=[]
 		for guide_id in guides[source]:route_guides.append(RopeRoute.guide(parts[guide_id]))
-		if RopeRoute.solve(_v(parts[source].position),_v(parts[rope_ends[source][0]].position),route_guides).is_empty():return "Rope guide route needs separated, parallel, coplanar pulleys"
+		if RopeRoute.solve(_v(parts[source].position),_v(parts[rope_ends[source][0]].position),route_guides).is_empty():return "Rope guide route needs separated pulleys with compatible groove tangents"
 	for id in follower_parent:
 		var seen:={id:true}
 		var cursor: String=follower_parent[id]
@@ -1873,6 +1890,19 @@ func inverse_inertia(id: String) -> float:
 		if not active and not _same_shaft(id,worm_id):return 0.0
 	return pow(float(group.ratios[id]),2.0)/float(group.inertia)
 
+## Levers on several members of one transmission act on the same
+## generalized coordinate, not independent inertias.
+func joint_inverse_mass(levers: Dictionary) -> float:
+	var combined: Dictionary={}
+	for id in levers:
+		if inverse_inertia(str(id))<=0.0:continue
+		var index: int=_member_group[id]
+		var group: Dictionary=groups[index]
+		combined[index]=float(combined.get(index,0.0))+float(levers[id])*float(group.ratios[id])
+	var result:=0.0
+	for index in combined:result+=pow(float(combined[index]),2.0)/float(groups[index].inertia)
+	return result
+
 func apply_impulse(id: String,impulse: float) -> void:
 	if not is_finite(impulse) or absf(impulse)>1e6 or inverse_inertia(id)<=0.0:return
 	if _kernel_ready and _kernel!=null:
@@ -2062,3 +2092,28 @@ func _step_core(id: String,dt: float,signals: Dictionary) -> void:
 	state.force=force
 	state.field_tesla=strongest_field
 	for winding_id in feedback:_states[winding_id].emf+=float(feedback[winding_id])*float(state.velocity)
+
+## A carriage fits a compatible coaxial rail but never forms a rigid bond.
+static func guide_pair(rail: Dictionary,carriage: Dictionary) -> Dictionary:
+	if rail.type!="linear_rail" or carriage.type!="linear_carriage":return {}
+	if float(carriage.parameters.bore)+.000001<float(rail.parameters.radius):return {}
+	var reach:=(_width(rail)-_width(carriage))*.5
+	if reach<0.0:return {}
+	var direction:=axis(rail)
+	var delta:=_v(carriage.position)-_v(rail.position)
+	var axial:=delta.dot(direction)
+	if absf(direction.dot(axis(carriage)))<.999 or absf(axial)>reach+.0001:return {}
+	if (delta-direction*axial).length()>maxf(.00005,float(carriage.parameters.bore)-float(rail.parameters.radius)):return {}
+	return {"a":rail.id,"b":carriage.id,"kind":"linear_guide","reach":reach}
+
+static func guide_links(design_parts: Array) -> Array:
+	var rails:=design_parts.filter(func(p):return p.type=="linear_rail")
+	var carriages:=design_parts.filter(func(p):return p.type=="linear_carriage")
+	var out: Array=[]
+	for carriage in carriages:
+		var chosen: Dictionary={}
+		for rail in rails:
+			var fit:=guide_pair(rail,carriage)
+			if not fit.is_empty():chosen=fit;break
+		if not chosen.is_empty():out.append(chosen)
+	return out

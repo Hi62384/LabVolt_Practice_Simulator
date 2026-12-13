@@ -3,11 +3,12 @@ extends RefCounted
 ##
 ## This is deliberately source configuration, not a profile field or client
 ## option. Turning it off restores stored-balance behavior immediately; no save
-## migration or cleanup is required because enabled mode never changes dollars.
+## migration or cleanup is required; free purchases never debit the balance.
+## Earnings remain real and persist normally.
 
 const Core = preload("res://scripts/economy/temporary_playtest/policy_core.gd")
 const UNLIMITED_PURCHASES := true
-const SUPPRESS_EARNINGS := true
+const SUPPRESS_EARNINGS := false
 
 static func authority_policy() -> RefCounted:
 	return Core.new(UNLIMITED_PURCHASES, SUPPRESS_EARNINGS)
