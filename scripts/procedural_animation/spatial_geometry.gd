@@ -14,7 +14,7 @@ static var mesh_bytes:=0
 
 static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 	var shape: Dictionary={"type":node.type}
-	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","vertices","triangles","morph_vertices","surface"]:
+	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","vertices","triangles","morph_vertices","morph_path","surface"]:
 		if node.has(key):shape[key]=node[key]
 	if node.type=="tube":shape.path=compiled.paths[node.id]
 	var key:=JSON.stringify([1,shape]).sha256_text()
@@ -32,7 +32,7 @@ static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 		var vertex_count: int=arrays[Mesh.ARRAY_VERTEX].size()
 		var index_count: int=arrays[Mesh.ARRAY_INDEX].size() if arrays[Mesh.ARRAY_INDEX]!=null else 0
 		bytes+=vertex_count*64+index_count*4
-		if node.has("morph_vertices"):bytes+=vertex_count*32
+		if node.has("morph_vertices") or node.has("morph_path"):bytes+=vertex_count*32
 	if bytes>0 and bytes<=MESH_CACHE_BYTES:
 		while not mesh_order.is_empty() and (mesh_order.size()>=48 or mesh_bytes+bytes>MESH_CACHE_BYTES):
 			var old: String=mesh_order.pop_front()
@@ -54,7 +54,20 @@ static func _primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 			return mesh
 		"shell":return shell(node)
 		"vector":return lathe([[.07,0.],[.07,.7],[.19,.7],[0.,1.]],24)
-		"tube":return tube(compiled.paths[node.id],float(node.get("radius",.12)))
+		"tube":
+			var radius:=float(node.get("radius",.12))
+			if node.has("morph_path"):
+				var first:=tube(compiled.paths[node.id],radius)
+				var last:=tube(node.morph_path,radius)
+				if first.get_surface_count()!=1 or last.get_surface_count()!=1:return null
+				var base: Array=first.surface_get_arrays(0)
+				var target: Array=last.surface_get_arrays(0)
+				if base[Mesh.ARRAY_VERTEX].size()!=target[Mesh.ARRAY_VERTEX].size():return null
+				var blend:=ArrayMesh.new()
+				blend.add_blend_shape("deform");blend.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+				blend.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,base,[target])
+				return blend
+			return tube(compiled.paths[node.id],radius)
 		"lathe":return lathe(node.profile,32)
 		"extrusion":return extrusion(node.outline)
 		"mesh":

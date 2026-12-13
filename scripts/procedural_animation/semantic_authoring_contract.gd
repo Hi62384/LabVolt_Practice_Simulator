@@ -5,7 +5,7 @@ extends RefCounted
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
 const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","intent","observation_reason"]
 const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
-const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label"]
+const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label","spin"]
 # The operation matrix is used by the authoring prompt, preflight, and
 # repair prompt. Common visibility cues are deliberately tool-independent.
 const TOOL_OPERATIONS: Dictionary={
@@ -14,7 +14,7 @@ const TOOL_OPERATIONS: Dictionary={
 	"series_circuit":["connect","demonstrate_flow","transfer_energy","increase_resistance","measure_between","reverse_probes"],
 	"flux_meter":["demonstrate_flow"],
 	"ratio":[],
-	"assembly":["move","slide","rotate","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","deform","wave","flap"],
+	"assembly":["move","slide","rotate","spin","scale","expand","compress","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","deform","wave","flap"],
 	"graph":["draw"],
 	"transmission":["operate"],
 	"piston":["operate"],
@@ -95,6 +95,13 @@ static func normalize_director_actions(source: Dictionary,changes: Array) -> voi
 			var panel: Dictionary=panels.get(target.get_slice("/",0),{})
 			var tool: String=str(panel.get("tool",""))
 			if action.has("target"):action.target=target
+			if tool=="assembly" and op in ["operate","turns"] and "/" in target and action.keys().all(func(key):return key in ["op","target","axis","turns","sustain"]):
+				op="spin";action.rate=float(action.get("turns",1.))*90.;action.erase("turns")
+			if tool=="assembly" and op=="rotate" and action.has("turns") and not action.has("by"):
+				action.by=float(action.turns)*360.;action.erase("turns")
+			elif tool=="assembly" and op=="rotate" and action.has("turns") and is_equal_approx(float(action.get("by",0.)),float(action.turns)*360.):action.erase("turns")
+			if tool=="assembly" and op=="rotate" and action.get("sustain",false) and action.has("by"):
+				op="spin";action.rate=float(action.by)/4.;action.erase("by")
 			if op=="operate" and tool in FLOW_TOOLS and action.keys().all(func(key):return key in ["op","target","sustain"]):
 				op="connect" if tool in ["series_circuit","ac_circuit"] and RegEx.create_from_string("\\bconnect(?:ing|ed)?\\b").search(str(beat.get("say","")).to_lower())!=null else "demonstrate_flow";action.erase("sustain")
 			elif op=="label" and action.keys().all(func(key):return key in ["op","target"]):

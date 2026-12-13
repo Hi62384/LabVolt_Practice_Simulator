@@ -180,7 +180,41 @@ func native_frames() -> void:
 			if not image.is_empty():check(image.save_png(path.path_join("generalist_%s_%02d.png"%[case.name,i+1]))==OK,"Native capture saved")
 		viewport.queue_free();await process_frame
 
+
+func test_composable_route() -> void:
+	var source: Dictionary={"title":"A changing curved channel","director":{"panels":[{"id":"world","tool":"assembly","options":{"view":"top","parts":[{"id":"bed","shape":"group","offset":[0,0,0]},{"id":"channel","shape":"tube","material":"liquid","attach":"bed","offset":[0,0,0],"radius":.22,"flow_count":8,"path_spec":{"kind":"spline","points":[[-3,0,0],[-1,0,1.2],[1,0,-1.2],[3,0,0]],"segments":24},"morph_path_spec":{"kind":"spline","points":[[-3,0,0],[-1,0,2],[1,0,-2],[3,0,0]],"segments":24}}]}}]},"beats":[{"say":"Water travels along a curved channel.","focus":["world/channel"],"intent":"continuous","actions":[{"op":"flow","target":"world/channel","rate":.45}]},{"say":"The channel grows more curved while the water continues moving.","focus":["world/channel"],"intent":"transform","actions":[{"op":"deform","target":"world/channel","to":1}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Compact curved path and live tracers compile: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Morphing route loads")
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	check(native.paths.p2_mesh.size()==25 and native.paths.p2_flow==native.paths.p2_mesh,"Water tracers follow the actual channel geometry")
+	player.seek(5.)
+	var tube: Dictionary=native.indexed.p2_mesh
+	var tracer: Dictionary=native.indexed.p2_flow
+	var weight:=Spec.sample(tube,native.programs.p2_mesh,"deform",player.inputs,player.clock,0.)
+	check(weight>0. and weight<1. and is_equal_approx(weight,Spec.sample(tracer,native.programs.p2_flow,"deform",player.inputs,player.clock,0.)),"Tube and particles share deformation during playback")
+	var mesh: Mesh=preload("res://scripts/procedural_animation/spatial_geometry.gd").primitive(tube,native)
+	check(mesh!=null and mesh.get_blend_shape_count()==1,"Native curved tube uses a real blend shape")
+	check(built.receipt.director_quality.ok,"Changing route and moving tracers satisfy actual runtime motion audit")
+	captures.append({"name":"composable_route","built":built})
+
+func test_continuous_spin() -> void:
+	var source: Dictionary={"title":"Joint hierarchy","director":{"panels":[{"id":"assembly","tool":"assembly","options":{"view":"isometric","parts":[{"id":"joint","shape":"group","offset":[0,0,0]},{"id":"wheel","shape":"torus","attach":"joint","offset":[0,0,0],"size":[2,.3,2]},{"id":"marker","shape":"box","attach":"wheel","offset":[.85,0,0],"size":[.15,.15,.15],"material":"copper"}]}}]},"beats":[{"say":"The marked wheel rotates around its center.","focus":["assembly/wheel"],"intent":"continuous","actions":[{"op":"spin","target":"assembly/wheel","axis":"y","rate":90}]},{"say":"The marker remains attached as the joint continues to turn.","focus":["assembly/wheel"],"intent":"continuous"}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Continuous spin compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Joint hierarchy loads")
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	player.seek(4.);var a: Vector3=Spec.world_states(native,player.inputs,player.clock).p3.transform.origin
+	player.seek(5.);var b: Vector3=Spec.world_states(native,player.inputs,player.clock).p3.transform.origin
+	check(a.distance_to(b)>.9 and is_equal_approx(a.length(),b.length()),"Sustained rotation preserves the attached marker radius across chunks")
+	check(built.receipt.director_quality.ok,"Physical joint motion survives narration boundaries")
+	captures.append({"name":"continuous_spin","built":built})
+
 func run() -> void:
+	test_composable_route();test_continuous_spin()
 	create_timer(120.).timeout.connect(func():quit(1))
 	test_asset("cell","nucleus",10);test_asset("tree","trunk",10);test_asset("arch_bridge","arch",8)
 	test_joint();test_door();test_composed_attachment();test_named_joint_contract();test_reciprocating_motion()

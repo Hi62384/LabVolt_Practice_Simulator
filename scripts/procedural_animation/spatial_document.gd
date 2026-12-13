@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -63,6 +63,8 @@ static func path_valid(raw: Variant,maximum_points: int=64) -> bool:
 ## zero. Positive/negative turns select winding direction about local +Y.
 ## Sample density and triangle charges remain bounded; no code is executed.
 static func procedural_path(raw: Variant) -> Array:
+	if raw is Dictionary and raw.get("kind") in ["line","arc","spline","polyline"]:
+		return _constructed_path(raw)
 	if not raw is Dictionary or not known(raw,["kind","radius","height","turns","start_angle","segments"]) or raw.get("kind")!="helix":return []
 	if not number(raw.get("radius"),.05,25.) or not number(raw.get("height",0.),-50.,50.) or not number(raw.get("turns"),-16.,16.) or not number(raw.get("start_angle",0.),-360.,360.):return []
 	var turns:=float(raw.turns)
@@ -79,6 +81,60 @@ static func procedural_path(raw: Variant) -> Array:
 		var angle:=start+TAU*turns*fraction
 		points.append([radius*cos(angle),height*(fraction-.5),radius*sin(angle)])
 	return points if path_valid(points,193) else []
+
+## Reusable curves for mechanisms, trajectories, terrain, anatomy and
+## mathematics. All samples are bounded and remain in a common local frame.
+static func _constructed_path(raw: Dictionary) -> Array:
+	var kind: String=raw.kind
+	if kind=="line":
+		if not known(raw,["kind","from","to"]) or not vector(raw.get("from"),3) or not vector(raw.get("to"),3):return []
+		var line: Array=[raw.from,raw.to]
+		return line if path_valid(line) else []
+	if kind=="arc":
+		if not known(raw,["kind","center","radius","radius_b","axis","start_angle","angle","segments"]) or not vector(raw.get("center",[0,0,0]),3) or not number(raw.get("radius"),.03,25.) or not number(raw.get("radius_b",raw.get("radius")), .03,25.) or raw.get("axis","y") not in ["x","y","z"] or not number(raw.get("start_angle",0.),-360.,360.) or not number(raw.get("angle",360.),-360.,360.) or absf(float(raw.get("angle",360.)))<1.:return []
+		var count: Variant=raw.get("segments",32)
+		if not number(count,4.,63.) or float(count)!=float(int(count)):return []
+		var center:=v3(raw.get("center",[0,0,0]))
+		var axis: String=raw.get("axis","y")
+		var a: Vector3=Vector3.UP if axis=="x" else Vector3.RIGHT
+		var b: Vector3=Vector3.UP if axis=="z" else Vector3.BACK
+		var points: Array=[]
+		for i in range(int(count)+1):
+			var angle:=deg_to_rad(float(raw.get("start_angle",0.))+float(raw.get("angle",360.))*float(i)/float(count))
+			var point:=center+a*cos(angle)*float(raw.radius)+b*sin(angle)*float(raw.get("radius_b",raw.radius))
+			points.append([point.x,point.y,point.z])
+		return points if path_valid(points) else []
+	if not known(raw,["kind","points","closed","segments"]) or not path_valid(raw.get("points"),16) or not raw.get("closed",false) is bool:return []
+	var knots: Array=raw.points.duplicate(true)
+	var closed: bool=raw.get("closed",false)
+	if closed and knots.size()<3:return []
+	if closed and v3(knots[0]).is_equal_approx(v3(knots[-1])):knots.pop_back()
+	if closed and knots.size()<3:return []
+	if kind=="polyline":
+		if closed:knots.append(knots[0])
+		return knots if path_valid(knots) else []
+	var segments: Variant=raw.get("segments",40)
+	if not number(segments,4.,63.) or float(segments)!=float(int(segments)):return []
+	var spans:=knots.size() if closed else knots.size()-1
+	var result: Array=[]
+	for i in range(int(segments)+1):
+		var u:=float(i)*float(spans)/float(segments)
+		var j:=mini(floori(u),spans-1)
+		var w:=u-float(j)
+		var a:=v3(knots[posmod(j-1,knots.size()) if closed else maxi(0,j-1)])
+		var b:=v3(knots[j])
+		var c:=v3(knots[(j+1)%knots.size()])
+		var d:=v3(knots[(j+2)%knots.size() if closed else mini(knots.size()-1,j+2)])
+		var point:=.5*((2.*b)+(-a+c)*w+(2.*a-5.*b+4.*c-d)*w*w+(-a+3.*b-3.*c+d)*w*w*w)
+		result.append([point.x,point.y,point.z])
+	return result if path_valid(result) else []
+
+static func interpolate_path(base: Array,target: Array,weight: float) -> Array:
+	var result: Array=[]
+	for i in base.size():
+		var point:=v3(base[i]).lerp(v3(target[i]),clampf(weight,0.,1.))
+		result.append([point.x,point.y,point.z])
+	return result
 
 ## Expand a compact radial array once, before resource accounting and normal
 ## validation. Runtime updates still use the ordinary bounded native nodes.
@@ -171,6 +227,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		for field in ["inner_radius","angle_start","angle_span","segments","caps"]:
 			if node.has(field) and node.type!="shell":return failure("Spatial node "+str(node.id)+"."+field+" is only supported on shell geometry.")
 		if node.has("morph_vertices") and node.type!="mesh":return failure("Only custom meshes support vertex morphs.")
+		if node.has("morph_path") and node.type not in ["tube","particles"]:return failure("Path morph requires a tube or particles.")
 		if not number(node.get("deform",0.),0.,1.):return failure("Invalid deformation weight.")
 		var checked:=channels(node,NODE_CHANNELS,names,duration)
 		if not checked.ok:return checked
@@ -196,6 +253,11 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			"tube","particles":
 				var path: Variant=procedural_path(node.path_spec) if node.has("path_spec") else node.get("path")
 				if not path_valid(path,193 if node.has("path_spec") else 64) or not number(node.get("radius",.12),.005,25.):return failure("Invalid path/path_spec or tube radius on "+str(node.id)+".")
+				if node.has("morph_path"):
+					var target: Variant=node.morph_path
+					if not path_valid(target,64) or target.size()!=path.size() or path.size()>64:return failure("Path morph needs equal sampled point counts (2–64).")
+					for weight in [.25,.5,.75]:
+						if not path_valid(interpolate_path(path,target,weight)):return failure("Path morph collapses a route segment.")
 				paths[node.id]=path
 				if node.type=="particles":
 					if not number(node.get("count",16),1.,48.) or int(node.get("count",16))!=float(node.get("count",16)):return failure("Invalid 3D particle count.")

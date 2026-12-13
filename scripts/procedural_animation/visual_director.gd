@@ -31,7 +31,7 @@ static func prompt(request: String) -> String:
 	if ["wave","sound","light","vibration","longitudinal","transverse","seismic","acoust","ripple"].any(func(word):return word in text):result+="wave {mode:transverse/longitudinal,cycles_per_second:0.15..1,wavelength_fraction:0.5..2 of displayed span,amplitude_fraction:0.04..0.2 of span for transverse or 0.05..0.4 of particle spacing for longitudinal,label?}; shows real local oscillation and traveling phase with a highlighted tracer. Use continuous intent, no actions. "
 	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
-	result+="Keep one detailed recipe per view; assembly + graph may share a full-size mechanism/plot view using the same model. Use panel/role focus names for relevant parts; the engine stages cues. Native part relative_size with inside/attach/beside avoids absolute scale guessing. "
+	result+="Keep one detailed recipe per view; assembly + graph may share a full-size mechanism/plot view using the same model. Use panel/role focus names for relevant parts; the engine stages cues. Native part relative_size with inside/attach/beside avoids absolute scale guessing. For custom joint hierarchies use group and attach with offset:[x,y,z], pivot:[x,y,z]; native spin(axis,rate:degrees/sec,sustain:true) persists across cues. A tube or particles can use path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; points are 3D. morph_path_spec uses equal sample count; deform(to:0..1) changes tube and tracers together. flow(target:tube,rate:cycles/sec,sustain:true) constructs tracers locally. "
 	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Native named joints lever.pivot and hinged_door.hinge; hinge(axis,by), oscillate(axis,by,cycles:1..4,sustain?:true), reciprocate(axis,distance,cycles,sustain?:true) keep attached parts together; sustain spans following continuous cues. "
 	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
 	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
@@ -930,7 +930,10 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 				if item.type=="particles":state.append(player.particle_samples(item))
 				elif item.type=="spatial":
 					var spatial: Script=load("res://scripts/procedural_animation/spatial_document.gd")
-					state.append(spatial.world_states(player.compiled.spatial_scenes[item.id],player.inputs,player.clock))
+					var native: Dictionary=player.compiled.spatial_scenes[item.id]
+					state.append(spatial.world_states(native,player.inputs,player.clock))
+					# Ignore camera and focus-only changes, retain actual mesh morphs and particle motion.
+					state.append(spatial.state_signature(native,player.inputs,player.clock).filter(func(row):return row.size()==3 and row[0]!="camera" and row[1] in ["progress","deform","cut_offset"]))
 				elif item.type=="graph":
 					var cursor: Vector2=player.graph_cursor(item)
 					if cursor.is_finite():state.append(cursor)

@@ -15,6 +15,7 @@ static func _bounds(node: Dictionary,compiled: Dictionary) -> AABB:
 	match str(node.type):
 		"tube","particles":
 			for point in compiled.paths[node.id]:points.append(Spec.v3(point))
+			for point in node.get("morph_path",[]):points.append(Spec.v3(point))
 			return _box(points).grow(float(node.get("radius",.12)))
 		"lathe":
 			for point in node.profile:
