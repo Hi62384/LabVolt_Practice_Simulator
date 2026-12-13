@@ -71,7 +71,7 @@ public partial class PrecisionEnvironmentKernel : RefCounted
                     if (speed <= deceleration) { _state[s + 3] = 0; _state[s + 5] = 0; }
                     else if (speed > 0)
                     {
-                        double scale = (speed - deceleration) / speed;
+                        double scale = (speed - deceleration * 0.8) / speed;
                         _state[s + 3] *= scale; _state[s + 5] *= scale;
                     }
                     double yawDrag = _config[c + 11] * normalSpeed;

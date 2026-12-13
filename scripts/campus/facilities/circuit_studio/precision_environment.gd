@@ -878,7 +878,8 @@ func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
 		var normal_speed:=maxf(gravity*dt,incoming+outgoing)
 		body.velocity.y=outgoing
 		var planar:=Vector2(body.velocity.x,body.velocity.z)
-		var next:=planar.move_toward(Vector2.ZERO,float(body.friction)*normal_speed)
+		var budget:=float(body.friction)*normal_speed
+		var next:=planar.move_toward(Vector2.ZERO,budget*(.8 if planar.length()>budget else 1.0))
 		body.velocity.x=next.x;body.velocity.z=next.y
 		body.yaw_velocity=move_toward(float(body.yaw_velocity),0.0,float(body.yaw_drag)*normal_speed)
 		body.sleeping=absf(body.velocity.x)+absf(body.velocity.y)+absf(body.velocity.z)+absf(float(body.yaw_velocity))<1e-9

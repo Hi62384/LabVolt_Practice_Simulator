@@ -129,7 +129,21 @@ func _place_in_view(item: Dictionary,point: Vector2) -> void:
 	var target: Vector2=SIZES[item.kind]*clampf(float(item.state.get("desk_scale",1.0)),.45,2.0)
 	var travel: Vector2=(LOGICAL-target).max(Vector2.ONE)
 	var local:=canvas.get_global_transform().affine_inverse()*point
-	item.position=((local-target*.5)/travel).clamp(Vector2.ZERO,Vector2.ONE)
+	var preferred:=local-target*.5
+	var best:=preferred.clamp(Vector2.ZERO,travel)
+	var best_overlap:=INF
+	for offset in [Vector2.ZERO,Vector2(36,36),Vector2(-36,36),Vector2(72,-36),Vector2(-72,-36),Vector2(144,0),Vector2(-144,0),Vector2(0,144),Vector2(0,-144)]:
+		var pos: Vector2=(preferred+Vector2(offset)).clamp(Vector2.ZERO,travel)
+		var rect:=Rect2(pos,target)
+		var overlap:=0.0
+		for id in cards:
+			if id==str(item.id):continue
+			var shell: Control=cards[id].shell
+			var intersection:=rect.intersection(Rect2(shell.position,shell.size*shell.scale))
+			overlap+=intersection.get_area()
+		if overlap<best_overlap:best_overlap=overlap;best=pos
+		if overlap<1.0:break
+	item.position=(best/travel).clamp(Vector2.ZERO,Vector2.ONE)
 
 func _button(parent: Node, title: String, action: Callable) -> Button:
 	var b := Button.new()
@@ -539,7 +553,9 @@ func _layout_header(id: String) -> void:
 	var inverse:=1.0/maxf(.001,canvas.scale.x*shell.scale.x)
 	bar.scale=Vector2.ONE*inverse
 	bar.size=bar.get_combined_minimum_size()
-	bar.position=Vector2(0,-bar.size.y*inverse)
+	var top:=desk_area.get_global_rect().position.y
+	var above:=shell.get_global_rect().position.y-bar.size.y
+	bar.position=Vector2(0,0 if above<top else -bar.size.y*inverse)
 
 func _resize_item(event: InputEvent,id: String) -> void:
 	if not cards.has(id):return
@@ -568,6 +584,9 @@ func _toggle_focus(id: String) -> void:
 		return
 	close_expanded()
 	var card: Dictionary=cards[id]
+	if card.has("board"):
+		_open_board_editor(id)
+		return
 	if not card.has("page"):
 		# Non-document objects retain their desk position; their specialized editor
 		# can be supplied independently of the desk camera.
@@ -612,6 +631,12 @@ func close_expanded() -> bool:
 	if not is_instance_valid(expanded):return false
 	if cards.has(expanded_id):
 		var card: Dictionary=cards[expanded_id]
+		if is_instance_valid(card.get("editor")):
+			card.editor.canvas.release_io_capture()
+			_desk_board_changed(expanded_id,card.editor.canvas.board)
+			card.board.board=card.item.state.board.duplicate(true)
+			_fit_board(card.board)
+			card.erase("editor")
 		if card.has("page"):
 			card.page.finish()
 			_snapshot_page(card)
@@ -624,6 +649,7 @@ func close_expanded() -> bool:
 	expanded=null
 	expanded_view=null
 	expanded_label=null
+	panning=false
 	expanded_id=""
 	focus_id=""
 	return true
@@ -655,6 +681,7 @@ func _drag(event: InputEvent,id: String,title: Control) -> void:
 func _input(event: InputEvent) -> void:
 	if not opened or not is_visible_in_tree():return
 	if is_instance_valid(expanded):
+		if not is_instance_valid(expanded_view):return
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
 			panning=event.pressed and expanded_view.get_global_rect().has_point(event.position)
 			get_viewport().set_input_as_handled()
@@ -718,7 +745,7 @@ func _input(event: InputEvent) -> void:
 			hit_item=model.find(str(child.name).trim_prefix("DeskItem_"))
 			break
 	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		if hit_item.get("kind","")=="browser" and not event.ctrl_pressed:return
+		if hit_item.get("kind","") in ["browser","breadboard"] and not event.ctrl_pressed:return
 		_zoom_desk(event.position,1.12 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/1.12)
 		get_viewport().set_input_as_handled()
 	elif event.pressed and event.button_index==MOUSE_BUTTON_LEFT and hit!=null:hit.move_to_front()
@@ -819,29 +846,83 @@ func _mount_board(id: String) -> void:
 	var board:=BoardCanvas.new()
 	board.board=card.item.state.get("board",BoardModel.empty()).duplicate(true)
 	board.set_meta("workspace_embedded",true)
+	board.physical_surface=true
+	board.selected_type="interact"
 	card.body.add_child(board)
-	board.custom_minimum_size=Vector2(750,320)
+	board.custom_minimum_size=Vector2.ZERO
 	board.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	card.board=board
-	var tools:=OptionButton.new()
-	var ids: Array=["wire","select","remove"]
-	for type in BoardModel.catalog(board.board):
-		var entry: Dictionary=BoardModel.catalog(board.board)[type]
-		if entry.get("pins",[]).size()==2:ids.append(type)
-	for type in ids:tools.add_item(str(type).capitalize() if type in ["wire","select","remove"] else str(BoardModel.catalog(board.board)[type].get("name",type)))
-	tools.custom_minimum_size.x=140
-	tools.item_selected.connect(func(i):board.selected_type=str(ids[i]);board.first="")
-	card.header.add_child(tools)
-	var solver:=Solver.new()
-	card.solver=solver
-	_icon_button(card.header,"play","Solve circuit",func():
-		var expanded:=BoardModel.expand(board.board)
-		var result:=solver.solve(expanded.parts,expanded.wires)
-		board.accept_measurements(result)
-		board.currents=result.get("i",{})
-		board.queue_redraw()
-		status.text="Circuit solved" if result.get("ok",false) else str(result.get("error","Circuit could not be solved")))
-	board.design_changed.connect(func(design):card.item.state.board=design.duplicate(true);dirty=true)
+	card.board_elapsed=0.0
+	card.board_dirty=true
+	board.resized.connect(func():_fit_board(board))
+	board.design_changed.connect(func(design):_desk_board_changed(id,design))
+	_fit_board(board)
+	# No catalogue enumeration, editor, or solver is created for an empty board.
+
+func _fit_board(board: Control) -> void:
+	var extent: Vector2=board.board_extent()
+	board.zoom=maxf(.05,minf((board.size.x-12.0)/(extent.x+16.0),(board.size.y-12.0)/(extent.y+24.0)))
+	board.pan=(board.size-extent*board.zoom)*.5-Vector2(8,12)*board.zoom
+	board.queue_redraw()
+
+func _desk_board_changed(id: String,design: Dictionary) -> void:
+	if not cards.has(id):return
+	var card: Dictionary=cards[id]
+	card.item.state.board=design.duplicate(true)
+	card.board_dirty=true
+	dirty=true
+
+func _open_board_editor(id: String) -> void:
+	var card: Dictionary=cards[id]
+	expanded_id=id;focus_id=id
+	expanded=PanelContainer.new()
+	expanded.name="ExpandedStudyCircuit"
+	var style:=StyleBoxFlat.new();style.bg_color=Color("172731");style.set_content_margin_all(10)
+	expanded.add_theme_stylebox_override("panel",style)
+	add_child(expanded)
+	expanded.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column:=VBoxContainer.new()
+	expanded.add_child(column)
+	var maker:=preload("res://scripts/electronics/circuit_workspace/workspace.gd").new()
+	column.add_child(maker)
+	var catalog:=BoardModel.catalog(card.board.board)
+	catalog.merge(BoardModel.Debug.entries())
+	maker.configure_maker(card.board.board,{"close":close_expanded,"save":func():_save(),"new":func():maker.canvas.commit();maker.canvas.board=BoardModel.empty();maker.canvas.design_changed.emit(maker.canvas.board);maker.canvas.fit_board()},catalog,{},true)
+	maker.project_name.text=card.item.name
+	maker.canvas.analyzer_enabled=true
+	var panels:=preload("res://scripts/electronics/contextual_panels/panel_host.gd").new()
+	maker.sidebar.add_child(panels)
+	panels.configure(maker,{"profile":{},"catalog":catalog,"limits":{},"creative":true,"kit_only":false,"analyzer_allowed":true},{})
+	maker.set_meta("panels",panels)
+	card.editor=maker
+	maker.design_changed.connect(func(design):
+		var issue:=BoardModel.validate(design,{},true)
+		if not issue.is_empty():
+			maker.notify(issue);return
+		_desk_board_changed(id,design)
+		card.board.board=design.duplicate(true)
+		_fit_board(card.board))
+	maker.canvas.fit_board.call_deferred()
+
+func _step_desk_board(id: String,delta: float) -> void:
+	var card: Dictionary=cards[id]
+	var board: Control=card.board
+	if is_instance_valid(card.get("editor")):
+		board=card.editor.canvas
+		if not card.editor.simulating:return
+	if board.board.parts.is_empty():return
+	card.board_elapsed=float(card.board_elapsed)+delta
+	if card.board_elapsed<.08 and not bool(card.board_dirty):return
+	var step:=clampf(float(card.board_elapsed),.001,.15)
+	card.board_elapsed=0.0;card.board_dirty=false
+	if not card.has("solver"):card.solver=Solver.new()
+	var solver: RefCounted=card.solver
+	var previous: Dictionary=board.measurements
+	var circuit:=BoardModel.expand(board.board,"board/",previous.get("v",{}),{"__simulation_time":solver.time})
+	var result: Dictionary=solver.solve(circuit.parts,circuit.wires,step)
+	board.accept_measurements(result)
+	board.currents=result.get("i",{})
+	board.queue_redraw()
 
 func _mount_case(id: String) -> void:
 	var card: Dictionary=cards[id]
@@ -970,6 +1051,7 @@ func _process(delta: float) -> void:
 	_poll_document()
 	for id in cards:
 		var card: Dictionary=cards[id]
+		if card.has("board"):_step_desk_board(id,delta)
 		_layout_header(id)
 		var header: Control=card.header
 		var bar: Control=card.bar
