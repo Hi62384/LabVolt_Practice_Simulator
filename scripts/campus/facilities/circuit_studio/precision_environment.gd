@@ -53,7 +53,7 @@ var friction_readings: Dictionary={}
 
 func _record_friction(id: String,surface: String,coefficient: float,normal: float,tangent: float,speed: float,dt: float,sliding: bool) -> void:
 	var reading: Dictionary=friction_readings.get(id,{})
-	friction_readings[id]={"friction_surface":surface,"friction_static":coefficient,"friction_kinetic":coefficient*.8,"friction_normal":float(reading.get("friction_normal",0.0))+normal/maxf(dt,1e-6),"friction_force":float(reading.get("friction_force",0.0))+tangent/maxf(dt,1e-6),"friction_speed":speed,"friction_state":"Sliding" if sliding else "Sticking"}
+	friction_readings[id]={"friction_surface":surface,"friction_static":coefficient,"friction_kinetic":coefficient*.8,"friction_normal":float(reading.get("friction_normal",0.0))+normal/maxf(dt,1e-6),"friction_force":float(reading.get("friction_force",0.0))+tangent/maxf(dt,1e-6),"friction_speed":speed,"friction_state":"Sliding" if sliding else ("Sticking" if tangent>1e-9 else "Resting")}
 var flexible_readings: Dictionary={}
 var cable_links: Array=[]
 var cable_readings: Dictionary={}
@@ -886,9 +886,12 @@ func _body_sweep_bounds(before: AABB,after: AABB,yaw_change: float) -> AABB:
 
 func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
 	if body.fixed:body.sleeping=true;return
+	var grounded:=absf(float(body.offset.y)+float(body.rest_bounds.position.y)-floor_height)<=1e-7
 	body.velocity.y-=gravity*dt
-	body.offset+=body.velocity*dt
-	body.yaw+=float(body.yaw_velocity)*dt
+	var supported: bool=grounded and float(body.velocity.y)<=0.0
+	var prior: Vector3=body.velocity
+	var prior_yaw:=float(body.yaw_velocity)
+	body.offset.y+=float(body.velocity.y)*dt
 	if float(body.offset.y)+float(body.rest_bounds.position.y)<=floor_height:
 		body.offset.y=floor_height-float(body.rest_bounds.position.y)
 		var incoming:=maxf(0.0,-float(body.velocity.y))
@@ -904,6 +907,9 @@ func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
 		body.yaw_velocity=move_toward(float(body.yaw_velocity),0.0,float(body.yaw_drag)*normal_speed)
 		body.sleeping=absf(body.velocity.x)+absf(body.velocity.y)+absf(body.velocity.z)+absf(float(body.yaw_velocity))<1e-9
 	else:body.sleeping=false
+	body.offset.x+=(float(body.velocity.x) if supported else prior.x)*dt
+	body.offset.z+=(float(body.velocity.z) if supported else prior.z)*dt
+	body.yaw+=(float(body.yaw_velocity) if supported else prior_yaw)*dt
 	body.bounds=body_transform(body)*body.rest_bounds
 
 func _sync_simple_body(body: Dictionary) -> void:
@@ -1479,14 +1485,18 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 		# already world-fixed body. Structural analysis uses the last step.
 		if not body.fixed:_record_contact(id,Vector3.UP*(normal_share/dt),point,poses)
 		var friction_limit:=friction(parts[id])*normal_share
-		if friction_limit<=0.0:continue
+		if friction_limit<=0.0:
+			if not body.fixed:_record_friction(id,"Workshop floor",friction(parts[id]),normal_share,0.0,Vector2(body.velocity.x,body.velocity.z).length(),dt,false)
+			continue
 		var tangent:=rotary_axis.cross(Vector3.UP)
 		if tangent.length_squared()<0.001:
 			# A chassis foot or vertical shaft slides with ordinary dry friction.
 			var planar: Vector3=body.velocity+Vector3.UP.cross(radius)*float(body.yaw_velocity)
 			planar.y=0.0
 			if planar.length_squared()>1e-12:tangent=-planar.normalized()
-			else:continue
+			else:
+				if not body.fixed:_record_friction(id,"Workshop floor",friction(parts[id]),normal_share,0.0,0.0,dt,false)
+				continue
 		else:tangent=tangent.normalized()
 		var normal_side:=Vector3.UP.cross(tangent)
 		var longitudinal:=_contact_impulse(body,owner,point,arm,rotary_axis,tangent,dt)

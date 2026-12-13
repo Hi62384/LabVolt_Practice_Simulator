@@ -58,6 +58,7 @@ jobs:
               ("solid-material", "tests/campus/circuit_studio/precision_solid_material_test.gd", "PRECISION_SOLID_MATERIAL_PASS"),
               ("magnetic-material", "tests/campus/circuit_studio/precision_magnetic_material_test.gd", "PRECISION_MAGNETIC_MATERIAL_PASS"),
               ("environment", "tests/campus/circuit_studio/precision_environment_test.gd", "PRECISION_ENVIRONMENT_PASS"),
+              ("environment-parity", "tests/campus/circuit_studio/precision_environment_performance_test.gd", "PRECISION_ENVIRONMENT_PERFORMANCE_PASS"),
               ("catalogue", "tests/campus/circuit_studio/precision_catalogue_art_test.gd", "PRECISION_CATALOGUE_ART PASS"),
               ("desk-room", "tests/campus/academics/test_study_room.gd", "STUDY_TABLES PASS"),
               ("printer", "tests/campus/printer_room/test_print_room.gd", "PRINTER_TESTS"),

@@ -54,8 +54,11 @@ public partial class PrecisionEnvironmentKernel : RefCounted
             if (!fixedBody && !(_state[s + 8] != 0 && grounded))
             {
                 _state[s + 4] -= gravity * dt;
-                for (int axis = 0; axis < 3; ++axis) _state[s + axis] += _state[s + 3 + axis] * dt;
-                _state[s + 6] += _state[s + 7] * dt;
+                // Resting traction is solved before horizontal integration.
+                // An impulse below the static limit must not creep or twist.
+                bool supported = grounded && _state[s + 4] <= 0;
+                double priorX = _state[s + 3], priorZ = _state[s + 5], priorYaw = _state[s + 7];
+                _state[s + 1] += _state[s + 4] * dt;
                 if (_state[s + 1] + _config[c + 2] <= floor)
                 {
                     _state[s + 1] = floor - _config[c + 2];
@@ -79,6 +82,9 @@ public partial class PrecisionEnvironmentKernel : RefCounted
                     _state[s + 8] = System.Math.Abs(_state[s + 3]) + System.Math.Abs(_state[s + 4]) + System.Math.Abs(_state[s + 5]) + System.Math.Abs(_state[s + 7]) < 1e-9 ? 1.0 : 0.0;
                 }
                 else _state[s + 8] = 0;
+                _state[s] += (supported ? _state[s + 3] : priorX) * dt;
+                _state[s + 2] += (supported ? _state[s + 5] : priorZ) * dt;
+                _state[s + 6] += (supported ? _state[s + 7] : priorYaw) * dt;
             }
             if (fixedBody) _state[s + 8] = 1;
             UpdateBounds(i);

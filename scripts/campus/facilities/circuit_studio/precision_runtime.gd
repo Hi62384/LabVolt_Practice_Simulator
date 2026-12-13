@@ -119,7 +119,7 @@ func advance(delta: float,work_budget_usec: int=0) -> void:
 	_clock=minf(.25,_clock)
 	_slow=false
 	var contact_elapsed:=0.0
-	var coupled: bool=not _environment.flexible_links.is_empty() or not _environment.passive_guides.is_empty()
+	var coupled: bool=not _grabs.is_empty() or not _environment.flexible_links.is_empty() or not _environment.passive_guides.is_empty()
 	var submitted_steps:=0
 	for _iteration in MAX_STEPS:
 		if work_budget_usec>0 and _iteration>0 and Time.get_ticks_usec()-started>=work_budget_usec:

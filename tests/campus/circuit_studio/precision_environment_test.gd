@@ -43,6 +43,7 @@ func run() -> void:
 	_impact_fracture_fixture()
 	_cable_fixture()
 	_grabbed_cantilever_fixture()
+	_static_grip_fixture()
 	var runtime:=R.new()
 	var pendulum:=P.empty("Gravity hinge regression")
 	var gravity_hinge:=M.component("hinge",Vector3(0,.3,0));gravity_hinge.rotation=[0,0,-90]
@@ -395,3 +396,44 @@ func _grabbed_cantilever_fixture() -> void:
 	for step in 10:runtime.advance(.008)
 	check(float(runtime.snapshot().measurements.get(beam.id,{}).get("deflection",1.0))<.00001,"Elastic wood returns after release")
 	runtime.close()
+
+func _static_grip_fixture() -> void:
+	# Equal geometries with the same applied force relative to weight.
+	# A force of 0.3 Mg must move PTFE but must not move rubber.
+	var travelled: Dictionary={}
+	var rotations: Dictionary={}
+	for material in ["rubber","ptfe"]:
+		var runtime:=R.new()
+		var block:=P.block(material,Vector3(0,.05,0),Vector3(.1,.1,.1))
+		var marker:=M.component("physical_input",Vector3(0,.12,0))
+		var design:=P.empty("Static grip "+material)
+		design.parts=[block,marker]
+		design.joints=[{"a":block.id,"b":marker.id,"kind":"fixed"}]
+		design.simulation={"fixed":false,"gravity":9.81}
+		design=P.with_contacts(design)
+		var issue:=runtime.configure(design)
+		check(issue.is_empty(),"Configure manual friction fixture: "+issue)
+		if not issue.is_empty():runtime.close();return
+		var body: Dictionary=runtime._bodies[0]
+		var limit:=.3*float(body.mass)*9.81
+		check(runtime.set_input(marker.id,{"max_force":limit}),"Set the same force/weight ratio for "+material)
+		check(runtime.set_input(marker.id,{"grab_target":[1,.12,0]}),"Apply horizontal physical input")
+		for step in 50:runtime.advance(.01)
+		var state:=runtime.snapshot()
+		travelled[material]=absf(float(state.parts[0].position[0]))
+		var reading: Dictionary=state.measurements.get(block.id,{})
+		check(float(reading.get("friction_normal",0.0))>0.0,"Ground reaction remains measurable for "+material)
+		check(float(reading.get("friction_static",0.0))>0.0,"Material-specific coefficient is visible")
+		if material=="rubber":
+			check(travelled[material]<.00005,"Static rubber grip prevents subcritical creep")
+			check(float(reading.get("friction_force",0.0))>0.0,"Static contact reports resisting force")
+		check(runtime.set_input(marker.id,{"grab_release":true}),"Release grip fixture")
+		runtime.reset()
+		body=runtime._bodies[0]
+		body.yaw_velocity=5.0
+		runtime._environment._sync_simple_body(body)
+		for step in 5:runtime.advance(.01)
+		rotations[material]=absf(float(body.yaw_velocity))
+		runtime.close()
+	check(float(travelled.get("ptfe",0.0))>.02,"Low friction material moves under the same normalized force")
+	check(float(rotations.get("rubber",10.0))<float(rotations.get("ptfe",0.0))*.25,"Rubber resists spinning substantially more than PTFE")
