@@ -6,6 +6,7 @@ const Calc=preload("res://scripts/scientific_calculator.gd")
 const Decoration=preload("res://scripts/campus/items/decoration_document.gd")
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
+	root.size=Vector2i(1280,800)
 	var options:=E.defaults(E.CALCULATOR)
 	options.key_colors={"7":"d044a0"}
 	var layer:=Decoration.layer("text")
@@ -37,6 +38,9 @@ func run() -> void:
 		var back: Image=calculator.baked_skin.rear.get_image()
 		assert(not front.is_empty() and not front.is_invisible() and not back.is_invisible())
 		assert(front.get_data()!=back.get_data(),"Front and decorated rear must be different")
+		var bare:=options.duplicate(true);bare.erase("decoration")
+		var unadorned:=await Skin._bake(self,"calculator",bare)
+		assert(unadorned.has("rear") and back.get_data()!=unadorned.rear.get_image().get_data(),"The rear artwork must change the actual rendered surface")
 		var output:=OS.get_environment("COLLECTED_VISUAL_DIR")
 		if not output.is_empty():
 			DirAccess.make_dir_recursive_absolute(output)

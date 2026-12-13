@@ -23,6 +23,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build and import
+        id: import
         shell: pwsh
         run: |
           $engineDir = "$env:RUNNER_TEMP/godot-collected"
@@ -79,6 +80,35 @@ jobs:
           assert not failed, failed
           '@ | python -
           if ($LASTEXITCODE) { throw 'Collected-change regressions failed' }
+      - name: Native visual verification
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $env:COLLECTED_VISUAL_DIR = "$env:RUNNER_TEMP/collected-logs/visual"
+          $env:LABVOLT_PRECISION_VISUAL_DIR = $env:COLLECTED_VISUAL_DIR
+          New-Item -ItemType Directory -Force $env:COLLECTED_VISUAL_DIR | Out-Null
+          $tests = @(
+            @("calculator", "res://tests/electronics/test_calculator_shared_skin.gd", "CALCULATOR_VISUAL PASS"),
+            @("desk", "res://tests/campus/academics/test_study_room.gd", "STUDY_TABLES PASS"),
+            @("printer", "res://tests/campus/printer_room/test_print_room.gd", "failures=0"),
+            @("workspaces", "res://tests/campus/circuit_studio/precision_workspaces_visual_test.gd", "PRECISION_WORKSPACES_VISUAL PASS"),
+            @("catalogue", "res://tests/campus/circuit_studio/precision_catalogue_art_test.gd", "PRECISION_CATALOGUE_ART PASS")
+          )
+          $failed = @()
+          foreach ($test in $tests) {
+            $env:APPDATA = "$env:RUNNER_TEMP/collected-native-$($test[0])"
+            $env:LOCALAPPDATA = $env:APPDATA
+            New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+            $log = "$env:RUNNER_TEMP/collected-logs/visual-$($test[0]).log"
+            $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script',$test[1],'--log-file',$log) -PassThru -NoNewWindow
+            if (!$proc.WaitForExit(180000)) { $proc.Kill($true); $failed += $test[0]; continue }
+            if (Test-Path $log) { Get-Content $log -Tail 60 }
+            if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch $test[2] -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed' -Quiet)) { $failed += $test[0] }
+          }
+          foreach ($image in @('calculator-front.png','calculator-rear.png','calculator-ui.png','study-desk-active.png','study-desk-storage.png','printer-room.png')) {
+            if (!(Test-Path (Join-Path $env:COLLECTED_VISUAL_DIR $image))) { $failed += "Missing screenshot $image" }
+          }
+          if ($failed.Count -gt 0) { throw "Native visual regressions: $($failed -join ', ')" }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

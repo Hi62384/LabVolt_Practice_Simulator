@@ -31,8 +31,8 @@ static func page_numbers(question: String) -> Array[int]:
 	var regex:=RegEx.new()
 	regex.compile("(?i)\\bpages?\\s+(\\d{1,3})(?:\\s*(?:-|–|to|through)\\s*(\\d{1,3}))?")
 	for match in regex.search_all(question):
-		var first:=clampi(int(match.get_string(1)),1,MAX_PAGES)
-		var last:=first if match.get_string(2).is_empty() else clampi(int(match.get_string(2)),1,MAX_PAGES)
+		var first:=int(match.get_string(1))
+		var last:=first if match.get_string(2).is_empty() else int(match.get_string(2))
 		for page in range(mini(first,last),maxi(first,last)+1):
 			if page not in out:out.append(page)
 	return out
@@ -55,7 +55,7 @@ static func plan(manifest: Array,question: String,scan_all: bool=true) -> Array:
 			# An explicit page reference never means a browser screenshot.
 			if numbers.is_empty():pages=[1]
 		elif not numbers.is_empty():
-			pages=numbers.filter(func(page):return page<=item.pages)
+			pages=numbers.filter(func(page):return page>=1 and page<=item.pages)
 		elif current_only or not scan_all:pages=[item.current]
 		elif item.kind=="document":pages=range(1,item.pages+1)
 		else:

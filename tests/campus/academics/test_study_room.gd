@@ -173,6 +173,7 @@ func _exercise_workspace(workspace: Control) -> bool:
  if not _check(workspace.focus_id.is_empty(),"shrink desk item"):return false
  if not _check(workspace.rename_item(book.id,"My hybrid notes") and workspace.store_item(book.id) and workspace.store_item(first.id),"rename and store notebook/calculator"):return false
  if not _check(not workspace.cards.has(book.id) and book.stored and book.strokes["0"].size()==1,"storage unmounts while retaining contents"):return false
+ if not await _capture_native("study-desk-active"):return false
  var identity: String=workspace.model.identity
  workspace.close()
  # Force a disk reload, rather than simply reusing the model in memory.
@@ -194,6 +195,16 @@ func _exercise_workspace(workspace: Control) -> bool:
  var browser: Dictionary=workspace.spawn_item("browser")
  if not _check(not browser.is_empty() and workspace.cards[browser.id].browser.address!=null,"browser viewport mounted"):return false
  if not _check(workspace.store_item(browser.id) and not workspace.cards.has(browser.id),"browser session unmounted on storage"):return false
+ if not await _capture_native("study-desk-storage"):return false
  for item in workspace.model.items.duplicate():
   if not _check(workspace.delete_item(item.id),"delete each active or stored item"):return false
  return _check(workspace.cards.is_empty() and workspace.model.items.is_empty(),"desk cleared")
+
+func _capture_native(name: String) -> bool:
+ var output:=OS.get_environment("COLLECTED_VISUAL_DIR")
+ if output.is_empty() or DisplayServer.get_name()=="headless":return true
+ DirAccess.make_dir_recursive_absolute(output)
+ await process_frame
+ await RenderingServer.frame_post_draw
+ var image:=root.get_texture().get_image()
+ return _check(image!=null and not image.is_empty() and image.save_png(output.path_join(name+".png"))==OK,"Native screenshot "+name)

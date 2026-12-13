@@ -15,6 +15,7 @@ func run() -> void:
 	var refs:=C.plan(manifest,"Explain pages 98–100 of Circuit notes.pdf")
 	assert(refs.size()==3 and refs[2].page==100 and refs[2].id==uid)
 	assert(C.plan(manifest,"Review Circuit notes.pdf").size()==100)
+	assert(C.plan(manifest,"Review page 101 of Circuit notes.pdf").is_empty())
 	assert(C.plan(manifest,"Review this page of Circuit notes.pdf").size()==1)
 	assert(C.plan(manifest,"Review Circuit notes.pdf",false).size()==1)
 	assert(C.valid_refs(refs,manifest) and not C.valid_refs([refs[0],refs[0]],manifest))
