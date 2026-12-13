@@ -202,6 +202,16 @@ func run() -> void:
  await create_timer(.1).timeout
  var processor_ref: WeakRef=weakref(mic.processor)
  var activity_ref: WeakRef=weakref(mic.activity)
+ var mixer=preload("res://scripts/campus/voice/audio_voice_mixer.gd")
+ var dsp_ref: WeakRef=weakref(mixer.processor())
+ assert(dsp_ref.get_ref()!=null,"The shared native DSP is present")
+ var temporary: Node=Capture.new();root.add_child(temporary);temporary.free()
+ assert(dsp_ref.get_ref()!=null,"Destroying a temporary capture does not release process-wide DSP")
+ root.remove_child(mic)
+ assert(dsp_ref.get_ref()==null and processor_ref.get_ref()==null and activity_ref.get_ref()==null,"Autoload tree exit releases native wrappers before Mono shutdown")
+ root.add_child(mic)
+ assert(is_instance_valid(mic.processor) and is_instance_valid(mic.activity),"Re-entering the shared capture recreates native wrappers")
+ processor_ref=weakref(mic.processor);activity_ref=weakref(mic.activity)
  mic.queue_free();await process_frame
  assert(processor_ref.get_ref()==null and activity_ref.get_ref()==null,"The active capture service releases native wrappers during queued destruction")
  await create_timer(.1).timeout

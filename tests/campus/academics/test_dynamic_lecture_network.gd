@@ -500,6 +500,12 @@ func finish_shutdown() -> void:
 	for frame in 4:await process_frame
 	game=null
 	print("DYNAMIC_LECTURE_SHUTDOWN PASS")
+	# Allow the nested run/representative/shutdown coroutine frames to return
+	# before destroying the engine. A native crash still fails the runner.
+	call_deferred("_quit_after_shutdown")
+
+func _quit_after_shutdown() -> void:
+	await process_frame
 	quit(0)
 
 func phase() -> String:

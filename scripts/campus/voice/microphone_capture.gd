@@ -21,6 +21,7 @@ const Processor = preload("res://scripts/campus/computers/MicrophoneCaptureProce
 const Activity = preload("res://scripts/campus/computers/TeacherVoiceActivity.cs")
 var processor = Processor.new()
 var activity = Activity.new()
+var owns_shared_dsp:=false
 var consumers: Dictionary = {}
 var capture: AudioEffectCapture
 var player: AudioStreamPlayer
@@ -41,6 +42,13 @@ var capture_attempts := 0
 const MAX_CAPTURE_ATTEMPTS := 3
 const RESTART_DELAY_MS := 400
 const NO_FRAMES_RESTART_MS := 2500
+
+func _enter_tree() -> void:
+ # Temporary capture fixtures preserve their helpers across tree removal.
+ # The process-wide owner releases them on exit and can recreate on re-entry.
+ if not is_instance_valid(processor):processor=Processor.new()
+ if not is_instance_valid(activity):activity=Activity.new()
+ owns_shared_dsp=name==&"MicrophoneCapture" and get_parent()==get_tree().root
 
 func _ready() -> void:
  # The singleplayer pause menu still needs the local meter and AudioStreamPlayer.
@@ -424,19 +432,24 @@ func _exit_tree() -> void:
   if bus not in owned_buses:continue
   var index:=AudioServer.get_bus_index(bus)
   if index>0:AudioServer.remove_bus(index)
+ owned_buses.clear()
+ # Dispose the process-wide native services while the autoload is exiting
+ # the tree, before late PREDELETE/Mono shutdown and after Main has exited.
+ if owns_shared_dsp:
+  preload("res://scripts/campus/voice/audio_voice_mixer.gd").release_processor()
+  _release_native_helpers()
+  owns_shared_dsp=false
 
-func _notification(what: int) -> void:
- if what!=NOTIFICATION_PREDELETE:return
- # Permanent destruction owns these two native wrappers. Merely leaving the
- # tree must preserve them for re-entry, but waiting for the managed GC at
- # process exit can finalize them after Godot 4.5.1 has destroyed Mono.
+func _release_native_helpers() -> void:
  if is_instance_valid(player):player.stop()
  if capture!=null:capture.clear_buffer()
  pending.clear()
  if is_instance_valid(processor):processor.Release()
  if is_instance_valid(activity):activity.Release()
  processor=null;activity=null
- # The process-wide microphone autoload is the lifetime boundary for
- # shared stateless audio DSP. Temporary capture fixtures never own it.
- if name==&"MicrophoneCapture":
-  preload("res://scripts/campus/voice/audio_voice_mixer.gd").release_processor()
+
+func _notification(what: int) -> void:
+ if what!=NOTIFICATION_PREDELETE:return
+ # A detached temporary fixture still owns its native helpers. Cleanup is
+ # idempotent when the autoload has already released them in _exit_tree.
+ _release_native_helpers()
