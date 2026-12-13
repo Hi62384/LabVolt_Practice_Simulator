@@ -5,6 +5,16 @@ public partial class PaperStrokeCoverage : RefCounted
 {
     public void Release() => Dispose();
     public Godot.Collections.Dictionary Rasterize(Vector2[] points, Vector2 size, float width, float hardness)
+        => RasterizeCore(points, size, width, hardness, null, Colors.White);
+
+    // CPU composition of an authored page, also usable in headless tests.
+    public void CompositeStroke(Image target, Vector2[] points, float width, float hardness, Color color)
+    {
+        if (target == null || target.IsEmpty()) return;
+        RasterizeCore(points, new Vector2(target.GetWidth(), target.GetHeight()), width, hardness, target, color);
+    }
+
+    private Godot.Collections.Dictionary RasterizeCore(Vector2[] points, Vector2 size, float width, float hardness, Image target, Color tint)
     {
         var result = new Godot.Collections.Dictionary();
         if (points.Length == 0 || size.X <= 0 || size.Y <= 0)
@@ -62,6 +72,19 @@ public partial class PaperStrokeCoverage : RefCounted
             pixels[index] = pixels[index + 1] = pixels[index + 2] = 255;
         result["origin"] = new Vector2(left, top);
         using var image = Image.CreateFromData(columns, rows, false, Image.Format.Rgba8, pixels);
+        if (target != null)
+        {
+            for (int index = 0; index < pixels.Length; index += 4)
+            {
+                pixels[index] = (byte)Mathf.RoundToInt(Mathf.Clamp(tint.R, 0, 1) * 255);
+                pixels[index + 1] = (byte)Mathf.RoundToInt(Mathf.Clamp(tint.G, 0, 1) * 255);
+                pixels[index + 2] = (byte)Mathf.RoundToInt(Mathf.Clamp(tint.B, 0, 1) * 255);
+                pixels[index + 3] = (byte)Mathf.RoundToInt(pixels[index + 3] * Mathf.Clamp(tint.A, 0, 1));
+            }
+            using var colored = Image.CreateFromData(columns, rows, false, Image.Format.Rgba8, pixels);
+            target.BlendRect(colored, new Rect2I(0, 0, columns, rows), new Vector2I(left, top));
+            return result;
+        }
         using var texture = ImageTexture.CreateFromImage(image);
         // The native dictionary retains the returned texture. Drop only
         // these temporary managed references before returning to GDScript.

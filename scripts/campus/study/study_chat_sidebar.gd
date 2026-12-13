@@ -8,6 +8,8 @@ var scroll: ScrollContainer
 var entry: LineEdit
 var toggle: CheckButton
 var notice: Label
+var all_pages: CheckButton
+var cancel: Button
 var collapse: Button
 var collapsed:=false
 var resizing:=false
@@ -29,14 +31,19 @@ func build(owner: Node,desk: Control) -> void:
 	collapse=Button.new();collapse.text="›";collapse.tooltip_text="Minimize or restore study chat";column.add_child(collapse);collapse.pressed.connect(_collapse)
 	toggle=CheckButton.new();toggle.text="Enable AI";toggle.tooltip_text="Opt in: send your own study questions, desk context and held-V recordings to the host AI service."
 	column.add_child(toggle);toggle.toggled.connect(func(on):game.study_assistant.set_opt_in(on))
+	all_pages=CheckButton.new();all_pages.text="Search all pages";all_pages.button_pressed=true;all_pages.tooltip_text="Allow the tutor to inspect all pages of open documents in bounded requests. Page-number requests always work.";column.add_child(all_pages)
+	all_pages.toggled.connect(func(on):game.study_assistant.scan_all=on)
+	cancel=Button.new();cancel.text="Cancel AI request";cancel.hide();column.add_child(cancel)
+	cancel.pressed.connect(func():game.study_assistant.cancel_request())
 	notice=Label.new();notice.text="Hold V to talk";notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(notice)
 	scroll=ScrollContainer.new();scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;column.add_child(scroll)
 	messages=VBoxContainer.new();messages.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(messages)
-	entry=LineEdit.new();entry.placeholder_text="Message players / @AI question";entry.max_length=100;column.add_child(entry)
+	entry=LineEdit.new();entry.placeholder_text="Message players / @AI question";entry.max_length=500;column.add_child(entry)
 	entry.text_submitted.connect(_send)
 	game.session.chat_received.connect(_received)
 	game.study_assistant.reply.connect(_ai_reply)
 	game.study_assistant.availability_changed.connect(_availability)
+	game.study_assistant.progress.connect(_progress)
 	_apply_width()
 
 func open_chat() -> void:
@@ -52,6 +59,7 @@ func close_chat() -> void:
 
 func _availability(enabled: bool) -> void:
 	toggle.visible=enabled and not collapsed
+	all_pages.visible=enabled and not collapsed
 	if not enabled:toggle.set_pressed_no_signal(false)
 
 func _apply_width() -> void:
@@ -63,6 +71,8 @@ func _collapse() -> void:
 	collapsed=not collapsed
 	collapse.text="‹" if collapsed else "›"
 	for node in [notice,scroll,entry]:node.visible=not collapsed
+	all_pages.visible=not collapsed and game.study_assistant.available
+	cancel.visible=not collapsed and game.study_assistant.active_request!=0
 	toggle.visible=not collapsed and game.study_assistant.available
 	_apply_width()
 
@@ -87,6 +97,11 @@ func _received(_peer: int,sender: String,message: String) -> void:
 	if visible:
 		_line(sender,message)
 		if _peer==multiplayer.get_unique_id() and game.study_assistant.opt_in:game.study_assistant.remember_message(message)
+
+func _progress(text: String) -> void:
+	if not visible:return
+	notice.text=text if not text.is_empty() else "Hold V to talk"
+	cancel.visible=not collapsed and game.study_assistant.active_request!=0
 
 func _ai_reply(text: String) -> void:
 	if visible:_line("Study AI",text)
