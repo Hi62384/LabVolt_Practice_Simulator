@@ -1326,8 +1326,7 @@ func _save() -> void:
 	if shared_mode:
 		if not shared_editable:return
 		var snapshot:=shared_snapshot()
-		if not SharedAuthority.valid_items(snapshot):
-			status.text="Shared desk limit or unsupported content. Personal desk supports private files and custom programs.";return
+		# The callback journals local work before enforcing network limits.
 		if shared_save.is_valid() and bool(shared_save.call(snapshot)):
 			dirty=false;status.text="Shared desk · update sent"
 		return

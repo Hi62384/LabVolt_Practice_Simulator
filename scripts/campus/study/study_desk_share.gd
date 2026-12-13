@@ -104,6 +104,20 @@ static func _merge_value(base: Variant,local: Variant,remote: Variant,path: Stri
 				if at>=0:remote_tail.remove_at(at)
 				else:combined.append(stroke)
 			return {"ok":true,"value":combined}
+	if path.begins_with("annotations/") and local is Array and remote is Array and (base is Array or base==null):
+		var original: Array=base if base is Array else []
+		var before:=_map(original)
+		var left:=_map(local)
+		var right:=_map(remote)
+		var combined: Array=[]
+		var keys:=right.keys()
+		for key in left:
+			if key not in keys:keys.append(key)
+		for key in keys:
+			var annotation:=_merge_value(before.get(key),left.get(key),right.get(key),path+"/"+str(key))
+			if not annotation.ok:return {"ok":false}
+			if annotation.value!=null:combined.append(annotation.value)
+		return {"ok":true,"value":combined}
 	if local is Dictionary and remote is Dictionary and (base is Dictionary or base==null) and path!="state" and not path.begins_with("state/"):
 		var before: Dictionary=base if base is Dictionary else {}
 		var result: Dictionary={}
@@ -143,9 +157,11 @@ static func merge_items(base: Array,local: Array,remote: Array) -> Dictionary:
 		conflicts.append(str(l.get("name",key) if l is Dictionary else r.get("name",key) if r is Dictionary else key))
 		if l is Dictionary:
 			var copy: Dictionary=l.duplicate(true)
-			copy.id=Crypto.new().generate_random_bytes(16).hex_encode()
+			# Stable IDs make retries and reconnects idempotent.
+			copy.id=("study-conflict|"+str(l.id)+"|"+JSON.stringify(l,"",true)).sha256_text().left(32)
 			copy.name=("Conflict copy · "+str(l.name)).left(80)
-			result.append(copy)
+			copy.stored=true
+			if not current.has(copy.id) and not result.any(func(item):return item.id==copy.id):result.append(copy)
 	if not valid_items(result):
 		return {"ok":false,"items":remote.duplicate(true),"conflicts":conflicts}
 	return {"ok":true,"items":result,"conflicts":conflicts}
@@ -156,7 +172,7 @@ static func draft_path(identity: String,scope: String,table: String) -> String:
 	return "user://study_shared_draft_"+(identity+"|"+scope+"|"+table).sha256_text().left(32)+".cfg"
 
 static func save_draft(path: String,base: Array,items: Array) -> bool:
-	if path.is_empty() or not valid_items(base) or not valid_items(items):return false
+	if path.is_empty() or not valid_items(base) or not Store.valid(items):return false
 	var cfg:=ConfigFile.new()
 	cfg.set_value("draft","base",base);cfg.set_value("draft","items",items)
 	if cfg.save(path+".tmp")!=OK:return false
@@ -169,8 +185,28 @@ static func load_draft(path: String) -> Dictionary:
 		if cfg.load(file)!=OK:continue
 		var base: Variant=cfg.get_value("draft","base",null)
 		var items: Variant=cfg.get_value("draft","items",null)
-		if base is Array and items is Array and valid_items(base) and valid_items(items):return {"base":base,"items":items}
+		if base is Array and items is Array and valid_items(base) and Store.valid(items):return {"base":base,"items":items}
 	return {}
+
+# Explicit private recovery copies only changed items. It never replaces
+# the personal desk, and a repeated recovery cannot duplicate its copies.
+static func recover_private(path: String,identity: String) -> bool:
+	var draft:=load_draft(path)
+	if draft.is_empty() or identity.is_empty():return false
+	var before:=_map(draft.base)
+	var store:=Store.new()
+	store.open(identity)
+	var existing:=_map(store.items)
+	for item in draft.items:
+		if before.get(item.id)==item:continue
+		var copy: Dictionary=item.duplicate(true)
+		copy.id=("study-recovered|"+path+"|"+JSON.stringify(item,"",true)).sha256_text().left(32)
+		if existing.has(copy.id):continue
+		copy.name=("Recovered · "+str(item.name)).left(80)
+		copy.stored=true
+		store.items.append(copy)
+		existing[copy.id]=copy
+	return Store.valid(store.items) and store.save()
 
 static func clear_draft(path: String) -> void:
 	if path.is_empty():return

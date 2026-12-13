@@ -17,6 +17,9 @@ const Share=preload("res://scripts/campus/study/study_desk_share.gd")
 var share:=Share.new()
 var share_button: Button
 var share_notice: Label
+var recover_button: Button
+var share_blocked: Array=[]
+var share_recovery_available:=false
 var share_table:=""
 var share_revision:=0
 var share_base: Array=[]
@@ -156,6 +159,9 @@ func _build_panel() -> void:
  share_notice=Label.new();share_notice.text="";share_notice.hide();header.add_child(share_notice)
  share_button=Button.new();share_button.text="Shared desk";share_button.tooltip_text="Join a separate shared desk. Only content created here is visible to players at this table.";header.add_child(share_button)
  share_button.pressed.connect(_toggle_shared)
+ recover_button=Button.new();recover_button.text="Recover privately";recover_button.hide()
+ recover_button.tooltip_text="Keep unshared changes as stored copies on your personal desk."
+ header.add_child(recover_button);recover_button.pressed.connect(_recover_shared_draft)
  header.add_child(close_button)
  close_button.pressed.connect(close_panel)
 
@@ -193,6 +199,7 @@ func _update_share_controls() -> void:
  share_button.text="Personal desk" if not share_table.is_empty() else "Shared desk"
  share_notice.visible=not share_table.is_empty()
  share_notice.text="Shared · live" if workspace.shared_mode else "Joining shared desk…"
+ recover_button.visible=share_recovery_available and workspace.shared_mode
 
 func _toggle_shared() -> void:
  if not panel_open() or not game.session.online:return
@@ -206,23 +213,23 @@ func _toggle_shared() -> void:
   return
  share_table=str(active_table.name)
  share_revision=0
- share_base=[];share_pending={};share_inbox={};share_ack={}
+ share_base=[];share_pending={};share_inbox={};share_ack={};share_blocked=[];share_recovery_available=false
  _update_share_controls()
  _send_share("join",share_table,0,[],0)
 
 func _checkpoint_shared_draft() -> void:
- if share_table.is_empty() or share_draft.is_empty() or not is_instance_valid(workspace) or not workspace.shared_mode:return
+ if share_table.is_empty() or share_draft.is_empty() or not is_instance_valid(workspace) or not workspace.shared_mode or not workspace.shared_editable:return
  if workspace.opened:workspace._flush_all(true)
  _reconcile_shared()
  var snapshot: Array=workspace.shared_snapshot()
  if snapshot!=share_base:
   Share.save_draft(share_draft,share_base,snapshot)
- elif share_pending.is_empty():Share.clear_draft(share_draft)
+ elif share_pending.is_empty() and not share_recovery_available:Share.clear_draft(share_draft)
 
 func _leave_shared() -> void:
  if share_table.is_empty():return
  var old:=share_table
- share_table="";share_revision=0;share_base=[];share_pending={};share_inbox={};share_ack={};share_draft="";share_scope=""
+ share_table="";share_revision=0;share_base=[];share_pending={};share_inbox={};share_ack={};share_draft="";share_scope="";share_blocked=[];share_recovery_available=false
  if game.session.online:_send_share("leave",old,0,[],0)
 
 func _publish_shared(items: Array) -> bool:
@@ -230,9 +237,16 @@ func _publish_shared(items: Array) -> bool:
  if items==share_base and share_pending.is_empty():
   Share.clear_draft(share_draft)
   return true
+ if not share_blocked.is_empty() and items==share_blocked:return false
  if not Share.save_draft(share_draft,share_base,items):
   workspace.status.text="Could not save local shared draft.";return false
+ if not Share.valid_items(items):
+  share_blocked=items.duplicate(true);share_recovery_available=true
+  workspace.status.text="Shared capacity exceeded or unsupported content. Draft saved locally."
+  _update_share_controls()
+  return false
  if not share_pending.is_empty():return false
+ share_blocked=[]
  share_sequence+=1
  share_pending={"sequence":share_sequence,"items":items.duplicate(true),"base":share_base.duplicate(true)}
  if not _send_share("save",share_table,share_revision,items,share_sequence):
@@ -321,7 +335,10 @@ func _receive_shared(table: String,data: Dictionary) -> void:
     workspace.dirty=recovered.items!=share_base
     if not workspace.dirty:Share.clear_draft(share_draft)
     else:workspace.status.text="Recovered unsent shared edits"
-   else:workspace.status.text="Unsaved draft exceeds desk capacity; retained on this computer."
+   else:
+    share_recovery_available=true
+    workspace.install_shared_snapshot(share_base,false)
+    workspace.status.text="Unsaved draft exceeds desk capacity; recover it privately."
   _update_share_controls()
   return
  if str(data.scope)!=share_scope or int(data.revision)<share_revision:return
@@ -332,7 +349,7 @@ func _valid_shared(data: Dictionary) -> bool:
  return data.get("revision") is int and data.get("scope") is String and data.scope.length()==64 and data.get("items") is Array and Share.valid_items(data.items)
 
 func _reconcile_shared() -> void:
- if not panel_open() or share_table.is_empty() or not workspace.shared_mode or workspace.shared_busy():return
+ if not panel_open() or share_table.is_empty() or not workspace.shared_mode or not workspace.shared_editable or workspace.shared_busy():return
  if share_inbox.is_empty() and share_ack.is_empty():return
  if not share_pending.is_empty() and share_ack.is_empty():return
  var remote: Dictionary=share_inbox if not share_inbox.is_empty() else share_ack
@@ -348,17 +365,35 @@ func _reconcile_shared() -> void:
   # Preserve the draft; never replace a user's edits with a capacity error.
   workspace.status.text="Shared merge exceeds capacity; local draft retained."
   Share.save_draft(share_draft,share_base,local)
+  share_blocked=local.duplicate(true);share_recovery_available=true
   share_pending={};share_ack={};share_inbox={}
-  workspace.dirty=true
+  workspace.dirty=true;_update_share_controls()
   return
  share_revision=int(remote.revision);share_base=remote.items.duplicate(true)
  share_pending={};share_ack={};share_inbox={}
- workspace.install_shared_snapshot(merged.items,true)
+ if workspace.opened:workspace.install_shared_snapshot(merged.items,true)
+ else:workspace.model.items=merged.items.duplicate(true)
+ share_blocked=[];share_recovery_available=false;_update_share_controls()
  workspace.dirty=merged.items!=share_base
  if workspace.dirty:Share.save_draft(share_draft,share_base,merged.items)
  else:Share.clear_draft(share_draft)
  conflicts.append_array(merged.conflicts)
- if not conflicts.is_empty():workspace.status.text="Concurrent edits preserved as conflict copies where needed."
+ if not conflicts.is_empty():workspace.status.text="Concurrent edits preserved; conflict copies are in Storage."
+
+func _recover_shared_draft() -> void:
+ if share_draft.is_empty() or not workspace.shared_mode:return
+ _checkpoint_shared_draft()
+ var path:=share_draft
+ if not Share.recover_private(path,private_identity):
+  workspace.status.text="Personal storage is full or unavailable. Draft retained locally."
+  return
+ workspace.shared_save=Callable()
+ workspace.close()
+ _leave_shared()
+ Share.clear_draft(path)
+ workspace.open(private_identity)
+ _update_share_controls()
+ workspace.status.text="Recovered shared edits into personal storage."
 
 func _reject_share(peer: int,table: String,sequence: int,reason: String) -> void:
  var state:=share.snapshot(table) if share.table_for(peer)==table else {}

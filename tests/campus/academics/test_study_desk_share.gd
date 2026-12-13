@@ -33,7 +33,9 @@ func run() -> void:
  assert(host.publish(1,"StudyTable_01",combined.revision,left))
  assert(host.publish(2,"StudyTable_01",combined.revision,right))
  var copies:=host.snapshot("StudyTable_01")
- assert(copies.items.size()==2 and copies.items[0].name=="Host name" and "Client name" in copies.items[1].name,"Conflicting rename preserves both versions")
+ assert(copies.items.size()==2 and copies.items[0].name=="Host name" and "Client name" in copies.items[1].name and copies.items[1].stored,"Conflicting rename preserves both versions in storage")
+ assert(host.publish(2,"StudyTable_01",combined.revision,right))
+ assert(host.snapshot("StudyTable_01").items==copies.items,"Retry cannot duplicate a conflict copy")
  var browser:=desk.spawn("browser")
  browser.state.urls=["https://example.com/private"]
  assert(not Share.valid_items(desk.items),"Private browsing never crosses shared transport")
@@ -51,6 +53,15 @@ func run() -> void:
  assert(Share.save_draft(path,combined.items,right))
  var journal:=Share.load_draft(path)
  assert(journal.base==combined.items and journal.items==right)
+ var private_owner:=owner+"-private"
+ var personal:=Store.new();personal.identity=private_owner
+ var original:=personal.spawn("paper");assert(personal.save())
+ assert(Share.recover_private(path,private_owner))
+ assert(Share.recover_private(path,private_owner))
+ personal.open(private_owner)
+ assert(personal.items.size()==2 and not personal.find(original.id).is_empty(),"Private recovery retains original and adds one copy")
+ assert(personal.items[1].stored and "Recovered" in personal.items[1].name)
+ for suffix in ["",".bak",".tmp"]:DirAccess.remove_absolute(personal.path()+suffix)
  Share.clear_draft(path)
  assert(Share.load_draft(path).is_empty())
  for table in ["StudyTable_01","StudyTable_02"]:
