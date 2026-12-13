@@ -6,6 +6,7 @@ const Graph=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const Annotations=preload("res://scripts/procedural_animation/annotation_geometry.gd")
 const Layout=preload("res://scripts/procedural_animation/presentation_layout.gd")
 const Motion=preload("res://scripts/procedural_animation/motion_math.gd")
+const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const LABEL_TYPES:=["text","equation","value"]
 const MAX_ISSUES:=80
 const MAX_REPAIR_LABELS:=16
@@ -173,6 +174,7 @@ static func _root_id(id: String,objects: Dictionary) -> String:
 ## No pixels are inferred to be unoccluded; native render evidence is separate.
 static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Dictionary:
 	var labels: Array=[];var shapes: Array=[];var graphs: Array=[]
+	var native_callout_issues: Array=[]
 	var units: Dictionary={};var seen_planes: Array=[]
 	var draw_order: Dictionary={};var clip_owners: Dictionary={}
 	var font: Font=ThemeDB.fallback_font
@@ -203,6 +205,14 @@ static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Di
 			labels.append(entry)
 			continue
 		units[_root_id(id,player.objects)]=true
+		if item.type=="spatial":
+			var layout:=SpatialLayout.callout_layout(player,id,font)
+			native_callout_issues.append_array(layout.issues)
+			for entry: Dictionary in layout.entries:
+				var generated:=_label(entry.id,id,entry.rect,transform,float(entry.font)*minf(transform.x.length(),transform.y.length()),"native_callout",entry.text)
+				generated.allowed=crop
+				generated.ink_regions=entry.lines.map(func(row):return transform*_rect_polygon(row.rect))
+				labels.append(generated)
 		if item.type=="component" and item.get("symbol","") in ["ac_source","battery"] and (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):
 			var entries:=Annotations.polarity(Vector2(player.property(item,"width"),player.property(item,"height")),player.property(item,"polarity"),transform,font,roundi(player.property(item,"font",24.)))
 			for index in entries.size():
@@ -298,7 +308,7 @@ static func sample(player: RefCounted,mapping: Transform2D,allowed: Rect2) -> Di
 		else:shapes.append({"id":id,"rect":rect,"polygon":transform*_rect_polygon(local),"kind":"body"})
 	for label: Dictionary in labels:label.draw_index=draw_order[label.owner];label.clip_owner=clip_owners[label.owner]
 	for shape: Dictionary in shapes:shape.draw_index=draw_order[shape.id];shape.clip_owner=clip_owners[shape.id]
-	return {"labels":labels,"shapes":shapes,"graphs":graphs,"semantic_units":units.keys(),"scene_time":player.clock}
+	return {"labels":labels,"shapes":shapes,"graphs":graphs,"semantic_units":units.keys(),"scene_time":player.clock,"native_callout_issues":native_callout_issues}
 
 static func _issue(code: String,field: String,message: String,at: float,actual: Variant=null,severity: String="error") -> Dictionary:
 	return {"category":"layout","code":code,"severity":severity,"field":field,"object_id":field.split("::")[0],"message":message,"scene_time":at,"actual":actual,"repair_scope":["x","y","anchor","tracks","bindings","parent","composition"]}
@@ -312,6 +322,7 @@ static func sample_issues(state: Dictionary,minimum_font: float=18.) -> Array:
 	var issues: Array=[];var seen: Dictionary={}
 	var labels: Array=state.labels
 	var at:=float(state.scene_time)
+	for issue: Dictionary in state.get("native_callout_issues",[]):_record(issues,seen,_issue(issue.code,issue.id,issue.message,at))
 	for label: Dictionary in labels:
 		if float(label.font_pixels)<minimum_font-.1:_record(issues,seen,_issue("rendered_text_size",str(label.id),"Text is below the minimum readable size after all display transforms.",at,{"font_pixels":label.font_pixels,"minimum":minimum_font}))
 		if not (label.allowed as Rect2).grow(1.).encloses(label.rect):_record(issues,seen,_issue("label_clipping",str(label.id),"Visible text clips outside the artwork or its parent clipping region.",at))

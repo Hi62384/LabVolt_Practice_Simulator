@@ -664,7 +664,7 @@ func _preview_materials(node: Node) -> void:
 	for child in node.get_children():_preview_materials(child)
 
 func _clear_ghost() -> void:
-	_placement_free_active=false
+	placement_free_active=false
 	_placement_cache.clear()
 	ghost.clear()
 	placement_warning=""

@@ -129,7 +129,9 @@ func run() -> void:
 	create_timer(120.).timeout.connect(func():quit(1))
 	var fixture:=Fixture.new();root.add_child(fixture)
 	var prompt:=Generation.semantic_prompt("Explain an atom.","topic","brief",.9)
-	check(prompt.length()<6500,"Compact semantic authoring prompt")
+	check(prompt.length()<6500,"Compact semantic authoring prompt: "+str(prompt.length()))
+	var novel_prompt:=Generation.semantic_prompt("Explain how a moving biological structure changes shape.","topic","standard",.9)
+	check("oscillate(axis,by,cycles:1..4,sustain:true)" in novel_prompt and "reciprocate(axis,distance,cycles,sustain:true)" in novel_prompt and "morph_path_spec" in novel_prompt,"General-purpose motion and deformation are discoverable without subject-specific keywords")
 	var guard:=func():return true
 	var result:=await Generation.generate(fixture,"Explain an atom.","topic",guard,Callable(),{"semantic_authoring":true})
 	check(fixture.purposes.count("teaching_content")==1,"Single primary semantic provider request")

@@ -93,6 +93,9 @@ func apply_state(inputs: Array,time: float) -> void:
 			vector_scale.y=clampf(evaluated_scale.y,.001,100.)
 			transform_node.scale=vector_scale
 		content.position=-Spec.v3(node.get("pivot",[0,0,0]))
+		if node.has("follow_path"):
+			var route: Node3D=entries[node.follow_path.id].content
+			transform_node.transform=Spec.follow_transform(node,compiled,inputs,time,route.global_transform,transform_node.transform.basis)
 		if node.has("grips"):
 			var grip:=Spec.grip_at(node,time)
 			if not grip.is_empty():
@@ -103,7 +106,7 @@ func apply_state(inputs: Array,time: float) -> void:
 		var paint:=Color(str(node.get("color","82c8dc")));paint.a*=float(entry.alpha)
 		if node.get("material","solid")=="glass":paint.a*=.30
 		if node.get("material","solid")=="water":paint.a*=.65
-		if node.has("morph_vertices") and entry.drawable is MeshInstance3D:
+		if (node.has("morph_vertices") or node.has("morph_path") or node.has("morph_surface")) and entry.drawable is MeshInstance3D and entry.drawable.mesh!=null and entry.drawable.mesh.get_blend_shape_count()>0:
 			entry.drawable.set_blend_shape_value(0,clampf(Spec.sample(node,programs,"deform",inputs,time,float(node.get("deform",0.))),0.,1.))
 		if entry.drawable is Label3D:
 			var label: Label3D=entry.drawable;label.modulate=paint
@@ -125,6 +128,11 @@ func apply_state(inputs: Array,time: float) -> void:
 		if node.type=="particles":
 			var instance: MultiMeshInstance3D=entry.drawable
 			var progress:=Spec.sample(node,programs,"progress",inputs,time,float(node.get("progress",0.)))
+			if node.has("morph_path"):
+				var weight:=clampf(Spec.sample(node,programs,"deform",inputs,time,float(node.get("deform",0.))),0.,1.)
+				if not entry.has("last_weight") or not is_equal_approx(float(entry.last_weight),weight):
+					entry.path=Geometry.compile_path(Spec.interpolate_path(compiled.paths[node.id],node.morph_path,weight))
+					entry.last_weight=weight
 			for i in instance.multimesh.instance_count:
 				var fraction:=fposmod(progress+float(i)/instance.multimesh.instance_count,1.)
 				var point:=Geometry.sample_path(entry.path,fraction)

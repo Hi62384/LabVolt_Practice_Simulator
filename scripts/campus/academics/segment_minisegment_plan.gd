@@ -1731,6 +1731,22 @@ static func _director_review_instruction(stage: Dictionary) -> String:
 		instruction+=("Assess this scene's assigned narration and shared continuity, not the entire larger explanation.\n" if int(stage.animation_world_story_context.get("count",1))>1 else "This scene is the complete request; no later review fills gaps.\n")
 	return instruction
 
+# Contract errors are not scientific rejections. A single budgeted correction
+# can inspect the same original candidate and pixels, never substitute evidence.
+static func _director_reply_error(raw: String,candidates: Array,rendered: bool,samples: Array) -> String:
+	if not _duplicate_json_key(raw).is_empty():return "The review JSON contains a duplicate key."
+	var reply: Variant=JSON.parse_string(raw)
+	if not reply is Dictionary or not reply.get("decisions") is Array or reply.decisions.size()!=candidates.size():return "Return exactly one decision per supplied candidate, not one per beat or frame."
+	var seen: Array=[]
+	for decision in reply.decisions:
+		if not decision is Dictionary or not decision.get("id") is String or not decision.get("valid") is bool or decision.id in seen:return "Malformed or duplicate review decision."
+		var matches: Array=candidates.filter(func(candidate):return candidate.id==decision.id)
+		if matches.size()!=1:return "The decision must use the exact candidate ID."
+		seen.append(decision.id)
+		var issue:=AnimationValidation.review_evidence_error(decision,matches[0],rendered,samples)
+		if not issue.is_empty():return issue
+	return ""
+
 static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callable,approval_cache: Variant=null) -> Dictionary:
 	# Review a complete plan in bounded batches, once before any execution.
 	# Narration is reused afterwards; ordinary steps make no provider request.
@@ -1866,12 +1882,12 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 			if client.has_method("record_rendered_review"):client.record_rendered_review(visual,group[0].slide)
 		var result: Dictionary
 		var actual_vision:=false
+		var director_review: bool=stage.get("semantic_review_compilation",{}).get("director_version",0)>0
 		if visual.status=="captured" and not vision_available:visual.status="captured_not_sent_no_vision"
 		if visual.status=="captured" and vision_available:
 			var visual_instruction: String=instruction+"Inspect the attached actual renderer contact sheet in row-major order (two columns). The frame map follows. Check recognizable connected parts, legibility, moving-ink collisions, scientific accuracy and progression through the final beat. Camera bounds evidence identifies possible offscreen or cropped geometry; distinguish intentional crops. The final view should explain the result, not just display unrelated text. A meaningful hold is valid. Untimed frames are representative, not measured speech. Do not approve just because JSON describes an effect.\n"
 			visual_instruction+="Check progression over the whole narration including its last beats. Use sampled travel, visible counts, changing content and timing findings; a static tail is not meaningful motion. Identify any unintroduced line/arrow or excessive persistent detail. Full frame data is retained locally.\n"
-			var director_review: bool=stage.get("semantic_review_compilation",{}).get("director_version",0)>0
-			if director_review:visual_instruction=instruction+"Attached production-renderer contact sheet: two columns, row-major, with the frame map below. Review the actual pixels and full motion/layout evidence alongside the decoded candidate. Distinguish intentional camera crops. Timing is representative unless marked measured.\n"
+			if director_review:visual_instruction=instruction+"Attached contact sheet: two columns, row-major. Return ONE decision for the candidate, not per beat. frame_index is the numbered tile, never the beat number. Cite only objects listed visible in that exact frame; source_spec and sampled_state are distinct evidence. Assess decoded motion/layout too; intentional crops are allowed. Timing is representative unless measured.\n"
 			var evidence: Dictionary=_director_visual_evidence(visual,wire_group.size()==1 and wire_group[0].get("review_geometry_encoding",{}).get("kind")=="lossless_director_tables") if director_review else RenderedReview.provider_evidence(visual)
 			var augmented:=visual_instruction+JSON.stringify(evidence)+"\n"+JSON.stringify(wire_group)
 			if not director_review and not _fits_prompt(augmented):
@@ -1901,6 +1917,32 @@ static func review(client: Node,stage: Dictionary,plan: Dictionary,guard: Callab
 		if not result.get("ok",false):
 			var already_reviewed: Array=plan.minisegments.filter(func(item):return reviewed.get(item.id,false))
 			return _failure("Semantic review unavailable: "+str(result.get("error","provider error"))).merged({"review_requests":requests,"review_unavailable":true,"provider_unavailable":not _repairable_provider_reply(result) and result.get("code","") not in ["response_refusal","animation_reasoning_exhausted"],"transient_retry_ms":_transient_retry_ms(result),"reviewed_valid_minisegments":already_reviewed})
+		if director_review and actual_vision:
+			var contract_error:=_director_reply_error(str(result.get("text","")),group,true,visual.get("samples",[]))
+			if not contract_error.is_empty():
+				var retry_prompt: String="Your prior review could not be validated: "+contract_error+" Reassess the same candidate and pixels. Do not invent or change evidence to force approval.\n"+prompt
+				var retry_seconds: float=_request_timeout(stage,24.)
+				if retry_seconds>0. and _fits_prompt(retry_prompt) and client.has_method("reserve_review_contract_retry") and client.reserve_review_contract_retry():
+					_record_rejected_reply(record,result,[contract_error])
+					record.rendered_visual_review.status="evidence_unavailable"
+					record.response_preview_kind="review_contract_retry"
+					result=await client.respond_lecture_frames(retry_prompt,visual.jpeg,retry_seconds,maxi(1800,group.size()*120),guard)
+					var retry_record:=Generation.request_record(result,requests.size()+1,1,retry_prompt.length())
+					retry_record.purpose="segment_review"
+					retry_record.contract_retry=true
+					retry_record.compiled_candidate_chars=record.compiled_candidate_chars
+					retry_record.review_wire_chars=record.review_wire_chars
+					retry_record.motion_analysis=motion_evidence
+					retry_record.rendered_visual_review=record.rendered_visual_review.duplicate(true)
+					retry_record.rendered_visual_review.status="frames_supplied" if result.get("ok",false) else "image_request_failed"
+					requests.append(retry_record);record=retry_record
+					if not guard.call():return {"ok":false,"cancelled":true,"review_requests":requests}
+					if not result.get("ok",false):return _failure("Rendered review correction unavailable.").merged({"review_requests":requests,"review_unavailable":true})
+					contract_error=_director_reply_error(str(result.get("text","")),group,true,visual.get("samples",[]))
+				if not contract_error.is_empty():
+					_record_rejected_reply(record,result,[contract_error])
+					record.rendered_visual_review.status="evidence_unavailable"
+					return _failure(contract_error).merged({"review_requests":requests,"review_unavailable":true,"reviewed_valid_minisegments":plan.minisegments.filter(func(item):return reviewed.get(item.id,false))})
 		var parsed: Variant=JSON.parse_string(str(result.get("text","")))
 		if not parsed is Dictionary or not parsed.get("decisions") is Array or parsed.decisions.size()!=group.size():
 			_record_rejected_reply(record,result,["Semantic review returned an incomplete decision list."])
