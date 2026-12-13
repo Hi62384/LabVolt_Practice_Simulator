@@ -109,8 +109,10 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		for guide_id in guide_ids:route_guides.append(RopeRoute.guide(parts[guide_id]))
 		var route:=RopeRoute.solve(P.center(hook),P.center(other),route_guides)
 		var rest:=float(hook.parameters.link_length)
-		if rest<=0.0:rest=float(route.get("length",P.center(hook).distance_to(P.center(other))))
-		var link: Dictionary={"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force),"breaking":float(hook.parameters.get("break_force",250.0)),"guides":guide_ids,"signs":route.get("signs",[]),"broken":false}
+		var taut:=float(route.get("length",P.center(hook).distance_to(P.center(other))))
+		if rest<=0.0:rest=taut
+		if joint.kind=="rope":rest=maxf(rest,taut)
+		var link: Dictionary={"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force),"breaking":float(hook.parameters.get("break_force",250.0)),"guides":guide_ids,"active_guides":guide_ids.duplicate(),"signs":route.get("signs",[]),"broken":false}
 		var strand_id: String="rope:"+str(joint.a)+":"+str(joint.b)
 		if strand_enabled and joint.kind=="rope" and guide_ids.is_empty() and rest>.001:
 			if strands.add(strand_id,[P.center(hook),P.center(other)],rest,.002,.018,float(link.stiffness),float(link.limit),float(link.breaking)):
@@ -649,16 +651,21 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 		if not body_for.has(link.a) or not body_for.has(link.b):continue
 		var a:=world_pose(link.a,poses[link.a]).origin
 		var b:=world_pose(link.b,poses[link.b]).origin
-		var participants: Array=[link.a];participants.append_array(link.guides);participants.append(link.b)
-		var points: Array=[a]
 		var guides: Array=[]
 		for id in link.guides:
 			var transform:=world_pose(id,poses[id])
-			points.append(transform.origin)
 			guides.append({"id":id,"center":transform.origin,"axis":transform.basis.y,"radius":float(parts[id].parameters.radius)*.84,"width":float(parts[id].parameters.length)})
+		if link.kind=="rope":guides=RopeRoute.contacts(a,b,guides,link.active_guides)
+		var active: Array=guides.map(func(g):return g.id)
+		var signs: Array=link.signs if active==link.active_guides else []
+		var route:=RopeRoute.solve(a,b,guides,signs)
+		if route.is_empty():
+			guides.clear();active.clear();route=RopeRoute.solve(a,b,[])
+		link.active_guides=active;link.signs=route.get("signs",[])
+		var participants: Array=[link.a];participants.append_array(active);participants.append(link.b)
+		var points: Array=[a]
+		for g in guides:points.append(g.center)
 		points.append(b)
-		var route:=RopeRoute.solve(a,b,guides,link.signs)
-		if route.is_empty():link.broken=true
 		var length:=float(route.get("length",a.distance_to(b)))
 		var force:=0.0
 		if not bool(link.broken):
@@ -687,7 +694,7 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 			var stiffness:=0.0 if link.kind=="damper" else float(link.stiffness)
 			var damping:=float(link.damping)
 			force=(stiffness*extension+damping*velocity)/(1.0+inverse_mass*(dt*damping+dt*dt*stiffness))
-			if link.kind=="rope":force=maxf(0.0,force) if extension>=0.0 else 0.0
+			if link.kind=="rope":force=RopeRoute.tension(length,float(link.rest),velocity,inverse_mass,dt)
 			if absf(force)>float(link.breaking):link.broken=true;force=0.0
 			else:
 				force=clampf(force,-float(link.limit),float(link.limit))
@@ -697,7 +704,8 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 			var reading: Dictionary=flexible_readings.get(id,{"link_force":0.0,"link_length":length,"link_rest_length":float(link.rest),"link_states":{},"link_broken":false})
 			reading.link_force+=absf(force)
 			reading.link_broken=bool(reading.link_broken) or bool(link.broken)
-			reading.link_states[key]={"broken":bool(link.broken),"rest":float(link.rest),"signs":link.signs}
+			reading.link_states[key]={"broken":bool(link.broken),"rest":float(link.rest),"signs":link.signs,"active_guides":link.active_guides}
+			if link.kind=="rope":reading.link_states[key].points=RopeRoute.slack_points(route.points,float(link.rest)).map(func(point):return P.encode(point))
 			flexible_readings[id]=reading
 
 ## Advance all physical strands together so different ropes/cables collide.

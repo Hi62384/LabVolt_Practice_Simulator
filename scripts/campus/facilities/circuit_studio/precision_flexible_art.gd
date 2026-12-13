@@ -75,10 +75,10 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		var id:=kind+":"+str(joint.a)+":"+str(joint.b)
 		var reading: Dictionary=measurements.get(joint.a,{}).get("link_states",{}).get(id,{})
 		var drive: Dictionary=measurements.get(joint.a,{}).get("drive_states",{}).get(id,{})
-		if reading.get("broken",false) or drive.get("broken",false):continue
+		if (reading.get("broken",false) and kind!="rope") or drive.get("broken",false):continue
 		# Unchanged routes need no new pulley tangents or segment transforms.
 		var source: Dictionary=lookup[joint.a];var target: Dictionary=lookup[joint.b]
-		var signature: Array=[source.position,target.position,source.rotation,target.rotation,source.parameters,target.parameters,source.get("actuator_displacement",null),target.get("actuator_displacement",null),guides.get(joint.a,[]),reading.get("signs",[]),drive.get("status",""),reading.get("points",[])]
+		var signature: Array=[source.position,target.position,source.rotation,target.rotation,source.parameters,target.parameters,source.get("actuator_displacement",null),target.get("actuator_displacement",null),guides.get(joint.a,[]),reading.get("signs",[]),drive.get("status",""),reading.get("points",[]),reading.get("broken",false)]
 		var cached: Node3D=holders.get(id)
 		if is_instance_valid(cached) and cached.get_meta("route_signature",[])==signature:
 			retained[id]=true;continue
@@ -89,7 +89,17 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 			var route:=RopeRoute.solve(_v(lookup[joint.a].position),_v(lookup[joint.b].position),guides[joint.a],reading.get("signs",[]))
 			if route.is_empty():continue
 			points.assign(route.points)
+		if kind=="rope" and reading.get("points",[]).is_empty():
+			points.assign(RopeRoute.slack_points(points,float(source.parameters.get("link_length",0.0))))
 		if points.size()<2:continue
+		var broken_gap:=-1
+		if kind=="rope" and reading.get("broken",false):
+			# Keep both broken ends visible, rather than deleting the rope.
+			var mid:=int(points.size()/2)-1
+			var start: Vector3=points[mid];var end: Vector3=points[mid+1]
+			points.insert(mid+1,start.lerp(end,.42))
+			points.insert(mid+2,start.lerp(end,.58))
+			broken_gap=mid+1
 		retained[id]=true
 		var root: Node3D=holders.get(id)
 		if not is_instance_valid(root):
@@ -110,7 +120,7 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		for i in range(points.size()-1):
 			var item:=root.get_child(i) as MeshInstance3D
 			var delta:=points[i+1]-points[i];var length:=delta.length()
-			item.visible=length>1e-6
+			item.visible=length>1e-6 and i!=broken_gap
 			if not item.visible:continue
 			var direction:=delta/length
 			var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
