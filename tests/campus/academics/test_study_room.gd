@@ -65,7 +65,7 @@ func run():
   game.current_target=table
   game.activate()
   if not _check(study.panel_open() and study.active_table==table,"Study room contract: study.panel_open() and study.active_table==table"):return
-  if not _check(study.panel_body.get_child_count()==1 and study.workspace.opened,"interactive study workspace mounted"):return
+  if not _check(study.panel_body==study.workspace and study.workspace.opened,"interactive study workspace mounted"):return
   if not _check(study.desk_view is TextureRect and study.desk_view.texture!=null,"decorated desk illustration is loaded"):return
   if not _check(study.desk_view.texture.get_size()==Vector2(1600,800),"desk artwork has expected overhead aspect"):return
   if not _check(study.table_caption.text==("Table %02d" % (study.tables.find(table)+1)),"desk header follows selected table"):return
@@ -77,7 +77,7 @@ func run():
   var workspace_rect: Rect2=study.panel_body.get_global_rect()
   if not _check(art_rect.size.x>0 and art_rect.size.y>0 and absf(art_rect.size.aspect()-2.0)<.02,"desk illustration is fitted without stretching"):return
   if not _check(art_rect.encloses(workspace_rect) and workspace_rect.size.x>0 and workspace_rect.size.y>0,"interactive workspace stays aligned inside artwork"):return
-  if not _check(root.get_visible_rect().grow(1).encloses(art_rect),"desk art remains inside the viewport"):return
+  if not _check(art_rect.grow(1).encloses(root.get_visible_rect()),"desk artwork covers the viewport"):return
   if not _check(root.get_visible_rect().grow(1).encloses(study.close_button.get_global_rect()),"Close is within viewport"):return
   if not _check(not game.player.enabled and game.front.in_game and not game.front.screen.visible,"opening the table must suspend controls without leaving gameplay"):return
   if has_display and not _check(Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"opening the table must release the cursor"):return
@@ -121,10 +121,8 @@ func _exercise_workspace(workspace: Control) -> bool:
  if not _check(not workspace.model.identity.is_empty(),"desk has local player identity"):return false
  if not _check(workspace.cards.is_empty(),"fresh desk starts clear"):return false
  # Use the same spawn controls as the player for the first paper.
- workspace.kind_picker.select(0)
- workspace.kind_picker.item_selected.emit(0)
- workspace.ruling_picker.select(1)
- workspace.spawn_button.pressed.emit()
+ var paper_menu: PopupMenu=workspace.spawn_button.get_popup().get_node("PaperTypes")
+ paper_menu.id_pressed.emit(1)
  if not _check(workspace.model.items.size()==1 and workspace.model.items[0].ruling=="grid","spawn toolbar creates grid paper"):return false
  var paper: Dictionary=workspace.model.items[0]
  var book: Dictionary=workspace.spawn_item("notebook","hybrid",3)
@@ -170,7 +168,7 @@ func _exercise_workspace(workspace: Control) -> bool:
  if not _check(calc.evaluate() and is_equal_approx(calc.answer,5.0),"live scientific calculator"):return false
  if not _check(workspace.cards[second.id].calculator.display.text!=calc.display.text,"second calculator is independent"):return false
  workspace._toggle_focus(book.id)
- if not _check(workspace.focus_id==book.id and workspace.cards[book.id].shell.size.x>1000,"expand desk item"):return false
+ if not _check(workspace.focus_id==book.id and workspace.cards[book.id].shell.scale.x>1.0,"expand desk item"):return false
  workspace._toggle_focus(book.id)
  if not _check(workspace.focus_id.is_empty(),"shrink desk item"):return false
  if not _check(workspace.rename_item(book.id,"My hybrid notes") and workspace.store_item(book.id) and workspace.store_item(first.id),"rename and store notebook/calculator"):return false

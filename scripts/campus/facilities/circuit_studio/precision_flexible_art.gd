@@ -23,14 +23,7 @@ static func path(a: Dictionary,b: Dictionary,kind: String) -> Array[Vector3]:
 			spring_points.append(ca.lerp(cb,t)+(.004*envelope)*(right*cos(TAU*t*6.0)+up*sin(TAU*t*6.0)))
 		spring_points.append(cb)
 		return spring_points
-	if kind=="rope":
-		var rope_points: Array[Vector3]=[]
-		var rest:=float(a.parameters.get("link_length",0.0))
-		var slack:=maxf(0.0,rest-distance)
-		for i in range(9):
-			var t:=float(i)/8.0
-			rope_points.append(ca.lerp(cb,t)+Vector3.DOWN*minf(distance*.5,sqrt(slack*distance*.5))*sin(PI*t))
-		return rope_points
+	if kind=="rope":return [ca,cb]
 	if kind in ["fluid","fuel_feed","turbine_out"]:
 		return [Fluid.port_position(a,true),Fluid.port_position(b,false)]
 	if kind=="crank":

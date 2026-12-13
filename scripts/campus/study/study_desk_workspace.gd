@@ -25,6 +25,7 @@ var desk_pan := Vector2.ZERO
 var panning := false
 var tray: PanelContainer
 var tray_drag := ""
+var tray_images: Dictionary={}
 var resize_id := ""
 var resize_origin := Vector2.ZERO
 var resize_initial := 1.0
@@ -72,7 +73,7 @@ func _ready() -> void:
 	_fit_canvas()
 	set_process(false)
 
-func install_art(texture: Texture2D) -> void:
+func install_art(texture: Texture2D) -> TextureRect:
 	var art:=TextureRect.new()
 	art.name="DecoratedDesk"
 	art.texture=texture
@@ -82,6 +83,7 @@ func install_art(texture: Texture2D) -> void:
 	canvas.add_child(art)
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	canvas.move_child(art,0)
+	return art
 
 func _fit_canvas() -> void:
 	if not is_instance_valid(canvas):return
@@ -270,6 +272,7 @@ func open(owner_identity: String) -> void:
 	if opened:close()
 	if model.identity!=owner_identity or model.identity.is_empty():
 		model.open(owner_identity)
+		tray_images.clear()
 		dirty=false
 	opened=true
 	focus_id=""
@@ -319,6 +322,7 @@ func store_item(id: String) -> bool:
 	if not cards.has(id):return false
 	_flush_card(id,true)
 	if not model.store(id):return false
+	_capture_tray_image(id)
 	_unmount(id)
 	dirty=true
 	_refresh_tools()
@@ -338,6 +342,7 @@ func restore_item(id: String) -> bool:
 
 func delete_item(id: String) -> bool:
 	if not model.remove(id):return false
+	tray_images.erase(id)
 	if cards.has(id):_unmount(id)
 	dirty=true
 	_refresh_tools()
@@ -382,8 +387,9 @@ func _refresh_backlog() -> void:
 		tile.custom_minimum_size=Vector2(104,60)
 		tile.flat=true
 		tile.tooltip_text=_description(item)+" · drag onto desk"
-		var symbols: Dictionary={"paper":"▤","notebook":"▥","calculator":"▦","pencil_case":"✎","browser":"▣","document":"▤","breadboard":"▧"}
-		tile.text=str(symbols.get(item.kind,"◇"))+"  "+str(item.name).left(14)
+		tile.icon=tray_images.get(id,_tray_preview(item))
+		tile.expand_icon=true
+		tile.text=""
 		tile.add_theme_color_override("font_color",Color("302820"))
 		tile.gui_input.connect(func(event):
 			if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:tray_drag=id)
@@ -884,3 +890,37 @@ func assistant_context(question: String) -> Dictionary:
 		if jpeg.size()>262144:jpeg=atlas.save_jpg_to_buffer(.38)
 		if jpeg.size()>262144:jpeg=PackedByteArray()
 	return {"context":payload,"image":jpeg}
+
+func _capture_tray_image(id: String) -> void:
+	if DisplayServer.get_name()=="headless" or not cards.has(id):return
+	var frame:=get_viewport().get_texture().get_image()
+	if frame==null or frame.is_empty():return
+	var rect: Rect2=cards[id].body.get_global_rect()
+	rect=rect.intersection(Rect2(Vector2.ZERO,Vector2(frame.get_size())))
+	if rect.size.x<4.0 or rect.size.y<4.0:return
+	var image:=frame.get_region(Rect2i(rect))
+	var fit:=minf(100.0/float(image.get_width()),68.0/float(image.get_height()))
+	image.resize(maxi(1,roundi(image.get_width()*fit)),maxi(1,roundi(image.get_height()*fit)),Image.INTERPOLATE_LANCZOS)
+	tray_images[id]=ImageTexture.create_from_image(image)
+
+func _tray_preview(item: Dictionary) -> Texture2D:
+	var body: String=""
+	match str(item.kind):
+		"paper","document","notebook":
+			body='<rect x="21" y="3" width="38" height="54" rx="2" fill="#fffdf2" stroke="#9b998b"/>'
+			if item.kind=="notebook":body+='<rect x="19" y="3" width="6" height="54" fill="#526c74"/>'
+			if item.ruling!="blank":
+				for i in range(12,54,7):body+='<path d="M27 %dH55" stroke="#c3cdd2"/>'%i
+		"calculator":
+			body='<rect x="26" y="2" width="29" height="56" rx="4" fill="#354651"/><rect x="30" y="7" width="21" height="13" rx="1" fill="#a4bda8"/>'
+			for y in range(24,55,8):
+				for x in range(30,51,8):body+='<rect x="%d" y="%d" width="5" height="5" rx="1" fill="#d6dde1"/>'%[x,y]
+		"pencil_case":body='<rect x="8" y="15" width="64" height="30" rx="9" fill="#8d7e68" stroke="#4b4539"/><path d="M10 20H70" stroke="#d4be8c" stroke-width="3" stroke-dasharray="2 2"/><rect x="30" y="24" width="33" height="4" rx="1" fill="#e1b36c"/>'
+		"browser":body='<rect x="5" y="5" width="70" height="50" rx="4" fill="#4c606d"/><rect x="9" y="10" width="62" height="41" fill="#f7f9fa"/><path d="M10 17H70" stroke="#a3b8c4" stroke-width="5"/><rect x="13" y="24" width="22" height="20" fill="#779eaf"/><path d="M40 26H65M40 31H65M40 36H65M40 41H61" stroke="#9cabb3"/>'
+		"breadboard":
+			body='<rect x="3" y="15" width="74" height="30" rx="2" fill="#f0e9d7" stroke="#b1ad9f"/><path d="M7 19H73M7 41H73" stroke="#bf6966" stroke-width="1.2"/>'
+			for y in [24,28,34,38]:
+				for x in range(9,74,5):body+='<circle cx="%d" cy="%d" r="1" fill="#56595a"/>'%[x,y]
+	var image:=Image.new()
+	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60" viewBox="0 0 80 60">'+body+'</svg>')
+	return ImageTexture.create_from_image(image)

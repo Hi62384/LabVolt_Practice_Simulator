@@ -105,7 +105,9 @@ func _build_panel() -> void:
  workspace.game=game
  screen.add_child(workspace)
  workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- workspace.install_art(DESK_ART)
+ desk_view=workspace.install_art(DESK_ART)
+ panel_body=workspace
+ desk_frame=workspace.canvas
 
  var margin:=MarginContainer.new()
  screen.add_child(margin)
