@@ -122,7 +122,7 @@ static func particle_structure(root: String,opt: Dictionary) -> Dictionary:
 ## Closed series circuit with exact named endpoint topology. The rendered
 ## carrier route passes through both device terminals; probes switch polarity
 ## without rotating the instrument. Quantities are supplied by the author.
-static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
+static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=false) -> Dictionary:
 	if not _known(opt,["voltage","current","resistance","energy","charge","qualitative","label","flow_rate","load"]) or opt.get("load","resistor") not in ["resistor","led","motor"] or not opt.get("qualitative",false) is bool or not _number(opt.get("flow_rate",.22),.03,2.):return _fail("Circuit needs supported load and bounded flow rate.")
 	var qualitative: bool=opt.get("qualitative",false)
 	if not qualitative and not _quantity(opt.get("voltage")):return _fail("Circuit voltage must be a stated number or declared quantity; use qualitative:true for a conceptual circuit.")
@@ -181,7 +181,8 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 	var circuit_body:=group(circuit_group,root,128.)
 	circuit_body.presentation_group=true;objects.insert(1,circuit_body)
 	var probe_group:=root+"_probes";var forward:=root+"_forward";var reverse:=root+"_reverse";var reading:=root+"_reading"
-	if not qualitative:
+	var has_probes:=not qualitative or symbolic_probes
+	if has_probes:
 		objects.append(group(probe_group,root));objects.append(group(forward,probe_group));objects.append(group(reverse,probe_group))
 		for pair in [[forward,90.,230.],[reverse,230.,90.]]:
 			var owner: String=pair[0]
@@ -192,7 +193,11 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 		objects.append(rect(root+"_meter",probe_group,550,95,248,145,"28485d",MUTED,10,16.))
 		objects.append(rect(root+"_screen",probe_group,566,116,216,74,"122c3a",CYAN,11,6.))
 		objects.append(label(root+"_meter_label",probe_group,"Voltmeter",573,87,25))
-		objects.append(value(reading,probe_group,580,169,voltage,"V",42,CYAN))
+		if qualitative:
+			objects.append(group(reading,probe_group))
+			objects.append(label(root+"_sign_pos",reading,"+ V",605,169,42,CYAN))
+			objects.append(label(root+"_sign_neg",reading,"− V",605,169,42,BLUE));objects[-1].alpha=0.
+		else:objects.append(value(reading,probe_group,580,169,voltage,"V",42,CYAN))
 	var energy_group:=root+"_energy";objects.append(group(energy_group,root))
 	objects.append(rect(root+"_card",energy_group,538,78,274,207,"29465b",MUTED,12,12.))
 	objects.append(label(root+"_energy_lbl",energy_group,"Energy per charge",553,110,24,GOLD))
@@ -248,8 +253,8 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 	objects.append(label(root+"_resistance_unit",units_group,"R: ohm (Ω)",551,247,27,INK));objects[-1].alpha=0.
 	var operations: Array=["demonstrate_flow","transfer_energy"]
 	if not generated_parameters.is_empty():operations.append("increase_resistance")
-	if not qualitative:operations.append_array(["measure_between","reverse_probes"])
-	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"probes":probe_group if not qualitative else "","forward":forward if not qualitative else "","reverse":reverse if not qualitative else "","reading":reading if not qualitative else "","energy":energy_group,"state":state_group,"units":units_group,"relative_resistance":relative_resistance,"relative_flow":relative_flow},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"relative_bar_width":246.,"cue_visibility":[state_group,units_group],"cue_reveals":[root+"_voltage_unit",root+"_current_unit",root+"_resistance_unit"],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case",root+"_battery_label"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group,root+"_load_label"],"resistance":[load_body,state_group,root+"_resistance_unit"]+([relative_resistance] if qualitative else []),"flow":[flow],"current":[flow,state_group,root+"_current_unit"]+([relative_flow] if qualitative else []),"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case",root+"_voltage_unit"],"units":[units_group],"quantities":[units_group],"volt":[units_group,root+"_voltage_unit"],"ampere":[units_group,root+"_current_unit"],"amp":[units_group,root+"_current_unit"],"ohm":[units_group,root+"_resistance_unit"],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
+	if has_probes:operations.append_array(["measure_between","reverse_probes"])
+	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"probes":probe_group if has_probes else "","forward":forward if has_probes else "","reverse":reverse if has_probes else "","reading":reading if has_probes else "","energy":energy_group,"state":state_group,"units":units_group,"relative_resistance":relative_resistance,"relative_flow":relative_flow},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"relative_bar_width":246.,"cue_visibility":[state_group,units_group],"cue_reveals":[root+"_voltage_unit",root+"_current_unit",root+"_resistance_unit"],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case",root+"_battery_label"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group,root+"_load_label"],"resistance":[load_body,state_group,root+"_resistance_unit"]+([relative_resistance] if qualitative else []),"flow":[flow],"current":[flow,state_group,root+"_current_unit"]+([relative_flow] if qualitative else []),"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case",root+"_voltage_unit"],"units":[units_group],"quantities":[units_group],"volt":[units_group,root+"_voltage_unit"],"ampere":[units_group,root+"_current_unit"],"amp":[units_group,root+"_current_unit"],"ohm":[units_group,root+"_resistance_unit"],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
 
 ## A measurement section is driven by the actual particle crossing detector.
 ## Each explicit rate is one fixed experiment; changing experiment means

@@ -144,7 +144,24 @@ func test_rms_progression() -> void:
 	check(absf(player.property(player.objects.d1_current,"value")-4./sqrt(2.))<.001,"Equivalent DC uses RMS, not peak current")
 	check(float(player.object_pose(player.objects.d1_e_fill0).alpha)>.9,"Heating comparison has its own visible evidence")
 
+func test_symbolic_probes() -> void:
+	var source: Dictionary={"title":"Voltage reference","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"qualitative":true}}]},"beats":[{"say":"A voltmeter connects between two terminals.","focus":["circuit"],"intent":"inspect","actions":[{"op":"measure_between","target":"circuit"}]},{"say":"Exchange the probes and the measured sign reverses.","focus":["circuit"],"intent":"transform","actions":[{"op":"reverse_probes","target":"circuit"}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Qualitative probe reversal compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var scene: Dictionary=built.slide.elements[0].scene
+	check(not scene.objects.any(func(item):return item.type=="value"),"Symbolic voltage does not invent any measured value")
+	var player:=Player.new();check(player.load_scene(scene),"Symbolic probe scene loads")
+	player.seek(2.)
+	check(float(player.object_pose(player.objects.d1_sign_pos).alpha)>.99,"First reference is positive")
+	player.seek(4.8)
+	check(float(player.object_pose(player.objects.d1_reading).alpha)<.01,"Disconnected probes suppress the reading")
+	player.seek(7.)
+	check(float(player.object_pose(player.objects.d1_sign_neg).alpha)>.99 and float(player.object_pose(player.objects.d1_sign_pos).alpha)<.01,"Reversed probes display negative reference sign")
+	check(built.receipt.director_quality.ok,"Actual probe movement passes motion audit")
+
 func run() -> void:
+	test_symbolic_probes()
 	test_narrated_lifecycle()
 	test_rms_progression()
 	test_same_instant_operations()

@@ -358,16 +358,19 @@ static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionar
 	var operations: Array=reply.semantic_patch
 	if operations.is_empty() or operations.size()>MAX_PATCH_FIELDS:return _fail("The provider did not supply a bounded correction.")
 	var revised:=source.duplicate(true)
-	var changes: Array=[]
+	var changes: Array=[];var visited: Array=[]
 	for operation in operations:
 		if not operation is Dictionary or operation.size()!=4 or not operation.has("value"):return _fail("Each patch replaces one exact allowed field.")
 		var target: Dictionary={"section":operation.get("section"),"id":operation.get("id"),"field":operation.get("field")}
-		if not allowed.any(func(row):return row.target==target) or changes.has(target):return _fail("Patch changes an unrelated or duplicate field.")
+		if not allowed.any(func(row):return row.target==target) or visited.has(target):return _fail("Patch changes an unrelated or duplicate field.")
+		visited.append(target)
 		var row:=_find(revised,str(target.section),str(target.id))
-		if row.is_empty() or JSON.stringify(row.get(target.field))==JSON.stringify(operation.value):return _fail("Patch target is missing or unchanged.")
+		if row.is_empty():return _fail("Patch target is missing.")
+		if JSON.stringify(row.get(target.field))==JSON.stringify(operation.value):continue
 		if target.section=="annotation" and target.field in ["quantity","unit"] and operation.value==null:row.erase(target.field)
 		else:row[target.field]=operation.value
 		changes.append(target)
+	if changes.is_empty():return _fail("Patch contains no effective correction.")
 	if revised.get("director") is Dictionary:
 		for target in changes:
 			if target.section!="beat" or target.field not in ["focus","actions"]:continue

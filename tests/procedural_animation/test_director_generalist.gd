@@ -213,7 +213,28 @@ func test_continuous_spin() -> void:
 	check(built.receipt.director_quality.ok,"Physical joint motion survives narration boundaries")
 	captures.append({"name":"continuous_spin","built":built})
 
+func test_camera_shot_and_graph() -> void:
+	var source: Dictionary={"title":"Two views and related quantities","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"isometric","parts":[{"id":"block","shape":"box","size":[2.,1.,.5]}]}},{"id":"plot","tool":"graph","options":{"traces":[{"quantity":"left_rate","label":"Left"},{"quantity":"right_rate","label":"Right"}],"argument":"parameter","range":[0,1],"x_label":"Progress","y_label":"Relative rate"}}]},"model":{"parameters":{"parameter":[0.,0.,1.]},"derived":{"left_rate":{"expression":"1-parameter","unit":"relative"},"right_rate":{"expression":"1+parameter","unit":"relative"}}},"beats":[{"say":"Inspect the block from its side.","focus":["model/block"],"intent":"inspect","shot":"side"},{"say":"The top view shows the same physical block.","focus":["model/block"],"intent":"inspect","shot":"top"},{"say":"Compare both model quantities on the same axes.","focus":["plot"],"intent":"comparison","actions":[{"op":"draw","target":"plot"}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Multiple camera shots and common graph compile: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Multiple views load")
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	player.seek(1.)
+	var start: Dictionary=Spec.world_states(native,player.inputs,player.clock)
+	var camera: Dictionary=native.spec.camera
+	var x1:=Spec.sample(camera,native.camera_programs,"x",player.inputs,player.clock,float(camera.position[0]))
+	player.seek(5.)
+	var x2:=Spec.sample(camera,native.camera_programs,"x",player.inputs,player.clock,float(camera.position[0]))
+	check(absf(x1-x2)>1.,"Shot changes native camera orientation")
+	check(start==Spec.world_states(native,player.inputs,player.clock),"View changes do not change model geometry")
+	var a: Dictionary=player.objects.d2_plot;var b: Dictionary=player.objects.d2_plot2
+	check(a.y_min==b.y_min and a.y_max==b.y_max and a.legend!=b.legend,"Both traces share a single physical scale and distinct legends")
+	check(absf(player.sample_point(a.id,.75).y-.25)<.001 and absf(player.sample_point(b.id,.75).y-1.75)<.001,"Graph values follow the declared mathematical model")
+	captures.append({"name":"camera_and_graph","built":built})
+
 func run() -> void:
+	test_camera_shot_and_graph()
 	test_composable_route();test_continuous_spin()
 	create_timer(120.).timeout.connect(func():quit(1))
 	test_asset("cell","nucleus",10);test_asset("tree","trunk",10);test_asset("arch_bridge","arch",8)

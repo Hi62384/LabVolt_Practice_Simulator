@@ -128,12 +128,18 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 	var up:=Vector3.UP if absf(direction.y)<.999 else Vector3.FORWARD
 	var right:=up.cross(direction).normalized()
 	up=direction.cross(right).normalized()
+	var initial_direction:=direction;var initial_right:=right;var initial_up:=up
 	var rows: Array=[]
 	var global_low:=Vector3(INF,INF,INF);var global_high:=-global_low
 	var global_ids: Dictionary={}
 	for index in beats.size():
 		var selected: Array=[]
 		var beat: Dictionary=beats[index]
+		var shot: String=str(beat.get("shot",""))
+		if not shot.is_empty() and beat.get("focus",[]).any(func(name):return records.get(name,{}).get("body_id")==id):
+			direction={"front":Vector3.BACK,"side":Vector3.RIGHT,"top":Vector3(0.,1.,.001).normalized(),"isometric":Vector3(1.,.72,1.).normalized()}.get(shot,direction)
+			up=Vector3.UP if absf(direction.y)<.999 else Vector3.FORWARD
+			right=up.cross(direction).normalized();up=direction.cross(right).normalized()
 		var automatic: bool=guided and index>0 and beat.get("view","auto")=="auto" and beat.get("intent") in ["inspect","name_parts"] and beat.get("actions",[]).is_empty() and beat.get("focus",[]).size()==1
 		if beat.get("view","overview")=="closeup" or automatic:
 			for name in beats[index].get("focus",[]):
@@ -164,22 +170,23 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 				for k in 8:
 					var p: Vector3=transform*box.get_endpoint(k)
 					var projected:=Vector3(right.dot(p),up.dot(p),direction.dot(p))
-					global_low=global_low.min(projected);global_high=global_high.max(projected)
+					var base_projection:=Vector3(initial_right.dot(p),initial_up.dot(p),initial_direction.dot(p))
+					global_low=global_low.min(base_projection);global_high=global_high.max(base_projection)
 					if is_selected:low=low.min(projected);high=high.max(projected);found=true
 				global_ids[node.id]=true
 				if is_selected:ids[node.id]=true
 		if not found:
 			if not rows.is_empty():rows[-1].last=index
 			continue
-		var key: Array=[selected,ids.keys()]
+		var key: Array=[selected,ids.keys(),direction]
 		if not rows.is_empty() and rows[-1].key==key:
 			rows[-1].low=(rows[-1].low as Vector3).min(low);rows[-1].high=(rows[-1].high as Vector3).max(high);rows[-1].last=index
-		else:rows.append({"first":index if not rows.is_empty() else 0,"last":index,"key":key,"low":low,"high":high})
+		else:rows.append({"first":index if not rows.is_empty() else 0,"last":index,"key":key,"low":low,"high":high,"direction":direction,"right":right,"up":up})
 	if rows.is_empty():return {"ok":false,"error":"No visible native geometry to frame."}
 	# At most 24 native camera keys are admitted. Long paced lessons use a
 	# stable full-envelope view rather than generating an invalid 40-cut track.
 	var overview_fallback: bool=rows.size()>12
-	if overview_fallback:rows=[{"first":0,"last":beats.size()-1,"key":[[],global_ids.keys()],"low":global_low,"high":global_high}]
+	if overview_fallback:rows=[{"first":0,"last":beats.size()-1,"key":[[],global_ids.keys(),initial_direction],"low":global_low,"high":global_high,"direction":initial_direction,"right":initial_right,"up":initial_up}]
 	var values: Array=[]
 	var receipts: Array=[]
 	for row: Dictionary in rows:
@@ -187,23 +194,25 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 		var hi: Vector3=row.high
 		var middle: Vector3=(lo+hi)*.5
 		var span: Vector3=hi-lo
-		var target:=right*middle.x+up*middle.y+direction*middle.z
-		var eye:=target+direction*maxf(3.,span.z*.5+2.)
+		var target: Vector3=row.right*middle.x+row.up*middle.y+row.direction*middle.z
+		var eye: Vector3=target+row.direction*maxf(3.,span.z*.5+2.)
 		var height:=maxf(.1,maxf(span.y,span.x/aspect)*(1.55 if guided and not row.key[0].is_empty() else 1.14))
 		if guided and not row.key[0].is_empty() and not values.is_empty():
 			# Avoid jumping into a tiny detail at extreme magnification.
 			height=maxf(height,float(values[-1][6])*.42)
 		if not eye.is_finite() or not target.is_finite() or maxf(absf(eye.x),maxf(absf(eye.y),absf(eye.z)))>99. or height>200.:return {"ok":false,"error":"Native motion exceeds camera bounds."}
 		values.append([eye.x,eye.y,eye.z,target.x,target.y,target.z,height])
-		receipts.append({"beats":[row.first+1,row.last+1],"size":height,"selected":row.key[0],"visible_nodes":row.key[1]})
+		receipts.append({"beats":[row.first+1,row.last+1],"size":height,"selected":row.key[0],"visible_nodes":row.key[1],"direction":[row.direction.x,row.direction.y,row.direction.z]})
 	var initial: Array=values[0]
 	var camera: Dictionary={"position":initial.slice(0,3),"target":initial.slice(3,6),"projection":"orthographic","size":initial[6]}
 	var tracks: Dictionary={}
 	var smooth_entries: Dictionary={}
 	for i in range(1,values.size()):
-		if not guided:continue
+		if not guided or not (rows[i].direction as Vector3).is_equal_approx(rows[i-1].direction):
+			receipts[i].transition="viewpoint_cut"
+			continue
 		var old_target:=Vector3(values[i-1][3],values[i-1][4],values[i-1][5])
-		var old_center:=Vector2(right.dot(old_target),up.dot(old_target))
+		var old_center:=Vector2((rows[i].right as Vector3).dot(old_target),(rows[i].up as Vector3).dot(old_target))
 		var old_half:=Vector2(float(values[i-1][6])*aspect,float(values[i-1][6]))*.5
 		var incoming_low: Vector3=rows[i].low;var incoming_high: Vector3=rows[i].high
 		var incoming:=Rect2(Vector2(incoming_low.x,incoming_low.y),Vector2(incoming_high.x-incoming_low.x,incoming_high.y-incoming_low.y))
@@ -216,6 +225,7 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 		var frames: Array=[[0.,initial[axis]]]
 		for i in range(1,values.size()):
 			if is_equal_approx(float(values[i][axis]),float(values[i-1][axis])):continue
+			if not guided and (rows[i].direction as Vector3).is_equal_approx(rows[i-1].direction):continue
 			var at:=float(rows[i].first)*beat_seconds
 			if smooth_entries.has(i):
 				frames.append([at,values[i-1][axis]]);frames.append([at+minf(.70,beat_seconds*.18),values[i][axis]])

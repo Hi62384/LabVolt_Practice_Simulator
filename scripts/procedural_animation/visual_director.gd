@@ -22,8 +22,8 @@ static func prompt(request: String) -> String:
 	var text:=request.to_lower()
 	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
-	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Attach props to named parts via attach:'person.right_hand', side:'below' (or center on a named joint, with explicit size). Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
-	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. Numeric measure_between and reverse_probes require stated voltage. "
+	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Attach props to named parts via attach:'person.right_hand', side:'below' (or center on a named joint, with explicit size). Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity OR traces:[{quantity,label},...],argument,range:[min,max],x_label,y_label} uses shared model and one common scale; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
+	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. measure_between and reverse_probes support symbolic polarity or stated numeric voltage; never fabricate a meter value. "
 	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
@@ -31,7 +31,7 @@ static func prompt(request: String) -> String:
 	if ["wave","sound","light","vibration","longitudinal","transverse","seismic","acoust","ripple"].any(func(word):return word in text):result+="wave {mode:transverse/longitudinal,cycles_per_second:0.15..1,wavelength_fraction:0.5..2 of displayed span,amplitude_fraction:0.04..0.2 of span for transverse or 0.05..0.4 of particle spacing for longitudinal,label?}; shows real local oscillation and traveling phase with a highlighted tracer. Use continuous intent, no actions. "
 	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
-	result+="Keep one detailed recipe per view; assembly + graph may share a full-size mechanism/plot view using the same model. Use panel/role focus names for relevant parts; the engine stages cues. Native part relative_size with inside/attach/beside avoids absolute scale guessing. For custom joint hierarchies use group and attach with offset:[x,y,z], pivot:[x,y,z]; native spin(axis,rate:degrees/sec,sustain:true) persists across cues. A tube or particles can use path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; points are 3D. morph_path_spec uses equal sample count; deform(to:0..1) changes tube and tracers together. flow(target:tube,rate:cycles/sec,sustain:true) constructs tracers locally. "
+	result+="Keep one detailed recipe per view; assembly + graph may share a full-size mechanism/plot view using the same model. Use panel/role focus names for relevant parts; the engine stages cues. On native beats use shot:front/side/top/isometric to inspect the same model; view:closeup frames named parts. Native part relative_size with inside/attach/beside avoids absolute scale guessing. For custom joint hierarchies use group and attach with offset:[x,y,z], pivot:[x,y,z]; native spin(axis,rate:degrees/sec,sustain:true) persists across cues. A tube or particles can use path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; points are 3D. morph_path_spec uses equal sample count; deform(to:0..1) changes tube and tracers together. flow(target:tube,rate:cycles/sec,sustain:true) constructs tracers locally. "
 	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Native named joints lever.pivot and hinged_door.hinge; hinge(axis,by), oscillate(axis,by,cycles:1..4,sustain?:true), reciprocate(axis,distance,cycles,sustain?:true) keep attached parts together; sustain spans following continuous cues. "
 	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
 	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
@@ -109,17 +109,30 @@ static func _assembly(root: String,panel: Dictionary,beats: Array) -> Dictionary
 	return {"ok":true,"objects":[body],"main":body.id,"roles":{},"features":["native_spatial_assembly","named_parts","articulated_motion"],"operations":[],"native":made.receipt,"aliases":made.aliases}
 
 static func _graph(root: String,options: Dictionary) -> Dictionary:
-	if not _known(options,["quantity","argument","range","x_label","y_label"]) or not options.get("quantity") is String or not options.get("argument") is String or not options.get("range") is Array or options.range.size()!=2 or not _number(options.range[0],-5000.,5000.) or not _number(options.range[1],float(options.range[0]),5000.) or float(options.range[1])==float(options.range[0]) or not options.get("x_label") is String or not options.get("y_label") is String:return _fail("graph","Shared graph needs names, finite increasing range and axis labels.")
+	if not _known(options,["quantity","traces","argument","range","x_label","y_label"]) or (not options.get("quantity") is String and not options.get("traces") is Array) or not options.get("argument") is String or not options.get("range") is Array or options.range.size()!=2 or not _number(options.range[0],-5000.,5000.) or not _number(options.range[1],float(options.range[0]),5000.) or float(options.range[1])==float(options.range[0]) or not options.get("x_label") is String or not options.get("y_label") is String:return _fail("graph","Shared graph needs names, finite increasing range and axis labels.")
 	# Preserve the outer plot region while giving built-in ticks/axis labels
 	# enough physical pixels in the actual 800×350 educational renderer.
-	return {"ok":true,"objects":[{"id":root+"_plot","type":"graph","parent":root,"x":35.,"y":15.,"width":770./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":options.quantity,"argument":options.argument,"auto_y":true},"x_min":options.range[0],"x_max":options.range[1],"x_label":options.x_label,"y_label":options.y_label,"color":"59e3d0","stroke":4./1.5}],"main":root+"_plot","roles":{},"features":["shared_model_graph","synchronized_cursor"],"operations":[]}
+	var traces: Array=options.get("traces",[{"quantity":options.get("quantity",""),"label":options.get("quantity","")}])
+	if traces.is_empty() or traces.size()>4:return _fail("graph","Use one to four shared-axis traces.")
+	var objects: Array=[];var roles: Dictionary={};var labels: Array=[]
+	for i in traces.size():
+		var trace: Variant=traces[i]
+		if not trace is Dictionary or not _known(trace,["quantity","label"]) or not trace.get("quantity") is String or not trace.get("label") is String or str(trace.label).is_empty() or str(trace.label).length()>24 or trace.label in labels:return _fail("graph","Each trace has a model quantity and unique short legend.")
+		labels.append(trace.label)
+		var id:=root+"_plot" if i==0 else root+"_plot"+str(i+1)
+		var graph: Dictionary={"id":id,"type":"graph","parent":root,"x":35.,"y":15.,"width":770./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":trace.quantity,"argument":options.argument,"auto_y":true},"x_min":options.range[0],"x_max":options.range[1],"x_label":options.x_label,"y_label":options.y_label,"color":["59e3d0","ffd285","87baff","ff967d"][i],"stroke":4./1.5}
+		if traces.size()>1:graph.legend=trace.label
+		objects.append(graph);roles[str(trace.quantity)]=id
+	return {"ok":true,"objects":objects,"main":root+"_plot","roles":roles,"features":["shared_model_graph","synchronized_cursor","common_scale_comparison"] if traces.size()>1 else ["shared_model_graph","synchronized_cursor"],"operations":[],"graph_traces":objects.map(func(graph):return graph.id)}
 
 static func _build(root: String,panel: Dictionary,beats: Array,first: int,duration: float) -> Dictionary:
 	var opt: Dictionary=panel.options
 	match panel.tool:
 		"material_section":return Assets.material_section(root,opt)
 		"particle_structure":return Assets.particle_structure(root,opt)
-		"series_circuit":return Assets.series_circuit(root,opt)
+		"series_circuit":
+			var probes: bool=beats.any(func(beat):return beat.get("actions",[]).any(func(action):return action is Dictionary and str(action.get("target","")).get_slice("/",0)==panel.id and action.get("op") in ["measure_between","reverse_probes"]))
+			return Assets.series_circuit(root,opt,probes)
 		"flux_meter":return Assets.flux_meter(root,opt,float(first)*BEAT_SECONDS,duration)
 		"ratio":return Assets.ratio(root,opt)
 		"assembly":return _assembly(root,panel,beats)
@@ -181,7 +194,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			return _fail("director."+str(name),reason)
 		if paired.has(name):
 			for item: Dictionary in made.objects:
-				if item.id!=made.main:continue
+				if item.id!=made.main and item.id not in made.get("graph_traces",[]):continue
 				item.x=0.;item.y=0.
 				var object_scale:=float(item.get("scale",1.))
 				item.width=(400. if panels[name].tool=="assembly" else 430.)/object_scale
@@ -315,10 +328,15 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			if op=="draw" and panels[name].tool=="graph":
 				# Shared graph geometry is generated from the actual model.
 				# The progressive trace has its own bounded draw channel.
-				var graph: Dictionary=index[recipe.main]
-				if not graph.get("bindings",{}).has("progress"):
-					_set_channel(graph,"progress",at,0.)
-					_animate(graph,"progress",at,at+3.25*pace,1.)
+				var graph_ids: Array=recipe.get("graph_traces",[recipe.main])
+				if "/" in target and records.has(target):graph_ids=[records[target].body_id]
+				for graph_id in graph_ids:
+					if motion_state.has(str(graph_id)+"_drawn"):continue
+					var graph: Dictionary=index[graph_id]
+					if not graph.get("bindings",{}).has("progress"):
+						_set_channel(graph,"progress",at,0.)
+						_animate(graph,"progress",at,at+3.25*pace,1.)
+						motion_state[str(graph_id)+"_drawn"]=true
 				action_receipts.append({"beat":i+1,"panel":name,"operation":op,"at":at,"end":at+3.68*pace})
 				continue
 			if op not in recipe.operations and op not in ["connect","transfer_energy"]:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+". Supported: "+", ".join(Contract.operations_for(str(panels[name].tool),panels[name].options))+".")
@@ -485,7 +503,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					var step: String="clampf((t-"+str(finish-.002)+")/0.002,0.0,1.0)"
 					var delta: float=-2. if state else 2.
 					model_values[polarity]={"expression":"clampf("+previous+"+("+str(delta)+")*"+step+",-1.0,1.0)","min":-1,"max":1}
-					reading.bindings.value="("+recipe.voltage+")*"+polarity
+					if recipe.get("qualitative",false):
+						_show(index,recipe.root+"_sign_pos",finish,not state)
+						_show(index,recipe.root+"_sign_neg",finish,state)
+					else:reading.bindings.value="("+recipe.voltage+")*"+polarity
 			action_receipts.append({"beat":i+1,"panel":name,"operation":op,"at":at,"end":at+3.68*pace})
 	# A changing R changes instantaneous speed. Integrate that speed before
 	# replacing the parameter with its time-dependent shared state; multiplying
@@ -537,6 +558,23 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("director","Expanded illustration exceeds the native scene budget. Use fewer panels or less repeated detail.")
 	var normalized:=Document.normalize_authoring_scene(scene)
 	if not normalized.ok:return _fail("director.scene",str(normalized.error))
+	# Union all automatic plot ranges in each common plane. Same units
+	# required; unrelated axes are never made to look comparable.
+	var graph_index: Dictionary={}
+	for item in normalized.scene.objects:
+		if item.type=="graph":graph_index[item.id]=item
+	for name in recipes:
+		var ids: Array=recipes[name].get("graph_traces",[])
+		if ids.size()<2:continue
+		var unit: Variant=null;var low:=INF;var high:=-INF
+		for id in ids:
+			var graph: Dictionary=graph_index[id]
+			var def: Variant=normalized.scene.get("derived",{}).get(graph.model.quantity,{})
+			var next_unit: String=str(def.get("unit","")) if def is Dictionary else ""
+			if unit!=null and unit!=next_unit:return _fail("director."+str(name),"Combined plot quantities need the same units.")
+			unit=next_unit
+			low=minf(low,float(graph.y_min));high=maxf(high,float(graph.y_max))
+		for id in ids:graph_index[id].y_min=low;graph_index[id].y_max=high
 	var admitted:=Document.compile(normalized.scene)
 	if not admitted.ok:return _fail("director.scene",str(admitted.error))
 	# Fit actual expanded meshes over the authored motion envelope.

@@ -3,7 +3,7 @@ extends RefCounted
 ## authoring prompt. Normalize only understood equivalents; never erase
 ## unknown physical constraints or infer a numerical measurement.
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
-const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","intent","observation_reason"]
+const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","shot","intent","observation_reason"]
 const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
 const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label","spin"]
 # The operation matrix is used by the authoring prompt, preflight, and
@@ -43,8 +43,6 @@ static func operations_for(tool: String,options: Dictionary={}) -> Array:
 	var result: Array=COMMON_CUES.duplicate()
 	result.append_array(TOOL_OPERATIONS.get(tool,[]))
 	if tool=="series_circuit":
-		if bool(options.get("qualitative",false)):
-			result.erase("measure_between");result.erase("reverse_probes")
 		if not bool(options.get("qualitative",false)) or options.has("resistance"):result.erase("increase_resistance")
 	return result
 
@@ -593,8 +591,8 @@ static func response_format() -> Dictionary:
 	var operations: Array=DIRECTOR_ACTIONS.duplicate()
 	for op in SEMANTIC_ACTIONS:
 		if op not in operations:operations.append(op)
-	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"quantity":string,"to":number,"turns":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
-	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
+	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"quantity":string,"to":number,"turns":number,"rate":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
+	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"shot":_enum(["front","side","top","isometric"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
 	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])
 	var director:=_object({"panels":{"type":"array","minItems":1,"maxItems":4,"items":panel}},["panels"])
