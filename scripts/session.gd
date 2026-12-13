@@ -36,6 +36,7 @@ signal pose_received(id: int, data: Dictionary)
 const State = preload("res://scripts/lab_state.gd")
 const DormLayout = preload("res://scripts/campus/dorms/world/dorm_layout.gd")
 const PORT := 24842
+var campus_room_registry := preload("res://scripts/campus/world/room_registry.gd").new()
 var lab = State.new()
 var labs: Array = [lab]
 var roster := {}
@@ -480,7 +481,9 @@ func accept_pose(id: int,data: Dictionary) -> void:
 		var dorm_min_x := DormLayout.CORRIDOR_X_MIN - DormLayout.ROOM_WIDTH
 		var dorm_max_x := DormLayout.CORRIDOR_X_MAX + DormLayout.ROOM_WIDTH
 		var dorm_path := pos.x >= dorm_min_x and pos.x <= dorm_max_x
-		var north_limit := DormLayout.hall_end_z(MAX_PLAYERS) - .4 if dorm_path else 67.6
+		var north_limit := DormLayout.hall_end_z(MAX_PLAYERS) - .4 if dorm_path else float(campus_room_registry.data.corridor.z_max)-.4
+		# Upper classrooms and printer annex span the full campus width, not the dorm strip.
+		if pos.y>=4.5:north_limit=float(campus_room_registry.data.corridor.upper_z_max)-.4
 		pos.z=clampf(pos.z,-24.6,north_limit)
 		pos.y=clampf(pos.y,0,8.0)
 	else:

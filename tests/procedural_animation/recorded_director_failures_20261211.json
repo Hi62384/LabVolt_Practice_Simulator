@@ -1,0 +1,2107 @@
+[
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-03-29_227687539",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Understanding and Measuring Electricity",
+          "director": {
+            "panels": [
+              {
+                "id": "atoms",
+                "tool": "particle_structure",
+                "options": {
+                  "positive": 1,
+                  "negative": 2,
+                  "label": "Illustrative atom"
+                }
+              },
+              {
+                "id": "copper",
+                "tool": "material_section",
+                "options": {
+                  "material": "copper",
+                  "carrier": "electron",
+                  "lattice": true,
+                  "label": "Copper wire"
+                }
+              }
+            ]
+          },
+          "beats": [
+            {
+              "say": "Today, we're going to learn how to understand and measure electricity in a circuit. Before we start working with AC circuits, there are a few important things we need to understand.",
+              "focus": [
+                "copper"
+              ],
+              "intent": "introduce",
+              "actions": []
+            },
+            {
+              "say": "Let's start by looking inside a copper wire. Everything is made of atoms, and inside these atoms are particles called electrons.",
+              "focus": [
+                "copper",
+                "atoms"
+              ],
+              "intent": "inspect",
+              "actions": [
+                {
+                  "op": "reveal_interior",
+                  "target": "copper"
+                }
+              ]
+            },
+            {
+              "say": "Electrons carry negative electric charge, while protons carry positive charge.",
+              "focus": [
+                "atoms"
+              ],
+              "intent": "name_parts",
+              "actions": []
+            },
+            {
+              "say": "In materials like copper, some electrons are free to move through the material. This is what allows copper to conduct electricity.",
+              "focus": [
+                "copper"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "copper"
+                }
+              ]
+            },
+            {
+              "say": "We measure the amount of electric charge using a unit called the coulomb.",
+              "focus": [
+                "copper"
+              ],
+              "intent": "result",
+              "actions": []
+            }
+          ]
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "semantic_patch": [
+            {
+              "section": "beat",
+              "id": "beat2",
+              "field": "focus",
+              "value": [
+                "atoms"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nGeneration failed — no playable scenes\nTitle: Animation\nPlayback: failed\n\nRequest\nToday, we're going to learn how to understand and measure electricity in a circuit. Before we start working with AC circuits, there are a few important things we need to understand.\n\nLet's start by looking inside a copper wire. Everything is made of atoms, and inside these atoms are particles called electrons. Electrons carry negative electric charge, while protons carry positive charge.\n\nIn materials like copper, some electrons are free to move through the material. This is what allows copper to conduct electricity. We measure the amount of electric charge using a unit called the coulomb.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 0 words | Exact submitted script preserved\nPlanned scenes: 0 | Available: 0 | Approved: 0 | Rejected: 0 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 8.8 s | Known estimated cost: $0.000811 USD\nGeneration elapsed: 8807 ms\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-02-38_adf3416be1a847ad3b007dd6cfae6da1_176498630\n\nValidation layers\nnarration playback: pending\n  [\"Subtitle pages use estimated timing within their current cue.\"]\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-06-33_411419478",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Understanding Charge in a Copper Wire",
+          "director": {
+            "panels": [
+              {
+                "id": "atom",
+                "tool": "particle_structure",
+                "options": {
+                  "positive": 2,
+                  "negative": 2,
+                  "label": "Illustrative atom"
+                }
+              },
+              {
+                "id": "wire",
+                "tool": "material_section",
+                "options": {
+                  "material": "copper",
+                  "carrier": "electron",
+                  "lattice": true,
+                  "label": "Copper wire"
+                }
+              }
+            ]
+          },
+          "beats": [
+            {
+              "say": "Today, we're going to learn how to understand and measure electricity in a circuit. Before we start working with AC circuits, there are a few important things we need to understand.",
+              "focus": [
+                "wire"
+              ],
+              "intent": "introduce",
+              "actions": [
+                {
+                  "op": "reveal_interior",
+                  "target": "wire"
+                }
+              ]
+            },
+            {
+              "say": "Let's start by looking inside a copper wire. Everything is made of atoms, and inside these atoms are particles called electrons.",
+              "focus": [
+                "atom"
+              ],
+              "intent": "inspect",
+              "actions": []
+            },
+            {
+              "say": "Electrons carry negative electric charge, while protons carry positive charge.",
+              "focus": [
+                "atom"
+              ],
+              "intent": "name_parts",
+              "actions": []
+            },
+            {
+              "say": "In materials like copper, some electrons are free to move through the material. This is what allows copper to conduct electricity.",
+              "focus": [
+                "wire"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "wire"
+                }
+              ]
+            },
+            {
+              "say": "We measure the amount of electric charge using a unit called the coulomb.",
+              "focus": [
+                "wire"
+              ],
+              "intent": "result",
+              "actions": []
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nUnvalidated — 0 of 1 scenes approved\nTitle: Understanding Charge in a Copper Wire\nPlayback: paused\n\nRequest\nToday, we're going to learn how to understand and measure electricity in a circuit. Before we start working with AC circuits, there are a few important things we need to understand.\n\nLet's start by looking inside a copper wire. Everything is made of atoms, and inside these atoms are particles called electrons. Electrons carry negative electric charge, while protons carry positive charge.\n\nIn materials like copper, some electrons are free to move through the material. This is what allows copper to conduct electricity. We measure the amount of electric charge using a unit called the coulomb.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 96 words | Exact submitted script preserved\nPlanned scenes: 1 | Available: 1 | Approved: 0 | Rejected: 1 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 8.0 s | Known estimated cost: $0.008091 USD\nGeneration elapsed: 13486 ms\nSemantic compiler: version 18 | 1300 source bytes → 11282 expanded bytes | 179.76 ms local compile\nVisual-ready time: 5376 ms; independent review and speech readiness are separate.\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-04-19_f8984352b50b5b88e38c999eee2dbea3_277238103\n\nValidation layers\ndocument: passed\n  Renderable previews may still fail scientific, layout or semantic checks.\nmathematical physical: passed\n  Bounded numerical counterexample checks; undeclared physical relationships and arbitrary subject accuracy remain unverified.\nlayout readability: passed\n  Actual font geometry and sampled trajectories; finite sampling does not prove every intermediate state or 3D occlusion.\nchoreography: passed\n  Pre-speech timing uses estimated durations until measured audio is prepared.\nrendered visual: unavailable\n  A matching selected-source receipt must contain validated checks citing visible geometry in actual supplied frames. Image transport completion alone is not rendered review.\nnarration playback: passed\n  [\"Visual cue endpoints use individual PCM lengths; precise timing of words within a cue remains unavailable.\", \"Subtitle pages use estimated timing within their current cue.\"]\nsemantic review: failed\n  Independent model review is evidence, not a proof; checks belong to the exact selected source and every required relationship.\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-15-52_970399845",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Electric Current",
+          "director": {
+            "panels": [
+              {
+                "id": "wire",
+                "tool": "material_section",
+                "options": {
+                  "material": "copper",
+                  "carrier": "electron",
+                  "lattice": true,
+                  "label": "Wire cross-section"
+                }
+              },
+              {
+                "id": "meter",
+                "tool": "flux_meter",
+                "options": {
+                  "packets_per_interval": 1,
+                  "packet_weight": 1,
+                  "interval": 1,
+                  "unit": "C",
+                  "label": "Charge crossing per second"
+                }
+              },
+              {
+                "id": "calculation",
+                "tool": "Ratio",
+                "options": {
+                  "numerator": "charge",
+                  "denominator": "time",
+                  "result": "average current",
+                  "labels": [
+                    "Charge",
+                    "Time",
+                    "Average current"
+                  ],
+                  "units": [
+                    "C",
+                    "s",
+                    "A"
+                  ]
+                }
+              }
+            ]
+          },
+          "model": {
+            "parameters": {
+              "charge": [
+                1,
+                0,
+                2
+              ],
+              "time": [
+                1,
+                0.1,
+                2
+              ]
+            },
+            "derived": {
+              "average current": {
+                "expression": "charge / time",
+                "unit": "A",
+                "min": 0,
+                "max": 20
+              }
+            }
+          },
+          "beats": [
+            {
+              "say": "Now imagine drawing an imaginary line across this wire and measuring how much charge passes through that line every second.",
+              "focus": [
+                "wire",
+                "meter"
+              ],
+              "intent": "introduce",
+              "actions": [
+                {
+                  "op": "reveal_interior",
+                  "target": "wire"
+                },
+                {
+                  "op": "demonstrate_flow",
+                  "target": "wire"
+                },
+                {
+                  "op": "demonstrate_flow",
+                  "target": "meter"
+                }
+              ]
+            },
+            {
+              "say": "This is what we call electric current. The more charge that passes through the wire each second, the greater the current.",
+              "focus": [
+                "wire",
+                "meter"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "sweep",
+                  "target": "meter",
+                  "quantity": "packets_per_interval",
+                  "to": 2
+                }
+              ]
+            },
+            {
+              "say": "We measure current in amperes, or amps for short. If one coulomb of charge passes through a point every second, we have a current of one amp.",
+              "focus": [
+                "meter"
+              ],
+              "intent": "result",
+              "actions": [
+                {
+                  "op": "sweep",
+                  "target": "meter",
+                  "quantity": "packets_per_interval",
+                  "to": 1
+                }
+              ]
+            },
+            {
+              "say": "So, if two coulombs pass through in one second, our current is two amps.",
+              "focus": [
+                "meter"
+              ],
+              "intent": "comparison",
+              "actions": [
+                {
+                  "op": "sweep",
+                  "target": "meter",
+                  "quantity": "packets_per_interval",
+                  "to": 2
+                }
+              ]
+            },
+            {
+              "say": "We can calculate average current simply by dividing the amount of charge by the time it takes to pass.",
+              "focus": [
+                "calculation"
+              ],
+              "intent": "result",
+              "actions": []
+            }
+          ]
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "title": "Electric Current",
+          "director": {
+            "panels": [
+              {
+                "id": "wire",
+                "tool": "material_section",
+                "options": {
+                  "material": "copper",
+                  "carrier": "electron",
+                  "lattice": true,
+                  "label": "Wire cross-section"
+                }
+              },
+              {
+                "id": "one_amp",
+                "tool": "flux_meter",
+                "options": {
+                  "packets_per_interval": 1,
+                  "packet_weight": 1,
+                  "interval": 1,
+                  "unit": "C",
+                  "label": "Charge crossing per second"
+                }
+              },
+              {
+                "id": "two_amps",
+                "tool": "flux_meter",
+                "options": {
+                  "packets_per_interval": 2,
+                  "packet_weight": 1,
+                  "interval": 1,
+                  "unit": "C",
+                  "label": "Charge crossing per second"
+                }
+              },
+              {
+                "id": "current_ratio",
+                "tool": "Ratio",
+                "options": {
+                  "numerator": "charge",
+                  "denominator": "time",
+                  "result": "current",
+                  "labels": [
+                    "Charge",
+                    "Time",
+                    "Current"
+                  ],
+                  "units": [
+                    "C",
+                    "s",
+                    "A"
+                  ]
+                }
+              }
+            ]
+          },
+          "beats": [
+            {
+              "say": "Now imagine drawing an imaginary line across this wire and measuring how much charge passes through that line every second.",
+              "focus": [
+                "wire"
+              ],
+              "intent": "inspect",
+              "actions": [
+                {
+                  "op": "reveal_interior",
+                  "target": "wire"
+                },
+                {
+                  "op": "demonstrate_flow",
+                  "target": "wire"
+                }
+              ]
+            },
+            {
+              "say": "This is what we call electric current.",
+              "focus": [
+                "wire"
+              ],
+              "intent": "name_parts",
+              "actions": [
+                {
+                  "op": "show",
+                  "target": "wire"
+                }
+              ]
+            },
+            {
+              "say": "The more charge that passes through the wire each second, the greater the current.",
+              "focus": [
+                "one_amp",
+                "two_amps"
+              ],
+              "intent": "comparison",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "one_amp"
+                },
+                {
+                  "op": "demonstrate_flow",
+                  "target": "two_amps"
+                }
+              ]
+            },
+            {
+              "say": "We measure current in amperes, or amps for short.",
+              "focus": [
+                "current_ratio"
+              ],
+              "intent": "name_parts",
+              "actions": [
+                {
+                  "op": "show",
+                  "target": "current_ratio"
+                }
+              ]
+            },
+            {
+              "say": "If one coulomb of charge passes through a point every second, we have a current of one amp.",
+              "focus": [
+                "one_amp",
+                "current_ratio"
+              ],
+              "intent": "result",
+              "actions": [
+                {
+                  "op": "show",
+                  "target": "one_amp"
+                },
+                {
+                  "op": "show",
+                  "target": "current_ratio"
+                }
+              ]
+            },
+            {
+              "say": "So, if two coulombs pass through in one second, our current is two amps.",
+              "focus": [
+                "two_amps",
+                "current_ratio"
+              ],
+              "intent": "result",
+              "actions": [
+                {
+                  "op": "show",
+                  "target": "two_amps"
+                },
+                {
+                  "op": "show",
+                  "target": "current_ratio"
+                }
+              ]
+            },
+            {
+              "say": "We can calculate average current simply by dividing the amount of charge by the time it takes to pass.",
+              "focus": [
+                "current_ratio"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "show",
+                  "target": "current_ratio"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nGeneration failed — no playable scenes\nTitle: Animation\nPlayback: failed\n\nRequest\nNow imagine drawing an imaginary line across this wire and measuring how much charge passes through that line every second. This is what we call electric current.\n\nThe more charge that passes through the wire each second, the greater the current.\n\nWe measure current in amperes, or amps for short. If one coulomb of charge passes through a point every second, we have a current of one amp.\n\nSo, if two coulombs pass through in one second, our current is two amps. We can calculate average current simply by dividing the amount of charge by the time it takes to pass.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 0 words | Exact submitted script preserved\nPlanned scenes: 0 | Available: 0 | Approved: 0 | Rejected: 0 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 12.8 s | Known estimated cost: $0.001439 USD\nGeneration elapsed: 12862 ms\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-14-46_9c5f81b94977905f6703c6c9aef22cc8_905096221\n\nValidation layers\nnarration playback: pending\n  [\"Subtitle pages use estimated timing within their current cue.\"]\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-17-09_1047774859",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Electric Current",
+          "objects": [
+            {
+              "id": "wire",
+              "shape": "path",
+              "label": "wire",
+              "material": "copper",
+              "points": [
+                [
+                  -2,
+                  0
+                ],
+                [
+                  2,
+                  0
+                ]
+              ]
+            },
+            {
+              "id": "cross_section",
+              "shape": "line",
+              "label": "imaginary measuring line",
+              "material": "abstract",
+              "points": [
+                [
+                  0,
+                  -0.55
+                ],
+                [
+                  0,
+                  0.55
+                ]
+              ],
+              "attach": "wire"
+            },
+            {
+              "id": "charge_flow",
+              "shape": "particles",
+              "label": "charge",
+              "material": "positive_charge",
+              "carrier": "particle",
+              "count": 8,
+              "motion": "flow",
+              "rate": 1,
+              "route": "wire"
+            },
+            {
+              "id": "current_definition",
+              "shape": "caption",
+              "label": "Current = charge passing per unit time"
+            },
+            {
+              "id": "one_coulomb",
+              "shape": "caption",
+              "label": "1 coulomb in 1 second = 1 amp"
+            },
+            {
+              "id": "two_coulombs",
+              "shape": "caption",
+              "label": "2 coulombs in 1 second = 2 amps"
+            },
+            {
+              "id": "average_current",
+              "shape": "caption",
+              "label": "Average current = charge ÷ time"
+            }
+          ],
+          "beats": [
+            {
+              "say": "Now imagine drawing an imaginary line across this wire and measuring how much charge passes through that line every second. This is what we call electric current. The more charge that passes through the wire each second, the greater the current. We measure current in amperes, or amps for short. If one coulomb of charge passes through a point every second, we have a current of one amp. So, if two coulombs pass through in one second, our current is two amps. We can calculate average current simply by dividing the amount of charge by the time it takes to pass.",
+              "focus": [
+                "wire",
+                "cross_section",
+                "charge_flow"
+              ],
+              "intent": "process",
+              "show": [
+                "wire",
+                "cross_section",
+                "charge_flow"
+              ],
+              "annotations": [
+                {
+                  "target": "cross_section",
+                  "text": "Count charge crossing this line per second"
+                },
+                {
+                  "target": "current_definition",
+                  "text": "Electric current"
+                },
+                {
+                  "target": "one_coulomb",
+                  "text": "1 C / 1 s = 1 A"
+                },
+                {
+                  "target": "two_coulombs",
+                  "text": "2 C / 1 s = 2 A"
+                },
+                {
+                  "target": "average_current",
+                  "text": "Iₐᵥ = Q / t"
+                }
+              ]
+            }
+          ],
+          "model": {
+            "parameters": {
+              "charge_coulombs": [
+                1,
+                0,
+                2
+              ],
+              "time_seconds": [
+                1,
+                1,
+                1
+              ]
+            },
+            "derived": {
+              "current_amperes": {
+                "expression": "charge_coulombs/time_seconds",
+                "unit": "A",
+                "min": 0,
+                "max": 2
+              }
+            }
+          }
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "semantic_patch": [
+            {
+              "section": "beat",
+              "id": "beat1",
+              "field": "annotations",
+              "value": [
+                {
+                  "target": "current_definition",
+                  "text": "Electric current"
+                },
+                {
+                  "target": "two_coulombs",
+                  "text": "2 C / 1 s = 2 A"
+                },
+                {
+                  "target": "average_current",
+                  "text": "Iₐᵥ = Q / t"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nUnvalidated — 0 of 1 scenes approved\nTitle: Electric Current\nPlayback: paused\n\nRequest\nNow imagine drawing an imaginary line across this wire and measuring how much charge passes through that line every second. This is what we call electric current.\n\nThe more charge that passes through the wire each second, the greater the current.\n\nWe measure current in amperes, or amps for short. If one coulomb of charge passes through a point every second, we have a current of one amp.\n\nSo, if two coulombs pass through in one second, our current is two amps. We can calculate average current simply by dividing the amount of charge by the time it takes to pass.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 101 words | Exact submitted script preserved\nPlanned scenes: 1 | Available: 1 | Approved: 0 | Rejected: 1 | Unattempted: 0 | Blocked: 0\nRequests: 3 | Provider time: 12.6 s | Known estimated cost: $0.009121 USD\nGeneration elapsed: 14456 ms\nSemantic compiler: version 18 | 1853 source bytes → 5320 expanded bytes | 102.41 ms local compile\nVisual-ready time: 8875 ms; independent review and speech readiness are separate.\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-16-20_98d995ee7969522cff5d7beb3ee70af3_999104585\n\nValidation layers\ndocument: passed\n  Renderable previews may still fail scientific, layout or semantic checks.\nmathematical physical: passed\n  Bounded numerical counterexample checks; undeclared physical relationships and arbitrary subject accuracy remain unverified.\nlayout readability: passed\n  Actual font geometry and sampled trajectories; finite sampling does not prove every intermediate state or 3D occlusion.\nchoreography: passed\n  Pre-speech timing uses estimated durations until measured audio is prepared.\nrendered visual: unavailable\n  A matching selected-source receipt must contain validated checks citing visible geometry in actual supplied frames. Image transport completion alone is not rendered review.\nnarration playback: passed\n  [\"Visual cue endpoints use individual PCM lengths; precise timing of words within a cue remains unavailable.\", \"Subtitle pages use estimated timing within their current cue.\"]\nsemantic review: failed\n  Independent model review is evidence, not a proof; checks belong to the exact selected source and every required relationship.\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-17-46_1085083609",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Voltage, Energy per Charge, and Polarity",
+          "director": {
+            "panels": [
+              {
+                "id": "circuit",
+                "tool": "series_circuit",
+                "options": {
+                  "voltage": "3 V",
+                  "energy": "3 J",
+                  "charge": "1 C",
+                  "load": "resistor",
+                  "label": "Battery, wire, and resistor"
+                }
+              }
+            ]
+          },
+          "beats": [
+            {
+              "say": "But what makes these electrons move in the first place? Let's connect our wire and a resistor to a battery.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "introduce",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "inspect",
+              "actions": [
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Voltage tells us how much energy is transferred for each coulomb of charge moving between two points. For example, if each coulomb gains three joules of energy, the voltage difference is three volts.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                },
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Notice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "comparison",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Voltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "transform",
+              "actions": [
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                },
+                {
+                  "op": "reverse_probes",
+                  "target": "circuit"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "semantic_patch": [
+            {
+              "section": "panel",
+              "id": "circuit",
+              "field": "options",
+              "value": {
+                "charge": "1 C",
+                "energy": "3 J",
+                "label": "Battery, wire, and resistor",
+                "load": "resistor",
+                "voltage": "3 V",
+                "current": "1 A"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nGeneration failed — no playable scenes\nTitle: Animation\nPlayback: failed\n\nRequest\nBut what makes these electrons move in the first place?\n\nLet's connect our wire and a resistor to a battery. The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.\n\nVoltage tells us how much energy is transferred for each coulomb of charge moving between two points.\n\nFor example, if each coulomb gains three joules of energy, the voltage difference is three volts.\n\nNotice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.\n\nVoltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 0 words | Exact submitted script preserved\nPlanned scenes: 0 | Available: 0 | Approved: 0 | Rejected: 0 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 7.3 s | Known estimated cost: $0.000774 USD\nGeneration elapsed: 7381 ms\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-17-28_6aedadb57be5e7c7975d6d776d465d28_1067085590\n\nValidation layers\nnarration playback: pending\n  [\"Subtitle pages use estimated timing within their current cue.\"]\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-19-53_1211976304",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Voltage: Energy per Charge",
+          "director": {
+            "panels": [
+              {
+                "id": "circuit",
+                "tool": "series_circuit",
+                "options": {
+                  "voltage": 3,
+                  "energy": 3,
+                  "charge": 1,
+                  "load": "resistor",
+                  "label": "Battery, wire, and resistor"
+                }
+              }
+            ]
+          },
+          "beats": [
+            {
+              "say": "But what makes these electrons move in the first place? Let's connect our wire and a resistor to a battery.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "introduce",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "inspect",
+              "actions": [
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Voltage tells us how much energy is transferred for each coulomb of charge moving between two points. For example, if each coulomb gains three joules of energy, the voltage difference is three volts.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                },
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Notice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "comparison",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Voltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "transform",
+              "actions": [
+                {
+                  "op": "reverse_probes",
+                  "target": "circuit"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "title": "Voltage: energy per charge",
+          "director": {
+            "panels": [
+              {
+                "id": "circuit",
+                "tool": "series_circuit",
+                "options": {
+                  "voltage": 3,
+                  "energy": 3,
+                  "charge": 1,
+                  "load": "resistor",
+                  "label": "Battery, wire, and resistor"
+                }
+              }
+            ]
+          },
+          "beats": [
+            {
+              "say": "But what makes these electrons move in the first place? Let's connect our wire and a resistor to a battery.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "introduce",
+              "actions": []
+            },
+            {
+              "say": "The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "inspect",
+              "actions": [
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Voltage tells us how much energy is transferred for each coulomb of charge moving between two points. For example, if each coulomb gains three joules of energy, the voltage difference is three volts.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                },
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Notice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "comparison",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Voltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "transform",
+              "actions": [
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                },
+                {
+                  "op": "reverse_probes",
+                  "target": "circuit"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nGeneration failed — no playable scenes\nTitle: Animation\nPlayback: failed\n\nRequest\nBut what makes these electrons move in the first place?\n\nLet's connect our wire and a resistor to a battery. The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.\n\nVoltage tells us how much energy is transferred for each coulomb of charge moving between two points.\n\nFor example, if each coulomb gains three joules of energy, the voltage difference is three volts.\n\nNotice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.\n\nVoltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 0 words | Exact submitted script preserved\nPlanned scenes: 0 | Available: 0 | Approved: 0 | Rejected: 0 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 9.4 s | Known estimated cost: $0.000940 USD\nGeneration elapsed: 9492 ms\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-19-41_e003f98ff94e0f73bbfdc0ca6cb58b8c_1199269248\n\nValidation layers\nnarration playback: pending\n  [\"Subtitle pages use estimated timing within their current cue.\"]\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-20-13_1232070492",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Voltage: Energy per Charge",
+          "director": {
+            "panels": [
+              {
+                "id": "circuit",
+                "tool": "series_circuit",
+                "options": {
+                  "voltage": 3,
+                  "energy": "3 joules per coulomb",
+                  "charge": "one coulomb",
+                  "load": "resistor",
+                  "label": "Battery, wire, resistor, and charge flow"
+                }
+              }
+            ]
+          },
+          "beats": [
+            {
+              "say": "But what makes these electrons move in the first place? Let's connect our wire and a resistor to a battery.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "introduce",
+              "actions": []
+            },
+            {
+              "say": "The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "inspect",
+              "actions": [
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Voltage tells us how much energy is transferred for each coulomb of charge moving between two points. For example, if each coulomb gains three joules of energy, the voltage difference is three volts.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                },
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Notice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "comparison",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "Voltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "transform",
+              "actions": [
+                {
+                  "op": "measure_between",
+                  "target": "circuit"
+                },
+                {
+                  "op": "reverse_probes",
+                  "target": "circuit"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "semantic_patch": [
+            {
+              "section": "panel",
+              "id": "circuit",
+              "field": "options",
+              "value": {
+                "charge": "one coulomb",
+                "energy": "3 joules",
+                "label": "Battery, wire, resistor, and charge flow",
+                "load": "resistor",
+                "voltage": 3.0
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nGeneration failed — no playable scenes\nTitle: Animation\nPlayback: failed\n\nRequest\nBut what makes these electrons move in the first place?\n\nLet's connect our wire and a resistor to a battery. The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.\n\nVoltage tells us how much energy is transferred for each coulomb of charge moving between two points.\n\nFor example, if each coulomb gains three joules of energy, the voltage difference is three volts.\n\nNotice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.\n\nVoltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 0 words | Exact submitted script preserved\nPlanned scenes: 0 | Available: 0 | Approved: 0 | Rejected: 0 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 6.3 s | Known estimated cost: $0.000478 USD\nGeneration elapsed: 6372 ms\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-20-01_1a343366f4377129e5efb32691e1df74_1219923935\n\nValidation layers\nnarration playback: pending\n  [\"Subtitle pages use estimated timing within their current cue.\"]\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-21-15_1293395258",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Resistance, Current, and Electrical Energy",
+          "circuit": true,
+          "objects": [
+            {
+              "id": "battery",
+              "shape": "component",
+              "symbol": "battery",
+              "material": "schematic",
+              "label": "same voltage source"
+            },
+            {
+              "id": "old_resistor",
+              "shape": "component",
+              "symbol": "resistor",
+              "material": "schematic",
+              "label": "original resistor"
+            },
+            {
+              "id": "new_resistor",
+              "shape": "component",
+              "symbol": "resistor",
+              "material": "schematic",
+              "label": "higher resistance"
+            },
+            {
+              "id": "old_charge",
+              "shape": "particles",
+              "material": "electron",
+              "carrier": "electron",
+              "count": 6,
+              "motion": "flow",
+              "rate": 1,
+              "route": "old_loop",
+              "label": "charge"
+            },
+            {
+              "id": "new_charge",
+              "shape": "particles",
+              "material": "electron",
+              "carrier": "electron",
+              "count": 6,
+              "motion": "flow",
+              "rate": 0.5,
+              "route": "new_loop",
+              "label": "charge"
+            },
+            {
+              "id": "old_heat",
+              "shape": "particles",
+              "material": "abstract",
+              "carrier": "particle",
+              "count": 5,
+              "motion": "thermal",
+              "rate": 1,
+              "inside": "old_resistor",
+              "label": "heat"
+            },
+            {
+              "id": "new_heat",
+              "shape": "particles",
+              "material": "abstract",
+              "carrier": "particle",
+              "count": 5,
+              "motion": "thermal",
+              "rate": 1,
+              "inside": "new_resistor",
+              "label": "heat"
+            },
+            {
+              "id": "voltage_note",
+              "shape": "caption",
+              "label": "Voltage: volts (V)"
+            },
+            {
+              "id": "current_note",
+              "shape": "caption",
+              "label": "Current: amps (A)"
+            },
+            {
+              "id": "resistance_note",
+              "shape": "caption",
+              "label": "Resistance: ohms (Ω)"
+            },
+            {
+              "id": "unit_note",
+              "shape": "caption",
+              "label": "Record every measurement with its unit"
+            }
+          ],
+          "links": [
+            {
+              "id": "old_loop",
+              "from": "battery",
+              "to": "old_resistor",
+              "route": "horizontal_first"
+            },
+            {
+              "id": "new_loop",
+              "from": "battery",
+              "to": "new_resistor",
+              "route": "horizontal_first"
+            }
+          ],
+          "beats": [
+            {
+              "say": "Let's look at what happens when we replace our resistor with one that has a higher resistance.",
+              "focus": [
+                "old_resistor",
+                "new_resistor"
+              ],
+              "intent": "transform",
+              "view": "overview",
+              "show": [
+                "old_resistor",
+                "new_resistor"
+              ]
+            },
+            {
+              "say": "With the same voltage supplied to the circuit, less current flows through the new resistor.",
+              "focus": [
+                "battery",
+                "old_charge",
+                "new_charge"
+              ],
+              "intent": "comparison",
+              "show": [
+                "old_charge",
+                "new_charge"
+              ],
+              "annotations": [
+                {
+                  "target": "battery",
+                  "text": "Same supplied voltage"
+                }
+              ]
+            },
+            {
+              "say": "Resistance tells us how strongly a component opposes the flow of current. We measure resistance in ohms, represented by the Greek letter omega.",
+              "focus": [
+                "new_resistor",
+                "resistance_note"
+              ],
+              "intent": "inspect",
+              "show": [
+                "resistance_note"
+              ]
+            },
+            {
+              "say": "As charge moves through a resistor, electrical energy is transferred into heat. The charge itself isn't being used up. It continues moving through the circuit.",
+              "focus": [
+                "new_charge",
+                "new_resistor",
+                "new_heat"
+              ],
+              "intent": "process",
+              "show": [
+                "new_charge",
+                "new_heat"
+              ]
+            },
+            {
+              "say": "We now have three important quantities: voltage measured in volts, current measured in amps, and resistance measured in ohms.",
+              "focus": [
+                "voltage_note",
+                "current_note",
+                "resistance_note"
+              ],
+              "intent": "name_parts",
+              "show": [
+                "voltage_note",
+                "current_note",
+                "resistance_note"
+              ]
+            },
+            {
+              "say": "Always include the correct unit when recording a measurement, because a number alone doesn't tell us what was measured.",
+              "focus": [
+                "unit_note"
+              ],
+              "intent": "result",
+              "show": [
+                "unit_note"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "title": "Resistance, current, and energy in a closed circuit",
+          "circuit": true,
+          "objects": [
+            {
+              "id": "source",
+              "shape": "component",
+              "symbol": "battery",
+              "label": "Voltage source"
+            },
+            {
+              "id": "resistor",
+              "shape": "component",
+              "symbol": "resistor",
+              "label": "Resistor"
+            },
+            {
+              "id": "charge",
+              "shape": "particles",
+              "inside": "wire_loop",
+              "carrier": "electron",
+              "count": 8,
+              "motion": "flow",
+              "rate": 1,
+              "material": "electron"
+            },
+            {
+              "id": "wire_loop",
+              "shape": "path",
+              "label": "Closed conducting path",
+              "points": [
+                [
+                  -2,
+                  1
+                ],
+                [
+                  -1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  1
+                ],
+                [
+                  2,
+                  -1
+                ],
+                [
+                  1,
+                  -1
+                ],
+                [
+                  -1,
+                  -1
+                ],
+                [
+                  -2,
+                  -1
+                ],
+                [
+                  -2,
+                  1
+                ]
+              ]
+            },
+            {
+              "id": "heat",
+              "shape": "particles",
+              "around": "resistor",
+              "carrier": "particle",
+              "count": 5,
+              "motion": "thermal",
+              "rate": 1,
+              "material": "abstract"
+            }
+          ],
+          "links": [
+            {
+              "id": "source_to_resistor",
+              "from": "source",
+              "from_socket": "terminal_a",
+              "to": "resistor",
+              "to_socket": "terminal_a",
+              "route": "horizontal_first"
+            },
+            {
+              "id": "resistor_to_source",
+              "from": "resistor",
+              "from_socket": "terminal_b",
+              "to": "source",
+              "to_socket": "terminal_b",
+              "route": "horizontal_first"
+            }
+          ],
+          "model": {
+            "parameters": {
+              "voltage": [
+                1,
+                1,
+                1
+              ],
+              "resistance": [
+                1,
+                1,
+                2
+              ]
+            },
+            "derived": {
+              "current": {
+                "expression": "voltage/resistance",
+                "unit": "A"
+              }
+            }
+          },
+          "beats": [
+            {
+              "say": "Let's look at what happens when we replace our resistor with one that has a higher resistance. With the same voltage supplied to the circuit, less current flows through the new resistor. Resistance tells us how strongly a component opposes the flow of current. We measure resistance in ohms, represented by the Greek letter omega. As charge moves through a resistor, electrical energy is transferred into heat. The charge itself isn't being used up. It continues moving through the circuit. We now have three important quantities: voltage measured in volts, current measured in amps, and resistance measured in ohms. Always include the correct unit when recording a measurement, because a number alone doesn't tell us what was measured.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "sweep",
+                  "quantity": "resistance",
+                  "to": 2
+                },
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "circuit"
+                }
+              ],
+              "annotations": [
+                {
+                  "target": "source",
+                  "text": "Voltage",
+                  "quantity": "voltage",
+                  "unit": "V"
+                },
+                {
+                  "target": "resistor",
+                  "text": "Resistance",
+                  "quantity": "resistance",
+                  "unit": "Ω"
+                },
+                {
+                  "target": "circuit",
+                  "text": "Current",
+                  "quantity": "current",
+                  "unit": "A"
+                }
+              ]
+            }
+          ],
+          "director": {
+            "panels": [
+              {
+                "id": "circuit",
+                "tool": "series_circuit",
+                "options": {
+                  "voltage": "voltage",
+                  "load": "resistor",
+                  "label": "Closed circuit"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nUnvalidated — 0 of 1 scenes approved\nTitle: Resistance, current, and energy in a closed circuit\nPlayback: paused\n\nRequest\nLet's look at what happens when we replace our resistor with one that has a higher resistance.\n\nWith the same voltage supplied to the circuit, less current flows through the new resistor. Resistance tells us how strongly a component opposes the flow of current.\n\nWe measure resistance in ohms, represented by the Greek letter omega.\n\nAs charge moves through a resistor, electrical energy is transferred into heat. The charge itself isn't being used up. It continues moving through the circuit.\n\nWe now have three important quantities: voltage measured in volts, current measured in amps, and resistance measured in ohms. Always include the correct unit when recording a measurement, because a number alone doesn't tell us what was measured.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 118 words | Exact submitted script preserved\nPlanned scenes: 1 | Available: 1 | Approved: 0 | Rejected: 0 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 14.2 s | Known estimated cost: $0.001489 USD\nGeneration elapsed: 14678 ms\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-20-46_56c0a588dec46d744067ee3e8de4d909_1264465021\n\nValidation layers\ndocument: passed\n  Renderable previews may still fail scientific, layout or semantic checks.\nmathematical physical: unavailable\n  Bounded numerical counterexample checks; undeclared physical relationships and arbitrary subject accuracy remain unverified.\nlayout readability: unavailable\n  Actual font geometry and sampled trajectories; finite sampling does not prove every intermediate state or 3D occlusion.\nchoreography: unavailable\n  Pre-speech timing uses estimated durations until measured audio is prepared.\nrendered visual: unavailable\n  A matching selected-source receipt must contain validated checks citing visible geometry in actual supplied frames. Image transport completion alone is not rendered review.\nnarration playback: passed\n  [\"Visual cue endpoints use individual PCM lengths; precise timing of words within a cue remains unavailable.\", \"Subtitle pages use estimated timing within their current cue.\"]\nsemantic review: unavailable\n  Independent model review is evidence, not a proof; checks belong to the exact selected source and every required relationship.\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-21-52_1330340878",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "From DC to AC",
+          "director": {
+            "panels": [
+              {
+                "id": "circuit",
+                "tool": "ac_circuit",
+                "options": {
+                  "peak_voltage": "illustrative 1 V",
+                  "resistance": "illustrative 1 ohm",
+                  "period": 4,
+                  "label": "Simple resistive circuit"
+                }
+              },
+              {
+                "id": "waveform",
+                "tool": "ac_circuit",
+                "options": {
+                  "peak_voltage": "illustrative 1 V",
+                  "resistance": "illustrative 1 ohm",
+                  "period": 4,
+                  "label": "Synchronized current waveform"
+                }
+              }
+            ]
+          },
+          "beats": [
+            {
+              "say": "So far, our battery has maintained the same polarity, meaning its positive and negative terminals haven't switched. The current therefore flows in the same direction. We call this direct current, or DC.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "introduce",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "But what if our power source continuously switches its polarity? Watch the direction of the current in this simple resistive circuit.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "reverse_probes",
+                  "target": "circuit"
+                },
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "As the voltage increases, the current increases. As the voltage decreases toward zero, the current decreases too. When the source reverses its polarity, the current begins flowing in the opposite direction. This is alternating current, or AC.",
+              "focus": [
+                "circuit"
+              ],
+              "intent": "continuous",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "circuit"
+                }
+              ]
+            },
+            {
+              "say": "We can represent this changing current on a graph. The positive part of the graph represents current in one direction, and the negative part represents current in the opposite direction. Every point on the graph tells us the current at that particular moment.",
+              "focus": [
+                "circuit",
+                "waveform"
+              ],
+              "intent": "continuous",
+              "actions": [
+                {
+                  "op": "show_waveform",
+                  "target": "circuit"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "semantic_patch": [
+            {
+              "section": "beat",
+              "id": "beat4",
+              "field": "focus",
+              "value": [
+                "circuit"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nGeneration failed — no playable scenes\nTitle: Animation\nPlayback: failed\n\nRequest\nSo far, our battery has maintained the same polarity, meaning its positive and negative terminals haven't switched. The current therefore flows in the same direction. We call this direct current, or DC.\n\nBut what if our power source continuously switches its polarity?\n\nWatch the direction of the current in this simple resistive circuit. As the voltage increases, the current increases. As the voltage decreases toward zero, the current decreases too.\n\nWhen the source reverses its polarity, the current begins flowing in the opposite direction.\n\nThis is alternating current, or AC.\n\nWe can represent this changing current on a graph. The positive part of the graph represents current in one direction, and the negative part represents current in the opposite direction. Every point on the graph tells us the current at that particular moment.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 0 words | Exact submitted script preserved\nPlanned scenes: 0 | Available: 0 | Approved: 0 | Rejected: 0 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 9.1 s | Known estimated cost: $0.000881 USD\nGeneration elapsed: 9121 ms\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-21-34_145f4a48ef1b146dad27356c18221c29_1312868382\n\nValidation layers\nnarration playback: pending\n  [\"Subtitle pages use estimated timing within their current cue.\"]\n\n"
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-11_23-22-54_1392482636",
+    "attempts": [
+      {
+        "attempt": 1,
+        "source": {
+          "title": "Resistance, Current, and Energy in a Circuit",
+          "circuit": true,
+          "objects": [
+            {
+              "id": "battery",
+              "shape": "component",
+              "symbol": "battery",
+              "label": "voltage source",
+              "material": "schematic"
+            },
+            {
+              "id": "wire_left",
+              "shape": "path",
+              "points": [
+                [
+                  -1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              "material": "copper"
+            },
+            {
+              "id": "wire_right",
+              "shape": "path",
+              "points": [
+                [
+                  1,
+                  -1
+                ],
+                [
+                  -1,
+                  -1
+                ]
+              ],
+              "material": "copper"
+            },
+            {
+              "id": "wire_top",
+              "shape": "path",
+              "points": [
+                [
+                  -1,
+                  1
+                ],
+                [
+                  -1,
+                  -1
+                ]
+              ],
+              "material": "copper"
+            },
+            {
+              "id": "wire_bottom",
+              "shape": "path",
+              "points": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  -1
+                ]
+              ],
+              "material": "copper"
+            },
+            {
+              "id": "resistor_old",
+              "shape": "component",
+              "symbol": "resistor",
+              "label": "original resistor",
+              "material": "schematic"
+            },
+            {
+              "id": "resistor_new",
+              "shape": "component",
+              "symbol": "resistor",
+              "label": "higher resistance",
+              "material": "schematic"
+            },
+            {
+              "id": "charge_flow",
+              "shape": "particles",
+              "carrier": "electron",
+              "count": 8,
+              "motion": "flow",
+              "route": "wire_left",
+              "rate": 1,
+              "material": "electron"
+            },
+            {
+              "id": "heat",
+              "shape": "particles",
+              "carrier": "particle",
+              "count": 5,
+              "motion": "thermal",
+              "inside": "resistor_new",
+              "material": "abstract"
+            },
+            {
+              "id": "voltage_caption",
+              "shape": "caption",
+              "label": "Voltage — volts (V)"
+            },
+            {
+              "id": "current_caption",
+              "shape": "caption",
+              "label": "Current — amps (A)"
+            },
+            {
+              "id": "resistance_caption",
+              "shape": "caption",
+              "label": "Resistance — ohms (Ω)"
+            },
+            {
+              "id": "measurement_caption",
+              "shape": "caption",
+              "label": "Record every measurement with its unit"
+            }
+          ],
+          "links": [
+            {
+              "id": "battery_to_resistor",
+              "from": "battery",
+              "to": "resistor_old",
+              "route": "horizontal_first"
+            },
+            {
+              "id": "resistor_to_battery",
+              "from": "resistor_old",
+              "to": "battery",
+              "route": "horizontal_first"
+            }
+          ],
+          "beats": [
+            {
+              "say": "Let's look at what happens when we replace our resistor with one that has a higher resistance.",
+              "focus": [
+                "resistor_old",
+                "resistor_new"
+              ],
+              "intent": "transform",
+              "show": [
+                "battery",
+                "resistor_old"
+              ],
+              "hide": [
+                "resistor_new"
+              ]
+            },
+            {
+              "say": "With the same voltage supplied to the circuit, less current flows through the new resistor.",
+              "focus": [
+                "resistor_new",
+                "charge_flow"
+              ],
+              "intent": "comparison",
+              "show": [
+                "resistor_new"
+              ],
+              "hide": [
+                "resistor_old"
+              ],
+              "actions": [
+                {
+                  "op": "sweep",
+                  "target": "charge_flow",
+                  "quantity": "flow_speed",
+                  "to": 0.5
+                }
+              ],
+              "observation_reason": "The same source remains in the circuit as the resistor is replaced; charge motion visibly slows."
+            },
+            {
+              "say": "Resistance tells us how strongly a component opposes the flow of current.",
+              "focus": [
+                "resistor_new"
+              ],
+              "intent": "inspect",
+              "show": [
+                "resistor_new",
+                "charge_flow"
+              ]
+            },
+            {
+              "say": "We measure resistance in ohms, represented by the Greek letter omega.",
+              "focus": [
+                "resistor_new"
+              ],
+              "intent": "name_parts",
+              "annotations": [
+                {
+                  "target": "resistor_new",
+                  "text": "Resistance: Ω",
+                  "unit": "ohms"
+                }
+              ]
+            },
+            {
+              "say": "As charge moves through a resistor, electrical energy is transferred into heat.",
+              "focus": [
+                "resistor_new",
+                "heat"
+              ],
+              "intent": "process",
+              "show": [
+                "heat"
+              ],
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "charge_flow"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "resistor_new"
+                }
+              ]
+            },
+            {
+              "say": "The charge itself isn't being used up.",
+              "focus": [
+                "charge_flow",
+                "resistor_new"
+              ],
+              "intent": "inspect",
+              "show": [
+                "charge_flow"
+              ]
+            },
+            {
+              "say": "It continues moving through the circuit.",
+              "focus": [
+                "charge_flow",
+                "battery"
+              ],
+              "intent": "continuous",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "charge_flow"
+                }
+              ]
+            },
+            {
+              "say": "We now have three important quantities: voltage measured in volts, current measured in amps, and resistance measured in ohms.",
+              "focus": [
+                "voltage_caption",
+                "current_caption"
+              ],
+              "intent": "name_parts",
+              "show": [
+                "voltage_caption",
+                "current_caption",
+                "resistance_caption"
+              ]
+            },
+            {
+              "say": "Always include the correct unit when recording a measurement, because a number alone doesn't tell us what was measured.",
+              "focus": [
+                "measurement_caption"
+              ],
+              "intent": "result",
+              "show": [
+                "measurement_caption"
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "attempt": 2,
+        "source": {
+          "title": "Resistance, Current, and Energy in a Circuit",
+          "circuit": true,
+          "model": {
+            "parameters": {
+              "resistance": [
+                1,
+                0.5,
+                1.5
+              ]
+            },
+            "derived": {
+              "current": {
+                "expression": "1/resistance",
+                "unit": "relative current"
+              }
+            }
+          },
+          "objects": [
+            {
+              "id": "source",
+              "shape": "component",
+              "symbol": "battery",
+              "label": "Voltage source"
+            },
+            {
+              "id": "low_r",
+              "shape": "component",
+              "symbol": "resistor",
+              "label": "Lower resistance"
+            },
+            {
+              "id": "high_r",
+              "shape": "component",
+              "symbol": "resistor",
+              "label": "Higher resistance",
+              "overlap": [
+                "low_r"
+              ]
+            },
+            {
+              "id": "wire",
+              "shape": "path",
+              "points": [
+                [
+                  -2,
+                  1
+                ],
+                [
+                  -1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  1
+                ],
+                [
+                  2,
+                  -1
+                ],
+                [
+                  1,
+                  -1
+                ],
+                [
+                  -1,
+                  -1
+                ],
+                [
+                  -2,
+                  -1
+                ],
+                [
+                  -2,
+                  1
+                ]
+              ],
+              "material": "copper"
+            },
+            {
+              "id": "charge",
+              "shape": "particles",
+              "count": 8,
+              "carrier": "electron",
+              "motion": "flow",
+              "rate": 1,
+              "route": "wire"
+            },
+            {
+              "id": "heat",
+              "shape": "particles",
+              "count": 5,
+              "carrier": "particle",
+              "motion": "thermal",
+              "rate": 1,
+              "inside": "high_r"
+            },
+            {
+              "id": "units",
+              "shape": "caption",
+              "label": "Voltage: volts (V)  •  Current: amps (A)  •  Resistance: ohms (Ω)"
+            }
+          ],
+          "links": [
+            {
+              "from": "source",
+              "to": "low_r",
+              "route": "horizontal_first"
+            },
+            {
+              "from": "low_r",
+              "to": "wire",
+              "route": "straight"
+            }
+          ],
+          "beats": [
+            {
+              "say": "Let's look at what happens when we replace our resistor with one that has a higher resistance.",
+              "focus": [
+                "low_r",
+                "high_r"
+              ],
+              "intent": "comparison",
+              "show": [
+                "low_r"
+              ],
+              "hide": [
+                "high_r"
+              ]
+            },
+            {
+              "say": "With the same voltage supplied to the circuit, less current flows through the new resistor.",
+              "focus": [
+                "high_r",
+                "charge"
+              ],
+              "intent": "process",
+              "show": [
+                "high_r"
+              ],
+              "hide": [
+                "low_r"
+              ],
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "charge"
+                }
+              ]
+            },
+            {
+              "say": "Resistance tells us how strongly a component opposes the flow of current. We measure resistance in ohms, represented by the Greek letter omega.",
+              "focus": [
+                "high_r"
+              ],
+              "intent": "inspect",
+              "annotations": [
+                {
+                  "target": "high_r",
+                  "text": "Resistance: Ω"
+                }
+              ]
+            },
+            {
+              "say": "As charge moves through a resistor, electrical energy is transferred into heat. The charge itself isn't being used up. It continues moving through the circuit.",
+              "focus": [
+                "charge",
+                "heat"
+              ],
+              "intent": "process",
+              "actions": [
+                {
+                  "op": "demonstrate_flow",
+                  "target": "charge"
+                },
+                {
+                  "op": "transfer_energy",
+                  "target": "high_r"
+                }
+              ]
+            },
+            {
+              "say": "We now have three important quantities: voltage measured in volts, current measured in amps, and resistance measured in ohms. Always include the correct unit when recording a measurement, because a number alone doesn't tell us what was measured.",
+              "focus": [
+                "source",
+                "charge",
+                "high_r",
+                "units"
+              ],
+              "intent": "result",
+              "show": [
+                "units"
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "original_summary": "LABVOLT ANIMATION WORLD\nUnvalidated — 0 of 5 scenes approved\nTitle: Resistance, Current, and Energy in a Circuit\nPlayback: paused\n\nRequest\nLet's look at what happens when we replace our resistor with one that has a higher resistance.\n\nWith the same voltage supplied to the circuit, less current flows through the new resistor. Resistance tells us how strongly a component opposes the flow of current.\n\nWe measure resistance in ohms, represented by the Greek letter omega.\n\nAs charge moves through a resistor, electrical energy is transferred into heat. The charge itself isn't being used up. It continues moving through the circuit.\n\nWe now have three important quantities: voltage measured in volts, current measured in amps, and resistance measured in ohms. Always include the correct unit when recording a measurement, because a number alone doesn't tell us what was measured.\n\nBuild: {\"engine_version\":\"4.5.1-stable (official)\",\"game_version\":\"\",\"git_commit\":\"3cee0514a9e8b9f0429fde5f25aaa09f98ea7c68\"}\nSettings: {\"animation_length_mode\":\"standard\",\"reasoning_effort\":\"\",\"reasoning_mode\":\"standard\",\"requested_composition\":{\"configured_effort\":\"\",\"effective_effort\":\"medium\",\"mode\":\"standard\",\"model\":\"gpt-6-luna\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\",\"max\"]},\"requested_review\":{\"configured_effort\":\"\",\"effective_effort\":\"\",\"mode\":\"standard\",\"model\":\"gpt-5.4-mini\",\"supported_efforts\":[\"none\",\"low\",\"medium\",\"high\",\"xhigh\"]},\"text_model\":\"gpt-6-luna\",\"tts_enabled\":true,\"tts_model\":\"gpt-realtime-2.1-mini\",\"voice_speed\":0.85}\nAnimation length: Standard · about 30–50 seconds | Narration: 118 words | Exact submitted script preserved\nPlanned scenes: 5 | Available: 5 | Approved: 0 | Rejected: 0 | Unattempted: 0 | Blocked: 0\nRequests: 2 | Provider time: 17.9 s | Known estimated cost: $0.001498 USD\nGeneration elapsed: 18615 ms\nLocal recovery: C:/Users/User1/AppData/Roaming/Godot/app_userdata/LabVolt Cooperative Lab/animation_world_debug/recovery/run_2026-12-12T07-22-19_c9ff380b4dfb5034be5af527f25528c6_1358099955\n\nValidation layers\ndocument: passed\n  Renderable previews may still fail scientific, layout or semantic checks.\nmathematical physical: unavailable\n  Bounded numerical counterexample checks; undeclared physical relationships and arbitrary subject accuracy remain unverified.\nlayout readability: unavailable\n  Actual font geometry and sampled trajectories; finite sampling does not prove every intermediate state or 3D occlusion.\nchoreography: unavailable\n  Pre-speech timing uses estimated durations until measured audio is prepared.\nrendered visual: unavailable\n  A matching selected-source receipt must contain validated checks citing visible geometry in actual supplied frames. Image transport completion alone is not rendered review.\nnarration playback: passed\n  [\"Visual cue endpoints use individual PCM lengths; precise timing of words within a cue remains unavailable.\", \"Subtitle pages use estimated timing within their current cue.\"]\nsemantic review: unavailable\n  Independent model review is evidence, not a proof; checks belong to the exact selected source and every required relationship.\n\n"
+  }
+]

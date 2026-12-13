@@ -1,4 +1,5 @@
 extends VBoxContainer
+const Units=preload("res://scripts/campus/facilities/circuit_studio/precision_units.gd")
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const M=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
@@ -48,6 +49,7 @@ var redo: Array[Dictionary]=[]
 var view: View
 var tree: Tree
 var inspector: VBoxContainer
+var inspector_tab:=0
 var status: Label
 var title_field: LineEdit
 var library: Tree
@@ -55,7 +57,7 @@ var library_rebuilding:=false
 var layout_splits: Array[SplitContainer]=[]
 var layout_timer: Timer
 const LAYOUT_PATH="user://precision_editor_layout.cfg"
-const LAYOUT_VERSION:=2
+const LAYOUT_VERSION:=3
 var active_buttons: Dictionary={}
 var tree_sync:=false
 var field_sync:=false
@@ -101,10 +103,10 @@ func _ready() -> void:
 	save_button=_button(top,"Save blueprint",_request_save)
 	save_button.theme_type_variation="PrimaryButton"
 	var workspaces:=ButtonGroup.new()
-	for entry in [["build","▧ Build"],["wire","⌁ Wire"],["simulate","▶ Simulate"]]:
+	for entry in [["build","▧ Build"],["wire","⌁ Wire"],["fluid","Fluid & Gas"],["simulate","▶ Simulate"]]:
 		var button:=_button(top,entry[1],_workspace.bind(entry[0]))
 		button.toggle_mode=true;button.button_group=workspaces;button.button_pressed=entry[0]=="build"
-		button.tooltip_text={"build":"Place, resize and connect components","wire":"Connect electrical terminals with routed cables","simulate":"Run, interact and measure the invention"}[entry[0]]
+		button.tooltip_text={"build":"Place, resize and connect components","wire":"Connect electrical terminals with routed cables","fluid":"Build fluid circuits, pressure actuators and fuel connections","simulate":"Run, interact and measure the invention"}[entry[0]]
 		workspace_buttons[entry[0]]=button
 	var split:=HSplitContainer.new()
 	split.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -170,24 +172,22 @@ func _ready() -> void:
 	construction_bar=toolbar
 	toolbar.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
 	central.add_child(toolbar)
+	var tool_panel:=_toolbar_group(toolbar,"Tools")
 	var tools:=ButtonGroup.new()
 	for tool in ["select","move","scale","rotate","place"]:
-		var b:=_tool_button(toolbar,tool.capitalize(),tool,_tool.bind(tool))
+		var b:=_tool_button(tool_panel,tool.capitalize(),tool,_tool.bind(tool))
 		b.tooltip_text={"select":"Select · V · individual axis handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R"}[tool]
 		b.toggle_mode=true
 		b.button_group=tools
 		b.button_pressed=tool=="select"
 		active_buttons[tool]=b
 		build_only_controls.append(b)
-	var editing:=HBoxContainer.new()
-	editing.add_theme_constant_override("separation",2)
-	toolbar.add_child(editing)
+	var editing:=_toolbar_group(toolbar,"History")
 	_tool_button(editing,"Undo","undo",_history.bind(false)).tooltip_text="Undo · Ctrl+Z"
 	_tool_button(editing,"Redo","redo",_history.bind(true)).tooltip_text="Redo · Ctrl+Y"
-	_tool_button(editing,"Fit","fit",func():view.fit_view(not selection.is_empty())).tooltip_text="Fit selection or assembly · F"
-	var constraints:=HBoxContainer.new()
-	constraints.add_theme_constant_override("separation",2)
-	toolbar.add_child(constraints)
+	var view_panel:=_toolbar_group(toolbar,"View")
+	_tool_button(view_panel,"Fit","fit",func():view.fit_view(not selection.is_empty())).tooltip_text="Fit selection or assembly · F"
+	var constraints:=_toolbar_group(toolbar,"Placement")
 	var magnet:=_tool_button(constraints,"Snap","snap",func():pass)
 	magnet.toggle_mode=true
 	magnet.button_pressed=true
@@ -206,29 +206,30 @@ func _ready() -> void:
 	increments.add_item("Custom…")
 	increments.set_item_metadata(increments.item_count-1,-1.0)
 	increments.select(4)
-	toolbar.add_child(increments)
+	constraints.add_child(increments)
 	var custom:=SpinBox.new()
 	custom.min_value=.1;custom.max_value=10000.0;custom.step=.1;custom.value=10.0;custom.suffix=" mm"
-	custom.hide();toolbar.add_child(custom)
+	custom.hide();constraints.add_child(custom)
 	custom.value_changed.connect(func(value):view.snap_step=value/1000.0;view.update_grid();_status())
 	increments.item_selected.connect(func(index):
 		var step: float=float(increments.get_item_metadata(index))
 		custom.visible=step<0.0
 		view.snap_step=custom.value/1000.0 if step<0.0 else step
 		view.update_grid();_status())
+	var orientation_panel:=_toolbar_group(toolbar,"Orientation")
 	var angular:=OptionButton.new()
 	for value in [0,1,5,15,30,45,90]:
 		angular.add_item("Free angle" if value==0 else "%d°"%value)
 		angular.set_item_metadata(angular.item_count-1,value)
-	toolbar.add_child(angular)
+	orientation_panel.add_child(angular)
 	build_only_controls.append(angular)
 	angular.item_selected.connect(func(index):view.angle_step=float(angular.get_item_metadata(index)))
-	var axes:=_tool_button(toolbar,"Local axes","axes",func():pass)
+	var axes:=_tool_button(orientation_panel,"Local axes","axes",func():pass)
 	build_only_controls.append(axes)
 	axes.toggle_mode=true
 	axes.button_pressed=true
 	axes.toggled.connect(func(on):view.local_axes=on;axes.tooltip_text="Local axes" if on else "World axes";view.queue_redraw();view.overlay.queue_redraw())
-	var projection:=_tool_button(toolbar,"Perspective","view",func():pass)
+	var projection:=_tool_button(view_panel,"Perspective","view",func():pass)
 	projection.toggle_mode=true
 	projection.toggled.connect(func(on):view.orthographic=on;projection.tooltip_text="Orthographic" if on else "Perspective";view._camera_update())
 	placement_bar=VBoxContainer.new()
@@ -310,17 +311,6 @@ func _ready() -> void:
 	_panel_heading(side,"ASSEMBLY")
 	var assembly_filter:=LineEdit.new();assembly_filter.placeholder_text="Find in assembly";side.add_child(assembly_filter)
 	assembly_filter.text_changed.connect(func(value):assembly_search=value;_filter_tree())
-	if not assembly_library.is_empty():
-		var insert:=OptionButton.new()
-		insert.fit_to_longest_item=false
-		insert.add_item("Insert saved assembly…")
-		for id in assembly_library:
-			if assembly_library[id].get("version",1)!=P.VERSION:continue
-			insert.add_item(str(assembly_library[id].name)+" · "+str(id).right(6))
-			insert.set_item_metadata(insert.item_count-1,id)
-		insert.item_selected.connect(func(index):
-			if index>0:_insert(str(insert.get_item_metadata(index)));insert.select(0))
-		side.add_child(insert)
 	tree=Tree.new()
 	tree.hide_root=true
 	tree.set_column_clip_content(0,true)
@@ -336,7 +326,7 @@ func _ready() -> void:
 	tree_menu=PopupMenu.new();tree.add_child(tree_menu)
 	tree_menu.id_pressed.connect(_tree_action)
 	inspector_panel=VBoxContainer.new()
-	inspector_panel.custom_minimum_size.x=185
+	inspector_panel.custom_minimum_size.x=230
 	inspector_panel.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	inspector_panel.size_flags_stretch_ratio=.64
 	inspector_panel.clip_contents=true
@@ -395,6 +385,28 @@ func _save_layout() -> void:
 	for i in layout_splits.size():config.set_value("panels","split_"+str(i),layout_splits[i].split_offset)
 	config.save(LAYOUT_PATH)
 
+func _toolbar_group(parent: Control,title: String) -> HBoxContainer:
+	var panel:=PanelContainer.new()
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("142c39")
+	style.border_color=Color("31505e")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(5)
+	style.content_margin_left=4;style.content_margin_right=4
+	style.content_margin_top=2;style.content_margin_bottom=3
+	panel.add_theme_stylebox_override("panel",style)
+	parent.add_child(panel)
+	var column:=VBoxContainer.new()
+	column.add_theme_constant_override("separation",1)
+	panel.add_child(column)
+	var title_label:=_label(column,title)
+	title_label.theme_type_variation="MutedLabel"
+	title_label.add_theme_font_size_override("font_size",10)
+	var row:=HBoxContainer.new()
+	row.add_theme_constant_override("separation",2)
+	column.add_child(row)
+	return row
+
 func _panel_heading(parent: Control,title: String) -> void:
 	var label:=_label(parent,title)
 	label.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -416,7 +428,6 @@ func _glyph(id: String) -> Texture2D:
 		"obstruct":"M12 2L21 6V13C21 17 16 21 12 23C8 21 3 17 3 13V6ZM8 12L16 12",
 		"axes":"M12 12V3M12 12L21 16M12 12L3 19M9 6L12 3L15 6",
 		"view":"M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22",
-		"folder":"M2 6H10L12 8H22V20H2Z",
 		"structural":"M12 2L22 8V17L12 23L2 17V8ZM2 8L12 14L22 8M12 14V23",
 		"mechanical":"M9 2H15L16 6L20 5L23 10L20 13L21 18L16 22L12 20L8 22L3 18L4 13L1 10L4 5L8 6ZM12 8A4 4 0 1 0 12 16A4 4 0 1 0 12 8",
 		"electrical":"M13 2L4 14H11L10 22L20 10H13Z"}
@@ -424,7 +435,7 @@ func _glyph(id: String) -> Texture2D:
 	var body: String=_category_art(id)
 	if body.is_empty():
 		var color: String=str(colors.get(id,"a1c2d6"))
-		body='<path d="'+str(paths.get(id,paths.folder))+'" fill="'+("#"+color if id in ["select","place","obstruct","structural","mechanical","electrical"] else "none")+'" fill-opacity=".22" stroke="#'+color+'" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+		body='<path d="'+str(paths.get(id,paths.structural))+'" fill="'+("#"+color if id in ["select","place","obstruct","structural","mechanical","electrical"] else "none")+'" fill-opacity=".22" stroke="#'+color+'" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
 		if id=="axes":body='<path d="M12 13V3" stroke="#76d29d" stroke-width="3"/><path d="M12 13L3 19" stroke="#ef827f" stroke-width="3"/><path d="M12 13L22 18" stroke="#7daaff" stroke-width="3"/><circle cx="12" cy="13" r="2.5" fill="#e3e8ee"/>'
 		if id=="snap":body='<path d="M5 3H10V13A2 2 0 0 0 14 13V3H19V13A7 7 0 0 1 5 13Z" fill="#b75862" stroke="#ef9599" stroke-width="1.1"/><path d="M5 3H10V8H5ZM14 3H19V8H14Z" fill="#a8c8e9"/>'
 	var image:=Image.new()
@@ -442,8 +453,10 @@ func _category_art(id: String) -> String:
 		"glass & ceramics":return '<path d="M3 5L15 2V19L3 22Z" fill="#70c2df" fill-opacity=".65" stroke="#b2e8f8"/><path d="M9 6L5 12M12 9L5 18" stroke="#e1f7fb"/><path d="M15 8H22L21 20H15Z" fill="#ede2c7" stroke="#aeb5a8"/>'
 		"composites":return '<rect x="2" y="2" width="20" height="20" rx="2" fill="#344a59"/><path d="M3 5H9V11H3ZM9 11H15V17H9ZM15 5H21V11H15ZM3 17H9V21H3ZM15 17H21V21H15Z" fill="#8da4ae"/><path d="M9 5H15V11H9ZM3 11H9V17H3ZM15 11H21V17H15Z" fill="#526b7d"/>'
 		"magnetic materials":return '<path d="M3 3H9V13A3 3 0 0 0 15 13V3H21V13A9 9 0 0 1 3 13Z" fill="#c65d67" stroke="#ee9794"/><path d="M3 3H9V8H3ZM15 3H21V8H15Z" fill="#8cb3e1"/>'
+		"flexible drives","pulley","sprocket","attachment_hook":return '<circle cx="7" cy="12" r="4" stroke="#f5dfb5" stroke-width="2" fill="none"/><circle cx="17" cy="12" r="4" stroke="#f5dfb5" stroke-width="2" fill="none"/><path d="M7 8H17M7 16H17" stroke="#dfbb85" stroke-width="1.6"/>'
+		"manual controls","physical_input":return '<path d="M7 13V5A1.5 1.5 0 0 1 10 5V11V3A1.5 1.5 0 0 1 13 3V10V4A1.5 1.5 0 0 1 16 4V11V7A1.5 1.5 0 0 1 19 7V16Q19 22 13 22Q8 22 5 17L2 13Q2 10 5 11L7 13Z" fill="#dfbb85" stroke="#f5dfb5" stroke-width="1.2" stroke-linejoin="round"/>'
 		"hinges & shafts":return '<path d="M2 15L14 3L21 10L9 22Z" fill="#94a9b8" stroke="#dbe7eb"/><path d="M5 12L12 19M10 7L17 14" stroke="#526779" stroke-width="3"/><circle cx="6" cy="18" r="2" fill="#e4bb6b"/><circle cx="17" cy="7" r="2" fill="#e4bb6b"/>'
-		"spur gears","helical gears","bevel gears","internal gears","worm drives","rack & pinion":
+		"spur gears","helical gears","bevel gears","face gears","internal gears","worm drives","rack & pinion":
 			var gear:='<path d="M9 2H15L16 6L20 5L23 10L20 13L21 18L16 22L12 20L8 22L3 18L4 13L1 10L4 5L8 6Z" fill="#c9ab6d" stroke="#f4d6a2"/><circle cx="12" cy="12" r="4.5" fill="#233949"/>'
 			match id:
 				"helical gears":return gear+'<path d="M3 11L8 6M14 21L20 15M17 6L21 10" stroke="#8c7045" stroke-width="2"/>'
@@ -535,13 +548,11 @@ func _fill_library() -> void:
 		entries.append({"id":"material:"+id,"name":info.name,"category":"Structural","subcategory":info.category,"color":info.color})
 	entries.append_array(Mechanics.catalogue())
 	entries.append_array(Electrical.catalogue(_definitions()))
-	for id in assembly_library:
-		if assembly_library[id].get("version",1)==P.VERSION:
-			entries.append({"id":id,"name":str(assembly_library[id].name)+" · "+str(id).right(6),"category":"Custom components","subcategory":"Saved assemblies","assembly":true})
 	var grouped: Dictionary={}
 	var needle:=search_text.strip_edges().to_lower()
 	for entry in entries:
 		catalogue[entry.id]=entry
+		if workspace=="fluid" and entry.id not in Mechanics.FLUID_TYPES+["crankshaft"]:continue
 		var is_material:=str(entry.id).begins_with("material:")
 		if library_filter=="Materials" and not is_material:continue
 		if library_filter=="Components" and is_material:continue
@@ -557,12 +568,12 @@ func _fill_library() -> void:
 	for category in grouped:
 		var count:=0
 		for subcategory in grouped[category]:count+=grouped[category][subcategory].size()
-		var expanded: bool=bool(open_categories.get(category,category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"]
+		var expanded: bool=bool(open_categories.get(category,category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"] or workspace=="fluid"
 		var heading:=_tree_folder(library,root,str(category)+" · "+str(count),category,expanded,str(category).to_lower() if str(category).to_lower() in ["structural","mechanical","electrical"] else "folder")
 		var first:=true
 		for subcategory in grouped[category]:
 			var key:=str(category)+"/"+str(subcategory)
-			var sub:=_tree_folder(library,heading,str(subcategory)+" · "+str(grouped[category][subcategory].size()),key,bool(open_categories.get(key,first and category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"])
+			var sub:=_tree_folder(library,heading,str(subcategory)+" · "+str(grouped[category][subcategory].size()),key,bool(open_categories.get(key,first and category=="Structural")) or not needle.is_empty() or library_filter in ["Favorites","Recent"] or workspace=="fluid")
 			for entry in grouped[category][subcategory]:
 				var item:=_tree_leaf(library,sub,entry)
 				if entry.id==library_selected:item.select(0)
@@ -582,7 +593,9 @@ func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	var key:=kind+":"+color
 	if icon_cache.has(key):return icon_cache[key]
 	var body:=""
-	if kind=="block":body='<path d="M3 8L13 3L23 8V20L13 24L3 20Z" fill="#'+color+'"/><path d="M3 8L13 13L23 8M13 13V24" fill="none" stroke="#edf5f5" opacity=".55"/>'
+	if kind=="physical_input":body=_category_art("physical_input")
+	elif kind in Mechanics.WHEELS or kind=="attachment_hook":body=_category_art(kind)
+	elif kind=="block":body='<path d="M3 8L13 3L23 8V20L13 24L3 20Z" fill="#'+color+'"/><path d="M3 8L13 13L23 8M13 13V24" fill="none" stroke="#edf5f5" opacity=".55"/>'
 	elif kind in ["R","D","LED","C","polar_cap","L","variable_resistor","variable_cap","variable_inductor"]:
 		body='<path d="M1 13H7M19 13H25" stroke="#c9d4da" stroke-width="2"/><rect x="6" y="8" width="14" height="10" rx="3" fill="#c6a878"/>'
 		if kind in ["R","variable_resistor"]:body+='<path d="M10 8V18M14 8V18M17 8V18" stroke="#664b39" stroke-width="2"/>'
@@ -592,7 +605,7 @@ func _catalogue_icon(entry: Dictionary) -> Texture2D:
 	elif kind in ["shaft","hinge","bearing","rotor","worm","magnetic_core"]:
 		body='<path d="M3 20L20 3" stroke="#9eafba" stroke-width="6"/><path d="M8 17L17 8" stroke="#e4bd70" stroke-width="9"/>'
 		if kind=="worm":body+='<path d="M5 16L11 21M8 12L15 18M12 9L19 14M16 5L22 10" stroke="#8f6d4d" stroke-width="2"/>'
-	elif kind in ["spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]:
+	elif kind in ["spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear"]:
 		body='<path d="M10 2H16V6L20 4L23 9L20 12L24 14L21 20L17 19L16 24H10L9 20L5 22L2 17L6 14L2 11L5 6L9 7Z" fill="#d5b373"/><circle cx="13" cy="13" r="4" fill="#213947"/>'
 	elif kind=="rack":body='<path d="M2 10H5V6H8V10H11V6H14V10H17V6H20V10H24V20H2Z" fill="#d5b373"/>'
 	elif kind in ["dc_motor","servo","generator","io_motor","io_servo","solenoid","coil","commutator"]:
@@ -626,7 +639,6 @@ func _choose_catalogue(id: String) -> void:
 	library_info.text=str(entry.get("name",id))+" · "+str(entry.get("subcategory",""))
 	favorite_button.disabled=false
 	favorite_button.text="★" if library_favorites.has(id) else "☆"
-	if entry.get("assembly",false):_insert(id);return
 	if id.begins_with("material:"):_choose(id.trim_prefix("material:"));return
 	var component: Dictionary
 	if entry.get("category")=="Mechanical" or entry.get("mechanical",false):component=Mechanics.component(id)
@@ -635,7 +647,7 @@ func _choose_catalogue(id: String) -> void:
 		if component.is_empty():component=Mechanics.component(id)
 	if component.is_empty():status.text="Component is unavailable";return
 	view.prototype=Subparts.enable(component)
-	_workspace("build")
+	_workspace("fluid" if workspace=="fluid" and component.type in Mechanics.FLUID_TYPES+["crankshaft"] else "build")
 	_tool("place")
 	_update_placement_metrics()
 	_refresh_inspector()
@@ -657,7 +669,7 @@ func _tool(kind: String) -> void:
 	var was_placing: bool=view.tool=="place"
 	view.set_tool(kind)
 	if active_buttons.has(kind):active_buttons[kind].button_pressed=true
-	placement_bar.visible=workspace=="build" and kind=="place"
+	placement_bar.visible=workspace in ["build","fluid"] and kind=="place"
 	if kind=="place":_update_placement_metrics()
 	if was_placing!=(kind=="place"):_refresh_inspector()
 	_status()
@@ -667,7 +679,13 @@ func _selection(ids: Array) -> void:
 	if is_instance_valid(view):view.selected_wire=""
 	var known: Array=blueprint.parts.map(func(part):return part.id)
 	known.append_array(P.group_map(blueprint).keys())
-	raw_selection=ids.filter(func(id):return id in known)
+	var incoming: Array=ids.filter(func(id):return id in known)
+	# Viewport transform selections are canonicalized for stable geometry.
+	# Retain the order of existing clicks before adding newly picked IDs.
+	var ordered: Array=raw_selection.filter(func(id):return id in incoming)
+	for id in incoming:
+		if id not in ordered:ordered.append(id)
+	raw_selection=ordered
 	selection=P.expand_rigid(blueprint,raw_selection)
 	field_edit_key=""
 	invalid_fields.clear()
@@ -773,7 +791,7 @@ func _tree_action(id: int) -> void:
 		6:view.fit_view(true)
 		7:
 			inspector_panel.show()
-			if workspace=="build":_tool("select")
+			if workspace in ["build","fluid"]:_tool("select")
 			_refresh_inspector()
 
 func _add_leaf(id: String,parent: TreeItem) -> void:
@@ -805,7 +823,7 @@ func _refresh_inspector() -> void:
 	_clear(inspector)
 	if not selected_wire.is_empty():_wire_inspector();return
 	if workspace=="simulate":_simulation_inspector();return
-	if workspace=="build" and view.tool=="place":
+	if workspace in ["build","fluid"] and view.tool=="place":
 		placement_inspector=true
 		_label(inspector,"PLACEMENT · before construction")
 		placement_metrics=VBoxContainer.new()
@@ -820,8 +838,7 @@ func _refresh_inspector() -> void:
 				var entry:=Electrical.entry(view.prototype,_definitions())
 				_label(inspector,str(entry.get("rating",""))).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 			else:_show_material_details(str(view.prototype.material))
-			_functional_inspector(view.prototype)
-			_subparts_inspector(view.prototype)
+			_label(inspector,"Place to edit component properties.")
 		return
 	var group_lookup:=P.group_map(blueprint)
 	if raw_selection.size()==1 and group_lookup.has(raw_selection[0]):
@@ -847,9 +864,17 @@ func _refresh_inspector() -> void:
 			var joints:=OptionButton.new()
 			joints.fit_to_longest_item=false
 			joints.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-			for kind in ["shaft","rotor","hinge","fixed","magnetic","commutator"]:joints.add_item(kind.capitalize());joints.set_item_metadata(joints.item_count-1,kind)
-			joints.tooltip_text="First selected component drives the second. Shaft requires alignment; rotor/hinge moves its attached structure; fixed bonds housings; magnetic links a coil to a magnet/core; commutator follows rotor angle."
+			for kind in (["fluid","fuel_feed","turbine_out","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark","fixed"] if workspace=="fluid" else ["shaft","rotor","hinge","fixed","magnetic","commutator","belt","chain","rope","rope_guide","spring","damper","fluid","fuel_feed","turbine_out","crank","slider","intake_cam","exhaust_cam","fuel_cam","spark"]):joints.add_item(kind.replace("_"," ").capitalize());joints.set_item_metadata(joints.item_count-1,kind)
+			joints.tooltip_text="Mount two hooks, then connect Rope, Spring or Damper. For a routed rope, connect its first hook to each pulley using Rope guide, in route order. The first hook sets length, stiffness, damping and force limit. Belt connects pulleys; chain connects compatible sprockets. Fluid connects equal media; fuel feed connects injector to combustion chamber. Slider attaches a cylinder payload."
 			inspector.add_child(joints)
+			var ordered:=_ordered_joint_selection()
+			if ordered.size()==2:
+				var names: Dictionary={}
+				for part in blueprint.parts:names[part.id]=part.name
+				var direction_label:=_label(inspector,str(names.get(ordered[0],"Source"))+" → "+str(names.get(ordered[1],"Target")))
+				direction_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+				_button(inspector,"Reverse connection direction",func():
+					raw_selection=ordered.duplicate();raw_selection.reverse();_refresh_inspector())
 			_button(inspector,"Connect selected parts",func():_connect_joint(str(joints.get_item_metadata(joints.selected))))
 		if blueprint.parts.filter(func(part):return part.id in selection and part.get("type")=="structural_block").size()==selection.size():_material_selector()
 		return
@@ -864,36 +889,56 @@ func _refresh_inspector() -> void:
 	attachment_label=_label(inspector,_attachment_text(part,unanchored))
 	attachment_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var mass:=Mechanics.mass(part)
-	mass_label=_label(inspector,"Mass: %.4f kg"%mass)
+	mass_label=_label(inspector,"Mass: "+_quantity(mass*1000.0,"g"))
+	var root_inspector:=inspector
+	var tabs:=TabContainer.new()
+	tabs.name="ComponentInspectorTabs"
+	tabs.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	root_inspector.add_child(tabs)
+	var property_panel:=VBoxContainer.new();property_panel.name="Props";tabs.add_child(property_panel)
+	var material_panel:=VBoxContainer.new();material_panel.name="Material";tabs.add_child(material_panel)
+	var connection_panel:=VBoxContainer.new();connection_panel.name="Links";tabs.add_child(connection_panel)
+	inspector=property_panel
 	var transform:=_inspector_section(inspector,"Transform","inspector.transform","move",true)
+	var table:=GridContainer.new()
+	table.columns=4
+	table.add_theme_constant_override("h_separation",4)
+	table.add_theme_constant_override("v_separation",5)
+	table.size_flags_vertical=Control.SIZE_SHRINK_BEGIN
+	transform.add_child(table)
+	_label(table,"").autowrap_mode=TextServer.AUTOWRAP_OFF
+	for axis in 3:
+		var axis_label:=_label(table,["X","Y","Z"][axis])
+		axis_label.modulate=[Color("f2918e"),Color("82d5ac"),Color("8eb8f3")][axis]
+		axis_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+		axis_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		axis_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for field in ["position","rotation","dimensions"]:
-		var caption:=_label(transform,{"position":"Position · mm","rotation":"Rotation · °","dimensions":"Size · mm"}[field])
+		var caption:=_label(table,{"position":"Pos mm","rotation":"Rot °","dimensions":"Size mm"}[field])
 		caption.theme_type_variation="MutedLabel"
-		var table:=HBoxContainer.new()
-		table.add_theme_constant_override("separation",3)
-		transform.add_child(table)
+		caption.autowrap_mode=TextServer.AUTOWRAP_OFF
+		caption.custom_minimum_size.x=55
+		caption.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 		for axis in 3:
-			var axis_column:=VBoxContainer.new()
-			axis_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-			table.add_child(axis_column)
-			var axis_label:=_label(axis_column,["X","Y","Z"][axis])
-			axis_label.modulate=[Color("f2918e"),Color("82d5ac"),Color("8eb8f3")][axis]
-			axis_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 			var number:=LineEdit.new()
 			number.name=field.capitalize()+str(axis)
-			number.custom_minimum_size.x=34
+			number.custom_minimum_size=Vector2(38,28)
+			number.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 			number.expand_to_text_length=false
-			number.text=String.num(float(part[field][axis])*(1.0 if field=="rotation" else 1000.0),4)
+			number.text=_display_number(float(part[field][axis])*(1.0 if field=="rotation" else 1000.0))
 			number.tooltip_text="Degrees" if field=="rotation" else "Millimetres"
 			number.add_theme_constant_override("minimum_character_width",1)
-			axis_column.add_child(number)
+			table.add_child(number)
 			_bind_numeric_commit(number,field+str(axis),func(raw):_numeric_text(field,axis,raw))
 			var minimum: float=-360.0 if field=="rotation" else P.MIN_DIMENSION*1000.0 if field=="dimensions" else -P.MAX_POSITION*1000.0
 			var maximum: float=360.0 if field=="rotation" else P.MAX_DIMENSION*1000.0 if field=="dimensions" else P.MAX_POSITION*1000.0
 			_register_numeric(number,field+str(axis),0.5 if field=="rotation" else 1.0,minimum,maximum)
 	_functional_inspector(part)
+	inspector=connection_panel
 	_connections_inspector(part)
+	if connection_panel.get_child_count()==0:_label(connection_panel,"No connections")
+	inspector=material_panel
 	_subparts_inspector(part)
 	if part.get("type")!="electrical":
 		_material_selector()
@@ -903,6 +948,10 @@ func _refresh_inspector() -> void:
 			inspector.add_child(material_summary)
 			for key in ["Volume","Surface area","Material cost"]:material_values[key]=_stat_row(material_summary,key,"")
 			_update_material_summary(part)
+	else:_label(material_panel,"Material set by electrical component design.")
+	inspector=root_inspector
+	tabs.current_tab=clampi(inspector_tab,0,2)
+	tabs.tab_changed.connect(func(index):inspector_tab=index)
 
 func _stat_row(parent: Control,key: String,value: String) -> Label:
 	var panel:=PanelContainer.new()
@@ -942,45 +991,66 @@ func _inspector_section(parent: Control,title: String,key: String,icon: String,d
 	return details
 
 func _section_rows(parent: Control,title: String,rows: Dictionary,key: String,default_open:=true) -> void:
-	var icon: String="electrical" if key.ends_with("electrical") else "mechanical" if key.ends_with("mechanical") else "other" if key.ends_with("other") else "structural"
-	var details:=_inspector_section(parent,title,key,icon,default_open)
-	for property in rows:_stat_row(details,str(property),str(rows[property]))
+	var details:=_inspector_section(parent,title,key,"structural",default_open)
+	for property in rows:
+		_compact_stat(details,str(property),str(rows[property]),str(property))
+
+func _compact_stat(parent: Control,name: String,value: String,help: String) -> void:
+	var line:=HBoxContainer.new()
+	line.add_theme_constant_override("separation",4)
+	parent.add_child(line)
+	var title_label:=_label(line,name)
+	title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	title_label.clip_text=true
+	title_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+	title_label.theme_type_variation="MutedLabel"
+	var reading:=_label(line,value)
+	reading.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	reading.clip_text=true
+	reading.custom_minimum_size.x=72
+	reading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	title_label.tooltip_text=help;reading.tooltip_text=help
 
 func _show_material_details(id: String) -> void:
 	var info:=M.info(id)
 	if info.is_empty():return
 	_label(inspector,str(info.name)+" · "+str(info.category)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_section_rows(inspector,"Material · simulated",{"Density":str(info.density)+" kg/m³","Price":"$"+str(info.cost_per_m3)+"/m³","Floor friction":String.num(M.friction(id),2)},"material.physical")
-	var reference:=M.engineering_reference(id)
+	var properties:=_inspector_section(inspector,"Simulated material","material.physical","structural",true)
+	_compact_stat(properties,"Density",_quantity(float(info.density),"kg/m³"),"Mass per cubic metre; determines mass and inertia.")
+	_compact_stat(properties,"Cost","$"+str(info.cost_per_m3)+"/m³","Workshop material price per cubic metre.")
+	_compact_stat(properties,"Friction",_display_number(M.friction(id)),"Coefficient of friction; higher means more resistance to sliding.")
+	_compact_stat(properties,"Rebound",_display_number(M.restitution(id)),"Approximate fraction of impact speed retained after a hard floor impact.")
+	var magnetism:=M.magnetic_profile(id)
+	var magnetic:=_inspector_section(properties,"Magnetism","material.magnetic","structural",false)
+	_compact_stat(magnetic,"Rel. permeability",_display_number(float(magnetism.permeability)),"Representative low-field permeability; determines induced dipole attraction.")
+	if float(magnetism.saturation)>0.0:_compact_stat(magnetic,"Saturation",_quantity(float(magnetism.saturation),"T"),"Limits the induced magnetic moment.")
+	if float(magnetism.remanence)>0.0:_compact_stat(magnetic,"Remanence",_quantity(float(magnetism.remanence),"T"),"Permanent field aligned to local Y; rotate the block to reverse its poles.")
+	_compact_stat(properties,"Poisson ratio",_display_number(M.poisson_ratio(id)),"Approximate lateral strain response used by the solid-element stiffness matrix.")
+	var reference:=M.representative_properties(id)
 	if reference.is_empty():return
-	var header:=_label(inspector,"ENGINEERING REFERENCE")
-	header.theme_type_variation="MutedLabel"
-	header.tooltip_text="Approximate generic-grade ranges. These strength, heat and electrical properties are not simulated by structural blocks."
-	var mechanical: Dictionary={}
-	var electrical: Dictionary={}
-	var thermal: Dictionary={}
-	var other: Dictionary={}
-	for property in reference:
-		var name:=str(property)
-		if name.begins_with("Electrical"):electrical[name.trim_prefix("Electrical ")]=reference[property]
-		elif name.begins_with("Thermal") or name.begins_with("Specific") or name.begins_with("Temperature"):thermal[name]=reference[property]
-		elif name.begins_with("Young") or name.contains("strength"):mechanical[name]=reference[property]
-		else:other[name]=reference[property]
-	_section_rows(inspector,"Mechanical",mechanical,"material.mechanical",false)
-	_section_rows(inspector,"Electrical",electrical,"material.electrical",false)
-	_section_rows(inspector,"Thermal",thermal,"material.thermal",false)
-	_section_rows(inspector,"Other",other,"material.other",false)
+	properties.tooltip_text="Representative generic-grade properties used by the reduced-order material simulation."
+	var help: Dictionary={"Stiffness":"Resistance to elastic bending or stretching.","Tensile strength":"Resistance to being pulled apart.","Crushing strength":"Resistance to compression.","Yield strength":"Stress at which permanent deformation starts.","Conductivity":"How easily current flows.","Resistivity":"How strongly the material resists current.","Heat conduction":"Heat transferred through the material.","Specific heat":"Energy needed to warm one kilogram by one degree.","Temperature limit":"Approximate limit for generic material grades."}
+	for category in ["mechanical","electrical","thermal"]:
+		var section:=_inspector_section(properties,category.capitalize(),"material."+category,"structural",false)
+		for name in reference:
+			var item: Dictionary=reference[name]
+			if item.category!=category:continue
+			_compact_stat(section,str(name),_quantity(float(item.value),str(item.unit)),str(name)+" · "+str(item.source)+"\n"+str(help.get(name,""))+("\nUsed by the beam and 3D solid-element stress, deformation and support-failure models. Generic isotropic small-strain properties." if category=="mechanical" else "\nApproximate bulk model. Wire opposite local X faces for current; heat transfers across attached surfaces in an active electrical simulation."))
+
+func _quantity(value: float,unit: String) -> String:
+	return Units.quantity(value,unit)
+
+func _display_number(value: float) -> String:
+	return Units.decimal(value)
 
 func _rounded(value: float) -> String:
-	# Godot's percent formatter does not support the C printf %e conversion.
-	# Keep nonzero miniature parts readable without rounding them to zero.
-	return String.num(value,6) if absf(value)>=.000001 or value==0.0 else String.num_scientific(value)
+	return Units.decimal(value)
 
 func _update_material_summary(part: Dictionary) -> void:
 	if not is_instance_valid(material_summary):return
 	var d:=P.dimensions(part)
-	material_values.Volume.text=_rounded(d.x*d.y*d.z)+" m³"
-	material_values["Surface area"].text=_rounded(2.0*(d.x*d.y+d.y*d.z+d.z*d.x))+" m²"
+	material_values.Volume.text=_quantity(d.x*d.y*d.z,"m³")
+	material_values["Surface area"].text=_quantity(2.0*(d.x*d.y+d.y*d.z+d.z*d.x),"m²")
 	material_values["Material cost"].text="$"+str(M.price(str(part.material),d))
 
 func _update_placement_metrics() -> void:
@@ -991,7 +1061,7 @@ func _update_placement_metrics() -> void:
 	var design: Dictionary={"parts":[part]}
 	if part.type=="electrical":design.definitions=_definitions()
 	placement_values.Dimensions.text=String.num(d.x,2)+" × "+String.num(d.y,2)+" × "+String.num(d.z,2)+" mm"
-	placement_values.Mass.text=_rounded(Mechanics.mass(part))+" kg"
+	placement_values.Mass.text=_quantity(Mechanics.mass(part),"kg")
 	placement_values["Estimated cost"].text="$"+str(P.price(design))
 
 func _material_selector(role: String="",parent: Control=null,display_title: String="Change material…",current_id: String="") -> void:
@@ -1078,12 +1148,10 @@ func _subparts_inspector(part: Dictionary) -> void:
 		if not placement_inspector:
 			_tool_button(heading,"Isolate "+str(role),"fit",view.focus_subpart.bind(role))
 		_material_selector(role,role_row,str(M.info(current).name)+"  ▾",current)
-		var info_label:=_label(role_row,Subparts.summary(preview,role))
-		info_label.theme_type_variation="MutedLabel"
-		info_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		role_row.add_child(HSeparator.new())
+		heading.tooltip_text=Subparts.summary(preview,role)
+		if heading.get_child_count()>0:heading.get_child(0).tooltip_text=heading.tooltip_text
 	if not placement_inspector:_button(section,"Show whole component",view.focus_subpart.bind(""))
-	_stat_row(section,"Subpart mass",_rounded(Subparts.mass(preview))+" kg")
+	_stat_row(section,"Subpart mass",_quantity(Subparts.mass(preview),"kg"))
 	_stat_row(section,"Raw material cost","$"+str(Subparts.price(preview)))
 
 func _enable_subparts() -> void:
@@ -1137,7 +1205,9 @@ func _bind_numeric_commit(number: LineEdit,key: String,action: Callable) -> void
 			_restore_numeric(key,"Invalid number; restored the previous value.")
 			return
 		field_edit_key=""
-		action.call(number.text)
+		var bounds: Dictionary=numeric_fields.get(key,{})
+		var value:=clampf(float(number.text),float(bounds.get("minimum",-1e15)),float(bounds.get("maximum",1e15)))
+		action.call(number.text if value==float(number.text) else String.num_scientific(value))
 		_sync_numeric_fields("",true)
 	number.text_changed.connect(func(raw):
 		if field_sync:return
@@ -1161,7 +1231,7 @@ func _cancel_numeric_text() -> bool:
 	return false
 
 func _register_numeric(number: LineEdit,key: String,step: float,minimum: float,maximum: float,scale: float=1.0) -> void:
-	numeric_fields[key]={"control":number,"scale":scale}
+	numeric_fields[key]={"control":number,"scale":scale,"minimum":minimum,"maximum":maximum}
 	number.tooltip_text+=" · Drag horizontally; Shift for precision; Enter commits text; right click or Esc cancels drag"
 	number.gui_input.connect(func(event):_numeric_input(number,key,step,minimum,maximum,event))
 	number.focus_exited.connect(func():
@@ -1200,7 +1270,7 @@ func _sync_numeric_fields(except_key: String="",force: bool=false) -> void:
 		var value: Variant=_field_value(key)
 		if not (value is float or value is int):continue
 		var displayed:=float(value)*float(numeric_fields[key].scale)
-		control.text=String.num(displayed,10 if key.begins_with("functional.") else 4)
+		control.text=_display_number(displayed)
 	field_sync=false
 
 func _restore_numeric(key: String,message: String) -> void:
@@ -1217,8 +1287,10 @@ func _numeric_input(number: LineEdit,key: String,step: float,minimum: float,maxi
 		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			if number.get_meta("numeric_pending",false) or event.double_click or not number.text.is_valid_float():return
-			numeric_drag={"key":key,"start_x":event.position.x,"value":float(number.text),"active":false}
+			if number.get_meta("numeric_pending",false) or event.double_click or not number.text.is_valid_float():numeric_drag.clear();return
+			var stored: Variant=_field_value(key)
+			var exact: float=float(stored)*float(numeric_fields.get(key,{}).get("scale",1.0)) if stored is float or stored is int else float(number.text)
+			numeric_drag={"key":key,"start_x":event.position.x,"value":exact,"active":false}
 		elif numeric_drag.get("key","")==key:
 			if numeric_drag.get("active",false):
 				_sync_numeric_fields("",true)
@@ -1239,7 +1311,8 @@ func _numeric_input(number: LineEdit,key: String,step: float,minimum: float,maxi
 		_sync_numeric_fields("",true)
 		# A blocked or rounded value is authoritative; avoid accumulating an
 		# inaccessible distance behind the obstruction when reversing the drag.
-		if number.text.is_valid_float():numeric_drag.value=float(number.text)
+		var stored: Variant=_field_value(key)
+		if stored is float or stored is int:numeric_drag.value=float(stored)*float(numeric_fields.get(key,{}).get("scale",1.0))
 		number.accept_event()
 	elif event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
 		if _cancel_numeric_drag() or _cancel_numeric_text():number.accept_event()
@@ -1263,6 +1336,7 @@ func _numeric_text(field: String,axis: int,raw: String) -> void:
 		status.text="Enter a finite number before saving."
 		return
 	_number(field,axis,float(raw))
+	_sync_numeric_fields("",true)
 
 func _number(field: String,axis: int,raw: float) -> void:
 	if locked or field_sync or selection.size()!=1:return
@@ -1276,7 +1350,7 @@ func _number(field: String,axis: int,raw: float) -> void:
 		if part.id!=selection[0]:continue
 		if field=="dimensions":
 			var dimensions:=P.dimensions(part)
-			dimensions[axis]=raw/1000.0
+			dimensions[axis]=clampf(raw/1000.0,P.MIN_DIMENSION,P.MAX_DIMENSION)
 			candidate.parts[i]=Transforms.preserve_mount(part,P.normalize_dimensions(part,dimensions),blueprint)
 		else:part[field][axis]=raw if field=="rotation" else raw/1000.0
 	_apply(candidate,field+str(axis),false)
@@ -1310,6 +1384,10 @@ func _apply(candidate: Dictionary,key: String,rebuild: bool,allow_empty_title:=f
 		_status()
 		return
 	var limited_message:=""
+	if selection.size()==1 and (key.begins_with("dimensions") or key.begins_with("functional.")):
+		candidate=Transforms.reflow_mesh(blueprint,candidate,str(selection[0]),key.begins_with("dimensions"))
+		if candidate==blueprint:
+			_restore_numeric(key,"Requested gear size cannot preserve its shaft or compatible mesh.");return
 	if view.obstruct_enabled and selection.size()==1 and numeric_fields.has(key):
 		var limit:=Transforms.inspector_limit(blueprint,candidate,str(selection[0]),key,_definitions())
 		candidate=limit.design
@@ -1402,19 +1480,10 @@ func _delete() -> void:
 
 func _duplicate() -> void:
 	if locked or selection.is_empty():return
-	var candidate:=blueprint.duplicate(true)
-	var originals: Array=candidate.parts.filter(func(part):return part.id in selection)
-	var bounds:=P.world_bounds(originals[0])
-	for part in originals:bounds=bounds.merge(P.world_bounds(part))
-	var copies:=P.copied(blueprint,selection,Vector3(bounds.size.x,0,0))
-	candidate.parts.append_array(copies.parts)
-	if not candidate.has("groups"):candidate.groups=[]
-	candidate.groups.append_array(copies.groups)
-	for field in ["wires","joints"]:
-		if copies.has(field):
-			if not candidate.has(field):candidate[field]=[]
-			candidate[field].append_array(copies[field])
-	_commit(candidate)
+	var copies:=P.copied(blueprint,selection,Vector3.ZERO)
+	if copies.parts.is_empty():return
+	view.begin_duplicate(copies)
+	status.text="Move duplicate preview · click to confirm · Esc cancels"
 
 func _attachment_text(part: Dictionary,unanchored: Array) -> String:
 	var overlaps: Array=view.overlap_warnings.get(part.id,[])
@@ -1423,20 +1492,21 @@ func _attachment_text(part: Dictionary,unanchored: Array) -> String:
 
 func _status() -> void:
 	if not is_instance_valid(status):return
-	var unanchored:=P.unanchored(blueprint).size()
 	if workspace=="simulate":
 		status.text="%s · %.3f s · %.2f× · %d components"%["Running" if running else "Paused",float(last_snapshot.get("time",0.0)),simulation_speed,blueprint.parts.size()]
 		var warnings: Array=last_snapshot.get("warnings",[])
 		if not warnings.is_empty():status.text+=" · "+str(warnings[0])
 		return
+	var disconnected:=P.unanchored(blueprint)
+	var unanchored:=disconnected.size()
 	status.text="%s · %d selected · %d components · %d disconnected · %s"%[view.tool.capitalize(),selection.size(),blueprint.parts.size(),unanchored,"%.3f mm snap"%(view.snap_step*1000.0) if view.snap_enabled else "Free placement"]
 	if unanchored>0:status.text+=" · Connect before fabrication"
 	if selection.size()==1:
 		var part:=_selected_part()
 		if not part.is_empty():
-			if is_instance_valid(mass_label):mass_label.text="Mass: %.4f kg"%Mechanics.mass(part)
+			if is_instance_valid(mass_label):mass_label.text="Mass: "+_quantity(Mechanics.mass(part)*1000.0,"g")
 			if is_instance_valid(material_summary):_update_material_summary(part)
-			if is_instance_valid(attachment_label):attachment_label.text=_attachment_text(part,P.unanchored(blueprint))
+			if is_instance_valid(attachment_label):attachment_label.text=_attachment_text(part,disconnected)
 	var warning:=P.geometry_error(blueprint.parts,[],_definitions())
 	if not warning.is_empty():status.text+=" · "+warning+" · Resolve before saving/simulating"
 	if not invalid_fields.is_empty():status.text+=" · Correct the invalid inspector entry"
@@ -1547,30 +1617,39 @@ func _workspace(kind: String) -> void:
 		probe_points.clear();view.probe_points.clear()
 		probe_button.button_pressed=false
 		probe_label.text=""
+	var was_fluid:=workspace=="fluid"
 	workspace=kind
-	view.set_workspace(kind)
+	view.set_workspace("build" if kind=="fluid" else kind)
+	view.set_fluid_mode(kind=="fluid")
 	view.set_tool("wire" if kind=="wire" else "select")
-	if kind=="build":active_buttons[view.tool].button_pressed=true
+	if kind in ["build","fluid"]:active_buttons[view.tool].button_pressed=true
 	workspace_buttons[kind].button_pressed=true
 	# Wiring is an editing workspace too: keep history, fit, projection and
 	# routing snap controls reachable without switching back to Build.
 	# Hide transform-specific controls rather than the whole toolbar.
 	construction_bar.visible=kind!="simulate"
-	for control in build_only_controls:control.visible=kind=="build"
+	for control in build_only_controls:control.visible=kind in ["build","fluid"]
 	placement_bar.hide()
 	palette_panel.visible=kind!="simulate"
-	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
+	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","fluid":"Click OUT then IN to connect a fluid line · Select components for pressure and timing settings","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
 	simulation_bar.visible=kind=="simulate"
 	title_field.editable=kind!="simulate"
 	save_button.disabled=kind=="simulate"
 	selected_wire="";view.selected_wire=""
 	if kind=="simulate":view.set_simulation(last_snapshot)
+	if was_fluid or kind=="fluid":_fill_library()
 	_refresh_inspector()
 	_status()
 
 func _process(delta: float) -> void:
+	if workspace=="build" and is_instance_valid(view) and is_instance_valid(hint_label):
+		var hint: String={"select":"Drag to move · Rings rotate · Face handles resize · Shift for multi-select","move":"Drag to move · Axis and plane handles constrain motion","rotate":"Drag to rotate · Rings constrain axis","scale":"Drag to resize · Shift for symmetric scale","place":"Click to place · Escape cancels"}.get(view.tool,"Build components")
+		if view.dragging and str(view.handle.get("kind",""))=="move":
+			var active:= " · Centered surface snap ACTIVE" if Input.is_key_pressed(KEY_CTRL) else " · Surface snap ACTIVE" if Input.is_key_pressed(KEY_SHIFT) else ""
+			hint="Hold Shift: snap to surface · Hold Ctrl: center on surface"+active
+		if hint_label.text!=hint:hint_label.text=hint
 	if workspace!="simulate" or simulation==null:return
-	if running:simulation.advance(minf(delta,.1)*simulation_speed)
+	if running:simulation.advance(minf(delta,.1)*simulation_speed,5000)
 	simulation_clock+=delta
 	if simulation_clock<.033:return
 	simulation_clock=0.0
@@ -1598,6 +1677,7 @@ func _reset_simulation() -> void:
 func _simulation_input(id: String,values: Dictionary) -> void:
 	if simulation==null:return
 	if simulation.set_input(id,values):
+		if values.has("grab_target") or values.has("grab_release"):return
 		last_snapshot=simulation.snapshot()
 		_update_readout()
 
@@ -1609,8 +1689,39 @@ func _simulation_environment() -> void:
 	inspector.add_child(fixed)
 	fixed.toggled.connect(func(on):
 		var candidate:=blueprint.duplicate(true)
-		candidate.simulation={"fixed":on,"gravity":float(candidate.get("simulation",{}).get("gravity",9.81))}
+		candidate.simulation=candidate.get("simulation",{}).duplicate()
+		candidate.simulation.fixed=on
 		_apply(candidate,"simulation.fixed",false))
+	var spatial:=CheckBox.new()
+	spatial.text="Full 3D body rotation"
+	spatial.tooltip_text="Allow free assemblies to tip, roll and tumble. Upright mode retains the lightweight chassis solver."
+	spatial.button_pressed=bool(blueprint.get("simulation",{}).get("spatial",false))
+	inspector.add_child(spatial)
+	spatial.toggled.connect(func(on):
+		var candidate:=blueprint.duplicate(true)
+		candidate.simulation=candidate.get("simulation",{}).duplicate()
+		candidate.simulation.spatial=on
+		_apply(candidate,"simulation.spatial",false))
+	_physics_toggle("Physical electrical cables","physical_cables","Enable cable tension, stretching and mechanical open-circuit failure between separate bodies.")
+	_physics_toggle("Compressible / orifice flow","advanced_flow","Use compressible gas flow with choking, enthalpy transport and pressure-dependent liquid restrictions.")
+	_physics_toggle("Colliding ropes and cables","strand_physics","Simulate sag, mass, tension and bounded strand collision. Guided pulley routes retain their exact analytic solver.")
+	_physics_toggle("Progressive material failure","fracture_physics","Enable cyclic fatigue, progressive support failure and impact fracture of isolated brittle blocks.")
+	_physics_toggle("Species thermochemistry","advanced_combustion","Track combustion products, gas mass, temperature-dependent heat capacity and enthalpy.")
+	_physics_toggle("Coupled magnetic fields","advanced_magnetics","Iterated magnetic material response and reciprocal multi-winding induction in the electrical solver.")
+	_physics_toggle("Compliant gear teeth","gear_physics","Simulate backlash, material stiffness, tooth stress, fatigue and overload. Worm constraints stay ideal.")
+
+func _physics_toggle(label: String,key: String,description: String) -> void:
+	var toggle:=CheckBox.new()
+	toggle.text=label
+	toggle.tooltip_text=description
+	toggle.button_pressed=bool(blueprint.get("simulation",{}).get(key,false))
+	inspector.add_child(toggle)
+	toggle.toggled.connect(func(on):
+		var candidate:=blueprint.duplicate(true)
+		candidate.simulation=candidate.get("simulation",{}).duplicate()
+		candidate.simulation[key]=on
+		_apply(candidate,"simulation."+key,false))
+
 
 func _functional_inspector(part: Dictionary) -> void:
 	if part.get("type")=="structural_block":return
@@ -1624,12 +1735,12 @@ func _functional_inspector(part: Dictionary) -> void:
 	else:schema=Mechanics.schema(part)
 	if schema.is_empty():return
 	if str(part.get("type","")) in ["spur_gear","helical_gear","bevel_gear","worm_wheel","internal_gear"]:
-		var derived:=_label(inspector,"Pitch Ø %.3f mm · outer Ø %.3f mm"%[Mechanics.pitch_radius(part)*2000.0,float(part.dimensions[0])*1000.0])
+		var derived:=_label(inspector,"Pitch Ø "+_display_number(Mechanics.pitch_radius(part)*2000.0)+" mm · outer Ø "+_display_number(float(part.dimensions[0])*1000.0)+" mm")
 		derived.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;derived.theme_type_variation="MutedLabel"
-		if not placement_inspector:
-			_gear_assistant(part)
+		_rotational_support(part)
 		if int(part.parameters.get("teeth",24))<17:
 			_label(inspector,"⚠ Low tooth count: conventional involute teeth may undercut. Educational mesh only.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	if part.type in Mechanics.WHEELS or part.type in ["crankshaft","fluid_turbine"]:_rotational_support(part)
 	var groups: Dictionary={}
 	var advanced_keys: Array=["friction","damping","inertia","load_torque","load_force","efficiency","gain","max_current","off_resistance","saturation","permeability","spring","mass"]
 	var gear_keys: Array=["teeth","module","pressure_angle","helix_angle","handedness","cone_angle","starts","pitch_diameter","face_width","bore"]
@@ -1646,15 +1757,15 @@ func _functional_inspector(part: Dictionary) -> void:
 		var section:=_inspector_section(inspector,group,"functional."+group,icon,group!="Advanced simulation")
 		for field in entries:groups[field.key]=section
 	for field in schema:
-		var column:=VBoxContainer.new()
-		column.add_theme_constant_override("separation",2)
-		groups[field.key].add_child(column)
-		var label:=_label(column,str(field.get("label",field.key)))
-		label.theme_type_variation="MutedLabel"
-		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 		var row:=HBoxContainer.new()
 		row.add_theme_constant_override("separation",4)
-		column.add_child(row)
+		groups[field.key].add_child(row)
+		var label:=_label(row,str(field.get("label",field.key)))
+		label.theme_type_variation="MutedLabel"
+		label.autowrap_mode=TextServer.AUTOWRAP_OFF
+		label.clip_text=true
+		label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		label.tooltip_text=str(field.get("label",field.key))
 
 		var current: Variant=part.get("parameters",{}).get(field.key,field.get("value",field.get("default",0.0)))
 		if field.get("type")=="bool":
@@ -1670,22 +1781,26 @@ func _functional_inspector(part: Dictionary) -> void:
 			options.item_selected.connect(func(index):_functional_change(str(field.key),options.get_item_metadata(index)))
 		else:
 			var number:=LineEdit.new()
-			number.custom_minimum_size.x=52;number.add_theme_constant_override("minimum_character_width",1)
-			number.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+			number.custom_minimum_size=Vector2(64,26);number.add_theme_constant_override("minimum_character_width",1)
+			number.size_flags_horizontal=Control.SIZE_SHRINK_END
+			number.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 			var unit:=str(field.get("unit",""))
 			var multiplier:=1000.0 if unit=="m" else 1.0
-			number.text=String.num(float(current)*multiplier,10)
+			number.text=_display_number(float(current)*multiplier)
 			var minimum:=float(field.get("minimum",field.get("min",-1e15)))*multiplier
 			var maximum:=float(field.get("maximum",field.get("max",1e15)))*multiplier
 			number.tooltip_text=("mm" if unit=="m" else unit)+" · "+str(minimum)+" … "+str(maximum)
 			row.add_child(number)
-			if not unit.is_empty():_label(row,"mm" if unit=="m" else unit)
+			if not unit.is_empty():
+				var unit_label:=_label(row,"mm" if unit=="m" else unit)
+				unit_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+				unit_label.size_flags_vertical=Control.SIZE_SHRINK_CENTER
 			_bind_numeric_commit(number,"functional."+str(field.key),func(raw):
 				if field_sync:return
 				if not raw.is_valid_float() or not is_finite(float(raw)):
 					invalid_fields["functional."+str(field.key)]=true;status.text="Enter a finite functional value";return
 				var value:=float(raw)/multiplier
-				if field.get("type")=="int" and numeric_drag.get("active",false):value=roundf(value)
+				if field.get("type")=="int" or str(field.key) in ["steps","primary_turns","secondary_turns"]:value=roundf(value)
 				_functional_change(str(field.key),value))
 			_register_numeric(number,"functional."+str(field.key),maxf(float(field.get("step",maxf(absf(float(current))*.01,1e-10)))*multiplier,1e-12),minimum,maximum,multiplier)
 	if part.get("type")=="electrical":
@@ -1697,24 +1812,7 @@ func _functional_inspector(part: Dictionary) -> void:
 
 func _functional_change(key: String,value: Variant) -> void:
 	if locked or workspace=="simulate":return
-	if placement_inspector and view.tool=="place" and not view.prototype.is_empty():
-		var next:=view.prototype.duplicate(true)
-		if next.type=="electrical":
-			var configured:=Electrical.configure_property(next,key,value,_definitions())
-			if not configured.get("ok",false):_restore_numeric("functional."+key,str(configured.get("error","Invalid value")));return
-			next=configured.part
-		else:
-			next.parameters[key]=value
-			next=Mechanics.normalize(next)
-			var issue:=Mechanics.part_error(next)
-			if not issue.is_empty():_restore_numeric("functional."+key,issue);return
-		view.prototype=next
-		_update_placement_metrics()
-		invalid_fields.erase("functional."+key)
-		view.refresh_placement_preview()
-		_sync_numeric_fields("functional."+key)
-		status.text="Placement configuration updated"
-		return
+	if placement_inspector:return
 	if selection.size()!=1:return
 	var candidate:=blueprint.duplicate(true)
 	for i in candidate.parts.size():
@@ -1730,63 +1828,90 @@ func _functional_change(key: String,value: Variant) -> void:
 			candidate.parts[i]=Transforms.preserve_mount(blueprint.parts[i],Mechanics.normalize(part),blueprint)
 	_apply(candidate,"functional."+key,false)
 
-func _gear_assistant(part: Dictionary) -> void:
-	var panel:=_inspector_section(inspector,"Gear fit assistant","functional.gear_fit","spur gears",true)
-	if part.type not in ["worm","rack"]:
-		_label(panel,"Pitch diameter · keep tooth spacing")
-		var diameter:=LineEdit.new()
-		diameter.text=String.num(Mechanics.pitch_radius(part)*2000.0,3)
-		diameter.tooltip_text="Pitch diameter in mm; snaps to a whole tooth count without changing module"
-		panel.add_child(diameter)
-		var resize:=func():
-			if diameter.text.is_valid_float() and is_finite(float(diameter.text)):
-				_resize_gear(str(part.id),float(diameter.text)*.001)
-		diameter.text_submitted.connect(func(_value):resize.call())
-		_button(panel,"Resize · keep tooth size",resize)
+func _rotational_support(part: Dictionary) -> void:
+	var panel:=_inspector_section(inspector,"Rotational support","functional.rotational_support","spur gears",true)
+	_button(panel,"Create shaft & bearing below",func():_create_rotational_support(str(part.id)))
 	var shafts:=OptionButton.new()
-	shafts.fit_to_longest_item=false;shafts.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	shafts.fit_to_longest_item=false
+	shafts.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	for target in blueprint.parts:
-		if target.id!=part.id and target.type in ["shaft","hinge","dc_motor","servo","generator"] and part.parameters.has("bore"):
+		if target.id!=part.id and target.type in ["shaft","hinge","dc_motor","servo","generator","fluid_turbine"]:
 			shafts.add_item(str(target.name)+" · "+str(target.id).right(5))
 			shafts.set_item_metadata(shafts.item_count-1,target.id)
 	if shafts.item_count>0:
 		panel.add_child(shafts)
-		_button(panel,"Fit bore & mount to shaft",func():_mount_gear(str(part.id),str(shafts.get_item_metadata(shafts.selected))))
+		_button(panel,"Center on shaft",func():_mount_gear(str(part.id),str(shafts.get_item_metadata(shafts.selected))))
 	else:shafts.free()
-	var options:=OptionButton.new()
-	options.fit_to_longest_item=false;options.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	options.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	panel.add_child(options)
+	var gears:=OptionButton.new()
+	gears.fit_to_longest_item=false
+	gears.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 	for target in blueprint.parts:
 		if target.id==part.id or target.type not in Mechanics.GEARS:continue
-		options.add_item(str(target.name)+" · "+str(target.id).right(5))
-		options.set_item_metadata(options.item_count-1,target.id)
-	if options.item_count==0:
-		_label(panel,"Place another gear to match its teeth.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		return
-	var detail:=_label(panel,"")
-	detail.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var refresh:=func(_index: int):
-		var target_id: String=str(options.get_item_metadata(options.selected))
-		for target in blueprint.parts:
-			if target.id==target_id:
-				detail.text="Module: %.3f mm · %s teeth\nMatching preserves your gear's tooth count."%[float(target.parameters.module)*1000.0,str(target.parameters.get("teeth","—"))]
-				break
-	options.item_selected.connect(refresh)
-	options.select(0);refresh.call(0)
-	_button(panel,"Match tooth spacing",func():_fit_gear(str(part.id),str(options.get_item_metadata(options.selected)),false))
-	_button(panel,"Match & align gear",func():_fit_gear(str(part.id),str(options.get_item_metadata(options.selected)),true))
+		gears.add_item(str(target.name)+" · "+str(target.id).right(5))
+		gears.set_item_metadata(gears.item_count-1,target.id)
+	if gears.item_count>0:
+		panel.add_child(gears)
+		_button(panel,"Match teeth & mesh",func():_mesh_gear(str(part.id),str(gears.get_item_metadata(gears.selected))))
+	else:gears.free()
 
-func _resize_gear(id: String,diameter: float) -> void:
+func _mesh_gear(id: String,target_id: String) -> void:
 	var candidate:=blueprint.duplicate(true)
+	var source: Dictionary={}
+	var target: Dictionary={}
+	for part in candidate.parts:
+		if part.id==id:source=part
+		elif part.id==target_id:target=part
+	if source.is_empty() or target.is_empty():return
+	var matched:=Mechanics.match_gear(source,target)
+	if matched.is_empty():status.text="These gear types or dimensions cannot be matched.";return
+	var aligned:=Mechanics.snap_to(matched,target)
+	if Mechanics.engagement(aligned,target).is_empty():status.text="Cannot mesh: check gear type, axis and tooth spacing.";return
+	var support:=Transforms._gear_support(blueprint,id)
+	if Transforms._gear_pinned(source,blueprint,support):status.text="Move the other gear; this gear is mounted to a fixed shaft.";return
+	var delta:=P.center(aligned)-P.center(source)
 	for i in candidate.parts.size():
-		if candidate.parts[i].id!=id:continue
-		var old: Dictionary=candidate.parts[i]
-		var next:=Mechanics.resize_gear_preserve_module(old,diameter)
-		if next.is_empty():status.text="Invalid gear size for the existing tooth module and bore.";return
-		candidate.parts[i]=Transforms.preserve_mount(old,next,blueprint)
-		_apply(candidate,"",true)
-		return
+		var member: Dictionary=candidate.parts[i]
+		if member.id==id:candidate.parts[i]=aligned
+		elif member.id in support:member.position=P.encode(P.center(member)+delta)
+	_apply(candidate,"",true)
+
+func _create_rotational_support(id: String) -> void:
+	var candidate:=blueprint.duplicate(true)
+	var gear: Dictionary={}
+	for part in candidate.parts:
+		if part.id==id:gear=part;break
+	if gear.is_empty() or not gear.parameters.has("bore"):return
+	var bore:=float(gear.parameters.bore)
+	if bore<.0001:status.text="Set a positive bore radius before creating support.";return
+	var axis:=Mechanics.axis(gear)
+	var bottom:=P.center(gear)-axis*P.dimensions(gear).y*.5
+	var excluded: Array=[id]
+	for part in candidate.parts:
+		if part.type in Mechanics.GEARS:excluded.append(part.id)
+	var hit:=P.ray_hit(bottom-axis*.00001,-axis,candidate.parts,excluded)
+	if hit.is_empty() or Vector3(hit.normal).dot(axis)<.999:
+		status.text="No aligned mounting surface below the gear. Place a base or use Center on shaft.";return
+	var surface: Vector3=hit.point
+	var gap: float=(bottom-surface).dot(axis)
+	if gap<.0004:status.text="Leave room for a bearing below the gear.";return
+	var height:=minf(gap*.65,maxf(.002,bore*2.0))
+	var shaft_length:=gap+P.dimensions(gear).y
+	var shaft:=Mechanics.component("shaft",surface+axis*shaft_length*.5)
+	shaft.rotation=gear.rotation.duplicate()
+	shaft.parameters.radius=bore*.99
+	shaft.parameters.length=shaft_length
+	shaft=Mechanics.normalize(shaft)
+	var bearing:=Mechanics.component("bearing",surface+axis*height*.5)
+	bearing.rotation=gear.rotation.duplicate()
+	bearing.parameters.bore=bore
+	bearing.parameters.radius=bore*1.5
+	bearing.parameters.length=height
+	bearing=Mechanics.normalize(bearing)
+	candidate.parts.append_array([shaft,bearing])
+	var issue:=P.geometry_error(candidate.parts,[shaft.id,bearing.id],_definitions())
+	if not issue.is_empty():status.text="Cannot add support: "+issue;return
+	var grouped:=P.grouped(P.with_contacts(candidate),[gear.id,shaft.id,bearing.id],"assembly","Rotational support")
+	_apply(grouped if not grouped.is_empty() else candidate,"",true)
 
 func _mount_gear(id: String,target_id: String) -> void:
 	var candidate:=blueprint.duplicate(true)
@@ -1801,28 +1926,17 @@ func _mount_gear(id: String,target_id: String) -> void:
 	candidate.parts[index]=next
 	_apply(candidate,"",true)
 
-func _fit_gear(id: String,target_id: String,align: bool) -> void:
-	var candidate:=blueprint.duplicate(true)
-	var index:=-1
-	var target: Dictionary={}
-	for i in candidate.parts.size():
-		if candidate.parts[i].id==id:index=i
-		if candidate.parts[i].id==target_id:target=candidate.parts[i]
-	if index<0 or target.is_empty():return
-	var fitted:=Mechanics.match_gear(candidate.parts[index],target)
-	if fitted.is_empty():status.text="Cannot match this tooth system or bore diameter.";return
-	if align:
-		fitted=Mechanics.snap_to(fitted,target)
-		if Mechanics.engagement(fitted,target).is_empty():status.text="These gear types cannot mesh in the proposed alignment.";return
-	candidate.parts[index]=fitted
-	_apply(candidate,"",true)
-
 func _connections_inspector(part: Dictionary) -> void:
 	var wires: Array=blueprint.get("wires",[]).filter(func(wire):return wire.a.part==part.id or wire.b.part==part.id)
 	var joints: Array=blueprint.get("joints",[]).filter(func(joint):return joint.a==part.id or joint.b==part.id)
 	var automatic: Array=Mechanics.inferred_attachments(blueprint).filter(func(joint):return joint.a==part.id or joint.b==part.id)
 	var graph:=Mechanics.connections(blueprint.parts,blueprint.get("joints",[]))
 	var edges: Array=graph.get("edges",[]).filter(func(edge):return edge.get("a")==part.id or edge.get("b")==part.id)
+	if part.type in Mechanics.GEARS:
+		var meshed:=edges.filter(func(edge):return edge.kind in ["gear","internal","worm","bevel","face","rack"])
+		_label(inspector,"Gear mesh: "+("Engaged (%d)"%meshed.size() if not meshed.is_empty() else "Not engaged")).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		for message in graph.get("diagnostics",[]):
+			if str(part.name) in str(message):_label(inspector,str(message)).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if wires.is_empty() and joints.is_empty() and edges.is_empty() and automatic.is_empty():return
 	_label(inspector,"Connections")
 	for joint in automatic:
@@ -1838,18 +1952,42 @@ func _connections_inspector(part: Dictionary) -> void:
 		var label:=_label(inspector,"↻ "+str(edge.get("kind","engaged"))+" · ratio "+str(edge.get("ratio",1.0)))
 		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
+func _ordered_joint_selection() -> Array:
+	var ordered: Array=[]
+	for raw in raw_selection:
+		for id in P.leaves(blueprint,[raw]):
+			if id in selection and id not in ordered:ordered.append(id)
+	for id in selection:
+		if id not in ordered:ordered.append(id)
+	return ordered
+
 func _connect_joint(kind: String) -> void:
 	if selection.size()!=2:return
 	var candidate:=blueprint.duplicate(true)
 	if not candidate.has("joints"):candidate.joints=[]
-	var ordered:=P.leaves(blueprint,raw_selection)
-	if ordered.size()!=2:ordered=selection
+	var ordered:=_ordered_joint_selection()
+	if ordered.size()!=2:return
+	var lookup: Dictionary={}
+	for part in candidate.parts:lookup[part.id]=part
+	var first: Dictionary=lookup[ordered[0]];var second: Dictionary=lookup[ordered[1]]
+	# A typed source is unambiguous regardless of the selection order.
+	if (kind in ["crank","intake_cam","exhaust_cam","fuel_cam","spark"] and second.type=="crankshaft" and first.type!="crankshaft") or (kind=="turbine_out" and second.type=="fluid_turbine" and first.type!="fluid_turbine") or (kind=="fuel_feed" and second.type=="fuel_injector" and first.type!="fuel_injector") or (kind=="rope_guide" and second.type=="attachment_hook" and first.type=="pulley") or (kind=="slider" and second.type in Mechanics.CYLINDERS and first.type not in Mechanics.CYLINDERS) or (kind=="magnetic" and second.type=="coil" and first.type!="coil") or (kind in ["rotor","hinge","fixed"] and first.type=="attachment_hook" and second.type!="attachment_hook"):
+		ordered.reverse()
+	if kind=="crank":
+		var crank: Dictionary={};var cylinder: Dictionary={};var cylinder_index:=-1
+		for i in candidate.parts.size():
+			if candidate.parts[i].id==ordered[0]:crank=candidate.parts[i]
+			if candidate.parts[i].id==ordered[1]:cylinder=candidate.parts[i];cylinder_index=i
+		if crank.get("type")!="crankshaft" or cylinder.get("type") not in Mechanics.CYLINDERS:
+			status.text="Select a crankshaft first, then a pressure cylinder";return
+		candidate.parts[cylinder_index]=Mechanics.align_crank(crank,cylinder)
 	candidate.joints.append({"a":ordered[0],"b":ordered[1],"kind":kind})
 	_apply(candidate,"",true)
 
 func _disconnect_joint(joint: Dictionary) -> void:
 	var candidate:=blueprint.duplicate(true)
 	candidate.joints=candidate.get("joints",[]).filter(func(value):return value!=joint)
+	P.prune_rope_guides(candidate)
 	_apply(candidate,"",true)
 
 func _select_wire(id: String) -> void:
@@ -1929,7 +2067,8 @@ func _simulation_inspector() -> void:
 	readout.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_update_readout()
 	var schema:=Electrical.input_schema(part,_definitions())
-	_input_controls(inspector,part.id,schema,last_snapshot.get("inputs",{}).get(part.id,{}))
+	var input_record: Dictionary=last_snapshot.get("inputs",{}).get(part.id,{})
+	_input_controls(inspector,part.id,input_record.get("schema",schema),input_record)
 	if str(part.get("type","")) in Mechanics.ROTARY:
 		preload("res://scripts/campus/facilities/circuit_studio/precision_input_controls.gd").rotary(inspector,part.id,_simulation_input)
 	var entry:=Electrical.entry(part,_definitions())
@@ -1950,22 +2089,61 @@ func _update_readout() -> void:
 	if not selected_wire.is_empty():
 		var cable: Dictionary=last_snapshot.get("wire_measurements",{}).get(selected_wire,{})
 		if cable.is_empty():readout.text="No cable measurements";return
-		var current:=String.num(float(cable.get("current",0.0)),5)+" A" if cable.get("current_valid",false) else "Unavailable"
-		readout.text="Current: "+current+"\nEstimated continuous rating: "+String.num(float(cable.get("rated_current",0.0)),4)+" A\nEstimated temperature: "+String.num(float(cable.get("temperature",20.0)),1)+" °C\nCondition: "+String.num(float(cable.get("health",1.0))*100.0,1)+"%"
+		var current:=_quantity(float(cable.get("current",0.0)),"A") if cable.get("current_valid",false) else "Unavailable"
+		readout.text="Current: "+current+"\nEstimated continuous rating: "+" "+_quantity(float(cable.get("rated_current",0.0)),"A")+"\nEstimated temperature: "+String.num(float(cable.get("temperature",20.0)),1)+" °C\nCondition: "+String.num(float(cable.get("health",1.0))*100.0,1)+"%"
+		if cable.has("tension"):readout.text+="\nTension: "+_quantity(float(cable.tension),"N")+"\nStrain: "+_display_number(float(cable.get("strain",0.0))*100.0)+"%"
 		if not str(cable.get("warning","")).is_empty():readout.text+="\n⚠ "+str(cable.warning)
 		return
 	if selection.is_empty():return
 	var values: Dictionary=last_snapshot.get("measurements",{}).get(selection[0],{})
 	var lines: PackedStringArray=[]
-	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
-	var labels: Dictionary={"rpm":"Speed","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
+	var source: Dictionary=last_snapshot.get("inputs",{}).get(selection[0],{}).get("state",{})
+	if source.has("source_voltage"):lines.append("Output setting: "+_quantity(float(source.source_voltage),"V"))
+	var units: Dictionary={"voltage":"V","current":"A","power":"W","rpm":"RPM","torque":"N·m","angle_degrees":"°","angle":"rad","displacement":"m","force":"N","emf":"V","back_emf":"V","ratio":"","field_tesla":"T","magnetic_force":"N","external_field":"T","external_emf":"V","stress_pa":"Pa","strain":"","deflection":"m","structural_health":"%","mass":"kg","brightness":"%","health":"%","temperature":"°C"}
+	var labels: Dictionary={"rpm":"Speed","torque":"Local drive torque","emf":"Back EMF","back_emf":"Back EMF","angle_degrees":"Position","angle":"Position","field_tesla":"Magnetic field","magnetic_force":"Magnetic force","external_field":"External field","external_emf":"Induced voltage","stress_pa":"Structural stress","strain":"Axial strain","deflection":"Beam deflection","structural_health":"Structural condition","ratio":"Transmission ratio","brightness":"Brightness","temperature":"Estimated temperature","health":"Condition"}
 	var part:=_selected_part()
 	var mechanical: bool=str(part.get("type","")) not in ["electrical","structural_block"]
+	if values.has("fatigue_damage"):lines.append("Fatigue damage: "+_display_number(float(values.fatigue_damage)*100.0)+"% · "+_display_number(float(values.get("fatigue_cycles",0.0)))+" equivalent cycles")
+	if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
+	if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
+	if values.get("link_broken",false):lines.append("⚠ Flexible link failed under load or lost its guide")
+	if values.has("flex_drive_status"):
+		lines.append("Drive condition: "+str(values.flex_drive_status))
+		lines.append("Traction force: "+_quantity(float(values.flex_drive_force),"N")+" / "+_quantity(float(values.flex_drive_limit),"N"))
+		lines.append("Belt slip speed: "+_quantity(float(values.slip_speed),"m/s"))
+		lines.append("Sliding loss: "+_quantity(float(values.slip_loss_power),"W"))
+	if str(part.get("type","")) in Mechanics.ROTARY:
+		if values.has("available_torque"):
+			lines.append("Estimated available torque: "+_quantity(absf(float(values.available_torque)),"N·m"))
+			lines.append("Estimated available shaft power: "+_quantity(absf(float(values.available_torque)*float(values.get("omega",0.0))),"W"))
+		if values.has("load"):
+			lines.append("Resisting torque: "+_quantity(float(values.load),"N·m"))
+			lines.append("Resisting-load power: "+_quantity(absf(float(values.load)*float(values.get("omega",0.0))),"W"))
+		if values.has("torque"):lines.append("Local drive power: "+_quantity(float(values.torque)*float(values.get("omega",0.0)),"W"))
+	if values.has("gear_status"):
+		lines.append("Tooth contact: "+str(values.gear_status))
+		for field in [["tooth_force","Tangential tooth force","N"],["tooth_stress","Estimated tooth stress","Pa"],["tooth_deflection","Flank displacement","m"],["gear_contact_effort","Contact effort","N" if part.type=="rack" else "N·m"],["gear_contact_power","Contact power","W"],["gear_loss_power","Contact damping loss","W"]]:
+			lines.append(str(field[1])+": "+_quantity(float(values.get(field[0],0.0)),str(field[2])))
+		lines.append("Tooth damage: "+_display_number(float(values.get("tooth_wear",0.0))*100.0)+"%")
+	if values.has("transmission_estimated"):
+		for field in [["transmitted_torque","Modeled transmitted effort","N" if part.type=="rack" else "N·m"],["mechanical_input_power","Mechanical input","W"],["mechanical_output_power","Mechanical output","W"],["mesh_loss_power","Mesh loss","W"],["friction_loss_power","Bearing / drag loss","W"],["kinetic_power","Inertia energy rate","W"],["train_loss_power","Train modeled losses","W"]]:
+			if values.has(field[0]):lines.append(str(field[1])+": "+_quantity(float(values[field[0]]),str(field[2])))
+		if values.has("path_efficiency"):lines.append("Path efficiency: "+_display_number(float(values.path_efficiency)*100.0)+"%")
+		if values.has("useful_efficiency"):lines.append("Useful output / drive: "+_display_number(float(values.useful_efficiency)*100.0)+"%")
+		if values.get("stalled",false):lines.append("⚠ Drive stalled under load or a constraint")
+	if part.type in Mechanics.FLUID_TYPES:
+		if values.has("cycle_stage"):lines.append("Engine phase: "+str(values.cycle_stage)+" · "+_display_number(float(values.get("cycle_angle",0.0)))+"°")
+		if values.has("effective_opening"):lines.append("Actual valve opening: "+_display_number(float(values.effective_opening)*100.0)+"%")
+		if values.has("ignitions"):lines.append("Ignition events: "+str(values.ignitions))
+		if values.has("seal_health"):lines.append("Seal integrity: "+_display_number(float(values.seal_health)*100.0)+"%")
+		if values.has("fill_fraction"):lines.append("Reservoir fill: "+_display_number(float(values.fill_fraction)*100.0)+"%")
+		for field in [["fluid_pressure","Pressure (absolute)","Pa"],["fluid_temperature","Gas / liquid temperature","K"],["fluid_flow","Net volumetric flow","m³/s"],["fluid_volume","Chamber volume","m³"],["fuel_mass","Fuel remaining","kg"],["fuel_burned","Fuel consumed","kg"],["gas_mass","Gas mixture mass","kg"],["co2_fraction","CO₂ mole fraction",""],["steam_fraction","Water vapor mole fraction",""],["open_liquid_volume","Discharged liquid","m³"],["pump_power","External pump power","W"],["fluid_force","Pressure force","N"],["leaked_mass","Fluid lost through seal","kg"],["turbine_torque","Pressure-driven torque","N·m"],["turbine_power","Turbine shaft power","W"],["turbine_pressure_drop","Turbine pressure drop","Pa"]]:
+			if values.has(field[0]):lines.append(str(field[1])+": "+_quantity(float(values[field[0]]),str(field[2])))
 	for key in units:
 		if not values.has(key):continue
 		if key=="angle" and values.has("angle_degrees"):continue
 		if key=="brightness" and str(values.get("kind","")) not in ["LED","io_rgb"]:continue
-		if key in ["displacement","force"] and str(part.get("type","")) not in ["solenoid","rack","magnetic_core"]:continue
+		if key in ["displacement","force"] and str(part.get("type","")) not in ["solenoid","rack","magnetic_core"]+Mechanics.CYLINDERS:continue
 		if key=="field_tesla" and str(part.get("type","")) not in ["coil","magnet","magnetic_core","solenoid"]:continue
 		if key=="mass" and not str(part.get("type",""))=="structural_block":continue
 		if key in ["rpm","torque","angle","angle_degrees","emf","ratio"] and not mechanical:continue
@@ -1973,9 +2151,14 @@ func _update_readout() -> void:
 			lines.append("Voltage: isolated terminals");continue
 		var value: Variant=values[key]
 		if value is float or value is int:
-			var display_value:=float(value)*100.0 if key in ["brightness","health"] else float(value)
-			lines.append(str(labels.get(key,str(key).capitalize()))+": "+String.num(display_value,2 if key in ["brightness","health","temperature"] else 5)+" "+str(units[key]))
-	if values.has("brightness_output"):lines.append("Light output: "+String.num(float(values.brightness_output),2)+" / "+String.num(float(values.get("brightness_max",1.0)),2))
+			var display_value:=float(value)*100.0 if key in ["brightness","health","structural_health"] else float(value)
+			lines.append(str(labels.get(key,str(key).capitalize()))+": "+_quantity(display_value,str(units[key])))
+	if values.has("brightness_output"):lines.append("Light output: "+_display_number(float(values.brightness_output))+" / "+_display_number(float(values.get("brightness_max",1.0)))+" lm")
+	if values.has("limit_detail"):
+		var detail: Dictionary=values.limit_detail
+		lines.append("Limit exceeded: "+_quantity(float(detail.actual),str(detail.unit))+" / "+_quantity(float(detail.limit),str(detail.unit)))
+	if bool(values.get("structural_failed",false)):lines.append("⚠ Structural connection fractured")
+	elif bool(values.get("yielded",false)):lines.append("⚠ Permanent material deformation")
 	if bool(values.get("locked",false)):lines.append("⚠ Mechanism is locked")
 	if not str(values.get("warning","")).is_empty():lines.append("⚠ "+str(values.warning))
 	readout.text="\n".join(lines) if not lines.is_empty() else "No active measurement for this component."
@@ -2068,6 +2251,18 @@ func _compact_theme() -> void:
 		theme.set_font_size("font_size",type,13)
 	for type in ["HBoxContainer","VBoxContainer"]:theme.set_constant("separation",type,5)
 	theme.set_constant("minimum_character_width","LineEdit",1)
+	theme.set_constant("minimum_character_width","LineEdit",1)
+	var focus_box:=StyleBoxFlat.new()
+	focus_box.bg_color=Color(0,0,0,0);focus_box.border_color=Color("69d9c1")
+	focus_box.set_border_width_all(1);focus_box.set_corner_radius_all(4)
+	focus_box.content_margin_top=0;focus_box.content_margin_bottom=0
+	theme.set_stylebox("focus","LineEdit",focus_box)
+	for state in ["tab_selected","tab_unselected","tab_hovered","tab_disabled"]:
+		var tab_style:=StyleBoxFlat.new()
+		tab_style.bg_color=Color("285951") if state=="tab_selected" else Color("1a3543")
+		tab_style.content_margin_left=4;tab_style.content_margin_right=4;tab_style.content_margin_top=3;tab_style.content_margin_bottom=3
+		theme.set_stylebox(state,"TabContainer",tab_style)
+	theme.set_font_size("font_size","TabContainer",11)
 	theme.set_constant("icon_max_width","Button",19)
 	theme.set_constant("icon_max_width","OptionButton",19)
 	for type in ["GridContainer","HFlowContainer","VFlowContainer"]:
@@ -2086,7 +2281,7 @@ func _compact_theme() -> void:
 	for type in ["LineEdit","Tree"]:
 		var box:=StyleBoxFlat.new();box.bg_color=Color("0c1e29");box.border_color=Color("355665")
 		box.set_border_width_all(1);box.set_corner_radius_all(4)
-		box.content_margin_left=6;box.content_margin_right=6;box.content_margin_top=5;box.content_margin_bottom=5
+		box.content_margin_left=4;box.content_margin_right=4;box.content_margin_top=2;box.content_margin_bottom=2
 		theme.set_stylebox("panel" if type=="Tree" else "normal",type,box)
 		theme.set_stylebox("read_only",type,box)
 	theme.set_font_size("font_size","MutedLabel",12)

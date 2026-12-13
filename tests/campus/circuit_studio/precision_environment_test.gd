@@ -4,6 +4,7 @@ const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechan
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
 const R=preload("res://scripts/campus/facilities/circuit_studio/precision_runtime.gd")
 const Contact=preload("res://scripts/campus/facilities/circuit_studio/precision_environment.gd")
+const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 var checks:=0
 var errors: Array=[]
 
@@ -37,7 +38,94 @@ static func vehicle() -> Dictionary:
 func _init() -> void:call_deferred("run")
 
 func run() -> void:
+	_spatial_body_fixture()
+	_spatial_ccd_fixture()
+	_impact_fracture_fixture()
+	_cable_fixture()
 	var runtime:=R.new()
+	var pendulum:=P.empty("Gravity hinge regression")
+	var gravity_hinge:=M.component("hinge",Vector3(0,.3,0));gravity_hinge.rotation=[0,0,-90]
+	var gravity_arm:=P.block("softwood",Vector3(.05,.3,.08),Vector3(.02,.02,.2))
+	pendulum.parts=[gravity_hinge,gravity_arm];pendulum.joints=[{"a":gravity_hinge.id,"b":gravity_arm.id,"kind":"hinge"}]
+	pendulum.simulation={"fixed":true,"gravity":9.81};pendulum=P.with_contacts(pendulum)
+	var pendulum_error:=runtime.configure(pendulum)
+	check(pendulum_error.is_empty(),"Configure horizontal pendulum: "+pendulum_error)
+	if pendulum_error.is_empty():
+		for i in 10:runtime.advance(.01)
+		check(P.center(runtime.snapshot().parts[1]).y<P.center(gravity_arm).y-.0001,"Off-centre hinge payload swings down under gravity")
+		runtime.close()
+	pendulum.simulation.gravity=0.0
+	var zero_gravity_error:=runtime.configure(pendulum)
+	check(zero_gravity_error.is_empty(),"Configure same pendulum with gravity disabled: "+zero_gravity_error)
+	if zero_gravity_error.is_empty():
+		for i in 10:runtime.advance(.01)
+		check(absf(runtime.mechanical.angular_velocity(gravity_hinge.id))<.000001,"Zero gravity leaves unpowered hinge stationary")
+		runtime.close()
+	var manual:=P.empty("Manual force")
+	var block:=P.block("softwood",Vector3(0,.1,0),Vector3(.1,.1,.1))
+	var input:=M.component("physical_input",Vector3(0,.17,0))
+	manual.parts=[block,input];manual.joints=[{"a":block.id,"b":input.id,"kind":"fixed"}];manual.simulation={"fixed":false,"gravity":0.0};manual=P.with_contacts(manual)
+	var manual_error:=runtime.configure(manual)
+	check(manual_error.is_empty(),"Configure invisible physical input: "+manual_error)
+	if manual_error.is_empty():
+		check(not runtime.set_input(input.id,{"grab_target":[NAN,0,0]}),"Reject nonfinite grab target")
+		check(runtime.set_input(input.id,{"grab_target":[.2,.17,0.0]}),"Accept a bounded manual grab")
+		for step in 25:runtime.advance(.01)
+		check(P.center(runtime.snapshot().parts[0]).x>.005,"Grab applies force to attached free body")
+		check(runtime.set_input(input.id,{"grab_release":true}),"Release physical grab")
+	# Actual external forces, not just the magnetism label.
+	var magnetic_fixture:=P.empty("Bulk magnet attraction")
+	var permanent:=P.block("permanent_magnet",Vector3(0,.2,0),Vector3(.02,.02,.02))
+	var attracted:=P.block("iron",Vector3(0,.25,0),Vector3(.02,.02,.02))
+	magnetic_fixture.parts=[permanent,attracted];magnetic_fixture.simulation={"fixed":true,"gravity":0.0};magnetic_fixture=P.with_contacts(magnetic_fixture)
+	check(runtime.configure(magnetic_fixture).is_empty(),"Configure general magnetic material fixture")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)<0.0 and float(runtime.snapshot().measurements[attracted.id].magnetic_force)>0.0,"Permanent magnet attracts iron through the body solver")
+	magnetic_fixture.parts[1].material="hardwood"
+	check(runtime.configure(magnetic_fixture).is_empty(),"Replace magnetic material with wood")
+	runtime.advance(.008)
+	check(runtime._bodies[1].velocity==Vector3.ZERO,"Nonmagnetic wood is not pulled by a permanent magnet")
+	magnetic_fixture.parts[1].material="permanent_magnet"
+	check(runtime.configure(magnetic_fixture).is_empty(),"Configure two aligned permanent magnets")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)<0.0,"Opposite facing poles attract")
+	magnetic_fixture.parts[1].rotation=[180,0,0]
+	check(runtime.configure(magnetic_fixture).is_empty(),"Reverse one permanent magnet")
+	runtime.advance(.008)
+	check(float(runtime._bodies[1].velocity.y)>0.0,"Like facing poles repel")
+	magnetic_fixture.parts[1].rotation=[0,0,0]
+	magnetic_fixture.simulation.fixed=false
+	check(runtime.configure(magnetic_fixture).is_empty(),"Both magnets free")
+	runtime.advance(.008)
+	var total_velocity: Vector3=runtime._bodies[0].velocity+runtime._bodies[1].velocity
+	check(total_velocity.length()<.000001,"Magnetic pair conserves linear momentum")
+	# A true loaded cantilever: the mounted beam bends and its attached
+	# payload follows the deformed end. Strength changes actual outcomes.
+	var bend_fixture:=P.empty("Cantilever material comparison")
+	var anchor:=P.block("steel",Vector3(0,.1,0),Vector3(.1,.2,.2))
+	var beam:=P.block("nylon",Vector3(.15,.1,0),Vector3(.2,.01,.02))
+	var payload:=P.block("steel",Vector3(.26,.1,0),Vector3(.02,.05,.05))
+	bend_fixture.parts=[anchor,beam,payload];bend_fixture.simulation={"fixed":true,"gravity":9.81};bend_fixture=P.with_contacts(bend_fixture)
+	check(runtime.configure(bend_fixture).is_empty(),"Configure loaded cantilever")
+	runtime.advance(.008)
+	var bent:=runtime.snapshot()
+	check(float(bent.measurements.get(beam.id,{}).get("stress_pa",0.0))>100000.0,"Real payload weight produces bending stress")
+	check(float(bent.measurements.get(beam.id,{}).get("deflection",0.0))>.0001 and bent.parts[1].has("deformation"),"Nylon beam has actual deformed geometry")
+	check(P.center(bent.parts[2]).y<P.center(payload).y-.0001,"Connected payload moves with the beam tip")
+	var nylon_deflection:=float(bent.measurements[beam.id].deflection)
+	bend_fixture.parts[1].material="steel"
+	check(runtime.configure(bend_fixture).is_empty(),"Configure the same steel beam")
+	runtime.advance(.008)
+	check(float(runtime.snapshot().measurements[beam.id].deflection)<nylon_deflection*.1,"Stiff steel deflects less than nylon")
+	bend_fixture.parts[1].material="foam"
+	check(runtime.configure(bend_fixture).is_empty(),"Configure weak foam beam under same load")
+	runtime.advance(.008)
+	check(bool(runtime.snapshot().measurements[beam.id].get("structural_failed",false)) and runtime._bodies.size()==2,"Exceeding material strength physically separates the unsupported branch")
+	for step in 10:runtime.advance(.01)
+	check(P.center(runtime.snapshot().parts[2]).y<P.center(payload).y-.005,"Broken beam and payload fall as a separate body")
+	check(not bend_fixture.parts[1].has("deformation"),"Material simulation never mutates the saved design")
+	runtime.reset()
+	check(runtime._bodies.size()==1,"Reset restores the fractured attachment")
 	var pinion:=M.component("spur_gear",Vector3(0,.2,0));pinion.parameters.teeth=12;pinion=M.normalize(pinion)
 	var gear:=M.component("spur_gear",Vector3(.036,.2,0))
 	var draft:=P.empty("Loose gear")
@@ -134,8 +222,10 @@ func run() -> void:
 			if with_shaft:feet.parts.append(M.component("shaft",Vector3(0,.11,0)))
 			if reversed_order:feet.parts.reverse()
 			feet.simulation={"fixed":false,"gravity":9.81};feet=P.with_contacts(feet)
-			check(runtime.configure(feet).is_empty() and runtime._bodies.size()==1,"Connected two-foot fixture validates with shaft="+str(with_shaft)+" reversed="+str(reversed_order))
+			# Restore the test floor before compiling each independent fixture.
+			# The previous fixture deliberately raised its floor.
 			runtime.configure_environment(0.0)
+			check(runtime.configure(feet).is_empty() and runtime._bodies.size()==1,"Connected two-foot fixture validates with shaft="+str(with_shaft)+" reversed="+str(reversed_order))
 			runtime._bodies[0].velocity=Vector3(1,0,0)
 			runtime._environment._sync_simple_body(runtime._bodies[0])
 			runtime.advance(.008)
@@ -145,8 +235,134 @@ func run() -> void:
 			runtime._environment._sync_simple_body(runtime._bodies[0])
 			runtime.advance(.008)
 			var impact_deceleration:=1.0-float(runtime._bodies[0].velocity.x)
-			check(absf(impact_deceleration-.08*(1.0+9.81*.008))<.000002,"Impact normal reactions increase friction without double counting weight, with or without a passive shaft: "+str(impact_deceleration))
+			var incoming:=1.0+9.81*.008
+			var restitution:=Materials.restitution("ptfe")
+			var expected_rebound:=incoming*restitution
+			var expected_friction:=.08*(incoming+expected_rebound)
+			check(absf(impact_deceleration-expected_friction)<.000002,"Impact friction includes the complete normal impulse, with or without a passive shaft: "+str(impact_deceleration))
+			check(absf(float(runtime._bodies[0].velocity.y)-expected_rebound)<.000002,"Foot material sets rebound independently of contact order and passive shafts")
+			# Floor reconfiguration is not an impact, even at a speed that
+			# would otherwise cause restitution.
+			runtime._bodies[0].velocity=Vector3(0,-1,0)
+			runtime._environment._sync_simple_body(runtime._bodies[0])
+			runtime.configure_environment(.02)
+			check(absf(runtime._environment._bounds(runtime._bodies[0],runtime.mechanical.poses()).position.y-.02)<.000001 and absf(float(runtime._bodies[0].velocity.y))<.000001,"Raised floor projects rigid/articulated bodies without an artificial bounce")
+			runtime.advance(.008)
+			check(absf(float(runtime._bodies[0].velocity.y))<.000001,"Corrected floor support remains stable on the next physics step")
 	runtime.close()
 	if errors.is_empty():print("PRECISION_ENVIRONMENT_PASS ",checks)
 	else:print("PRECISION_ENVIRONMENT_FAIL ",checks," ",errors)
 	quit(0 if errors.is_empty() else 1)
+
+func _spatial_body_fixture() -> void:
+	var runtime:=R.new()
+	var part:=P.block("steel",Vector3(0,.5,0),Vector3(.08,.16,.12))
+	var design:=P.empty("Spatial inertia")
+	design.parts=[part]
+	design.simulation={"fixed":false,"gravity":0.0,"spatial":true}
+	design=P.with_contacts(design)
+	check(runtime.configure(design).is_empty(),"Spatial setting and free body configure")
+	if runtime._bodies.is_empty():return
+	var body: Dictionary=runtime._bodies[0]
+	check(body.get("spatial",false) and not body.simple,"Spatial bodies do not enter the upright kernel")
+	var rigid=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd")
+	var mass: float=body.mass
+	var point:=P.center(part)+Vector3(0,.06,0)
+	rigid.impulse(body,point,Vector3(0,0,mass*.1))
+	check(absf(Vector3(body.omega3d).x)>.01,"Off-center impulse induces pitch about X")
+	check(absf(Vector3(body.velocity).z-.1)<1e-6,"Impulse preserves linear momentum")
+	for i in 30:runtime.advance(.01)
+	var pose: Transform3D=runtime._environment.body_transform(body)
+	check(absf(pose.basis.y.z)>.01,"Body actually rotates outside the yaw plane")
+	check(absf(pose.basis.determinant()-1.0)<1e-5,"Rotation stays orthonormal")
+	check(design.parts[0].rotation==part.rotation,"Spatial simulation leaves blueprint immutable")
+	runtime.reset()
+	check(Vector3(runtime._bodies[0].omega3d).is_zero_approx(),"Reset restores spatial angular velocity")
+	runtime.close()
+	design.simulation.gravity=9.81
+	design.parts[0].rotation=[22,0,16]
+	check(runtime.configure(design).is_empty(),"Tilted spatial body configures for floor collision")
+	if runtime._bodies.is_empty():return
+	for i in 150:runtime.advance(.01)
+	var state: Dictionary=runtime.snapshot()
+	check(state.ok and Contact.support_point(state.parts[0],P.pose(state.parts[0]),Vector3.DOWN).y>=-Contact.CONTACT_EPS*2.0,"Spatial floor contact remains above support")
+	check(Vector3(runtime._bodies[0].omega3d).is_finite(),"Spatial angular state remains finite")
+	runtime.close()
+
+func _cable_fixture() -> void:
+	var runtime:=R.new()
+	var source:=E.make_part("battery",Vector3(0,.4,0))
+	var load:=E.make_part("r1000",Vector3(.25,.4,0))
+	var design:=P.empty("Physical cable")
+	design.parts=[source,load]
+	var wire:=E.new_wire({"part":source.id,"pin":"p0"},{"part":load.id,"pin":"p0"},[],"49cdb8",.001)
+	design.wires=[wire]
+	design.simulation={"fixed":true,"gravity":0.0,"physical_cables":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Physical cable configures: "+issue)
+	if not issue.is_empty():return
+	runtime.advance(.008)
+	check(float(runtime.snapshot().wire_measurements[wire.id].tension)==0.0,"Cable slack does not push endpoints")
+	var body: Dictionary=runtime._bodies[runtime._body_for[load.id]]
+	body.offset.x+=.015
+	runtime._environment._sync_simple_body(body)
+	runtime.advance(.008)
+	check(float(runtime.snapshot().wire_measurements[wire.id].tension)>0.0 or body.velocity.x<0.0,"Stretched cable applies a restoring pull")
+	body.offset.x+=.5
+	runtime._environment._sync_simple_body(body)
+	runtime.advance(.008)
+	runtime.advance(.008)
+	check(bool(runtime.snapshot().wire_measurements[wire.id].failed),"Overstretched cable becomes an electrical open circuit")
+	runtime.reset()
+	check(not bool(runtime.snapshot().wire_measurements[wire.id].failed),"Reset restores an intact cable")
+	runtime.close()
+
+func _spatial_ccd_fixture() -> void:
+	var runtime:=R.new()
+	var wall:=P.block("steel",Vector3(0,.5,0),Vector3(.006,.4,.4))
+	var projectile:=P.block("steel",Vector3(-.12,.5,0),Vector3.ONE*.02)
+	var design:=P.empty("Spatial thin wall")
+	design.parts=[wall,projectile];design.simulation={"fixed":true,"gravity":0.0,"spatial":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Configure fast spatial projectile: "+issue)
+	if issue.is_empty():
+		runtime._bodies[1].velocity=Vector3(30,0,0)
+		runtime.advance(.008)
+		check(P.center(runtime.snapshot().parts[1]).x<-.012,"Continuous spatial contact catches a thin component between endpoints")
+		check(float(runtime._bodies[1].velocity.x)<=.0001,"Continuous impact applies actual opposing momentum")
+		runtime.close()
+	var C=preload("res://scripts/campus/facilities/circuit_studio/precision_spatial_ccd.gd")
+	var bar: Dictionary={"center":Vector3.ZERO,"basis":Basis.IDENTITY,"half":Vector3(.1,.005,.005),"round":false}
+	var obstruction: Dictionary={"center":Vector3.ZERO,"basis":Basis.IDENTITY,"half":Vector3.ONE*.012,"round":false}
+	var aa:=Transform3D(Basis.IDENTITY,Vector3.ZERO)
+	var ab:=Transform3D(Basis(Vector3.UP,PI*.5),Vector3.ZERO)
+	var bb:=Transform3D(Basis.IDENTITY,Vector3(.06,0,-.06))
+	var hit:=C.sweep(bar,obstruction,aa,ab,bb,bb)
+	check(not hit.is_empty() and float(hit.fraction)>0.0 and float(hit.fraction)<1.0,"Rotating bar catches intermediate obstacle despite clear endpoints")
+	var floor_shape: Dictionary={"center":Vector3(0,.1,0),"basis":Basis.IDENTITY,"half":Vector3(.1,.1,.1),"round":false}
+	var manifold=preload("res://scripts/campus/facilities/circuit_studio/precision_rigid_body.gd").floor_points(floor_shape)
+	check(manifold.size()==4,"Flat spatial support uses all four face corners")
+
+func _impact_fracture_fixture() -> void:
+	var runtime:=R.new()
+	var glass:=P.block("glass",Vector3(0,.2,0),Vector3.ONE*.04)
+	var design:=P.empty("Brittle impact")
+	design.parts=[glass];design.simulation={"fixed":false,"gravity":0.0,"fracture_physics":true}
+	design=P.with_contacts(design)
+	var issue:=runtime.configure(design)
+	check(issue.is_empty(),"Brittle fracture fixture configures: "+issue)
+	if not issue.is_empty():return
+	var mass: float=runtime._bodies[0].mass
+	runtime._bodies[0].velocity=Vector3(0,-30,0)
+	runtime.advance(.008)
+	var snapshot:=runtime.snapshot()
+	check(snapshot.parts.size()==2 and runtime._bodies.size()==2,"Brittle impact creates two independently simulated fragments")
+	if runtime._bodies.size()==2:
+		check(absf(float(runtime._bodies[0].mass)+float(runtime._bodies[1].mass)-mass)<1e-6,"Fracture conserves material mass")
+		check(snapshot.fracture_geometry.size()==2,"Both fragment geometries are published")
+	check(design.parts.size()==1 and design.parts[0].dimensions==glass.dimensions,"Fracture never mutates saved construction")
+	runtime.reset()
+	check(runtime.snapshot().parts.size()==1 and runtime.snapshot().fracture_geometry.is_empty(),"Reset restores intact material")
+	runtime.close()

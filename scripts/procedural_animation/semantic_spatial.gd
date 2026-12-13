@@ -6,10 +6,12 @@ const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Geometry=preload("res://scripts/procedural_animation/construction_geometry.gd")
 const Assets=preload("res://scripts/procedural_animation/semantic_assets.gd")
 const MAX_PARTS:=18
-const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles","human","pulley","vessel","leaf","flower","insect","bottle"]
+const TRANSFORM_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz"]
+const FRAME_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha"]
+const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","spring","tube","lathe","extrusion","gear","surface","mesh","vector","particles","human","pulley","vessel","leaf","flower","insect","bottle","cell","tree","arch_bridge","lever","hinged_door"]
 const AXES:={"x":Vector3.RIGHT,"y":Vector3.UP,"z":Vector3.BACK}
 const SIDES:={"left":Vector3.LEFT,"right":Vector3.RIGHT,"above":Vector3.UP,"below":Vector3.DOWN,"front":Vector3.FORWARD,"behind":Vector3.BACK,"center":Vector3.ZERO}
-const MATERIALS:={"abstract":["46dfc1","solid"],"schematic":["82c8dc","solid"],"metal":["9cadbc","metal"],"copper":["d79762","metal"],"wood":["b58a60","solid"],"glass":["b5e8f5","glass"],"plastic":["63a9bd","solid"],"rubber":["495966","solid"],"liquid":["53a8d9","water"],"tissue":["e18ca3","tissue"],"paper":["eeeddb","solid"],"fabric":["9180ba","solid"],"ceramic":["d3e6e8","solid"]}
+const MATERIALS:={"abstract":["46dfc1","solid"],"schematic":["82c8dc","solid"],"metal":["9cadbc","metal"],"copper":["d79762","metal"],"wood":["b58a60","solid"],"glass":["b5e8f5","glass"],"plastic":["63a9bd","solid"],"rubber":["495966","solid"],"liquid":["53a8d9","water"],"tissue":["e18ca3","tissue"],"paper":["eeeddb","solid"],"fabric":["9180ba","solid"],"ceramic":["d3e6e8","solid"],"stone":["b0b0a8","solid"]}
 
 static func fail(field: String,message: String) -> Dictionary:
 	return {"ok":false,"error":"spatial."+field+": "+message}
@@ -30,9 +32,44 @@ static func _default_size(raw: Dictionary) -> Vector3:
 		"flower":return Vector3(1.7,2.2,1.7)
 		"insect":return Vector3(2.,.9,1.8)
 		"bottle":return Vector3(1.,2.4,1.)
+		"cell":return Vector3(2.8,2.,1.45)
+		"tree":return Vector3(2.4,3.6,2.4)
+		"arch_bridge":return Vector3(5.,2.4,1.8)
+		"lever":return Vector3(3.2,1.3,1.)
+		"hinged_door":return Vector3(1.6,2.5,.42)
 		"cylinder","cone","shell","spring":return Vector3(1.,2.,1.)
 		"vector":return Vector3(.5,1.5,.5)
 		_:return Vector3.ONE
+
+# Resolve the actual native content frame, including all ancestor pivots.
+# Only an explicit attachment to an existing named solid part or joint is
+# inferred; unknown names, unsupported curved paths and remote snaps fail.
+static func _asset_anchor(owner: Dictionary,suffix: String) -> Dictionary:
+	var raw: Dictionary=owner.raw
+	if raw.shape not in Assets.TYPES:return {}
+	var made:=Assets.build(owner,MATERIALS[raw.get("material","abstract")])
+	if not made.ok or not made.aliases.has(suffix):return {}
+	var anchor: Dictionary=made.aliases[suffix]
+	if anchor.type not in ["group","box","sphere","cylinder","cone","lathe"]:return {}
+	var indexed: Dictionary={}
+	for node in made.nodes:indexed[node.id]=node
+	var frame:=Transform3D.IDENTITY
+	var reach:=0.
+	var id: String=anchor.id
+	var visited: Array=[]
+	while id!=owner.id:
+		if id in visited or not indexed.has(id):return {}
+		visited.append(id)
+		var node: Dictionary=indexed[id]
+		var pos:=Spec.v3(node.get("position",[0,0,0]))
+		var pivot:=Spec.v3(node.get("pivot",[0,0,0]))
+		var basis:=Basis.from_euler(Spec.v3(node.get("rotation",[0,0,0]))*PI/180.)
+		frame=Transform3D(basis,pos)*Transform3D(Basis.IDENTITY,-pivot)*frame
+		reach+=pos.length()+pivot.length()
+		id=str(node.get("parent",""))
+	var owner_basis: Basis=owner.world_basis
+	var owner_pos: Vector3=owner.world_position
+	return {"id":anchor.id,"size":Spec.v3(anchor.get("size",[1,1,1])),"world_basis":owner_basis*frame.basis,"world_position":owner_pos+owner_basis*frame.origin,"cluster":owner.cluster,"alias_owner":owner.id,"alias_reach":reach,"is_joint":anchor.type=="group"}
 
 static func _resolve(parts: Array) -> Dictionary:
 	var records: Dictionary={}
@@ -65,9 +102,21 @@ static func _resolve(parts: Array) -> Dictionary:
 			var raw: Dictionary=row.raw
 			var target: Dictionary={}
 			if not str(row.target).is_empty():
-				if not records.has(row.target) or row.target==name:return fail(row.field,"Unknown placement target.")
-				target=records[row.target]
-				if not target.resolved:continue
+				if row.target==name:return fail(row.field+"."+row.relation,"A part cannot target itself.")
+				if records.has(row.target):
+					target=records[row.target]
+					if not target.resolved:continue
+				elif row.relation=="attach" and "." in str(row.target):
+					var owner_name: String=str(row.target).get_slice(".",0)
+					var suffix: String=str(row.target).substr(owner_name.length()+1)
+					if owner_name==name or not records.has(owner_name):return fail(row.field+".attach","Unknown reusable asset owner.")
+					var owner: Dictionary=records[owner_name]
+					if not owner.resolved:continue
+					target=_asset_anchor(owner,suffix)
+					if target.is_empty():return fail(row.field+".attach","Unknown or unsupported named asset part; attach to an existing solid part or joint.")
+					if target.is_joint and (raw.get("side")!="center" or not raw.has("size")):return fail(row.field+".attach","A named joint attachment needs side:center and explicit size.")
+					if not target.is_joint and raw.get("side","right")=="center":return fail(row.field+".side","Use a surface side for a solid named part, not its center.")
+				else:return fail(row.field+"."+row.relation,"Unknown placement target.")
 			var size:=_default_size(raw)
 			if raw.has("size"):size=Spec.v3(raw.size)
 			elif raw.has("relative_size"):
@@ -113,6 +162,8 @@ static func _resolve(parts: Array) -> Dictionary:
 				else:
 					world_position=target_position+target_basis*position
 					world_basis=target_basis*rotation
+			if target.has("alias_owner"):
+				row.alias_owner=target.alias_owner;row.alias_reach=target.alias_reach
 			row.size=size;row.position=position;row.parent=parent;row.resolved=true
 			row.cluster=cluster;row.world_position=world_position;row.world_basis=world_basis
 			remaining-=1;progress=true
@@ -264,7 +315,10 @@ static func _camera(records: Dictionary,groups: Dictionary,view: String) -> Dict
 				reach_y=maxf(reach_y,max_pos.y+local_radius);reach_z=maxf(reach_z,max_pos.z+local_radius)
 				break
 			local_radius+=max_pos.length()
-			cursor=indexed[cursor.parent]
+			if cursor.has("alias_owner"):
+				local_radius+=float(cursor.alias_reach)
+				cursor=indexed[cursor.alias_owner]
+			else:cursor=indexed[cursor.parent]
 	if not is_finite(min_x) or max_x-min_x>150. or reach_y>75. or reach_z>75.:return {}
 	var center:=Vector3((min_x+max_x)*.5,0.,0.)
 	var radius:=Vector3((max_x-min_x)*.5,reach_y,reach_z).length()
@@ -284,6 +338,8 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	var meshes: Dictionary={}
 	var targets: Dictionary={}
 	var recipes: Dictionary={}
+	var model_frames: Dictionary={}
+	var physical_parents: Dictionary={}
 	var nodes: Array=[]
 	for name in records:
 		var row: Dictionary=records[name]
@@ -292,12 +348,40 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		groups[row.id]=group;targets[name]=group;nodes.append(group)
 		var made:=_mesh(row)
 		if not made.ok:return made
-		for node: Dictionary in made.nodes:meshes[name]=node;nodes.append(node)
+		var frame_bindings: Dictionary={}
+		for channel in row.raw.get("bindings",{}):
+			if channel in FRAME_CHANNELS:frame_bindings[channel]=row.raw.bindings[channel]
+			elif row.raw.shape=="group":return fail(row.field,"A group binds transforms or opacity; geometry channels belong to a physical part.")
+		if not frame_bindings.is_empty():
+			# A primitive's formulas used to affect only its leaf mesh. Keep
+			# exactly that local transform after placement and authored actions,
+			# while making attached physical children inherit it as well.
+			var repeated: bool=int(row.raw.get("count",1))>1 and row.raw.shape!="particles"
+			var has_children: bool=records.values().any(func(child):return child.parent==row.id)
+			if repeated:
+				# Each repeated leaf has its own orientation/offset; retaining
+				# those formulas preserves its established local-array semantics.
+				if has_children:return fail(row.field,"Attach to a named physical part instead of a formula-driven repeated template.")
+			elif has_children or row.raw.shape=="group":
+				# A standalone leaf already owns the correct local transform.
+				# Preserve its two-node representation and native scene budget.
+				var frame: Dictionary={"id":row.id+"_model","type":"group","parent":row.id,"bindings":frame_bindings}
+				model_frames[name]=frame;physical_parents[row.id]=frame.id;nodes.append(frame)
+		for node: Dictionary in made.nodes:
+			if model_frames.has(name):
+				if node.get("parent","")==row.id:node.parent=model_frames[name].id
+				for channel in frame_bindings:node.get("bindings",{}).erase(channel)
+				if node.has("bindings") and node.bindings.is_empty():node.erase("bindings")
+			meshes[name]=node;nodes.append(node)
 		if made.has("recipe"):recipes[name]=made.recipe
 		for alias in made.get("aliases",{}):
 			var qualified:=str(name)+"."+str(alias)
 			if records.has(qualified) or targets.has(qualified):return fail(owner,"Duplicate generated asset joint "+qualified)
 			targets[qualified]=made.aliases[alias];meshes[qualified]=made.aliases[alias]
+	# Resolve after every frame exists, including forward part references.
+	for name in records:
+		var group: Dictionary=groups[records[name].id]
+		if physical_parents.has(group.get("parent","")):group.parent=physical_parents[group.parent]
 	var prefix:=owner+"/"
 	var grip_events: Array=[]
 	var exploded: Dictionary={}
@@ -322,7 +406,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		for action in beat.get("actions",[]):
 			if not action is Dictionary or not action.get("target") is String or not action.target.begins_with(prefix):continue
 			var name: String=action.target.trim_prefix(prefix)
-			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface"]):return fail(owner,"Invalid spatial action.")
+			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface","cycles","sustain"]):return fail(owner,"Invalid spatial action.")
 			var node: Dictionary=targets[name]
 			var axis: String=str(action.get("axis","y"))
 			if axis not in AXES:return fail(owner,"Action axis is x, y or z.")
@@ -361,6 +445,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					var surface_name: String=action.surface.trim_prefix(prefix)
 					if not records.has(surface_name) or records[name].relation!="attach" or records[name].target!=surface_name or records[surface_name].raw.shape!="box":return fail(owner,"Surface slide needs attachment to a planar box face.")
 					var raw_part: Dictionary=records[name].raw
+					if raw_part.get("bindings",{}).keys().any(func(channel):return channel in TRANSFORM_CHANNELS):return fail(owner,"A contact-constrained slider cannot also have an independent formula-driven transform.")
 					var normal: Vector3=SIDES[raw_part.get("side","right")]
 					var direction: Variant=SIDES.get(action.get("direction","right"))
 					if not direction is Vector3 or direction==Vector3.ZERO or normal==Vector3.ZERO or absf(normal.dot(direction))>.0001 or not Spec.number(action.get("distance",1.),.01,12.) or float(raw_part.get("clearance",0.))>.0001:return fail(owner,"Slide direction must be tangential to a touching support face.")
@@ -407,6 +492,30 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 						var finish:=at+beat_seconds*float(stamps[k])
 						if not _track(forearm,"rz",last,finish,float(angles[k])):return fail(owner,"Conflicting forearm gesture.")
 						last=finish
+				"oscillate","reciprocate":
+					# Reusable cyclic joint/translation choreography. A sustained
+					# action spans successive continuous cues for the same panel;
+					# never duplicate a one-shot action or override a later command.
+					var angular: bool=action.op=="oscillate"
+					var amplitude: Variant=action.get("by") if angular else action.get("distance")
+					var cycles: Variant=action.get("cycles",2)
+					if not Spec.number(amplitude,.01,180. if angular else 4.) or not Spec.number(cycles,1.,4.) or float(int(cycles))!=float(cycles) or not action.get("sustain",false) is bool:return fail(owner,"Oscillation requires a bounded amplitude, 1–4 cycles, and optional sustain.")
+					var stop_index: int=index
+					if action.get("sustain",false):
+						for following in range(index+1,mini(beats.size(),index+5)):
+							var next_beat: Dictionary=beats[following]
+							if next_beat.get("intent")!="continuous" or not next_beat.get("focus",[]).any(func(focus):return focus==owner or str(focus).begins_with(prefix)):break
+							if not next_beat.get("actions",[]).is_empty() or not next_beat.get("hide",[]).is_empty() or not next_beat.get("show",[]).is_empty():break
+							stop_index=following
+					var finish: float=(float(stop_index)+.92)*beat_seconds
+					var channel: String=("r" if angular else "")+axis
+					var rest: float=_base(node,channel)
+					var last: float=at
+					for step in range(1,int(cycles)*4+1):
+						var next_time: float=lerpf(at,finish,float(step)/float(int(cycles)*4))
+						var next_value: float=rest+float(amplitude)*[0.,1.,0.,-1.][step%4]
+						if not _track(node,channel,last,next_time,next_value):return fail(owner,"Cyclic motion conflicts with a physical channel or exceeds its track budget.")
+						last=next_time
 				"rotate","hinge":
 					if not Spec.number(action.get("by"),-1440.,1440.) or not _track(node,"r"+axis,at,end,_base(node,"r"+axis)+float(action.by)):return fail(owner,"Invalid or conflicting spatial rotation.")
 				"move","slide":
@@ -432,8 +541,8 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	var camera:=_camera(records,groups,"isometric" if view=="auto" else view)
 	if camera.is_empty():return fail(owner,"Assembly motion exceeds the bounded spatial camera extent.")
 	var aliases: Dictionary={}
-	for name in targets:aliases[prefix+str(name)]=targets[name].id
-	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"timed_grips":grip_receipt.get("windows",[]),"auto_view":view=="auto","camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
+	for name in targets:aliases[prefix+str(name)]=model_frames[name].id if model_frames.has(name) else targets[name].id
+	return {"ok":true,"geometry":{"nodes":nodes,"camera":camera,"background":"0b2030"},"aliases":aliases,"receipt":{"semantic_parts":parts.size(),"native_nodes":nodes.size(),"asset_recipes":recipes,"timed_grips":grip_receipt.get("windows",[]),"named_attachments":records.values().filter(func(row):return row.has("alias_owner")).map(func(row):return {"part":row.id,"anchor":row.parent}),"auto_view":view=="auto","camera_policy":"conservative tracked assembly envelope; formula motion requires sampled verification"}}
 
 
 ## Compile a grip from an already established contact pose. Preserve the
@@ -452,8 +561,9 @@ static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,n
 		if event.target not in target_names:target_names.append(event.target)
 	for name in target_names:
 		var target: Dictionary=targets[name]
-		for channel in ["x","y","z","rx","ry","rz","sx","sy","sz"]:
+		for channel in TRANSFORM_CHANNELS:
 			if target.get("tracks",{}).has(channel) or target.get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform actions.")
+			if records.get(name,{}).get("raw",{}).get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform formulas.")
 	# Pair exact authored beat events; an unreleased grip remains attached
 	# until scene end. The carrier cannot itself be a timed held object.
 	for event in events:
@@ -461,6 +571,7 @@ static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,n
 		if event.op=="grab":
 			if pending.has(name):return fail("grips","Release the existing grasp before grabbing again.")
 			var carrier: Dictionary=targets[event.carrier]
+			if records.get(event.carrier,{}).get("raw",{}).get("bindings",{}).keys().any(func(channel):return channel in TRANSFORM_CHANNELS):return fail("grips","Carrier must be track-driven; formula-driven transforms cannot define historical contact.")
 			var id: String=carrier.id
 			while not id.is_empty():
 				var ancestor: Dictionary=indexed[id]

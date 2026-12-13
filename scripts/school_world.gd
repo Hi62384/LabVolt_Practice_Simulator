@@ -459,6 +459,7 @@ func _page(visual: Dictionary,paper: Dictionary) -> void:
 		return
 	var page = preload("res://scripts/math_course_paper.gd").new() if paper.project.get("course_id", "") in ["MTH147", "MTH255"] else preload("res://scripts/worksheet_page.gd").new()
 	page.paper=paper.duplicate(true);page.paper.project=school._public_project(paper.project,(paper.lesson or not paper.mark.is_empty()) and paper.owner==multiplayer.get_unique_id());page.page=int(paper.page);page.writable=false
+	if paper.get("printed",false) and paper.owner==multiplayer.get_unique_id():page.print_profile=str(game.characters.selected) if game.characters.selected!="" else "__default__"
 	visual.viewport.add_child(page);page.scale=Vector2(512./780.,720./1100.)
 	if page.has_method("fit_preview"):page.fit_preview(visual.viewport)
 	var annotations=preload("res://scripts/paper_annotations.gd").new();annotations.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);annotations.writable=false;annotations.items=paper.get("annotations",{}).get(str(paper.page),[]).duplicate(true);page.add_child(annotations)

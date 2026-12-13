@@ -1,0 +1,14 @@
+[
+  {
+    "source_report": "Animation_World_Debug_2026-12-11_23-17-09_1047774859.zip",
+    "narration": "Now imagine drawing an imaginary line across this wire and measuring how much charge passes through that line every second. This is what we call electric current. The more charge that passes through the wire each second, the greater the current. We measure current in amperes, or amps for short. If one coulomb of charge passes through a point every second, we have a current of one amp. So, if two coulombs pass through in one second, our current is two amps. We can calculate average current simply by dividing the amount of charge by the time it takes to pass.",
+    "words": 101,
+    "measured_original_seconds": 38.3
+  },
+  {
+    "source_report": "Animation_World_Debug_2026-12-11_23-21-15_1293395258.zip",
+    "narration": "Let's look at what happens when we replace our resistor with one that has a higher resistance. With the same voltage supplied to the circuit, less current flows through the new resistor. Resistance tells us how strongly a component opposes the flow of current. We measure resistance in ohms, represented by the Greek letter omega. As charge moves through a resistor, electrical energy is transferred into heat. The charge itself isn't being used up. It continues moving through the circuit. We now have three important quantities: voltage measured in volts, current measured in amps, and resistance measured in ohms. Always include the correct unit when recording a measurement, because a number alone doesn't tell us what was measured.",
+    "words": 118,
+    "measured_original_seconds": 46.65
+  }
+]

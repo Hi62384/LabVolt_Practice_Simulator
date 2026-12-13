@@ -1,4 +1,5 @@
 extends RefCounted
+const Materials=preload("res://scripts/campus/facilities/circuit_studio/precision_materials.gd")
 const Subparts=preload("res://scripts/campus/facilities/circuit_studio/precision_subparts.gd")
 ## Alternative physical frontend for the authoritative electronics catalogue.
 ## Pin identifiers are package ordinals, never renderer nodes or route vertices.
@@ -9,7 +10,7 @@ const Devices=preload("res://scripts/device_models.gd")
 const FirmwareSchema=preload("res://scripts/inventory_authority/firmware_schema.gd")
 const IO=preload("res://scripts/io_devices/controls.gd")
 const ACTUATORS: Array[String]=["dc_motor","servo","generator","coil","solenoid","contact","commutator"]
-const MAX_WIRES:=512
+const MAX_WIRES:=1024
 const MAX_BENDS:=32
 const STATE_FIELDS: Array[String]=["firmware","native_firmware","native_sources","code_files","run","pressed","setting","source_voltage","source_frequency","source_wave","io_input"]
 
@@ -95,6 +96,7 @@ static func entry(part: Dictionary,definitions: Dictionary={}) -> Dictionary:
 	if kind=="electrical":
 		var id:=str(part.get("parameters",{}).get("catalog_id",""))
 		return Custom.catalog_entry(definitions.get(id)) if id.begins_with("ic:") else Catalog.simulation_entry(id)
+	if kind=="attachment_hook":return {"name":"Attachment hook","kind":"material_hook","pins":["Hook"],"rating":"Conducts through its mounted material"}
 	if kind in ACTUATORS:
 		var pins: Array=["+","−"]
 		if kind=="servo":pins=["VCC","GND","SIGNAL"]
@@ -142,6 +144,8 @@ static func property_schema(part: Dictionary,definitions: Dictionary={}) -> Dict
 	if str(part.get("type",""))!="electrical":return {}
 	var model:=entry(part,definitions)
 	var fields:=Values.editable_fields(model)
+	if model.get("source_mode","") in ["battery_adjustable","battery_generator_adjustable"] and fields.has("value"):
+		fields.value.value=float(model.get("maximum",30.0))
 	if model.get("led_color_option",false):
 		var catalog_entries:=Catalog.all()
 		var options: Array=[]
@@ -164,6 +168,11 @@ static func configure_property(part: Dictionary,key: String,value: Variant,defin
 	var settings: Dictionary={}
 	for field in Values.fields(base_catalog[base_id]):
 		if current.has(field):settings[str(field)]=current[field]
+	if current.get("source_mode","") in ["battery_adjustable","battery_generator_adjustable"]:
+		settings.value=float(current.get("maximum",30.0))
+		var minimum:=float(current.get("minimum",0.0))
+		if key=="value":value=maxf(float(value),minimum)
+		if key=="minimum":value=minf(float(value),float(settings.value))
 	if key=="color" and current.get("led_color_option",false):
 		if not value is String or not base_catalog.get(value,{}).get("led_color_option",false):return {"ok":false,"error":"Choose a supported LED colour"}
 		base_id=str(value)
@@ -185,8 +194,25 @@ static func axial_center(model: Dictionary,size: Vector3) -> float:
 	if family=="L":return -size.y*.5+maxf(size.y*.3,radial*.37)
 	return 0.0
 
+## A structural block can be wired across its two marked local X faces.
+## This is a bulk-resistance approximation; touching blocks do not implicitly
+## connect circuits. Solver bounds keep extremely good insulators/conductors stable.
+static func material_model(part: Dictionary) -> Dictionary:
+	if part.get("type","")!="structural_block":return {}
+	var conductivity:=Materials.property_value(str(part.get("material","")),"Conductivity")
+	if conductivity<=0.0 or not is_finite(conductivity):return {}
+	var dimensions:=_vector(part.get("dimensions",[.1,.1,.1]))
+	var resistance:=clampf(dimensions.x/maxf(1e-30,conductivity*dimensions.y*dimensions.z),.000001,1e9)
+	return {"kind":"material_resistor","pins":["Bulk −X","Bulk +X"],"resistance":resistance,"rating":"Approximate bulk resistance between opposite X faces"}
+
+static func wired_ids(design: Dictionary) -> Dictionary:
+	var ids: Dictionary={}
+	for wire in design.get("wires",[]):
+		ids[str(wire.a.part)]=true;ids[str(wire.b.part)]=true
+	return ids
+
 static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
-	var model:=entry(part,definitions)
+	var model:=material_model(part) if part.get("type","")=="structural_block" else entry(part,definitions)
 	if model.is_empty():return []
 	var size:=_vector(part.get("dimensions",[.04,.02,.03]))
 	var names: Array=model.get("pins",[]);var out: Array=[]
@@ -195,7 +221,8 @@ static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
 	var physical: bool=kind=="module" and preload("res://scripts/package_editor/package_geometry.gd").explicit_pins(package)
 	for i in names.size():
 		var position: Vector3
-		if physical:
+		if kind=="material_hook":position=Vector3(0,size.y*.5,0)
+		elif physical:
 			var pin: Vector2i=preload("res://scripts/package_editor/package_geometry.gd").position(package.pins[i])
 			position=Vector3((float(pin.x+.5)/maxf(1,float(package.footprint.width))-.5)*size.x,size.y*.25,(float(pin.y+.5)/maxf(1,float(package.footprint.height))-.5)*size.z)
 		elif names.size()==2:
@@ -210,6 +237,53 @@ static func terminals(part: Dictionary,definitions: Dictionary={}) -> Array:
 			position=Vector3((float(index+.5)/maxf(count,1)-.5)*size.x,size.y*-.1,size.z*(-.5 if side==0 else .5))
 		out.append({"id":"p%d"%i,"label":str(names[i]),"position":position,"index":i})
 	return out
+
+## Preserve existing wired bulk terminals, without offering new bulk pins.
+static func visible_terminals(part: Dictionary,design: Dictionary,definitions: Dictionary={}) -> Array:
+	var pins:=terminals(part,definitions)
+	if part.type!="structural_block":return pins
+	var used: Dictionary={}
+	for wire in design.get("wires",[]):
+		for endpoint in [wire.a,wire.b]:
+			if endpoint.part==part.id:used[endpoint.pin]=true
+	return pins.filter(func(t):return used.has(t.id))
+
+## Approximate conduction through a homogeneous structural block. Two
+## contacts use a direct distance-based resistance; three or more use a
+## shared lumped body node. Hooks on different objects are not shorted.
+static func hook_resistors(design: Dictionary) -> Array:
+	var lookup: Dictionary={}
+	var mounts: Dictionary={}
+	var used:=wired_ids(design)
+	for part in design.get("parts",[]):lookup[part.id]=part
+	for joint in design.get("joints",[]):
+		if joint.kind not in ["fixed","rotor","hinge"] or not lookup.has(joint.a) or not lookup.has(joint.b):continue
+		if lookup[joint.b].type!="attachment_hook" or not used.has(joint.b):continue
+		if lookup[joint.a].type not in ["structural_block","shaft","rotor","crankshaft","pulley","sprocket","spur_gear","helical_gear","bevel_gear","face_gear","worm","worm_wheel","internal_gear","rack"]:continue
+		if not mounts.has(joint.a):mounts[joint.a]=[]
+		mounts[joint.a].append(joint.b)
+	var result: Array=[]
+	for parent_id in mounts:
+		var parent: Dictionary=lookup[parent_id]
+		var conductivity:=Materials.property_value(str(parent.material),"Conductivity")
+		if not is_finite(conductivity) or conductivity<=0.0:continue
+		var size:=_vector(parent.dimensions)
+		var volume:=size.x*size.y*size.z
+		var ids: Array=mounts[parent_id]
+		if ids.size()==2:
+			var a: Dictionary=lookup[ids[0]];var b: Dictionary=lookup[ids[1]]
+			var distance:=maxf(_vector(a.position).distance_to(_vector(b.position)),.0001)
+			var area:=minf(volume/distance,minf(size.x*size.y,minf(size.x*size.z,size.y*size.z)))
+			var resistance:=clampf(distance/maxf(1e-30,conductivity*area),.000001,1e9)
+			result.append({"id":str(parent_id)+"/hook_pair","a":str(a.id)+"/p0","b":str(b.id)+"/p0","value":resistance})
+		elif ids.size()>2:
+			for id in ids:
+				var hook: Dictionary=lookup[id]
+				var distance:=maxf(_vector(hook.position).distance_to(_vector(parent.position)),.0001)
+				var area:=minf(volume/(2.0*distance),minf(size.x*size.y,minf(size.x*size.z,size.y*size.z)))
+				var resistance:=clampf(distance/maxf(1e-30,conductivity*area),.000001,1e9)
+				result.append({"id":str(id)+"/mount","a":str(id)+"/p0","b":str(parent_id)+"/hook_body","value":resistance})
+	return result
 
 static func terminal_position(part: Dictionary,pin: String,definitions: Dictionary={}) -> Vector3:
 	for terminal in terminals(part,definitions):
@@ -291,8 +365,10 @@ static func to_board(design: Dictionary,definitions: Dictionary={}) -> Dictionar
 		var id:=str(part.get("parameters",{}).get("catalog_id",""))
 		if id.begins_with("ic:"):used.merge(capture_definitions(id,defs),true)
 	var board: Dictionary={"version":1,"rows":60,"parts":[],"wires":[],"ports":["P1","N1","A1","F1"],"precision_network":true,"precision_components":[],"definitions":used,"controls":{},"io_controls":{},"precision_feedback":{}}
+	board.precision_hook_resistors=hook_resistors(design)
+	var wired:=wired_ids(design)
 	for part in design.get("parts",[]):
-		if not is_electrical(part):continue
+		if not is_electrical(part) and not (wired.has(part.id) and not material_model(part).is_empty()):continue
 		board.precision_components.append(part.duplicate(true))
 		if str(part.type)!="electrical":continue
 		var state: Dictionary=part.parameters.duplicate(true)
@@ -329,7 +405,13 @@ static func expand_board(board: Dictionary,prefix: String,voltages: Dictionary={
 		if str(part.type)=="electrical":continue
 		var id:=prefix+str(part.id)
 		var nodes: Array=terminals(part).map(func(t):return id+"/"+str(t.id))
-		parts.append_array(_actuator_parts(part,id,nodes,board.get("precision_feedback",{}).get(part.id,{})))
+		if part.type=="structural_block":
+			var model:=material_model(part)
+			if nodes.size()==2 and not model.is_empty():
+				parts.append({"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":float(model.resistance)})
+		else:parts.append_array(_actuator_parts(part,id,nodes,board.get("precision_feedback",{}).get(part.id,{})))
+	for resistor in board.get("precision_hook_resistors",[]):
+		parts.append({"id":prefix+str(resistor.id),"kind":"R","a":prefix+str(resistor.a),"b":prefix+str(resistor.b),"value":float(resistor.value)})
 	for wire in board.wires:wires.append([prefix+str(wire[0]),prefix+str(wire[1])])
 	return {"parts":parts,"wires":wires}
 
@@ -348,7 +430,13 @@ static func _actuator_parts(part: Dictionary,id: String,nodes: Array,feedback: D
 		return [{"id":id,"kind":"V","a":nodes[0],"b":nodes[1],"value":emf,"resistance":resistance}]
 	if kind in ["coil","solenoid"]:
 		var inductance:=maxf(1e-9,float(feedback.get("inductance",p.get("inductance",.02))))
-		return [{"id":id,"kind":"L","a":nodes[0],"b":id+"/winding","value":inductance,"resistance":resistance},{"id":id+"/emf","kind":"V","a":id+"/winding","b":nodes[1],"value":emf,"resistance":0.0}]
+		var winding: Dictionary={"id":id,"kind":"L","a":nodes[0],"b":id+"/winding","value":inductance,"resistance":resistance}
+		if kind=="coil" and feedback.has("mutuals"):
+			var prefix:=id.trim_suffix(str(part.id))
+			var mutual: Dictionary={}
+			for other in feedback.mutuals:mutual[prefix+str(other)]=float(feedback.mutuals[other])
+			if not mutual.is_empty():winding.mutuals=mutual
+		return [winding,{"id":id+"/emf","kind":"V","a":id+"/winding","b":nodes[1],"value":emf,"resistance":0.0}]
 	if kind=="servo":
 		return [{"id":id,"kind":"R","a":nodes[0],"b":nodes[1],"value":resistance},{"id":id+"/signal","kind":"R","a":nodes[2],"b":nodes[1],"value":1e6}]
 	if kind=="contact":
@@ -371,7 +459,14 @@ static func input_schema(part: Dictionary,definitions: Dictionary={}) -> Diction
 	if kind=="portable_source":
 		var mode:=str(model.get("source_mode",""))
 		var options: Array=["voltage"] if mode=="battery_adjustable" else ["wave"] if mode=="battery_generator" else ["voltage","frequency","wave"] if mode=="battery_generator_adjustable" else []
-		return {} if options.is_empty() else {"kind":mode,"source_adjust":{"label":"Adjust source","type":"action","options":options}}
+		if options.is_empty():return {}
+		var result: Dictionary={"kind":mode,"source_adjust":{"label":"Adjust source","type":"action","options":options}}
+		if "voltage" in options:
+			var source=preload("res://scripts/electronics/portable_sources.gd")
+			var low: float=source._minimum(model)
+			var high: float=source._maximum(model)
+			result.voltage={"minimum":low,"maximum":high,"steps":maxi(1,int(model.get("steps",60))),"initial":source._peak(model,{})}
+		return result
 	var defaults:=IO.defaults(kind)
 	if not defaults.is_empty():return {"kind":kind,"state":defaults}
 	return {}

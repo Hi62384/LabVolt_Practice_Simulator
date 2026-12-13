@@ -432,7 +432,9 @@ class Handler(BaseHTTPRequestHandler):
                                                    "points": [[-2.5, 0], [2.5, 0]], "material": "copper"},
                                                   {"id": "mobile", "shape": "particles", "route": "wire",
                                                    "carrier": "electrons", "motion": "flowing", "count": 24}],
-                                      "beats": [{"say": sentence, "focus": ["wire", "mobile"], "intent": "continuous"}
+                                      "beats": [{"say": sentence, "focus": ["wire", "mobile"], "intent": "continuous",
+                                                 **({"annotations": [{"target": "wire", "text": "Electric charge", "quantity": "coulomb", "unit": "C"}]}
+                                                    if "coulomb" in sentence.lower() else {})}
                                                 for sentence in sentences]})
                 beats = []
                 for index, sentence in enumerate(sentences):

@@ -24,6 +24,7 @@ const TranscriptionSession=preload("res://scripts/campus/ai/openai_transcription
 const TextStream=preload("res://scripts/campus/ai/openai_text_stream.gd")
 const VoiceDelivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
 const AnimationLength=preload("res://scripts/campus/academics/animation_length_policy.gd")
+const AnimationContract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const LANE_LIMITS:={"text":2,"moderation":3,"background":1,"speech":3,"transcription":2,"management":1,"image":1}
 const MAX_WAITERS:=32
 
@@ -63,6 +64,7 @@ var _model_cache: Array[String] = []
 var _test_base := ""
 var _dialogue_schema_unsupported: Dictionary={}
 var _lecture_json_unsupported: Dictionary={}
+var _animation_schema_unsupported: Dictionary={}
 var _verified_signature := ""
 var verification_error := ""
 var _lane_active: Dictionary={}
@@ -723,8 +725,9 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 	# constrains syntax without replacing the independent geometry and curriculum
 	# validators with an overly narrow schema. Never apply it to ordinary chat.
 	var lecture_json_enabled: bool=path=="/responses" and mode=="standard" and (_is_segment_plan(draft) or _is_animation_document(draft)) and Models.supports_document_json(choice) and not _lecture_json_unsupported.has(choice)
+	var semantic_schema: bool=lecture_json_enabled and _is_animation_document(draft) and input is String and str(input).begins_with("Return ONE compact JSON animation plan") and Models.supports_dialogue_schema(choice) and not _animation_schema_unsupported.has(choice)
 	if lecture_json_enabled:
-		payload.text={"format":{"type":"json_object"}}
+		payload.text={"format":AnimationContract.response_format() if semantic_schema else {"type":"json_object"}}
 		# JSON mode requires an explicit JSON instruction even when a future
 		# caller supplies only a compact subject/recipe request. This is host
 		# policy; provider-generated data cannot change the request format.
@@ -761,11 +764,15 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 	# Only a specific pre-generation format rejection permits a compatibility
 	# retry. Never retry a billed completion, network failure, refusal or cancel.
 	if (schema_enabled or lecture_json_enabled) and response.get("code","")=="dialogue_schema_rejected" and epoch==_connection_epoch and not _guard_cancelled(_request_guard(draft)):
-		if lecture_json_enabled:_lecture_json_unsupported[choice]=true
-		else:_dialogue_schema_unsupported[choice]=true
-		payload.erase("text")
+		if semantic_schema:
+			_animation_schema_unsupported[choice]=true
+			payload.text={"format":{"type":"json_object"}}
+		else:
+			if lecture_json_enabled:_lecture_json_unsupported[choice]=true
+			else:_dialogue_schema_unsupported[choice]=true
+			payload.erase("text")
 		var fallback: Dictionary=draft.duplicate()
-		fallback.request_id=str(response.get("request_id",""))+"-plain"
+		fallback.request_id=str(response.get("request_id",""))+("-json" if semantic_schema else "-plain")
 		fallback.retry_count=int(draft.get("retry_count",0))+1
 		var first: Dictionary=response
 		response=await _call(HTTPClient.METHOD_POST,path,payload,needs_enabled,fallback,timeout,category)

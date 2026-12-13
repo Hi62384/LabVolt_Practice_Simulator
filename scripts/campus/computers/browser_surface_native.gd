@@ -232,6 +232,9 @@ func _build() -> void:
  popup.add_item("Attach photo" if device_kind=="phone" else "Attach virtual file",0)
  popup.add_item("Assistant",1)
  if device_kind=="computer":popup.add_item("Download address to virtual files",2)
+ if device_kind=="study":
+  assistant_toggle.hide()
+  menu.hide()
  popup.id_pressed.connect(func(id: int):
   if id==0:_choose_attachment()
   elif id==1 and is_instance_valid(assistant_panel):_assistant_set_open(not assistant_panel.visible)

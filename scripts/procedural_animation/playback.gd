@@ -366,15 +366,21 @@ func property(item: Dictionary,key: String,default_value := NAN) -> float:
 		return result if is_finite(result) else _numeric_value(program,str(item.id)+"."+key,start)
 	var frames: Array=item.get("tracks",{}).get(key,[])
 	if frames.is_empty():return start
-	if clock<float(frames[0][0]):return float(frames[0][1])
-	for i in range(1,frames.size()):
-		if clock<=float(frames[i][0]):
-			var before: Array=frames[i-1]
-			var after: Array=frames[i]
-			var weight:=(clock-float(before[0]))/(float(after[0])-float(before[0]))
-			if item.get("track_easing",{}).get(key,item.get("easing","smooth"))=="smooth":weight=smoothstep(0.,1.,weight)
-			return lerpf(float(before[1]),float(after[1]),weight)
-	return float(frames.back()[1])
+	if clock<=float(frames[0][0]):return float(frames[0][1])
+	if clock>=float(frames[-1][0]):return float(frames[-1][1])
+	# Narration-owned cues can create more keys than a hand-authored scene.
+	# Binary search keeps seeking and ordinary playback logarithmic in track
+	# length and gives identical results for forward and backward scrubbing.
+	var low:=1;var high:=frames.size()-1
+	while low<high:
+		var middle: int=(low+high)/2
+		if float(frames[middle][0])<clock:low=middle+1
+		else:high=middle
+	var before: Array=frames[low-1]
+	var after: Array=frames[low]
+	var weight:=(clock-float(before[0]))/(float(after[0])-float(before[0]))
+	if item.get("track_easing",{}).get(key,item.get("easing","smooth"))=="smooth":weight=smoothstep(0.,1.,weight)
+	return lerpf(float(before[1]),float(after[1]),weight)
 
 func morph_points(id: String,easing: String) -> PackedVector2Array:
 	var track: Dictionary=compiled.morph_tracks[id]
@@ -644,6 +650,10 @@ func particle_samples(item: Dictionary) -> Array[Dictionary]:
 	var geometry: Dictionary=path_geometry(str(item.id)) if has_path else {}
 	var state: Dictionary=_motion_segment(item.id,clock)
 	var phase:=MotionMath.coordinate(state,clock,motion)
+	if motion=="flow" and (item.get("bindings",{}).has("progress") or item.get("tracks",{}).has("progress")):
+		# Explicit cumulative path distance is used for variable-speed,
+		# unmeasured mechanisms. It remains deterministic under arbitrary seek.
+		phase=property(item,"phase")+property(item,"progress")
 	for i in count:
 		var point:=Vector2.ZERO
 		var visible:=true
@@ -825,7 +835,7 @@ func object_bounds(item: Dictionary,include_presentation: bool=true) -> Rect2:
 			for id in compiled.names:
 				caption=caption.replace("{"+id+"}",formatted_value(float(inputs[compiled.names.find(id)]),2))
 			if item.type=="value":
-				var number:=formatted_value(property(item,"value"),int(item.get("precision",2)))
+				var number:=formatted_value(property(item,"value"),int(item.get("precision",2)),float(item.get("zero_tolerance",0.)))
 				if not str(item.get("unit","")).is_empty():number+=" "+str(item.unit)
 				var value_width:=font.get_string_size(number,HORIZONTAL_ALIGNMENT_LEFT,-1.,font_size).x
 				if caption.is_empty():return Rect2(0.,-font.get_ascent(font_size),value_width,font.get_height(font_size)).grow(float(item.get("label_padding",0.)))
@@ -867,14 +877,18 @@ func visual_bounds(item: Dictionary) -> Rect2:
 			bounds=bounds.merge((head.get("bounds",Rect2()) as Rect2).grow(outline))
 	if kind=="component" and item.get("symbol","") in ["ac_source","battery"] and (item.has("polarity") or item.get("bindings",{}).has("polarity") or item.get("tracks",{}).has("polarity")):
 		var font: Font=ThemeDB.fallback_font
-		var glyph_width:=maxf(font.get_string_size("+",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x,font.get_string_size("−",HORIZONTAL_ALIGNMENT_LEFT,-1.,24).x)
+		var glyph_size:=clampi(roundi(property(item,"font",24.)),18,48)
+		var glyph_width:=maxf(font.get_string_size("+",HORIZONTAL_ALIGNMENT_LEFT,-1.,glyph_size).x,font.get_string_size("−",HORIZONTAL_ALIGNMENT_LEFT,-1.,glyph_size).x)
 		# Polarity glyphs remain upright while terminals rotate. A local square
 		# enclosing their circumcircle conservatively covers every world angle.
-		var side:=Vector2(glyph_width,font.get_height(24)).length()+6.
+		var side:=Vector2(glyph_width,font.get_height(glyph_size)).length()+6.
 		for x in [-16.,property(item,"width")+16.]:bounds=bounds.merge(Rect2(Vector2(x,property(item,"height")*.5)-Vector2.ONE*side*.5,Vector2.ONE*side))
 	return bounds
 
-func formatted_value(value: float,precision: int=2) -> String:
+func formatted_value(value: float,precision: int=2,zero_tolerance: float=0.) -> String:
+	# This changes only the printed digits; model, markers and measurements
+	# retain the original value. No global cutoff erases microscopic units.
+	if is_finite(value) and absf(value)<=zero_tolerance:value=0.
 	var digits:=clampi(precision,0,6)
 	if not is_finite(value):return "—"
 	# GDScript formatting supports fixed-point %f, but not printf's %e.

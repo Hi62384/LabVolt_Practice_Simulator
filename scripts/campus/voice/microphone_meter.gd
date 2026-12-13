@@ -71,7 +71,7 @@ func _start() -> bool:
 func _process(_delta: float) -> void:
  if not running or not is_instance_valid(microphone):return
  var data: Dictionary=microphone.diagnostic
- meter.value=float(data.get("rms",0.0))
+ meter.value=microphone.live_meter_rms()
  speech_seen=speech_seen or bool(data.get("speech",false))
  if not microphone.is_active():
   if microphone.is_starting():note.text=str(data.get("reason","Opening microphone…"));return

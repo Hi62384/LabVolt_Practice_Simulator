@@ -10,6 +10,11 @@ const PACKET_BYTES := 640
 # A bounded ring absorbs the measured ten-second frame stalls while the audio
 # thread continues capture. It is never retained or transmitted without consent.
 const CAPTURE_BUFFER_SECONDS:=16.0
+const NORMAL_DRAIN_BLOCKS:=12
+const CATCHUP_DRAIN_BLOCKS:=48
+const NORMAL_DRAIN_BUDGET_US:=3500
+const CATCHUP_DRAIN_BUDGET_US:=6000
+const CATCHUP_THRESHOLD_SECONDS:=.08
 const BUS := "SharedMicrophoneCapture"
 const SINK := "MicrophoneMonitorSilent"
 const Processor = preload("res://scripts/campus/computers/MicrophoneCaptureProcessor.cs")
@@ -140,6 +145,18 @@ func capture_state() -> String:
 
 func has_recent_frames() -> bool:
  return is_active() and last_frame_at>0 and Time.get_ticks_msec()-last_frame_at<2000
+
+# Read the audio thread's latest meter for the unmuted capture bus, not
+# the oldest PCM waiting for VAD/recording. The downstream sink is muted,
+# so this creates neither monitoring playback nor another recording path.
+# A sine-equivalent RMS scale retains the settings meter's existing range.
+func live_meter_rms() -> float:
+ if not is_active() or not can_capture() or not _has_recording_consumer():return 0.
+ var bus:=AudioServer.get_bus_index(BUS)
+ if bus<0 or AudioServer.is_bus_mute(bus):return 0.
+ var peak_db:=maxf(AudioServer.get_bus_peak_volume_left_db(bus,0),AudioServer.get_bus_peak_volume_right_db(bus,0))
+ if not is_finite(peak_db) or peak_db<=-90.:return 0.
+ return clampf(db_to_linear(peak_db)*.70710678,0.,1.)
 
 func retry_capture() -> void:
  # An explicit retry must never interrupt healthy capture or another consumer.
@@ -348,14 +365,22 @@ func _drain_capture(flush_partial:=false) -> void:
  diagnostic.sensitivity_changes_vad_threshold=true
  diagnostic.noise_gate_enabled=bool(preferences.get("microphone_noise_gate",true))
  diagnostic.discarded_frames=capture.get_discarded_frames()
+ # When gameplay hitches, drain faster without discarding recorded speech.
+ # The budget still bounds work per ordinary frame; explicit stop flushes.
+ var catching_up:=float(available)/maxf(1.,rate)>CATCHUP_THRESHOLD_SECONDS
+ var max_blocks:=CATCHUP_DRAIN_BLOCKS if catching_up else NORMAL_DRAIN_BLOCKS
+ var budget_us:=CATCHUP_DRAIN_BUDGET_US if catching_up else NORMAL_DRAIN_BUDGET_US
  var blocks:=0
  while available>0:
-  if not flush_partial and (blocks>=12 or (blocks>0 and Time.get_ticks_usec()-started_us>3500)):break
+  if not flush_partial and (blocks>=max_blocks or (blocks>0 and Time.get_ticks_usec()-started_us>budget_us)):break
   blocks+=1
   var count:=capture_chunk_size(available,rate,flush_partial)
   if count<=0:break
   var frames:=capture.get_buffer(count)
   if frames.is_empty():break
+  # Estimated age of the newest sample in this block. Real-time voice
+  # transport can reject stale speech; full recording consumers keep it.
+  diagnostic.packet_age_ms=maxf(0.,float(available-frames.size())*1000./maxf(1.,rate))+float(Time.get_ticks_usec()-started_us)/1000.
   last_frame_at=Time.get_ticks_msec()
   capture_attempts=0
   if int(diagnostic.get("first_frame_ms",-1))<0:
@@ -379,11 +404,12 @@ func _drain_capture(flush_partial:=false) -> void:
   # Signals may close a consumer or stop the last active device.
   if not is_active():break
   available-=count
- diagnostic.queued_input_frames=maxi(0,available)
+ diagnostic.queued_input_frames=capture.get_frames_available() if is_active() and capture!=null else 0
+ diagnostic.remaining_capture_backlog_seconds=float(diagnostic.queued_input_frames)/maxf(1.,rate)
  diagnostic.capture_processing_us=Time.get_ticks_usec()
  diagnostic.capture_processing_ms=float(int(diagnostic.capture_processing_us)-started_us)/1000.
  diagnostic.max_capture_processing_ms=maxf(float(diagnostic.get("max_capture_processing_ms",0.)),float(diagnostic.capture_processing_ms))
- diagnostic.drain_budget_reached=available>=roundi(rate*.02)
+ diagnostic.drain_budget_reached=int(diagnostic.queued_input_frames)>=roundi(rate*.02)
  draining=false
 
 func _emit_activity(result: Dictionary) -> void:

@@ -110,6 +110,12 @@ func apply_state(inputs: Array,time: float) -> void:
 		if entry.material is StandardMaterial3D:
 			var material: StandardMaterial3D=entry.material
 			material.albedo_color=paint
+			if node.has("focus_windows"):
+				var emphasis: float=Spec.focus_intensity(node,time)
+				var original_emissive: bool=node.get("material","solid")=="emissive"
+				material.emission_enabled=original_emissive or emphasis>.001
+				material.emission=Color(str(node.get("color","82c8dc")))
+				material.emission_energy_multiplier=(.65 if original_emissive else 0.)+.85*emphasis
 			material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA if paint.a<.999 else BaseMaterial3D.TRANSPARENCY_DISABLED
 		elif entry.material is ShaderMaterial:
 			var material: ShaderMaterial=entry.material

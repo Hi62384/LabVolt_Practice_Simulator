@@ -541,6 +541,10 @@ func open_carried_calculator(item := "", equipment_options: Dictionary = {}) -> 
 	window.popup(Rect2i(window.position,window.size))
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(campus_services) and is_instance_valid(campus_services.printer_room) and campus_services.printer_room.panel_open():
+		if event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
+			if not campus_services.printer_room.picker_open():campus_services.printer_room.close_panel();get_viewport().set_input_as_handled()
+		return
 	# The study panel owns input until dismissed; Escape must not pause
 	# the game or open a second interface while it is visible.
 	if is_instance_valid(campus_services) and is_instance_valid(campus_services.quiet_study) and campus_services.quiet_study.panel_open():
@@ -808,6 +812,9 @@ func _place_held_item(landing: Dictionary={}) -> void:
 		if floor_point is Vector3:school.request({"op":"drop_floor_lead","position":floor_point})
 
 func activate(from_interact_key := true) -> void:
+	if is_instance_valid(campus_services) and is_instance_valid(campus_services.printer_room) and is_instance_valid(current_target) and current_target.get_meta("role","")=="campus_printer":
+		if from_interact_key:campus_services.printer_room.interact(current_target)
+		return
 	if is_instance_valid(device_charging) and device_charging.interact(current_target):return
 	if personal_placement.interact(current_target,from_interact_key):return
 	if is_instance_valid(invention_world) and invention_world.interact(current_target,false):return

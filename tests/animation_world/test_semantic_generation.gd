@@ -13,11 +13,19 @@ class Fixture extends Node:
 	var patched:=false
 	var reviews:=0
 	var particle_case:=false
+	var annotation_case: String=""
 	func ready_for_class() -> bool:return true
 	func respond_lecture_content(prompt: String,_timeout: float,_output_limit: int,purpose: String,_guard: Callable) -> Dictionary:
 		purposes.append(purpose);prompts.append(prompt)
 		if fail_primary:return {"ok":false,"error":"Synthetic provider unavailable","retryable":false}
 		if purpose=="teaching_content":
+			if not annotation_case.is_empty():
+				if prompt.begins_with("Repair only"):
+					patched=true
+					if annotation_case=="failed_repair":return {"ok":false,"error":"Synthetic annotation repair unavailable","retryable":false}
+					return {"ok":true,"text":JSON.stringify({"semantic_patch":[{"section":"annotation","id":"beat1/annotation1","field":"quantity","value":null}]})}
+				var name: String="coulomb" if annotation_case=="unit" else "undeclared_charge"
+				return {"ok":true,"text":JSON.stringify({"title":"Electric charge unit","objects":[{"id":"sample","shape":"sphere","material":"copper"}],"beats":[{"say":"The coulomb is the unit used to measure electric charge.","focus":["sample"],"intent":"inspect","annotations":[{"target":"sample","text":"Electric charge","quantity":name,"unit":"C"}]}]})}
 			if particle_case:
 				if prompt.begins_with("Repair only"):
 					patched=true
@@ -57,6 +65,65 @@ func check_source_map_privacy() -> void:
 	check(cleaned.semantic_compilation.object_source_map[0].semantic_name=="[redacted]","Credential-like strings remain redacted inside renderer source-map values")
 	check(Diagnostics.sanitize(sensitive,[]).semantic_compilation.object_source_map[0].semantic_name=="[redacted]","Export independently redacts sensitive source-map strings")
 
+class RecordedProvider extends Node:
+	var source: Dictionary={}
+	var retry_reply: Dictionary={}
+	var requests:=0
+	var compositions:=0
+	func ready_for_class() -> bool:return true
+	func respond_lecture_content(prompt: String,_timeout: float,_output_limit: int,purpose: String,_guard: Callable) -> Dictionary:
+		requests+=1
+		if purpose=="segment_review":return {"ok":true,"text":JSON.stringify({"decisions":[{"id":"semantic_scene","valid":false,"reason":"Recorded playback is not independent scientific approval.","problem_type":"visual"}]})}
+		compositions+=1
+		if compositions==1:return {"ok":true,"text":JSON.stringify(source)}
+		if compositions==2 and not retry_reply.is_empty():return {"ok":true,"text":JSON.stringify(retry_reply)}
+		if prompt.begins_with("Repair only"):return {"ok":true,"text":JSON.stringify({"semantic_patch":[]})}
+		return {"ok":false,"error":"Original recorded generation could not be repaired.","retryable":false}
+
+func check_director_workbench(source: Dictionary) -> void:
+	var provider:=RecordedProvider.new()
+	provider.source=source
+	root.add_child(provider)
+	var script: String=" ".join(provider.source.beats.map(func(beat):return str(beat.say)))
+	var result:=await Generation.generate(provider,script,"segment",func():return true,Callable(),{"semantic_authoring":true})
+	var report: Dictionary=result.get("diagnostics",{})
+	check(provider.compositions==1,"A valid director uses one primary composition request")
+	check(provider.requests==2,str(source.title)+": one composition and one independent review: "+str(result.get("errors",[])))
+	check(report.get("semantic_compilation",{}).get("director_version",0)==1,"Workbench invokes native visual director")
+	check(result.get("playable_preview",false) and not result.get("partial_preview",true),"Complete rich scene plays: "+str(result.get("errors",[])))
+	check(result.get("narration","")==script,"Exact workbench narration survives")
+	check(not result.get("ok",false),"Recorded reviewer rejection is not approval")
+	provider.queue_free()
+	await process_frame
+
+func test_director_workbench() -> void:
+	await check_director_workbench({"title":"Conducting material cutaway","director":{"panels":[{"id":"wire","tool":"material_section","options":{"material":"copper","lattice":true}}]},"beats":[{"say":"First observe the outside of the copper conductor.","focus":["wire"],"intent":"introduce"},{"say":"A cutaway exposes the illustrative arrangement of positive ions.","focus":["wire"],"intent":"process","actions":[{"op":"reveal_interior","target":"wire"}]},{"say":"The mobile electrons move through that material.","focus":["wire"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"wire"}]}]})
+	await check_director_workbench({"title":"Resistive AC and synchronized current","director":{"panels":[{"id":"ac","tool":"ac_circuit","options":{"peak_voltage":12,"resistance":12,"period":8}}]},"beats":[{"say":"The source drives alternating current around the closed resistive circuit.","focus":["ac"],"intent":"continuous"},{"say":"The current waveform changes in phase with the reversing source polarity.","focus":["ac"],"intent":"continuous","actions":[{"op":"show_waveform","target":"ac"}]},{"say":"The same electrons move back and forth rather than traveling continually around the loop.","focus":["ac"],"intent":"continuous"}]})
+
+func test_recorded_workbench() -> void:
+	var cases: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_live_semantic_plans.json"))
+	check(cases is Array and cases.size()==8,"Recorded workbench fixture set")
+	if not cases is Array:return
+	for fixture: Dictionary in cases:
+		var provider:=RecordedProvider.new()
+		provider.source=fixture.plan
+		provider.retry_reply=fixture.get("retry_reply",{})
+		root.add_child(provider)
+		var script: String=" ".join(fixture.plan.beats.map(func(beat):return str(beat.say)))
+		var mode: String=fixture.mode
+		var result:=await Generation.generate(provider,str(fixture.get("request",script)),mode,func():return true,Callable(),{"semantic_authoring":true,"animation_length_mode":fixture.get("length_mode","standard"),"voice_speed":fixture.get("voice_speed",.85)})
+		check(result.get("playable_preview",false),fixture.plan.title+": actual workbench has a playable recovery")
+		check(not result.get("ok",false) and result.get("diagnostics",{}).get("coverage",{}).get("approved",0)==0,"Offline replay cannot award independent scientific approval")
+		var allowed_scripts: Array=[Generation.normalized_narration(script)]
+		if fixture.get("retry_reply",{}).get("beats") is Array and mode=="topic":allowed_scripts.append(Generation.normalized_narration(" ".join(fixture.retry_reply.beats.map(func(beat):return str(beat.say)))))
+		check(result.get("narration","") in allowed_scripts,fixture.plan.title+": workbench preserves one complete provider script")
+		var previews: Array=result.get("preview_items",[])
+		check(not result.get("partial_preview",true) and Generation.normalized_narration(" ".join(previews.map(func(item):return str(item.narration))))==str(result.get("narration","")),fixture.plan.title+": all original narration plays with artwork")
+		check(provider.requests<=5,"Recorded recovery stays within provider request ceiling")
+		print("RECORDED_WORKBENCH "+JSON.stringify({"title":fixture.plan.title,"available":previews.size(),"complete":not result.get("partial_preview",true),"requests":provider.requests,"elapsed_ms":result.get("diagnostics",{}).get("elapsed_ms",0)}))
+		provider.queue_free()
+		await process_frame
+
 func run() -> void:
 	check_source_map_privacy()
 	create_timer(120.).timeout.connect(func():quit(1))
@@ -86,9 +153,27 @@ func run() -> void:
 	check(attempts.size()==2 and attempts[0].get("field")=="objects[1].carrier" and attempts[1].get("ok",false),"Repair diagnostics retain exact bad field and successful recompilation")
 	check(result.get("playable_preview",false),"Repaired carrier remains playable even if independent review rejects approval")
 	check(result.get("diagnostics",{}).get("semantic_source",{}).get("objects",[{},{}])[1].get("carrier")=="electron","Scoped repair canonicalizes the replacement alias")
-	fixture.purposes.clear();fixture.particle_case=false;fixture.fail_primary=true
+	fixture.particle_case=false
+	for mode in ["unit","scoped","failed_repair"]:
+		fixture.purposes.clear();fixture.patched=false;fixture.annotation_case=mode
+		var narration: String="The coulomb is the unit used to measure electric charge."
+		result=await Generation.generate(fixture,narration,"segment",guard,Callable(),{"semantic_authoring":true})
+		check(result.get("playable_preview",false) and not result.get("ok",false),"Unit annotation case retains an unapproved preview: "+mode+" / "+str(result.get("errors",[])))
+		var diagnostics: Dictionary=result.get("diagnostics",{})
+		check(result.get("narration","")==narration,"Unit annotation repair preserves exact script: "+mode)
+		var validation_evidence:=JSON.stringify({"requests":fixture.purposes,"validation":diagnostics.get("validation_history",[]),"errors":result.get("errors",[])})
+		if mode=="unit":
+			check(fixture.purposes==["teaching_content","segment_review"] and diagnostics.get("semantic_compile_attempts",[]).size()==1,"Unit vocabulary repair costs no extra composition request: "+validation_evidence)
+		elif mode=="scoped":
+			check(fixture.patched and fixture.purposes==["teaching_content","teaching_content","segment_review"],"Exact annotation repair is independently reviewed: "+validation_evidence)
+		else:
+			check(fixture.patched and fixture.purposes==["teaching_content","teaching_content"] and diagnostics.get("semantic_preview_fallback",{}).get("compiled",false),"Failed readout repair gets local preview without another request or approval")
+			check(diagnostics.get("coverage",{}).get("approved",0)==0,"Fallback cannot grant teaching credit")
+	fixture.purposes.clear();fixture.annotation_case="";fixture.fail_primary=true
 	result=await Generation.generate(fixture,"Explain an atom.","topic",guard,Callable(),{"semantic_authoring":true})
 	check(not result.get("ok",false) and fixture.purposes.size()==1,"Provider unavailability is bounded without purchasing a legacy composition")
 	fixture.queue_free()
+	await test_director_workbench()
+	await test_recorded_workbench()
 	print("SEMANTIC_GENERATION "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
 	quit(0 if failures.is_empty() else 1)

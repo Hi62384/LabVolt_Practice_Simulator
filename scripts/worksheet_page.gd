@@ -5,6 +5,7 @@ signal stroke_added(stroke: Dictionary)
 var paper: Dictionary
 var page := 0
 var writable := false
+var print_profile := ""
 var ink: Control
 var body: VBoxContainer
 var ruling_background: Panel
@@ -48,6 +49,9 @@ func _fit_body(sheet_height: float) -> void:
 	fit_printed_content(body.get_parent() as MarginContainer,body,sheet_height)
 
 func _ready() -> void:
+	if paper.get("printed",false):
+		_build_printed_page()
+		return
 	var configuration: Dictionary=paper.get("notebook_configuration",{})
 	var sheet_size: Vector2=Equipment.value(Equipment.NOTEBOOK,configuration,"hardware","size",PAPER_SIZE)
 	if Equipment.value(Equipment.NOTEBOOK,configuration,"hardware","orientation",false):
@@ -218,7 +222,42 @@ func _finish_page(p: Dictionary,lesson: bool,notebook: bool,total: int) -> void:
 	else:
 		text("Reference: "+source_text,12,Color("78817e"))
 		text("LAB / VOLT     •     "+("Practice — does not affect your average" if lesson else "Use each question's stated units and tolerance.")+"     •     %d / %d"%[page+1,total],12,Color("78817e"))
+	_mount_ink()
+
+func _mount_ink() -> void:
 	ink=preload("res://scripts/paper_ink.gd").new();ink.background=false;ink.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);ink.editable=writable;ink.strokes=paper.strokes.get(str(page),[]).duplicate(true);ink.stroke_finished.connect(func(stroke):stroke_added.emit(stroke));add_child(ink);set_drawing(false)
+func _build_printed_page() -> void:
+	custom_minimum_size=PAPER_SIZE;size=PAPER_SIZE
+	var background := ColorRect.new()
+	background.color=Color.WHITE;background.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(background);background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var store=preload("res://scripts/campus/items/printed_document_store.gd")
+	var path: String=store.page_file(print_profile,str(paper.get("document_uid","")),page) if not print_profile.is_empty() else ""
+	if path.ends_with(".png"):
+		var image := Image.load_from_file(path)
+		if image!=null and not image.is_empty():
+			var picture := TextureRect.new()
+			picture.texture=ImageTexture.create_from_image(image)
+			picture.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+			picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			picture.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			add_child(picture);picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_mount_ink()
+			return
+	var label := Label.new()
+	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	label.add_theme_color_override("font_color",INK)
+	var font := SystemFont.new()
+	font.font_names=PackedStringArray(["Consolas","Liberation Mono","DejaVu Sans Mono"])
+	label.add_theme_font_override("font",font)
+	label.add_theme_font_size_override("font_size",17)
+	label.add_theme_constant_override("line_spacing",1)
+	label.clip_text=true
+	label.text=FileAccess.get_file_as_string(path) if path.ends_with(".txt") else "Printed content is stored on its owner's computer."
+	add_child(label);label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	label.offset_left=40;label.offset_top=36;label.offset_right=-40;label.offset_bottom=-36
+	_mount_ink()
+
 func text(value: String,font_size := 18,color := INK) -> Label:
 	var label := Label.new();label.text=value;label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.add_theme_font_size_override("font_size",font_size);label.add_theme_color_override("font_color",color);body.add_child(label);return label
 func set_drawing(enabled: bool) -> void:

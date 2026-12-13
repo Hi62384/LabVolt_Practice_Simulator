@@ -2,6 +2,8 @@ extends SceneTree
 const P=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const Editor=preload("res://scripts/campus/facilities/circuit_studio/precision_editor.gd")
 const E=preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd")
+const M=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
+const F=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
 var failures: Array[String]=[]
 var checks:=0
 
@@ -29,6 +31,135 @@ func _find_button(parent: Node,title: String) -> Button:
 		if found!=null:return found
 	return null
 
+func _pointer_click(view: Control,at: Vector2) -> void:
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true;press.position=at
+	view._gui_input(press)
+	var release:=InputEventMouseButton.new()
+	release.button_index=MOUSE_BUTTON_LEFT;release.pressed=false;release.position=at
+	view._gui_input(release)
+
+func _fluid_and_interaction(editor: Control) -> void:
+	var v=editor.view
+	var design:=P.empty("Fluid port interaction fixture")
+	var air:=M.component("air_reservoir",Vector3(-.22,.13,0))
+	var turbine:=M.component("fluid_turbine",Vector3(0,.13,0))
+	var exhaust:=M.component("fluid_vent",Vector3(.22,.13,0))
+	var water:=M.component("fluid_tank",Vector3(.0,.13,.2))
+	design.parts=[air,turbine,exhaust,water];design.joints=[]
+	editor._install_blueprint(P.with_contacts(design),true)
+	editor._workspace("fluid")
+	v.focus=Vector3(0,.13,.08);v.distance=.85;v.pitch=.85;v.yaw=0.0;v._camera_update()
+	await process_frame
+	_pointer_click(v,v.camera.unproject_position(F.port_position(air,true)))
+	check(v.fluid_start.get("id","")==air.id,"Actual fluid OUT pointer starts a directed route")
+	_pointer_click(v,v.camera.unproject_position(F.port_position(turbine,false)))
+	check(editor.blueprint.joints.any(func(j):return j.a==air.id and j.b==turbine.id and j.kind=="fluid"),"Fluid IN click commits gas line")
+	_pointer_click(v,v.camera.unproject_position(F.port_position(turbine,true)))
+	_pointer_click(v,v.camera.unproject_position(F.port_position(exhaust,false)))
+	check(editor.blueprint.joints.any(func(j):return j.a==turbine.id and j.b==exhaust.id and j.kind=="turbine_out"),"Turbine port creates outlet-specific joint")
+	var previous_count: int=editor.blueprint.joints.size()
+	_pointer_click(v,v.camera.unproject_position(F.port_position(water,true)))
+	_pointer_click(v,v.camera.unproject_position(F.port_position(turbine,false)))
+	check(editor.blueprint.joints.size()==previous_count,"Fluid workspace rejects incompatible media")
+	var cancel:=InputEventMouseButton.new()
+	cancel.button_index=MOUSE_BUTTON_RIGHT;cancel.pressed=true
+	v._gui_input(cancel)
+	check(v.fluid_start.is_empty(),"Right click cancels unfinished fluid route")
+	editor._workspace("build")
+	var dense:=P.empty("Gear placement performance fixture")
+	dense.parts=[P.block("softwood",Vector3(0,.01,0),Vector3(1.0,.02,.8))]
+	for row in 4:
+		for column in 4:
+			var kind: String=["spur_gear","helical_gear","bevel_gear"][(row+column)%3]
+			var gear:=M.component(kind,Vector3(-.18+.12*column,.026,-.18+.12*row))
+			dense.parts.append(gear)
+	editor._install_blueprint(P.with_contacts(dense),true)
+	v.focus=Vector3(0,.045,0);v.distance=.95;v.pitch=.85;v.yaw=.3;v._camera_update()
+	await process_frame
+	var timings: Array[float]=[]
+	var usable:=0
+	var ghost_materials_ok:=true
+	for kind in ["helical_gear","bevel_gear"]:
+		v.prototype=M.component(kind)
+		v.set_tool("place")
+		# Warm up mesh generation, then measure distinct pointer positions.
+		v._placement_preview(v.camera.unproject_position(Vector3(.34,.02,.32)))
+		if not is_instance_valid(v.ghost_art):ghost_materials_ok=false
+		else:
+			for instance in v.ghost_art.find_children("*","MeshInstance3D",true,false):
+				var mesh_node:=instance as MeshInstance3D
+				for surface in mesh_node.mesh.get_surface_count():
+					var material:=mesh_node.get_active_material(surface)
+					if not material is BaseMaterial3D or material.transparency!=BaseMaterial3D.TRANSPARENCY_ALPHA:ghost_materials_ok=false
+		for i in 10:
+			var at: Vector2=v.camera.unproject_position(Vector3(.34-.013*i,.02,.32))
+			var start:=Time.get_ticks_usec()
+			v._placement_preview(at)
+			timings.append((Time.get_ticks_usec()-start)/1000.0)
+			if not v.ghost.is_empty() and v.proposal_error.is_empty():usable+=1
+		v.cancel_action()
+	timings.sort()
+	var total:=0.0
+	for ms in timings:total+=ms
+	print("PRECISION_INTERACTION_CPU placement mean ms=",total/timings.size()," p95 ms=",timings[18]," valid previews=",usable)
+	check(usable>=16,"Dense helical and bevel placement retains usable previews")
+	check(ghost_materials_ok,"Gear placement ghosts retain valid transparent materials")
+	check(total/timings.size()<250.0 and timings[18]<750.0,"Reject severe construction-pointer CPU slowdown")
+	v.set_tool("select")
+
+## Reproduce the reported detach/reconnect and mouse-driven pendulum,
+## using the actual construction transaction and simulation input handlers.
+func _hinge_interaction(editor: Control) -> void:
+	var v=editor.view
+	editor._workspace("build")
+	var hinge:=M.component("hinge",Vector3(0,.3,0))
+	hinge.rotation=[0,0,-90]
+	var board:=P.block("softwood",Vector3(.05,.3,.08),Vector3(.02,.02,.2))
+	var marker:=M.component("physical_input",Vector3(.05,.33,.15))
+	var design:=P.empty("Reattach and grab hinge")
+	design.parts=[hinge,board,marker]
+	design.joints=[{"a":board.id,"b":marker.id,"kind":"fixed"}]
+	design.simulation={"fixed":true,"gravity":0.0}
+	design=P.with_contacts(design)
+	editor._install_blueprint(design,true)
+	check(M.inferred_attachments(editor.blueprint).any(func(j):return j.a==hinge.id and j.b==board.id and j.kind=="hinge"),"Spindle end contact infers a moving hinge attachment")
+	editor._selection([board.id])
+	var detached: Dictionary=editor.blueprint.duplicate(true)
+	detached.parts[1].position=[.25,.3,.08]
+	editor._commit(P.with_contacts(detached))
+	check(board.id in P.unanchored(editor.blueprint),"Moving the board away removes its anchoring")
+	var reattached: Dictionary=editor.blueprint.duplicate(true)
+	reattached.parts[1].position=board.position.duplicate()
+	editor._commit(P.with_contacts(reattached))
+	check(P.unanchored(editor.blueprint).is_empty(),"Returning to the exposed spindle restores anchoring")
+	check(M.inferred_attachments(editor.blueprint).any(func(j):return j.a==hinge.id and j.b==board.id and j.kind=="hinge"),"Reattached board recovers a moving hinge, not a stationary bond")
+	editor._workspace("simulate")
+	check(editor.simulation!=null,"Reattached hinge starts the actual simulation")
+	if editor.simulation==null:return
+	var runtime: RefCounted=editor.simulation
+	check(runtime.mechanical.rotor_owner(marker.id)==hinge.id,"Physical Input Box resolves its attached hinge through the board")
+	v.focus=Vector3(.05,.3,.08);v.distance=.55;v.pitch=.6;v.yaw=0.0
+	await process_frame
+	v._camera_update()
+	var at: Vector2=v.camera.unproject_position(P.center(marker))
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT;press.pressed=true;press.position=at
+	v._gui_input(press)
+	check(v.physical_grab.get("id","")==marker.id and runtime._grabs.has(marker.id),"Visible grab marker accepts a real viewport mouse press")
+	var motion:=InputEventMouseMotion.new()
+	motion.position=at+Vector2(0,-45)
+	motion.relative=Vector2(0,-45);motion.button_mask=MOUSE_BUTTON_MASK_LEFT
+	v._gui_input(motion)
+	for i in 10:runtime.advance(.004)
+	check(absf(runtime.mechanical.angular_position(hinge.id))>.0001,"Dragging the marker applies real angular motion to the hinge")
+	check(P.center(runtime.snapshot().parts[1]).distance_to(P.center(board))>.00001,"Mouse-driven hinge carries the reattached board")
+	var release:=InputEventMouseButton.new()
+	release.button_index=MOUSE_BUTTON_LEFT;release.pressed=false;release.position=motion.position
+	v._gui_input(release)
+	check(v.physical_grab.is_empty() and not runtime._grabs.has(marker.id),"Mouse release clears the physical grab")
+	editor._workspace("build")
+
 func _run() -> void:
 	root.content_scale_mode=Window.CONTENT_SCALE_MODE_DISABLED
 	root.size=Vector2i(1280,800)
@@ -39,9 +170,16 @@ func _run() -> void:
 	design=P.with_contacts(design)
 	var editor:=Editor.new()
 	editor.blueprint=design
+	editor.assembly_library={"old_saved":P.demonstration()}
 	editor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	root.add_child(editor)
 	for i in 3:await process_frame
+	# Canonical sorted transform IDs must not reorder a directed connection.
+	editor._selection([second.id])
+	var sorted_ids: Array=[base.id,second.id];sorted_ids.sort()
+	editor._selection(sorted_ids)
+	check(editor._ordered_joint_selection()==[second.id,base.id],"Directed connection retains the first click")
+	editor._selection([])
 	var entries:=E.catalogue()
 	var resistors: Array=entries.filter(func(entry):return entry.get("entry",{}).get("kind")=="R")
 	check(resistors.size()==1,"one configurable resistor construction entry")
@@ -51,6 +189,7 @@ func _run() -> void:
 		var configured:=E.configure_property(resistor,"value",1100.0)
 		check(configured.get("ok",false) and is_equal_approx(float(E.entry(configured.get("part",resistor)).value),1100.0),"deduplicated resistor uses real configurable catalogue ID")
 	check(editor.library is Tree and editor.library.get_root()!=null,"component library is a compact hierarchical tree")
+	check(not editor.catalogue.has("old_saved") and _find_item(editor.library.get_root(),"old_saved")==null,"Saved assembly insertion is not exposed in construction catalogue")
 	var library_item:=_find_item(editor.library.get_root(),"material:steel")
 	check(library_item!=null and library_item.get_icon(0).get_width()<=26,"material row uses a compact icon, not a full-size texture")
 	var persistent_viewport:=editor.view.viewport.get_instance_id()
@@ -63,7 +202,12 @@ func _run() -> void:
 	for value in [0.0,0.0000003,0.000000000001,0.031234567]:
 		var formatted: String=editor._rounded(value)
 		check(formatted.is_valid_float() and (value==0.0 or float(formatted)>0.0),"small physical value remains numeric and nonzero: "+formatted)
-	check(absf(float(editor._rounded(0.0000003))-0.0000003)<1e-12,"scientific display preserves miniature component volume")
+	check(absf(float(editor._rounded(0.0000003))-0.0000003)<1e-12,"decimal display preserves miniature component volume")
+	check(editor._quantity(.0004193,"A")=="419.3 µA","tiny currents use SI microamperes")
+	check(editor._quantity(1e-9,"m³")=="1 mm³","volume uses cubed SI prefix")
+	check(editor._quantity(.000001,"m²")=="1 mm²","surface uses squared SI prefix")
+	check(editor._quantity(.00042,"kg")=="420 mg","small masses use SI milligrams")
+	check(editor._quantity(-.0000000001776,"A")=="-177.6 pA","negative small readings preserve sign and resolution")
 	for i in 3:await process_frame
 	check(editor.placement_bar.size.y<64.0 and editor.view.size.y>=120.0 and editor.view.viewport.get_instance_id()==persistent_viewport,"placement scale remains a compact row without consuming the viewport")
 	# Placement material details used to pin the inspector at its minimum.
@@ -93,8 +237,9 @@ func _run() -> void:
 	root.size=Vector2i(1280,800)
 	for frame in 4:await process_frame
 	editor._choose_catalogue("battery")
+	var prototype_before: Dictionary=editor.view.prototype.duplicate(true)
 	editor._functional_change("value",8.0)
-	check(is_equal_approx(float(E.entry(editor.view.prototype).value),8.0),"electrical prototype rating configured before placement")
+	check(editor.view.prototype==prototype_before and editor.numeric_fields.is_empty(),"library prototype ratings are read-only before placement")
 	check(editor.active_buttons.keys().size()==5 and editor.active_buttons.has("scale"),"five construction tools; wire is separate")
 	editor._tool("scale")
 	check(editor.view.tool=="scale","scale mode is reachable")
@@ -133,10 +278,13 @@ func _run() -> void:
 	var inspector_scroll:=editor.find_child("InspectorScroll",true,false) as ScrollContainer
 	check(inspector_scroll!=null and inspector_scroll.horizontal_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED,"inspector never requires horizontal scrolling")
 	editor._numeric_text("dimensions",1,"200")
-	check(P.dimensions(editor.blueprint.parts[1]).y<.1001,"obstructed inspector resize stays at contact")
+	check(absf(P.dimensions(editor.blueprint.parts[1]).y-.2)<.0001,"height edit grows away from supporting surface")
 	check(absf(float(editor.numeric_fields["dimensions1"].control.text)-P.dimensions(editor.blueprint.parts[1]).y*1000.0)<.01,"numeric display matches applied geometry")
 	check(editor.invalid_fields.is_empty(),"clamped geometry is not a stale invalid text field")
 	check(editor.view.nodes[base.id].get_instance_id()==first_id,"unaffected render node persists")
+	var tabs:=editor.inspector.find_child("ComponentInspectorTabs",true,false) as TabContainer
+	check(tabs!=null,"Selected component inspector uses separate tabs")
+	if tabs!=null:tabs.current_tab=1;await process_frame
 	var picker_button:=_find_button(editor.inspector,"Change material…")
 	check(is_instance_valid(picker_button),"material picker is visible in actual inspector")
 	if is_instance_valid(picker_button):
@@ -209,6 +357,21 @@ func _run() -> void:
 	cancel.position=motion.position
 	v._gui_input(cancel)
 	check(editor.blueprint==before and not v.dragging,"right click cancels preview without mutation")
+	# Exercise modifier release at the exact same pointer. The last valid
+	# surface-snapped pose is deliberately separated from the original pose.
+	v.start=editor.blueprint.duplicate(true)
+	v.move_reference=v.start.duplicate(true)
+	v.move_mode=1
+	v.move_pointer=Vector2(100,100)
+	v.drag_camera_basis=v.camera.global_basis
+	v.handle={}
+	v.proposed=v._moved(Vector3(0,.05,0),v.start)
+	var held_center:=P.center(v._part(second.id,v.proposed))
+	v._drag_proposal(Vector2(100,100),false,false)
+	check(P.center(v._part(second.id,v.proposed)).distance_to(held_center)<.000001,"Releasing Shift preserves the last surface-snapped pose")
+	v.cancel_action()
+	await _fluid_and_interaction(editor)
+	await _hinge_interaction(editor)
 	editor.queue_free()
 	await process_frame
 	if failures.is_empty():print("PRECISION_UI_SMOKE PASS ",checks);quit(0)

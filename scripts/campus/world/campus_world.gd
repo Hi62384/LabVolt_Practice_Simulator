@@ -183,6 +183,7 @@ func _room(room: Dictionary) -> void:
 		_room_wall(root,door+Vector3(0,3.5,0),Vector3(.16,1,float(room.door_width)),"3c5270")
 		if room.id != "cafeteria": _add_door(root,door,float(room.door_width),west,str(room.id))
 		Signage.add_room_number_faces(root,room,door,west)
+		if room.id=="printer_room":sign_text(root,"PRINTER ROOM",door+Vector3(.10,3.15,0),PI/2,24)
 	var marker := Marker3D.new()
 	marker.name="ContentAnchor"
 	marker.position=registry.vector(room.anchor)
@@ -307,6 +308,7 @@ func _circulation() -> void:
 		if floor==1:
 			box(self,Vector3(13,y+4.15,59),Vector3(6,.2,18),"d5d9e2")
 		if floor==0:
+			# Four-metre clear portal into the capacity-driven dorm hall.
 			for x in [10.5,15.5]:box(self,Vector3(x,y+2,68),Vector3(1,4,.16),"a6b9b4")
 			box(self,Vector3(13,y+3.6,68),Vector3(4,.8,.16),"34606a")
 		else:_upper_hall_extension()
@@ -342,7 +344,7 @@ func _upper_hall_extension() -> void:
 	box(self,Vector3(13,9.15,mid),Vector3(6,.2,length),"d5d9e2")
 	box(self,Vector3(13,7.04,end),Vector3(6,4.08,.16),"a6b9b4")
 	var fixtures := preload("res://scripts/campus/presentation/fixture_light.gd")
-	for z in [70.5,75.0,79.5,84.0,88.5,93.0]:
+	for z in [70.5,75.0,79.5,84.0,88.5,93.0,98.5,103.0,107.5]:
 		if z>=end:break
 		box(self,Vector3(13,8.94,z),Vector3(1.68,.04,.45),"fff0d8",false).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		fixtures.ceiling_omni(self,Vector3(13,8.91,z),1.25,6.4,false).distance_fade_shadow=9.0
