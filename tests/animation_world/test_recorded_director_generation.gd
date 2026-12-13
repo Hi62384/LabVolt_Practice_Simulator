@@ -47,6 +47,27 @@ class FirstResponseProvider extends Node:
 	# serializer's own intermediate objects. Digests cover all evidence.
 	static func unpack_rows(packed: Dictionary) -> Array:
 		var result: Array=[];result.resize(int(packed.get("count",0)))
+		if packed.has("columns") or packed.has("sparse") or packed.has("repeated") or packed.has("common"):
+			for i in result.size():result[i]=packed.get("common",{}).duplicate(true)
+			for field in packed.get("columns",{}):
+				var values: Array=packed.columns[field]
+				if values.size()!=result.size():return []
+				for i in result.size():result[i][field]=values[i]
+			for field in packed.get("sparse",{}):
+				var data: Array=packed.sparse[field]
+				if data.size()!=2 or data[0].size()!=data[1].size():return []
+				for i in data[0].size():
+					var index:=int(data[0][i])
+					if index<0 or index>=result.size() or result[index].has(field):return []
+					result[index][field]=data[1][i]
+			for field in packed.get("repeated",{}):
+				for group in packed.repeated[field]:
+					if not group is Array or group.size()!=2:return []
+					for row_index in group[1]:
+						var index:=int(row_index)
+						if index<0 or index>=result.size() or result[index].has(field):return []
+						result[index][field]=group[0]
+			return result
 		for entry in packed.get("originals",[]):
 			if not entry is Array or entry.size()!=2 or int(entry[0])<0 or int(entry[0])>=result.size() or result[int(entry[0])]!=null:return []
 			result[int(entry[0])]=entry[1]
@@ -59,6 +80,20 @@ class FirstResponseProvider extends Node:
 				for field in table.fields.size():row[table.fields[field]]=table.rows[i][field]
 				result[index]=row
 		return result if result.all(func(row):return row is Dictionary) else []
+	static func restore_tracks(item: Dictionary,pool: Array) -> bool:
+		for channel in item.get("tracks",{}):
+			var value: Variant=item.tracks[channel]
+			if value is int or value is float:
+				if int(value)<0 or int(value)>=pool.size() or float(value)!=float(int(value)):return false
+				value=pool[int(value)]
+			if not value is Array:return false
+			if not value.is_empty() and not value[0] is Array:
+				if value.size()%2!=0:return false
+				var frames: Array=[]
+				for i in range(0,value.size(),2):frames.append([value[i],value[i+1]])
+				value=frames
+			item.tracks[channel]=value.duplicate(true)
+		return true
 	static func decode_candidate(encoded: Dictionary) -> Dictionary:
 		var candidate:=encoded.duplicate(true)
 		var encoding: Dictionary=candidate.get("review_geometry_encoding",{})
@@ -73,6 +108,13 @@ class FirstResponseProvider extends Node:
 				var spatial: Variant=object.get("spatial")
 				if spatial is Dictionary and spatial.has("node_rows"):
 					spatial.nodes=unpack_rows(spatial.node_rows);spatial.erase("node_rows")
+				if encoding.get("track_vectors",false):
+					var pool: Array=scene.get("review_track_pool",[])
+					if not restore_tracks(object,pool):return {"ok":false,"error":"Invalid object track"}
+					if spatial is Dictionary:
+						for node in spatial.get("nodes",[]):
+							if not restore_tracks(node,pool):return {"ok":false,"error":"Invalid native track"}
+			scene.erase("review_track_pool")
 		if candidate.has("semantic_identity_rows"):
 			var identities: Dictionary={}
 			for identity: Dictionary in unpack_rows(candidate.semantic_identity_rows):
@@ -155,6 +197,21 @@ func check(value: bool,message: String) -> void:
 	if not value:failures.append(message);push_error(message)
 
 func check_guidance() -> void:
+	var mixed: Array=[]
+	for i in 24:
+		var row: Dictionary={"id":"d1_item"+str(i),"type":"circle" if i%2==0 else "path","parent":"d1","x":float(i)*2.5,"tracks":{"alpha":[[0.,0.],[4.,0.],[4.25,1.],[7.65,1.],[8.,0.]]}}
+		if i%3==0:row.fill="123456"
+		if i%5==0:row.extra=null
+		if i%7==0:row.points=[]
+		if i%4==0:row.tracks.stroke=[[0.,1.],[1.,2.],[2.,1.]]
+		mixed.append(row)
+	var mixed_packed:=Plans._review_rows(mixed)
+	check(JSON.stringify(FirstResponseProvider.unpack_rows(mixed_packed))==JSON.stringify(mixed),"Heterogeneous rows preserve exact values, nulls, and absent properties")
+	var mixed_candidate: Dictionary={"id":"mixed","slide":{"elements":[{"id":"visual","scene":{"objects":mixed}}],"beats":[]}}
+	var packed_mixed: Array=Plans._director_review_wire([mixed_candidate],{},{})
+	var decoded_mixed:=FirstResponseProvider.decode_candidate(packed_mixed[0])
+	check(decoded_mixed.get("ok",false) and JSON.stringify(decoded_mixed.get("candidate"))==JSON.stringify(mixed_candidate),"Shared tracks and heterogeneous columns restore the exact candidate digest")
+	check(JSON.stringify(packed_mixed).length()<JSON.stringify([mixed_candidate]).length()*.85,"Track pooling and columns reduce the actual transport")
 	var native_nodes: Array=[]
 	for i in 12:native_nodes.append({"id":"part"+str(i),"type":"box","position":[i,0,0],"size":[1,1,1],"material":"metal","color":"82c8dc"})
 	var native_candidate: Dictionary={"id":"native","narration":"The same twelve parts remain connected.","slide":{"elements":[{"id":"visual","kind":"animation","scene":{"objects":[{"id":"native","type":"spatial","spatial":{"nodes":native_nodes}}]}}],"beats":[{"id":"beat1","narration":"The same twelve parts remain connected."}]}}
@@ -193,7 +250,7 @@ func replay(recording: Dictionary) -> void:
 	var previews: Array=result.get("preview_items",[])
 	var preview_script: String=" ".join(previews.map(func(item):return str(item.get("narration",""))))
 	var compilation: Array=report.get("semantic_compile_attempts",[])
-	var row: Dictionary={"id":recording.id,"attempt":attempts[0].get("attempt",1),"requests":provider.purposes.size(),"purposes":provider.purposes.duplicate(),"compositions":provider.compositions,"reviews":provider.reviews,"frame_calls":provider.frame_calls,"frame_bytes":provider.frame_bytes,"review_packets":provider.review_packets.duplicate(true),"compile_attempts":compilation.size(),"original_words":script.split(" ",false).size(),"complete_preview":result.get("playable_preview",false) and not result.get("partial_preview",true),"exact_narration":result.get("narration","")==script and preview_script==script,"approved":result.get("ok",false),"coverage":report.get("coverage",{}),"elapsed_ms":report.get("elapsed_ms",0),"errors":result.get("errors",[])}
+	var row: Dictionary={"id":recording.id,"attempt":attempts[0].get("attempt",1),"requests":provider.purposes.size(),"purposes":provider.purposes.duplicate(),"compositions":provider.compositions,"reviews":provider.reviews,"frame_calls":provider.frame_calls,"frame_bytes":provider.frame_bytes,"review_packets":provider.review_packets.duplicate(true),"compile_attempts":compilation.size(),"original_words":script.split(" ",false).size(),"complete_preview":result.get("playable_preview",false) and not result.get("partial_preview",true),"exact_narration":result.get("narration","")==script and preview_script==script,"approved":result.get("ok",false),"coverage":report.get("coverage",{}),"elapsed_ms":report.get("elapsed_ms",0),"errors":result.get("errors",[]),"rendered_review_budget":report.get("validation_history",[]).filter(func(entry):return entry.get("rendered_review_budget") is Dictionary).map(func(entry):return entry.rendered_review_budget)}
 	check(JSON.stringify(source)==original,str(recording.id)+": workbench leaves the original provider response immutable")
 	check(provider.compositions==1,str(recording.id)+": all repairs are local; no second composition or replacement plan")
 	check(provider.purposes==["teaching_content","segment_review"],str(recording.id)+": one composition and one independent review, got "+str(provider.purposes)+" / "+str(row.errors))
