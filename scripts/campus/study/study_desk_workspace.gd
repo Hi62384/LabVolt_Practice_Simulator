@@ -7,6 +7,15 @@ const Calculator = preload("res://scripts/scientific_calculator.gd")
 const Browser = preload("res://scripts/campus/computers/browser_surface.gd")
 const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
 const CaseArt = preload("res://scripts/ui/paper_workspace/tools/body.gd")
+const DocumentStore=preload("res://scripts/campus/items/printed_document_store.gd")
+const PrintRenderer=preload("res://scripts/campus/computers/CampusPrintRenderer.cs")
+const BoardModel=preload("res://scripts/breadboard_model.gd")
+const BoardCanvas=preload("res://scripts/breadboard_canvas.gd")
+const Solver=preload("res://scripts/electronics_solver.gd")
+var import_dialog: FileDialog
+var import_worker: RefCounted
+var import_job: Dictionary={}
+var text_defaults: Dictionary={"font":"Sans","font_size":24,"angle":0.0,"equation":false}
 const Supplies = preload("res://scripts/campus/dorms/authority/persistent_dorm.gd")
 const Widgets = preload("res://scripts/ui/design_system/widgets.gd")
 var game: Node
@@ -20,7 +29,7 @@ var resize_origin := Vector2.ZERO
 var resize_initial := 1.0
 var calculator_choices: Array = []
 const LOGICAL := Vector2(1440,720)
-const SIZES := {"paper":Vector2(302,446),"notebook":Vector2(350,510),"pencil_case":Vector2(310,260),"calculator":Vector2(330,560),"browser":Vector2(660,490)}
+const SIZES := {"paper":Vector2(302,446),"notebook":Vector2(350,510),"pencil_case":Vector2(310,260),"calculator":Vector2(330,560),"browser":Vector2(660,490),"document":Vector2(302,446),"breadboard":Vector2(800,390)}
 const NAMES := ["Paper","Notebook","Pencil case","Calculator","Browser viewport"]
 var model := Store.new()
 var canvas: Control
@@ -116,9 +125,15 @@ func build_toolbar(parent: Control) -> void:
 	popup.add_submenu_item("Calculator","CalculatorTypes")
 	popup.add_item("Pencil case",20)
 	popup.add_item("Browser",21)
+	popup.add_item("Import file…",22)
+	var boards:=PopupMenu.new();boards.name="BreadboardSizes";popup.add_child(boards)
+	for rows in [10,20,30,40,50,60]:boards.add_item("%d rows"%rows,rows)
+	boards.id_pressed.connect(func(rows):var board:=BoardModel.empty();board.rows=rows;spawn_item("breadboard","blank",1,{"board":board}))
+	popup.add_submenu_item("Breadboard","BreadboardSizes")
 	popup.id_pressed.connect(func(i):
 		if i==20:spawn_item("pencil_case")
-		elif i==21:spawn_item("browser"))
+		elif i==21:spawn_item("browser")
+		elif i==22:_browse_document())
 	menu.about_to_popup.connect(func():_calculator_menu(calc_menu))
 	calc_menu.id_pressed.connect(func(i):_spawn_calculator_choice(i))
 	status=Label.new()
@@ -143,8 +158,15 @@ func build_toolbar(parent: Control) -> void:
 	width.suffix=" px"
 	width.value_changed.connect(func(value):ink_width=value;_refresh_tools())
 	tool_bar.add_child(width)
+	var font_picker:=OptionButton.new()
+	for name in ["Sans","Serif","Mono"]:font_picker.add_item(name)
+	font_picker.item_selected.connect(func(i):text_defaults.font=font_picker.get_item_text(i);_refresh_tools())
+	tool_bar.add_child(font_picker)
+	var font_size:=SpinBox.new();font_size.min_value=8;font_size.max_value=96;font_size.value=24;font_size.suffix=" pt"
+	font_size.value_changed.connect(func(value):text_defaults.font_size=int(value);_refresh_tools())
+	tool_bar.add_child(font_size)
 	var help := Label.new()
-	help.text="Drag item titles • Double-click text to edit"
+	help.text="Wheel / Ctrl+wheel: zoom · Middle drag: pan"
 	help.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	tool_bar.add_child(help)
 	tray=PanelContainer.new()
@@ -178,8 +200,52 @@ func build_toolbar(parent: Control) -> void:
 	rename_dialog.register_text_enter(rename_field)
 	rename_dialog.confirmed.connect(func():rename_item(pending_rename,rename_field.text))
 	add_child(rename_dialog)
+	import_dialog=FileDialog.new()
+	import_dialog.title="Import study document"
+	import_dialog.file_mode=FileDialog.FILE_MODE_OPEN_FILE
+	import_dialog.access=FileDialog.ACCESS_FILESYSTEM
+	import_dialog.use_native_dialog=true
+	import_dialog.filters=PackedStringArray(["*.pdf ; PDF","*.doc,*.docx,*.odt,*.rtf,*.ppt,*.pptx,*.odp,*.xls,*.xlsx,*.ods ; Office","*.png,*.jpg,*.jpeg,*.webp,*.bmp ; Images","*.txt,*.md,*.csv,*.tsv,*.log ; Text"])
+	add_child(import_dialog)
+	import_dialog.file_selected.connect(_begin_document)
 	_refresh_tools()
 	_refresh_backlog()
+
+func _browse_document() -> void:
+	if import_job.is_empty():import_dialog.popup_centered_ratio(.75)
+
+func _begin_document(path: String) -> void:
+	if not opened or not import_job.is_empty():return
+	var uid:=Crypto.new().generate_random_bytes(16).hex_encode()
+	import_worker=PrintRenderer.new()
+	var profile: String="study-"+model.identity
+	if not import_worker.Begin(path,ProjectSettings.globalize_path(DocumentStore.folder(profile,uid))):
+		status.text="Import could not start"
+		return
+	import_job={"uid":uid,"title":path.get_file(),"profile":profile,"identity":model.identity}
+	status.text="Importing pages…"
+
+func _poll_document() -> void:
+	if import_job.is_empty():return
+	var result: Dictionary=import_worker.Poll()
+	if not result.get("done",false):return
+	var job:=import_job;import_job={};import_worker=null
+	var error:=str(result.get("error",""))
+	if job.identity!=model.identity:return
+	if not error.is_empty():
+		status.text=error
+		return
+	if not DocumentStore.commit(job.profile,job.uid,job.title,int(result.pages),str(result.mode)):
+		status.text="Could not save imported pages"
+		return
+	var item:=model.spawn("document","blank",1)
+	if item.is_empty():status.text="Desk is full; import not added";return
+	item.state={"document_uid":job.uid}
+	item.name=str(job.title).left(80)
+	item.page_count=int(result.pages)
+	_mount(item)
+	dirty=true
+	_refresh_tools();_refresh_backlog();_save()
 
 func _calculator_menu(menu: PopupMenu) -> void:
 	menu.clear()
@@ -220,6 +286,7 @@ func close() -> void:
 	_save()
 	for id in cards.keys():_unmount(id)
 	opened=false
+	if not import_job.is_empty():import_worker.Cancel();import_job={};import_worker=null
 	drag_id=""
 	focus_id=""
 	confirmation.hide()
@@ -307,7 +374,7 @@ func _refresh_backlog() -> void:
 		tile.custom_minimum_size=Vector2(104,60)
 		tile.flat=true
 		tile.tooltip_text=_description(item)+" · drag onto desk"
-		var symbols: Dictionary={"paper":"▤","notebook":"▥","calculator":"▦","pencil_case":"✎","browser":"▣"}
+		var symbols: Dictionary={"paper":"▤","notebook":"▥","calculator":"▦","pencil_case":"✎","browser":"▣","document":"▤","breadboard":"▧"}
 		tile.text=str(symbols.get(item.kind,"◇"))+"  "+str(item.name).left(14)
 		tile.add_theme_color_override("font_color",Color("302820"))
 		tile.gui_input.connect(func(event):
@@ -368,7 +435,8 @@ func _mount(item: Dictionary) -> void:
 	stack.add_child(body)
 	cards[id]={"shell":shell,"body":body,"zoom":zoom,"item":item,"title":title,"header":header}
 	match item.kind:
-		"paper","notebook":_mount_page(id)
+		"paper","notebook","document":_mount_page(id)
+		"breadboard":_mount_board(id)
 		"pencil_case":_mount_case(id)
 		"calculator":_mount_calculator(id)
 		"browser":_mount_browser(id)
@@ -482,6 +550,7 @@ func _unmount(id: String) -> void:
 	var card: Dictionary=cards.get(id,{})
 	if card.is_empty():return
 	if card.has("browser"):card.browser.close_session()
+	if card.has("solver"):card.solver.release_native()
 	var shell: Control=card.shell
 	canvas.remove_child(shell)
 	shell.queue_free()
@@ -493,14 +562,14 @@ func _mount_page(id: String) -> void:
 	var card: Dictionary=cards[id]
 	var item: Dictionary=card.item
 	var body: Control=card.body
-	if item.kind in ["paper","notebook"]:
+	if item.kind in ["paper","notebook","document"]:
 		var nav: HBoxContainer=card.header
 		card.prev=_icon_button(nav,"back","Previous page",func():turn_page(id,-1))
 		card.page_label=Label.new()
 		card.page_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		nav.add_child(card.page_label)
-		card.next=_icon_button(nav,"plus","Next page (add if needed)",func():turn_page(id,1))
-		_icon_button(nav,"minus","Delete current page",func():_delete_page(id))
+		card.next=_icon_button(nav,"plus","Next page",func():turn_page(id,1))
+		if item.kind!="document":_icon_button(nav,"minus","Delete current page",func():_delete_page(id))
 		if item.ruling=="hybrid":
 			var types := OptionButton.new()
 			for ruling in Equipment.NOTEBOOK_PAGE_TYPES:types.add_item(ruling.capitalize())
@@ -534,10 +603,11 @@ func _load_page(card: Dictionary) -> void:
 	var key := str(item.page)
 	card.page.load_page(model.page_ruling(item),item.strokes.get(key,[]),item.annotations.get(key,[]))
 	card.page.annotations.selection=""
+	if item.kind=="document":card.page.load_document(DocumentStore.page_file("study-"+model.identity,str(item.state.document_uid),int(item.page)))
 	if card.has("page_label"):
 		card.page_label.text="%d / %d"%[int(item.page)+1,item.page_count]
 		card.prev.disabled=item.page==0
-		card.next.disabled=item.page==item.page_count-1 and item.page_count>=Store.MAX_PAGES
+		card.next.disabled=item.page==item.page_count-1 and (item.kind=="document" or item.page_count>=Store.MAX_PAGES)
 	if card.has("types"):card.types.select(Equipment.NOTEBOOK_PAGE_TYPES.find(model.page_ruling(item)))
 
 func turn_page(id: String,delta: int) -> bool:
@@ -562,6 +632,35 @@ func _snapshot_page(card: Dictionary) -> void:
 	var key := str(item.page)
 	item.strokes[key]=card.page.ink.strokes.duplicate(true)
 	item.annotations[key]=card.page.annotations.items.duplicate(true)
+
+func _mount_board(id: String) -> void:
+	var card: Dictionary=cards[id]
+	var board:=BoardCanvas.new()
+	board.board=card.item.state.get("board",BoardModel.empty()).duplicate(true)
+	board.set_meta("workspace_embedded",true)
+	card.body.add_child(board)
+	board.custom_minimum_size=Vector2(750,320)
+	board.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	card.board=board
+	var tools:=OptionButton.new()
+	var ids: Array=["wire","select","remove"]
+	for type in BoardModel.catalog(board.board):
+		var entry: Dictionary=BoardModel.catalog(board.board)[type]
+		if entry.get("pins",[]).size()==2:ids.append(type)
+	for type in ids:tools.add_item(str(type).capitalize() if type in ["wire","select","remove"] else str(BoardModel.catalog(board.board)[type].get("name",type)))
+	tools.custom_minimum_size.x=140
+	tools.item_selected.connect(func(i):board.selected_type=str(ids[i]);board.first="")
+	card.header.add_child(tools)
+	var solver:=Solver.new()
+	card.solver=solver
+	_icon_button(card.header,"play","Solve circuit",func():
+		var expanded:=BoardModel.expand(board.board)
+		var result:=solver.solve(expanded.parts,expanded.wires)
+		board.accept_measurements(result)
+		board.currents=result.get("i",{})
+		board.queue_redraw()
+		status.text="Circuit solved" if result.get("ok",false) else str(result.get("error","Circuit could not be solved")))
+	board.design_changed.connect(func(design):card.item.state.board=design.duplicate(true);dirty=true)
 
 func _mount_case(id: String) -> void:
 	var card: Dictionary=cards[id]
@@ -636,7 +735,9 @@ func _refresh_tools() -> void:
 	tool_bar.visible=available
 	for value in tool_buttons:tool_buttons[value].set_pressed_no_signal(value==tool)
 	for card in cards.values():
-		if card.has("page"):card.page.set_tool(tool,ink_color,ink_width)
+		if card.has("page"):
+			card.page.set_tool(tool,ink_color,ink_width)
+			card.page.annotations.text_defaults.merge(text_defaults,true)
 		if card.has("art"):
 			card.art.selected=tool
 			card.art.queue_redraw()
@@ -675,6 +776,7 @@ func _notification(what: int) -> void:
 
 func _process(delta: float) -> void:
 	if not opened:return
+	_poll_document()
 	for id in cards:
 		var card: Dictionary=cards[id]
 		var header: Control=card.header
