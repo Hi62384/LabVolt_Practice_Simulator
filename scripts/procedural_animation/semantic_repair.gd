@@ -68,6 +68,12 @@ static func _director_normalize(source: Dictionary,changes: Array) -> void:
 			if canonical in Contract.DIRECTOR_TOOLS and panel.tool!=canonical:
 				changes.append({"field":path+".tool","kind":"canonical_director_tool","before":panel.tool,"after":canonical});panel.tool=canonical
 		if not panel.get("options") is Dictionary:continue
+		if panel.get("tool")=="assembly" and panel.options.get("parts") is Array:
+			for part_index in panel.options.parts.size():
+				var part: Variant=panel.options.parts[part_index]
+				if part is Dictionary and part.get("shape")=="path" and (part.get("path_spec") is Dictionary or (part.get("points") is Array and part.points.size()>=2 and part.points.all(func(point):return point is Array and point.size()==3))):
+					part.shape="tube"
+					changes.append({"field":path+".options.parts[%d].shape"%part_index,"kind":"explicit_native_path_alias","before":"path","after":"tube"})
 		for key in panel.options:
 			var dimension: String=str(UNIT_DIMENSIONS.get(key,""))
 			if key=="packet_weight":dimension=str({"C":"charge","L":"volume","g":"mass","items":"count"}.get(panel.options.get("unit",""),""))
@@ -180,6 +186,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 	result=FluxStates.normalize(result,changes)
 	result=Blueprints.normalize(result,changes)
 	Contract.normalize_director_actions(result,changes)
+	Contract.normalize_comparable_graphs(result,changes)
 	return {"source":result,"changes":changes}
 
 static func _find(source: Dictionary,section: String,id: String) -> Dictionary:

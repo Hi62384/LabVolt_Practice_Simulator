@@ -203,7 +203,48 @@ func test_latest_source_reports() -> void:
 		print("LATEST_RECORDED_DIRECTOR "+JSON.stringify({"title":source.title,"compiled":built.get("ok",false),"error":built.get("error",""),"local_quality":built.get("receipt",{}).get("director_quality",{}).get("ok",false)}))
 	print("LATEST_RECORDED_COMPILATION "+str(compiled)+"/"+str(fixtures.size())+" (unrepaired incomplete geometry is not approval)")
 
+func test_joint_graph_comparison() -> void:
+	var source: Dictionary={"title":"Two related rates","director":{"panels":[{"id":"left_plot","tool":"graph","options":{"quantity":"left_rate","argument":"turn","range":[0,1],"x_label":"Turn","y_label":"Relative rate"}},{"id":"right_plot","tool":"graph","options":{"quantity":"right_rate","argument":"turn","range":[0,1],"x_label":"Turn","y_label":"Relative rate"}}]},"model":{"parameters":{"turn":[0,0,1]},"derived":{"left_rate":{"expression":"1-turn","unit":"relative"},"right_rate":{"expression":"1+turn","unit":"relative"}}},"beats":[{"say":"The two relative rates change in opposite directions on the same axes.","focus":["left_plot","right_plot"],"intent":"comparison","actions":[{"op":"draw","target":"left_plot"},{"op":"draw","target":"right_plot"}]}]}
+	var original:=JSON.stringify(source)
+	var normalized:=Repair.normalize(source)
+	check(JSON.stringify(source)==original,"Joint plot normalization does not mutate the original source")
+	check(normalized.source.director.panels.size()==1 and normalized.source.director.panels[0].options.get("traces",[]).size()==2,"A joint comparison uses one common graph with two named traces")
+	check(normalized.source.beats[0].actions.map(func(action):return action.target)==["left_plot/left_rate","left_plot/right_rate"],"Both original draw operations retain distinct trace targets")
+	check(normalized.changes.any(func(change):return change.kind=="joint_graph_comparison") and Repair.normalize(normalized.source).source==normalized.source,"Graph coalescing records its provenance and is idempotent")
+	var built:=Semantic.compile(source,source.beats[0].say)
+	check(built.get("ok",false),"Joint graph compiles without provider repair: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Combined graph loads in the actual renderer")
+		if player.objects.has("d1_plot") and player.objects.has("d1_plot2"):
+			var a: Dictionary=player.objects.d1_plot
+			var b: Dictionary=player.objects.d1_plot2
+			check(a.y_min==b.y_min and a.y_max==b.y_max and a.legend!=b.legend,"Both curves keep the exact common scale and distinct labels")
+			check(absf(player.sample_point(a.id,.75).y-.25)<.001 and absf(player.sample_point(b.id,.75).y-1.75)<.001,"Shared-axis comparison retains both original model values")
+	var separate:=source.duplicate(true)
+	separate.director.panels[1].options.y_label="Different scale"
+	check(Repair.normalize(separate).source.director.panels.size()==2,"Different axes are never merged")
+	separate=source.duplicate(true)
+	separate.beats.insert(0,{"say":"First inspect the left quantity alone.","focus":["left_plot"],"intent":"inspect"})
+	check(Repair.normalize(separate).source.director.panels.size()==2,"An explicitly separate inspection is not collapsed")
+	separate=source.duplicate(true)
+	separate.model.derived.right_rate.unit="V"
+	check(Repair.normalize(separate).source.director.panels.size()==2,"Different declared units are never put on one axis")
+
+func test_explicit_native_path_alias() -> void:
+	var source: Dictionary={"title":"A declared native curve","director":{"panels":[{"id":"model","tool":"assembly","options":{"parts":[{"id":"route","shape":"path","path_spec":{"kind":"arc","radius":1.,"axis":"y","angle":180.,"segments":16}}]}}]},"beats":[{"say":"Inspect this declared curved route from above.","focus":["model/route"],"intent":"inspect"}]}
+	var normalized:=Repair.normalize(source)
+	check(normalized.source.director.panels[0].options.parts[0].shape=="tube","Explicit native curve alias preserves authored path geometry")
+	check(normalized.source.director.panels[0].options.parts[0].path_spec==source.director.panels[0].options.parts[0].path_spec,"A curve alias never invents its points")
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"An explicit curve alias compiles: "+str(built.get("error","")))
+	var missing:=source.duplicate(true)
+	missing.director.panels[0].options.parts[0].erase("path_spec")
+	check(not Semantic.compile(missing).get("ok",false),"An unspecified curve cannot be fabricated to satisfy a missing-geometry diagnostic")
+
 func run() -> void:
+	test_joint_graph_comparison()
+	test_explicit_native_path_alias()
 	test_latest_source_reports()
 	test_independent_recovery()
 	test_literal_dimensions();test_focus_dependencies();test_engine_lowering();test_schema();test_recovery_invariants();test_measured_recipe_states()

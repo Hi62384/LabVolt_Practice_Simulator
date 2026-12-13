@@ -121,6 +121,88 @@ static func normalize_director_actions(source: Dictionary,changes: Array) -> voi
 			actions.append(action)
 		beat.actions=actions
 
+## Coalesce an explicitly joint comparison of two single-quantity plots.
+## Never merge separate inspections, different scales, or independent
+## visibility. All references to the original plots retain their trace
+## identity, and no model value or narrated word changes.
+static func normalize_comparable_graphs(source: Dictionary,changes: Array) -> void:
+	if source.has("raw_scene") or not source.get("director") is Dictionary or not source.director.get("panels") is Array or not source.get("beats") is Array or not source.get("model") is Dictionary:return
+	var model: Dictionary=source.model
+	if not model.get("parameters",{}) is Dictionary or not model.get("derived",{}) is Dictionary:return
+	var panels: Array=source.director.panels
+	var done: Array=[]
+	for i in panels.size():
+		var first: Variant=panels[i]
+		if not _single_graph(first,model) or first.id in done:continue
+		for j in range(i+1,panels.size()):
+			var second: Variant=panels[j]
+			if not _single_graph(second,model) or second.id in done or second.id==first.id:continue
+			var a: Dictionary=first.options
+			var b: Dictionary=second.options
+			if a.quantity==b.quantity or not ["argument","range","x_label","y_label"].all(func(key):return a[key]==b[key]):continue
+			var da: Variant=model.get("derived",{}).get(a.quantity,{})
+			var db: Variant=model.get("derived",{}).get(b.quantity,{})
+			if not da is Dictionary or not db is Dictionary or da.get("unit","")!=db.get("unit",""):continue
+			var aliases: Dictionary={first.id:first.id+"/"+a.quantity,second.id:first.id+"/"+b.quantity}
+			aliases[first.id+"/"+a.quantity]=aliases[first.id]
+			aliases[second.id+"/"+b.quantity]=aliases[second.id]
+			if not _joint_graph_use(source.beats,first.id,second.id,aliases):continue
+			var label_a: String=str(a.quantity).replace("_"," ").capitalize().left(24)
+			var label_b: String=str(b.quantity).replace("_"," ").capitalize().left(24)
+			if label_a.is_empty() or label_b.is_empty() or label_a==label_b:continue
+			var prior: Array=[first.duplicate(true),second.duplicate(true)]
+			first.options.traces=[{"quantity":a.quantity,"label":label_a},{"quantity":b.quantity,"label":label_b}]
+			first.options.erase("quantity")
+			for beat: Dictionary in source.beats:
+				if beat.has("focus"):
+					var remapped: Array=[]
+					for id in beat.focus:
+						var target: Variant=aliases.get(id,id)
+						if target not in remapped:remapped.append(target)
+					beat.focus=remapped
+				for action in beat.get("actions",[]):
+					if action is Dictionary and action.get("target") is String and aliases.has(action.target):action.target=aliases[action.target]
+			changes.append({"field":"director.panels","kind":"joint_graph_comparison","before":prior,"after":first.duplicate(true),"trace_aliases":aliases})
+			done.append(first.id);done.append(second.id)
+			break
+	if not done.is_empty():
+		var retained: Array=[]
+		for panel in panels:
+			if panel is Dictionary and panel.get("id") in done and panel.get("tool")=="graph" and not panel.get("options",{}).has("traces"):continue
+			retained.append(panel)
+		source.director.panels=retained
+
+static func _single_graph(panel: Variant,model: Dictionary) -> bool:
+	if not panel is Dictionary or not panel.keys().all(func(key):return key in ["id","tool","options"]) or panel.get("tool")!="graph" or not panel.get("id") is String or not panel.get("options") is Dictionary:return false
+	var options: Dictionary=panel.options
+	if options.size()!=5 or not ["quantity","argument","range","x_label","y_label"].all(func(key):return options.has(key)):return false
+	if not options.quantity is String or not options.argument is String or not options.range is Array or not options.x_label is String or not options.y_label is String:return false
+	return model.get("parameters",{}).has(options.quantity) or model.get("derived",{}).has(options.quantity)
+
+static func _joint_graph_use(beats: Array,a: String,b: String,aliases: Dictionary) -> bool:
+	var joint:=false
+	for beat in beats:
+		if not beat is Dictionary or not beat.get("focus",[]) is Array or not beat.get("actions",[]) is Array or not beat.get("show",[]) is Array or not beat.get("hide",[]) is Array or not beat.get("annotations",[]) is Array:return false
+		var used: Array=[]
+		for id in beat.get("focus",[]):
+			if not id is String:return false
+			if id.get_slice("/",0) in [a,b]:
+				if not aliases.has(id):return false
+				var panel: String=id.get_slice("/",0)
+				if panel not in used:used.append(panel)
+		if used.size()==1:return false
+		if used.size()==2:joint=true
+		for field in ["show","hide"]:
+			for id in beat.get(field,[]):
+				if id is String and id.get_slice("/",0) in [a,b]:return false
+		for annotation in beat.get("annotations",[]):
+			if annotation is Dictionary and str(annotation.get("target","")).get_slice("/",0) in [a,b]:return false
+		for action in beat.get("actions",[]):
+			if not action is Dictionary or not action.get("target") is String:continue
+			if action.target.get_slice("/",0) not in [a,b]:continue
+			if used.size()!=2 or not aliases.has(action.target) or action.get("op") not in ["draw","highlight","label"]:return false
+	return joint
+
 static func director_guidance() -> String:
 	return "Reuse engine recipes and their panel IDs across beats. Focus one detailed panel (two assemblies or assembly + graph sharing a model allowed). Keep physical action targets visible; panel/part or panel/role focuses named geometry. Use comparison for quantities. Reuse one circuit for flow, energy, meters and waveform. Values are numbers or declared names. Without supplied values use qualitative:true and omit those measurements; never invent volts, amps or ohms. set_mode(target,mode:dc/ac) changes source mode; reverse_probes changes measurement polarity only. Reveal concepts when spoken; no premature interior motion. Short temporary labels, no illustration disclaimers; qualitative values stay unitless. "+operation_guidance()
 
