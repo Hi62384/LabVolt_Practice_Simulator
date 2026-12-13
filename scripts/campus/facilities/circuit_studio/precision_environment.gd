@@ -705,7 +705,7 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 			reading.link_force+=absf(force)
 			reading.link_broken=bool(reading.link_broken) or bool(link.broken)
 			reading.link_states[key]={"broken":bool(link.broken),"rest":float(link.rest),"signs":link.signs,"active_guides":link.active_guides}
-			if link.kind=="rope":reading.link_states[key].points=RopeRoute.slack_points(route.points,float(link.rest)).map(func(point):return P.encode(point))
+			if link.kind=="rope":reading.link_states[key].points=route.points.map(func(point):return P.encode(point))
 			flexible_readings[id]=reading
 
 ## Advance all physical strands together so different ropes/cables collide.

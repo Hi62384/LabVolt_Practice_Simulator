@@ -89,8 +89,8 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 			var route:=RopeRoute.solve(_v(lookup[joint.a].position),_v(lookup[joint.b].position),guides[joint.a],reading.get("signs",[]))
 			if route.is_empty():continue
 			points.assign(route.points)
-		if kind=="rope" and reading.get("points",[]).is_empty():
-			points.assign(RopeRoute.slack_points(points,float(source.parameters.get("link_length",0.0))))
+		if kind=="rope":
+			points.assign(RopeRoute.slack_points(points,float(reading.get("rest",source.parameters.get("link_length",0.0)))))
 		if points.size()<2:continue
 		var broken_gap:=-1
 		if kind=="rope" and reading.get("broken",false):

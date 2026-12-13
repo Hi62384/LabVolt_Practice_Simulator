@@ -2,6 +2,9 @@ extends Control
 const Fluid=preload("res://scripts/campus/facilities/circuit_studio/precision_fluid.gd")
 var fluid_mode:=false
 var fluid_start: Dictionary={}
+const RopeRoute=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
+var rope_origin:=""
+var rope_guides: Array[String]=[]
 const FlexibleArt=preload("res://scripts/campus/facilities/circuit_studio/precision_flexible_art.gd")
 var flexible_nodes: Dictionary={}
 ## One persistent camera, render target and scene per open editor. Geometry
@@ -199,6 +202,7 @@ func set_selection(ids: Array) -> void:
 func set_tool(value: String) -> void:
 	if not duplicate_template.is_empty():cancel_action()
 	tool=value
+	rope_origin="";rope_guides.clear()
 	fluid_start.clear()
 	hovered_handle.clear()
 	if is_instance_valid(overlay):overlay.queue_redraw()
@@ -521,6 +525,7 @@ func _draw_overlay() -> void:
 	if thumbnail_mode or inspection_only or not is_instance_valid(camera):return
 	_draw_wire_overlay()
 	_draw_fluid_overlay()
+	_draw_rope_overlay()
 	if marquee_active:
 		var box:=Rect2(marquee_origin,marquee_end-marquee_origin).abs()
 		overlay.draw_rect(box,Color(.30,.85,.78,.16))
@@ -1151,6 +1156,8 @@ func _duplicate_preview(at: Vector2) -> void:
 	overlay.queue_redraw()
 
 func cancel_action() -> bool:
+	if not rope_origin.is_empty():
+		rope_origin="";rope_guides.clear();overlay.queue_redraw();return true
 	if not fluid_start.is_empty():
 		fluid_start.clear()
 		if is_instance_valid(overlay):overlay.queue_redraw()
@@ -1212,7 +1219,7 @@ func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT:
-				if event.pressed and (not duplicate_template.is_empty() or marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty() or not fluid_start.is_empty()) and cancel_action():accept_event();return
+				if event.pressed and (not rope_origin.is_empty() or not duplicate_template.is_empty() or marquee_active or pressed or dragging or not wire_start.is_empty() or not wire_drag.is_empty() or not fluid_start.is_empty()) and cancel_action():accept_event();return
 				if event.pressed:_clear_ghost();overlay.queue_redraw()
 				orbiting=event.pressed
 			MOUSE_BUTTON_MIDDLE:panning=event.pressed
@@ -1227,6 +1234,9 @@ func _gui_input(event: InputEvent) -> void:
 					_simulation_click(event)
 					accept_event();return
 				if fluid_mode and tool=="select" and event.pressed and _fluid_click(event.position):accept_event();return
+				if tool=="rope":
+					if event.pressed:_rope_click(event.position)
+					accept_event();return
 				if tool=="wire":
 					_wire_click(event)
 					accept_event();return
@@ -1266,6 +1276,9 @@ func _gui_input(event: InputEvent) -> void:
 						if not picked.is_empty() and not event.double_click and not event.ctrl_pressed:picked=P.assembly_root(blueprint,picked)
 						var picked_ids: Array=P.leaves(blueprint,[picked]) if not picked.is_empty() else []
 						if hit.is_empty() and tool=="select":
+							var rope:=_rope_at(event.position)
+							if not rope.is_empty():
+								individual_selection=true;selection=[rope];selection_changed.emit(selection.duplicate());overlay.queue_redraw();accept_event();return
 							marquee_active=true;marquee_origin=event.position;marquee_end=event.position
 							marquee_base=selection.duplicate()
 							overlay.queue_redraw();accept_event();return
@@ -1320,7 +1333,7 @@ func _gui_input(event: InputEvent) -> void:
 			_:return
 		accept_event()
 	elif event is InputEventMouseMotion:
-		if fluid_mode and not fluid_start.is_empty():overlay.queue_redraw()
+		if (fluid_mode and not fluid_start.is_empty()) or tool=="rope":overlay.queue_redraw()
 		if orbiting:
 			yaw-=event.relative.x*.009
 			pitch=clampf(pitch+event.relative.y*.009,-1.45,1.45)
@@ -1798,3 +1811,65 @@ func update_audio(data: Dictionary,playing: bool) -> void:
 		var part:=_display_part(str(owners.get(id,str(id).trim_prefix("board/"))))
 		if not part.is_empty():circuit_audio.voices[id].position=P.center(part)
 	audio_playing=true
+
+func _rope_at(at: Vector2) -> String:
+	var closest:=9.0
+	var result:=""
+	for joint in blueprint.get("joints",[]):
+		if joint.kind!="rope":continue
+		var route:=RopeRoute.blueprint_route(blueprint,str(joint.a),str(joint.b))
+		if route.is_empty():continue
+		var source: Variant=_part(joint.a)
+		var points:=RopeRoute.slack_points(route.points,float(source.parameters.get("link_length",0.0)))
+		for i in range(points.size()-1):
+			if camera.is_position_behind(points[i]) or camera.is_position_behind(points[i+1]):continue
+			var hit:=Geometry2D.get_closest_point_to_segment(at,camera.unproject_position(points[i]),camera.unproject_position(points[i+1]))
+			var gap:=at.distance_to(hit)
+			if gap<closest:closest=gap;result=str(joint.a)
+	return result
+
+func _rope_click(at: Vector2) -> void:
+	var ray:=_ray(at)
+	var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
+	if hit.is_empty():
+		var id:=_rope_at(at)
+		if not id.is_empty():individual_selection=true;selection=[id];selection_changed.emit(selection.duplicate())
+		return
+	var part: Variant=_part(hit.id)
+	if rope_origin.is_empty():
+		if part.type!="attachment_hook":feedback.emit("Start by clicking an attachment hook.");return
+		rope_origin=str(part.id);rope_guides.clear();feedback.emit("Click pulleys to route the rope, then click its final hook.")
+	elif part.type=="pulley":
+		if part.id not in rope_guides and rope_guides.size()<RopeRoute.MAX_GUIDES:rope_guides.append(str(part.id))
+	elif part.type=="attachment_hook" and part.id!=rope_origin:
+		var candidate:=blueprint.duplicate(true)
+		if not candidate.has("joints"):candidate.joints=[]
+		if candidate.joints.any(func(j):return j.a==rope_origin and j.kind=="rope"):
+			feedback.emit("This origin already has a rope. Choose another hook.");return
+		candidate.joints.append({"a":rope_origin,"b":part.id,"kind":"rope"})
+		for id in rope_guides:candidate.joints.append({"a":rope_origin,"b":id,"kind":"rope_guide"})
+		var route:=RopeRoute.blueprint_route(candidate,rope_origin,str(part.id))
+		if route.is_empty():feedback.emit("These pulleys cannot form a valid rope route.");return
+		for p in candidate.parts:
+			if p.id==rope_origin:p.parameters.link_length=maxf(float(p.parameters.link_length),float(route.length))
+		var error:=Mechanics.joint_error(candidate)
+		if not error.is_empty():feedback.emit(error);return
+		var origin:=rope_origin
+		rope_origin="";rope_guides.clear()
+		committed.emit(candidate)
+		individual_selection=true;selection=[origin];selection_changed.emit(selection.duplicate())
+		feedback.emit("Rope attached. Select its span to edit length.")
+	overlay.queue_redraw()
+
+func _draw_rope_overlay() -> void:
+	if tool!="rope" or workspace=="simulate":return
+	var last:=Vector2.ZERO
+	var started:=false
+	for id in [rope_origin]+rope_guides:
+		var part: Variant=_part(id)
+		if part==null or camera.is_position_behind(P.center(part)):continue
+		var pos:=camera.unproject_position(P.center(part))
+		if started:overlay.draw_line(last,pos,Color("d9bd8c"),2.0,true)
+		overlay.draw_circle(pos,6.0,Color("d9bd8c"))
+		last=pos;started=true
+	if started:overlay.draw_line(last,get_local_mouse_position(),Color("d9bd8c"),2.0,true)

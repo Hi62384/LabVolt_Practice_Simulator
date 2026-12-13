@@ -174,9 +174,9 @@ func _ready() -> void:
 	central.add_child(toolbar)
 	var tool_panel:=_toolbar_group(toolbar,"Tools")
 	var tools:=ButtonGroup.new()
-	for tool in ["select","move","scale","rotate","place"]:
+	for tool in ["select","move","scale","rotate","place","rope"]:
 		var b:=_tool_button(tool_panel,tool.capitalize(),tool,_tool.bind(tool))
-		b.tooltip_text={"select":"Select · V · individual axis handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R"}[tool]
+		b.tooltip_text={"select":"Select · V · individual axis handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R","rope":"Rope · click hook, pulleys, end hook"}[tool]
 		b.toggle_mode=true
 		b.button_group=tools
 		b.button_pressed=tool=="select"
@@ -421,6 +421,7 @@ func _glyph(id: String) -> Texture2D:
 		"scale":"M3 3H10V10H3ZM14 14H21V21H14ZM10 10L14 14M15 3H21V9M21 3L15 9M3 15V21H9M3 21L9 15",
 		"rotate":"M20 9A8 8 0 1 0 20 15M20 3V9H14",
 		"place":"M12 2L21 7V17L12 22L3 17V7ZM3 7L12 12L21 7M12 12V22",
+		"rope":"M3 6C1 20 12 21 12 11S23 2 21 18",
 		"undo":"M8 4L3 9L8 14M3 9H14A6 6 0 0 1 14 21",
 		"redo":"M16 4L21 9L16 14M21 9H10A6 6 0 0 0 10 21",
 		"fit":"M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15M9 9H15V15H9Z",
@@ -1790,6 +1791,11 @@ func _functional_inspector(part: Dictionary) -> void:
 			var multiplier:=1000.0 if unit=="m" else 1.0
 			number.text=_display_number(float(current)*multiplier)
 			var minimum:=float(field.get("minimum",field.get("min",-1e15)))*multiplier
+			if field.key=="link_length" and part.type=="attachment_hook":
+				var route:=Mechanics.RopeRoute.blueprint_route(blueprint,str(part.id))
+				if not route.is_empty():
+					minimum=maxf(minimum,float(route.length)*multiplier)
+					number.text=_display_number(maxf(float(current)*multiplier,minimum))
 			var maximum:=float(field.get("maximum",field.get("max",1e15)))*multiplier
 			number.tooltip_text=("mm" if unit=="m" else unit)+" · "+str(minimum)+" … "+str(maximum)
 			row.add_child(number)
@@ -1826,6 +1832,9 @@ func _functional_change(key: String,value: Variant) -> void:
 			candidate.parts[i]=configured.part
 		else:
 			if not part.has("parameters"):part.parameters={}
+			if key=="link_length" and part.type=="attachment_hook":
+				var route:=Mechanics.RopeRoute.blueprint_route(candidate,str(part.id))
+				if not route.is_empty():value=maxf(float(value),float(route.length))
 			part.parameters[key]=value
 			candidate.parts[i]=Transforms.preserve_mount(blueprint.parts[i],Mechanics.normalize(part),blueprint)
 	_apply(candidate,"functional."+key,false)

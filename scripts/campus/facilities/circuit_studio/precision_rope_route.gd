@@ -151,3 +151,14 @@ static func slack_points(raw: Array,rest: float) -> Array:
 		result.append(a.lerp(b,t)+down*(sin(PI*t)*(low+high)*.5))
 	result.append_array(raw.slice(span+1))
 	return result
+
+static func blueprint_route(design: Dictionary,origin: String,target: String="") -> Dictionary:
+	var parts: Dictionary={}
+	for part in design.get("parts",[]):parts[part.id]=part
+	var guides: Array=[]
+	for joint in design.get("joints",[]):
+		if joint.a!=origin:continue
+		if joint.kind=="rope" and target.is_empty():target=joint.b
+		elif joint.kind=="rope_guide" and parts.has(joint.b):guides.append(guide(parts[joint.b]))
+	if not parts.has(origin) or not parts.has(target):return {}
+	return solve(_v(parts[origin].position),_v(parts[target].position),guides)
