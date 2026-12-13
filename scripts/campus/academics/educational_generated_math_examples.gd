@@ -48,7 +48,49 @@ static func steps(source: String,_resources: Dictionary={}) -> Array:
 	if source.begins_with("sin t + cos t = √2 sin(t + π/4)"):return _sum_wave(source)
 	if source.begins_with("Solve ") and "Take logarithms:" in source:return _exponential(source)
 	if source.begins_with("Draw one card from a standard 52-card deck, no jokers."):return _card_probability(source)
+	var radical:=radical_parameters(source)
+	if not radical.is_empty():return _radical_steps(radical)
+	var frequencies:=frequency_parameters(source)
+	if not frequencies.is_empty():return _frequency_steps(frequencies)
 	return []
+
+static func radical_parameters(source: String) -> Dictionary:
+	var matched:=RegEx.create_from_string("^Solve sqrt\\(x\\+([0-9]{1,7})\\)=x over the reals[.]").search(source)
+	if matched==null:return {}
+	var offset:=int(matched.get_string(1))
+	if offset<=0 or offset>1000000:return {}
+	var discriminant:=1+4*offset
+	var root:=roundi(sqrt(float(discriminant)))
+	# This generator supplies exact integer roots. Do not invent a rounded
+	# solution for an unsupported irrational or differently written problem.
+	if root*root!=discriminant:return {}
+	return {"offset":offset,"valid":int((1+root)/2),"extraneous":int((1-root)/2)}
+
+static func _radical_steps(p: Dictionary) -> Array:
+	var offset:=int(p.offset);var valid:=int(p.valid);var invalid:=int(p.extraneous)
+	return [_step("√(x + %d) = x\nx ≥ 0"%offset,"A square root is nonnegative, so any solution must make the right-hand side nonnegative too."),_step("x + %d = x²\nx² − x − %d = 0"%[offset,offset],"Square both sides and move all terms to one side. Squaring may introduce a candidate that fails the original equation."),_step("(x − %d)(x + %d) = 0\nx = %d or %d"%[valid,-invalid,valid,invalid],"Factor the quadratic and keep both candidates long enough to check them in the unsquared equation."),_step("√(%d + %d) = %d\n√(%d + %d) = %d ≠ %d"%[valid,offset,valid,invalid,offset,-invalid,invalid],"Substitute each candidate into the original square root. The negative candidate produces a positive left-hand side and must be rejected."),_step("x = %d"%valid,"Only the nonnegative candidate satisfies the original equation, so this is the complete real solution.")]
+
+static func frequency_parameters(source: String) -> Dictionary:
+	var matched:=RegEx.create_from_string("^Construct the frequency distribution for generated observations (\\[[^\\]\\n]{1,800}\\])[.]").search(source)
+	if matched==null:return {}
+	var observations: Variant=JSON.parse_string(matched.get_string(1))
+	if not observations is Array or observations.size()<2 or observations.size()>64:return {}
+	var counts: Dictionary={}
+	for observation in observations:
+		if not (observation is int or observation is float) or not is_finite(float(observation)) or absf(float(observation))>10000. or float(observation)!=round(float(observation)):return {}
+		var value:=int(observation)
+		counts[value]=int(counts.get(value,0))+1
+	if counts.size()<2 or counts.size()>6:return {}
+	var values:=counts.keys();values.sort()
+	var rows: Array=[]
+	for value in values:rows.append([value,counts[value]])
+	return {"observations":observations,"rows":rows,"count":observations.size()}
+
+static func _frequency_steps(p: Dictionary) -> Array:
+	var values: Array[String]=[];var equations: Array[String]=[];var counts: Array[String]=[]
+	for row: Array in p.rows:
+		values.append(str(row[0]));equations.append("f(%s) = %s"%[str(row[0]),str(row[1])]);counts.append(str(row[1]))
+	return [_step("n = %d\nDistinct readings: %s"%[int(p.count),", ".join(values)],"Count every supplied observation, then list each different reading once in increasing order."),_step("\n".join(equations),"For each distinct reading, count all its occurrences in the complete supplied list. Each frequency belongs to that reading, not to its position in the list."),_step("%s = %d\nΣf = n"%[" + ".join(counts),int(p.count)],"Add the frequencies and check that they equal the original number of observations; this catches a missed or double-counted reading.")]
 
 static func _determinants(source: String) -> Array:
 	var determinant:=RegEx.create_from_string("The coefficient determinant is D=([^\\n]+?)[.](?:\\n|$)").search(source)

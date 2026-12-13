@@ -1,3 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 cef_artifacts/windows/** filter=lfs diff=lfs merge=lfs -text
+# Preserve original tool output in verification evidence, including trailing spaces.
+docs/verification/generated-presentations/evidence/**/*.log -whitespace

@@ -3,6 +3,7 @@ using Godot;
 [GlobalClass]
 public partial class PaperStrokeCoverage : RefCounted
 {
+    public void Release() => Dispose();
     public Godot.Collections.Dictionary Rasterize(Vector2[] points, Vector2 size, float width, float hardness)
     {
         var result = new Godot.Collections.Dictionary();
@@ -60,7 +61,11 @@ public partial class PaperStrokeCoverage : RefCounted
         for (int index = 0; index < pixels.Length; index += 4)
             pixels[index] = pixels[index + 1] = pixels[index + 2] = 255;
         result["origin"] = new Vector2(left, top);
-        result["texture"] = ImageTexture.CreateFromImage(Image.CreateFromData(columns, rows, false, Image.Format.Rgba8, pixels));
+        using var image = Image.CreateFromData(columns, rows, false, Image.Format.Rgba8, pixels);
+        using var texture = ImageTexture.CreateFromImage(image);
+        // The native dictionary retains the returned texture. Drop only
+        // these temporary managed references before returning to GDScript.
+        result["texture"] = texture;
         return result;
     }
 }

@@ -3,9 +3,9 @@ extends RefCounted
 const EDGES:={
  "proposed":["preparing","cancelled"],
  "preparing":["announcing","cancelled"],
- "announcing":["active","cancelled"],
+ "announcing":["active","interrupted","cancelled"],
  "active":["resolving","interrupted","timed_out","cancelled"],
- "interrupted":["active","cancelled","timed_out"],
+ "interrupted":["announcing","active","cancelled","timed_out"],
  "resolving":["complete","cancelled"],
 }
 var states:={}

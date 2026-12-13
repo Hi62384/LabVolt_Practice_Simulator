@@ -1,8 +1,33 @@
 # Campus OS
 
-Campus OS runs on the existing workstation session and virtual drive. Workstations preserve windows while powered on. Power-off still clears a public workstation's temporary files. Attachments, saved files, and assignment actions continue through the existing device and school authority.
+Campus OS runs on the existing workstation session and virtual drive. Workstations preserve windows while powered on. Power-off clears temporary files and per-student desktop preferences. Without a USB, wallpaper, theme, pins and volume stay with the current workstation only for its powered-on lifetime (or the current game session for unpowered classroom workspaces). A mounted USB stores portable preferences independently; blank USB drives start with defaults. Legacy global preference files are no longer read or written. Attachments, saved files, and assignment actions continue through the existing device and school authority.
 
-Files and Terminal share the same virtual workspace. Terminal commands are help, clear, pwd, ls, cd, mkdir, touch, cat, echo, open, and date. Folder mutations require a device that supports folders. The workstation's internal drive supports recoverable deletion. The USB workflow continues to use its existing explicit permanent-delete confirmation and archive writes.
+Files and Terminal share the same virtual workspace. Terminal commands are help, clear, pwd, ls, cd, mkdir, touch, cat, echo, open, and date. Folder mutations require a device that supports folders. The workstation's internal drive supports recoverable deletion. The USB workflow continues to use its existing explicit permanent-delete confirmation and archive writes. In Files, Ctrl/Shift-select ordinary files or folders and choose Export (also in the context menu). Choose a real destination folder locally. The exporter preserves bytes and folder hierarchy, confirms overwrites, rejects unsafe/managed paths and links, and never deletes virtual originals.
+
+## Browser assistant
+
+Use the AI button at the right of the browser toolbar to open the assistant.
+Drag the divider to resize it; the website fills the browser again when it is
+closed. On narrow phone windows the assistant uses the screen. Create, switch,
+rename or delete chats in the conversation selector. Enter sends, Shift+Enter
+adds a line. Current-page context is optional. Attach up to four supported
+virtual text/code files (bounded excerpts), or one photo from the phone. The
+assistant uses recent conversation turns and the host's configured text/image
+model with a bounded 2,048–4,096-token output budget. The host retains the
+existing usage accounting and moderation; no client receives an API key.
+
+Small generated text/code/CSV/JSON/Markdown files appear as individual
+downloadable attachments in the chat. Computer downloads use the virtual
+Downloads folder; phones and computers without a virtual download destination
+use an explicit native Save dialog. Binary document and image generation is
+not implemented by this text assistant.
+
+History is private to the student and persists on owned in-game phones and
+the USB currently mounted in the open computer session. Independent chats and
+deletion records merge when a USB is reopened. Without either storage device,
+chats are temporary and scoped to the workstation's powered-on session. A
+bounded 128 KiB archive supports up to 32 active chats and 100 turns each;
+storage errors are shown rather than silently dropping older conversations.
 
 ## Code Editor and runtimes
 

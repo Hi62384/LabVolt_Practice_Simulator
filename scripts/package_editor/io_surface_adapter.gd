@@ -18,6 +18,7 @@ func sync(entries: Array,states: Dictionary,inputs: Dictionary,interacting: bool
 	var found := {}
 	for entry in entries:
 		var kind := str(entry.type);var id := str(entry.id)
+		if kind.begins_with("cv1:"):kind=str(preload("res://scripts/electronics_catalog.gd").simulation_entry(kind).get("kind",kind))
 		if not supported(kind):continue
 		found[id]=true
 		if not views.has(id):

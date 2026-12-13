@@ -8,7 +8,7 @@ const KitArt = preload("res://scripts/electronics/component_shop_ui/catalog_pres
 const KitGrid = preload("res://scripts/ui/design_system/responsive_grid.gd")
 const KitValues = preload("res://scripts/electronics/component_values/values.gd")
 const KIT_COMPONENT_TYPES := {
-	"R":"Resistors", "C":"Capacitors", "polar_cap":"Capacitors", "variable_cap":"Capacitors",
+	"R":"Resistors", "variable_resistor":"Resistors", "C":"Capacitors", "polar_cap":"Capacitors", "variable_cap":"Capacitors",
 	"L":"Inductors", "variable_inductor":"Inductors", "D":"Diodes", "LED":"LEDs",
 	"pot":"Potentiometers", "bjt":"Transistors", "V":"Power supplies", "portable_source":"Power supplies", "button":"Buttons",
 	"toggle":"Switches", "logic":"Logic gates", "native_controller":"Microcontroller boards",
@@ -974,7 +974,7 @@ func save_notebook() -> void:
 		var version := Vector2i(int(paper.id),int(paper.revision))
 		if notebook_saved.get(key)==version:continue
 		var uid := str(paper.get("document_uid",(game.characters.selected+":legacy notebook").sha256_text().left(32)))
-		var data := {"document_uid":uid,"page":paper.page,"pages":paper.project.guide_pages.size(),"strokes":paper.strokes,"annotations":paper.get("annotations",{})}
+		var data := {"document_uid":uid,"page":paper.page,"pages":paper.project.guide_pages.size(),"strokes":paper.strokes,"annotations":paper.get("annotations",{}),"page_rulings":paper.get("page_rulings",{})}
 		if Store.write(game.characters.selected,data,Dorm.notebook_uid(key)):
 			notebook_saved[key]=version
 			notebook_failed_save.erase(key)
@@ -1024,6 +1024,7 @@ func _process(_delta: float) -> void:
 					part.erase(field)
 		var signature := str(structural)
 		if signature!=preview_signature:
+			design_preview.release_native()
 			preview_signature=signature;canvas.capture.samples.clear();design_preview=preload("res://scripts/dc_station.gd").new();design_preview.apply({"op":"board","design":canvas.board.duplicate(true)})
 		else:
 			var inputs_changed: bool=design_preview.board.get("controls",{})!=canvas.board.get("controls",{}) or design_preview.board.get("io_controls",{})!=canvas.board.get("io_controls",{})
@@ -1247,3 +1248,6 @@ func open_pcb_routing(id: String) -> void:
 	var editor=preload("res://scripts/pcb_design/editor.gd").new()
 	body.add_child(editor);editor.build(profile,bp)
 	editor.saved.connect(func(message: String):status.text=message)
+
+func _exit_tree() -> void:
+	if is_instance_valid(design_preview):design_preview.release_native()

@@ -1,0 +1,109 @@
+{
+  "scope": "Exact 14-case opt-in selection registered in the existing Windows focused-lecture job; locally executed on Linux Godot Mono with isolated user data and controlled PCM. No remote CI, live AI, real Kokoro model or physical voice-quality claim.",
+  "base_commit": "121cd15a312deab2ff30828f8a77ee47862fc017",
+  "artifacts": [
+    {
+      "path": "summary.json",
+      "bytes": 7763,
+      "sha256": "1aedcbcb706ea3a36d658ae3636c44c8fc69a48bb3a49c4f590ca380758bd696"
+    },
+    {
+      "path": "test_acceptance_electron_sequences.log",
+      "bytes": 667,
+      "sha256": "3d898c167090faa7dd02754f8a43b5549df7592c93e527d8170585dc9b5fcec1"
+    },
+    {
+      "path": "test_acceptance_measurement_sequences.log",
+      "bytes": 647,
+      "sha256": "fb3987ca228e72523a40b52c196cb16c99d624bebac43f0fa1fc8f0bb1d87ecc"
+    },
+    {
+      "path": "test_curriculum_generation_contract.log",
+      "bytes": 1043,
+      "sha256": "f7091d589aa7cb9297c84f89bac3732d368a3797945011d10c4747b28042d483"
+    },
+    {
+      "path": "test_fresh_presentation_activities.log",
+      "bytes": 675,
+      "sha256": "73b97ebd1abba6778290aa74ca887e215954755f133713780dbd3111d236cf5a"
+    },
+    {
+      "path": "test_fresh_presentation_generation.log",
+      "bytes": 671,
+      "sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde"
+    },
+    {
+      "path": "test_generated_presentation_fixtures.log",
+      "bytes": 669,
+      "sha256": "685c890c33b0b908ba05f202aa2a55a5051b68a0df7d3474e8b8416bca423600"
+    },
+    {
+      "path": "test_generated_semantic_flexibility.log",
+      "bytes": 648,
+      "sha256": "d1faf53dacdaa4b03d29e3c45b0bb79e6a03dacec43c86773890b672626a7c73"
+    },
+    {
+      "path": "test_presentation_audio_receiver_geometry.log",
+      "bytes": 1770,
+      "sha256": "5758efc511a9b0d5d499eccd3d393b4b054a8089ec12712c1868a3dccc2496f0"
+    },
+    {
+      "path": "test_presentation_speech_callers.log",
+      "bytes": 709,
+      "sha256": "c3c822692c10b7e3e0e75deb15dda42fc70dcf7d7c9f6ee0b678c4a5dbdc5a31"
+    },
+    {
+      "path": "test_presentation_speech_contract.log",
+      "bytes": 663,
+      "sha256": "8ca46a4e9fef023701324bdc165c9d711971a376bc1018271bc967c06806a0bf"
+    },
+    {
+      "path": "test_question_presentation_readiness.log",
+      "bytes": 721,
+      "sha256": "a8b7b42066cea4425defe20b45e79137280228f2c6f2d22f74ffc4152222a720"
+    },
+    {
+      "path": "test_question_visual_failures.log",
+      "bytes": 709,
+      "sha256": "874abbb4833194157ab5f27039d5e29ee3a1705e48fc687cbdbc660a626c210d"
+    },
+    {
+      "path": "test_remote_presentation_audio_clock.log",
+      "bytes": 720,
+      "sha256": "0731acf4567c0e6630ecca173ba451f02a2c442a3f6f4484c443d36cf7585b2f"
+    },
+    {
+      "path": "test_speech_nested_resume.log",
+      "bytes": 697,
+      "sha256": "727fdd18e7a05baa2c12a99d5749a954ebe8c09476c6439b503e98f1d690c4dc"
+    }
+  ],
+  "source_hashes_observed_after_run": {
+    "scripts/campus/academics/character_speech.gd": "d355eb5bd2b0ea1c043123c9c14f6622b2dbad1f6441c8adb5747600fca5fc55",
+    "scripts/campus/academics/educational_presentation_plan.gd": "6f27d7a0bacc1b0214bd5fe4c8a14586f451931ec01e9bb172197e3084154aec",
+    "scripts/campus/academics/faculty.gd": "f88e796c2e651995e0a2128316eae2718b77dc3e693412a28c14256b091224c4",
+    "scripts/campus/academics/lecture_runtime.gd": "c0430488e171726cf8ebe44913322f7267d46f129d8e05351631fc90019b4254",
+    "scripts/campus/academics/segment_minisegment_plan.gd": "70b37651ada1bd47039d0ee2553b0889f7777f9e6bd6dc08de5eb44e71f5e316",
+    "scripts/campus/academics/teacher_speech_player.gd": "df879cfd70aedcfcf040726e0646074412fdd5524b625fdc746fc46a2119993f",
+    "scripts/campus/academics/teacher_speech_synth.gd": "fd336e4b7a26422bb91ccc8ad8aa94b2e53ffed8c7e790f9d15c0ef7597925f7",
+    "tests/campus/academics/test_fresh_presentation_generation.gd": "8c347deb0daafbba169e93f45733e1f258d82194ae11e6f3d01b5d713a7f346e",
+    "tests/campus/academics/test_fresh_presentation_activities.gd": "64915730b99e736b0bcdcfb01b10fd1d3fdc97cee392c43e684b3c110d0e94fe",
+    "tests/campus/academics/test_curriculum_generation_contract.gd": "2ceb81717167ddb7c955f6efb88f592efd8b41956df0880370de5921d90f914b",
+    "tests/campus/academics/test_generated_presentation_fixtures.gd": "e735ac423c3180b84da9ce87bd5c48bd0eea4a8111d242d176d2d4aee9b4ec66",
+    "tests/campus/academics/test_acceptance_electron_sequences.gd": "b4a90fc996a0fe0bb5337f907ee122a7c974783daac43f2f358d2912c33aae98",
+    "tests/campus/academics/test_acceptance_measurement_sequences.gd": "13aeef511343bb966f4f519cc1cf4f887fe38af17969215b146a65159c8b6869",
+    "tests/campus/academics/test_presentation_speech_contract.gd": "cc838d460f323af1f8637f22f62c389e6e5bfbc9aa6ba484d1ce927fe72c464f",
+    "tests/campus/academics/test_presentation_speech_callers.gd": "570839a0aac779ff085f8803b55678e7997b21b281fc1003d6cbf1df1c797085",
+    "tests/campus/academics/test_generated_semantic_flexibility.gd": "3c65be503e5f8fae43a1f7a5c202ff1afa6271c3ca88c29a5a65102b64814161",
+    "tests/campus/academics/test_presentation_audio_receiver_geometry.gd": "ffbe8b05ac40c05cc2b66c6607c51f5c759e220ab8a9f5a6dd3f91ef4dd53cd5",
+    "tests/campus/academics/test_remote_presentation_audio_clock.gd": "3359d47caa20e4915046c173f83cd4595be638812f695702d0af73002fdeace2",
+    "tests/campus/academics/test_question_visual_failures.gd": "0bb1c693a1028de116d7c4a6074df69e172ae71ad0018f90437adfae07d78ab1",
+    "tests/campus/academics/test_question_presentation_readiness.gd": "d9bf03bc3ad7179dc674e24a5a5fa16272b3bcaf68636a1d6abf5abbf3bdac60",
+    "tests/campus/academics/test_speech_nested_resume.gd": "9225991346c46eddfe80e03e3db05608d7332cb7a60115fbbff4fdfccc4d7112",
+    "tests/campus/academics/acceptance_electron_fixtures.gd": "02277b3018327cde27a4cfc8b4694c8c7f0464e0e739dad69aeaa7f47cd51526",
+    "tests/campus/academics/acceptance_measurement_fixtures.gd": "22ff7c2991fc67a404587d45744d91638037b202bdb3c2751deef260a74abc2c",
+    "tests/campus/academics/run_voice_pipeline_tests.py": "443980a6e68e6bf719d5c1413c42bda18ca3c70103c1db8b053af2ea21b11e1e",
+    ".github/workflows/npc-runtime-regression.yml": "75cecd895c4430173eaab335d9eda7439baa85812091f1ff174946142c7e1fc8"
+  },
+  "source_pin_limit": "These hashes were captured immediately after the complete runner returned, not as an independent before/after stability check. Individual focused regression receipts separately preserve launch hashes."
+}

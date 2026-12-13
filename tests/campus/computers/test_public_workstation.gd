@@ -91,7 +91,21 @@ func run() -> void:
 	calculator.display.text="2+3"
 	var calculator_window: Control=desktop.app_window
 	if not desktop.workspace.get_global_rect().encloses(calculator_window.get_global_rect()):
-		push_error("The calculator opened partly outside the desktop");quit(1);return
+		push_error("The calculator opened partly outside the desktop: window=%s workspace=%s"%[calculator_window.get_global_rect(),desktop.workspace.get_global_rect()]);quit(1);return
+	for i in 3:await process_frame
+	if not desktop.workspace.get_global_rect().encloses(calculator_window.get_global_rect()):
+		push_error("The calculator overflowed after its minimum size settled");quit(1);return
+	# A small window must retain access to its full content through scrolling.
+	var calc_state: Dictionary=desktop.windows.Calculator
+	var original_rect: Rect2=calc_state.rect
+	calc_state.rect=Rect2(Vector2(100000,100000),Vector2(290,220))
+	desktop._fit_windows()
+	for i in 3:await process_frame
+	var scroll: ScrollContainer=calc_state.calculator_scroll
+	if not desktop.workspace.get_global_rect().encloses(calculator_window.get_global_rect()) or scroll.get_v_scroll_bar().max_value<=scroll.get_v_scroll_bar().page:
+		push_error("Small calculator window escaped the desktop or clipped its controls without scrolling");quit(1);return
+	calc_state.rect=original_rect
+	desktop._fit_windows()
 	desktop._switch_app("Files")
 	if not calculator_window.visible:
 		push_error("Opening Files hid the calculator");quit(1);return
@@ -149,9 +163,9 @@ func run() -> void:
 	if not computers.local_snapshot.files.has("Work/note.txt") or "Work" not in computers.local_snapshot.folders:
 		push_error("Folder rename lost its contents");quit(1);return
 	desktop._switch_app("Calculator")
-	desktop.app_window.position=Vector2(585,110)
-	desktop.app_window.size=Vector2(360,480)
-	desktop.windows.Calculator.rect=Rect2(desktop.app_window.position,desktop.app_window.size)
+	desktop.windows.Calculator.rect=Rect2(Vector2(585,110),Vector2(360,480))
+	desktop._fit_windows()
+	desktop.windows.Calculator.rect=desktop.app_window.get_rect()
 	var saved_rect: Rect2=desktop.windows.Calculator.rect
 	if args.size()>1 and args[1]=="capture":
 		await process_frame;await RenderingServer.frame_post_draw

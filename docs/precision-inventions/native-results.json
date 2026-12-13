@@ -1,0 +1,55 @@
+{
+  "construction": {
+    "script": "tests/campus/circuit_studio/precision_native_visual_test.gd",
+    "expected_pass": "PRECISION_NATIVE_VISUAL PASS",
+    "head": "df6893c6dd8420ed7a68232b9c94b7ee940f8d39",
+    "source_sha256_before": "9db0765e9c8405b3da32f37cb206b0310410639226a388f703c84f6093722263",
+    "exit_code": 0,
+    "pass_found": true,
+    "unexpected_errors": [],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "passed": true,
+    "seconds": 5.201006036999388,
+    "source_sha256_after": "9db0765e9c8405b3da32f37cb206b0310410639226a388f703c84f6093722263",
+    "screenshots": [
+      "precision-handles.png",
+      "precision-selected.png"
+    ],
+    "source_unchanged": true
+  },
+  "workspaces": {
+    "script": "tests/campus/circuit_studio/precision_workspaces_visual_test.gd",
+    "expected_pass": "PRECISION_WORKSPACES_VISUAL PASS",
+    "head": "df6893c6dd8420ed7a68232b9c94b7ee940f8d39",
+    "source_sha256_before": "9db0765e9c8405b3da32f37cb206b0310410639226a388f703c84f6093722263",
+    "exit_code": 0,
+    "pass_found": true,
+    "unexpected_errors": [],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "passed": true,
+    "seconds": 13.430906225000399,
+    "source_sha256_after": "9db0765e9c8405b3da32f37cb206b0310410639226a388f703c84f6093722263",
+    "screenshots": [
+      "electromechanical-build-1280.png",
+      "electromechanical-custom-pcb-inputs.png",
+      "electromechanical-example-custom_motor.png",
+      "electromechanical-example-gearbox.png",
+      "electromechanical-example-rolling_vehicle.png",
+      "electromechanical-example-servo.png",
+      "electromechanical-rolling-vehicle-running.png",
+      "electromechanical-simulate-1280.png",
+      "electromechanical-wire-1024.png",
+      "electromechanical-wire-1280.png",
+      "electromechanical-wire-1600.png"
+    ],
+    "source_unchanged": true
+  }
+}

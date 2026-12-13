@@ -13,8 +13,12 @@ var observed_presentations: Dictionary={}
 var network_port:=26370
 var fixture_port:=28773
 const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+const Assessment=preload("res://scripts/campus/academics/authored_assessment.gd")
 const Segments=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
 const Progression=preload("res://scripts/campus/academics/course_progression_adapter.gd")
+const SourceFixture=preload("res://tests/campus/academics/dynamic_lecture_fixtures.gd")
+var source_subset:=""
+var guest_audio_delay_ms:=0
 var game: Node
 var host:=false
 var room_start:=false
@@ -67,6 +71,7 @@ func run() -> void:
 	ROOM="ety155_lecture" if course=="ETY155" else "elm253_lecture"
 	if OS.get_environment("LABVOLT_LECTURE_WEEK").is_valid_int():week=OS.get_environment("LABVOLT_LECTURE_WEEK").to_int()
 	representative=OS.get_environment("LABVOLT_LECTURE_REPRESENTATIVE")=="1"
+	source_subset=OS.get_environment("LABVOLT_LECTURE_SOURCE_SUBSET")
 	rendezvous_dir=OS.get_environment("LABVOLT_LECTURE_RENDEZVOUS")
 	if not OS.get_environment("LABVOLT_LECTURE_TEACHER").is_empty():selected_teacher=OS.get_environment("LABVOLT_LECTURE_TEACHER")
 	var configured_port:=OS.get_environment("LABVOLT_LECTURE_NETWORK_PORT")
@@ -83,6 +88,7 @@ func run() -> void:
 	if not privacy_guard_cases():return
 	game=load("res://scenes/Main.tscn").instantiate();root.add_child(game)
 	for index in 4:await process_frame
+	if not host and not install_guest_pcm_delay():return
 	# Observe actual question ownership at request completion as well as each
 	# frame. A very fast local fixture can finish between the main 100 ms polls.
 	if host:
@@ -111,6 +117,7 @@ func run() -> void:
 			if host and not visual_guard.is_empty() and not state.has("question_visual_transaction"):
 				var restored: Dictionary=state.get("lecture_presentation_slide",{})
 				visual_resumed={"id":restored.get("id",""),"beat_index":restored.get("beat_index",-1),"visible_ids":restored.get("visible_ids",[]).duplicate(),"highlight_ids":restored.get("highlight_ids",[]).duplicate(),"annotation_preserved":state.get("lecture_board_note",{})==visual_guard.transaction.get("annotation",{}),"at_ms":Time.get_ticks_msec()})
+	game.faculty.speech_player.utterance_lifecycle.connect(observe_speech_lifecycle)
 	var desk: Vector3=game.lecture_classes.signs[ROOM].desk
 	if host:
 		if not configure_provider():fail("Could not configure the explicit local AI fixture");return
@@ -128,6 +135,7 @@ func run() -> void:
 			game.lecture_classes._send("start",ROOM,{"kind":"lecture","course_id":course,"week":week,"difficulty":0,"teacher_override":selected_teacher})
 			if not game.lecture_classes.classes.has(ROOM):fail("Room desk did not start class");return
 			state=game.lecture_classes.classes[ROOM];class_id=str(state.id);teacher=str(state.teacher)
+			if not install_source_subset(state.teaching):return
 			# A room may legitimately roll zero classmates. This scenario needs
 			# their assessment path, using the production allocator's minimum.
 			if state.get("classmates",{}).is_empty():
@@ -145,6 +153,7 @@ func run() -> void:
 			var started: Dictionary=game.school.start_activity({"mode":"Course","course_id":course,"kind":"lecture","week":week,"difficulty":0,"lecture_room":ROOM,"ai_teaching":true})
 			if not started.get("ok",false):fail("Formal class could not start: "+str(started));return
 			state=game.school.activity;class_id=str(game.school.assessment_id);teacher=str(state.teacher)
+			if not install_source_subset(game.school.presentation):return
 			move_to(desk)
 			game.school.class_start.deadline_usec=Time.get_ticks_usec()
 		state._lecture_rng_seed=94178
@@ -162,11 +171,13 @@ func run() -> void:
 		for prepared_plan: Dictionary in state.lecture_segment_plans.values():
 			for mini: Dictionary in prepared_plan.minisegments:
 				if not mini.get("completion_requirements",[]).is_empty() and not check(mini.get("prepared_slide",{}).get("ok",false),"Instructional minisegment lacks a valid slide: "+str(mini.id)):return
-		if failure_injection:
-			if not check(first_plan.origin=="local_fallback" and int(state.get("lecture_metrics",{}).get("segment_plan_requests",0))>=2,"Invalid segment plan did not use bounded repair then complete local fallback"):return
-			metrics.curriculum_recovery_verified=true
-		else:
-			if not check(first_plan.origin=="ai" and first_plan.validation.semantic=="reviewed","Complete plan did not pass production structured/semantic validation"):return
+		if not check(first_plan.origin=="ai" and first_plan.validation.semantic=="reviewed","Complete plan did not pass production structured/semantic validation: "+JSON.stringify({"origin":first_plan.get("origin",""),"validation":first_plan.get("validation",{}),"reason":first_plan.get("recovery_reason",""),"errors":first_plan.get("recovery_errors",[])}).left(6000)):return
+		if not source_subset.is_empty():
+			for plan: Dictionary in state.lecture_segment_plans.values():
+				if not check(plan.origin=="ai" and plan.validation.get("presentation_mode","")=="fresh_ai_composition" and plan.get("session_id","")==state.get("presentation_session_id",""),"Prepared segment did not retain fresh session ownership and strict compilation"):return
+			if failure_injection:
+				if not check(metrics.get("preclass_failure_verified",false) and metrics.retry_count==1 and str(first_plan.minisegments[0].id).begins_with("p1_a1_"),"Explicit preparation retry lost retained work or silently used a fallback"):return
+				metrics.curriculum_recovery_verified=true
 		metrics.course=course
 		metrics.week=week
 		metrics.required_facts=presentation.curriculum_source.facts.size()
@@ -198,7 +209,7 @@ func run() -> void:
 		metrics.initial_assessment_seconds=timer
 		if not await until(func():return not assessment_for(1).is_empty() and not assessment_for(peer).is_empty(),"both assessment papers exist"):return
 		var paper:=assessment_for(1)
-		if not check(paper.project.get("ai_authored_assessment",false) and paper.project.questions.size()>=6,"Assessment fell back to course-engine questions"):return
+		if not verify_assessment_policy(paper,complete):return
 		metrics.questions=paper.project.questions.size()
 		if not await answer_and_submit(paper,true):return
 		if not await until(func():return not assessment_for(1).get("mark",{}).is_empty() and not assessment_for(peer).get("mark",{}).is_empty(),"both early submissions graded"):return
@@ -226,12 +237,14 @@ func run() -> void:
 		if not check(executed.size()>=2,"Completed teaching did not vary across actual delivery methods"):return
 		# Automatic slides are required for instructional delivery; supplemental
 		# physical board interaction is covered by the dedicated physical tests.
-		if not check(metrics.slide_samples>0 and float(delivery.get("slide_inspection_ms",0.))>=2500.,"No automatic slide inspection was observed in the production lecture"):return
+		if not check(metrics.slide_samples>0 and float(delivery.get("slide_inspection_ms",0.))==0.,"Prepared direct presentations retained a fixed pre-slide inspection delay"):return
 		metrics.presentation_methods={"selected_minisegment_types":metrics.action_types.size(),"delivered_minisegment_types":executed.size(),"physical_board":executed.has("write_board") or executed.has("draw_board") or executed.has("erase_board") or executed.has("work_example"),"static_slide":executed.has("static_slide"),"interactive_presentation":executed.has("interactive_presentation")}
 		if not check(metrics.events.size()>0,"No class event was exercised"):return
 		if not check(interruption_verified,"Interruption and resumption were not exercised"):return
 		if failure_injection:
-			if not check(metrics.get("curriculum_recovery_verified",false) and metrics.retry_count>=1 and int(metrics.get("assessment_failed_attempts",0))>=3 and int(metrics.get("assessment_validation_failures",0))>=3 and int(delivery.get("manual_preparation_retries",0))>=1,"Configured segment-plan fallback and exhausted-assessment retry were not both exercised"):return
+			# Full-source injection exercises the existing bounded catalogue-paper
+			# recovery. Fresh-plan failure and explicit retry use the subset route.
+			if not check(metrics.get("assessment_local_recovery_verified",false) and metrics.retry_count==0 and int(delivery.get("manual_preparation_retries",0))==0,"Bounded assessment recovery was bypassed or required an unplanned manual retry"):return
 		metrics.elapsed_seconds=float(Time.get_ticks_msec()-started_ms)/1000.
 		metrics.runtime=state.get("lecture_metrics",{}).duplicate(true)
 		metrics.completed=true;metrics.phase=phase();metrics.waiting_for=""
@@ -287,22 +300,68 @@ func run() -> void:
 		metrics.score=graded.mark.score;metrics.elapsed_seconds=float(Time.get_ticks_msec()-started_ms)/1000.
 		metrics.completed=true;metrics.phase=phase();metrics.waiting_for=""
 		write_report();print("DYNAMIC_LECTURE_GUEST PASS ",JSON.stringify(metrics))
-	game.session.leave();game.queue_free();await process_frame;quit(0)
+	await finish_shutdown()
 
 func interruption_question() -> String:
 	return "Can you explain how the displayed equation relates to its graph?" if course.begins_with("MTH") else "Can you explain why a voltmeter needs two connection points?"
 
+func install_source_subset(target: Dictionary) -> bool:
+	if source_subset.is_empty():return true
+	if not check(source_subset==SourceFixture.NAME and course=="ELM253" and week==1 and representative,"Unsupported explicit source subset configuration"):return false
+	if not check(not state.has("lecture_curriculum") and state.get("lecture_taught_facts",{}).is_empty() and state.get("lecture_segment_plans",{}).is_empty(),"Test source selection occurred after preparation or teaching had started"):return false
+	var original: Dictionary=target.get("curriculum_source",{})
+	if not check(original.get("facts",[]).size()>SourceFixture.IDS.size(),"Fixture did not start from the complete actual weekly source"):return false
+	var selected:=SourceFixture.subset(original)
+	var checked:=preload("res://scripts/campus/academics/predefined_curriculum.gd").from_source(selected)
+	if not check(checked.get("ok",false),"Selected actual source did not pass production prerequisite validation: "+str(checked)):return false
+	# This is the only controlled source replacement. Production preparation,
+	# generation, delivery, receipts and class progression still own all state.
+	target.curriculum_source=selected
+	metrics.source_subset={"name":source_subset,"scope":SourceFixture.SCOPE,"full_source_facts":original.facts.size(),"selected_source_facts":selected.facts.size(),"selected_fact_ids":SourceFixture.IDS.duplicate(),"selected_segments":selected.objectives.map(func(objective):return str(objective.id))}
+	return true
+
+func install_guest_pcm_delay() -> bool:
+	guest_audio_delay_ms=clampi(OS.get_environment("LABVOLT_TEST_GUEST_AUDIO_DELAY_MS").to_int(),0,2000)
+	if guest_audio_delay_ms==0:return true
+	var original: Node=game.faculty.speech_player
+	if not check(original.presentations.is_empty() and original.suspended.is_empty() and original.queued.is_empty(),"Test audio adapter must install before any speech is owned"):return false
+	var delayed:=preload("res://tests/campus/academics/delayed_guest_speech_player.gd").new()
+	delayed.delay_ms=guest_audio_delay_ms
+	delayed.process_mode=original.process_mode
+	# Transfer the actual Faculty callbacks instead of simulating their effects.
+	for signal_name in ["playback_started","utterance_finished","utterance_lifecycle"]:
+		for connection: Dictionary in original.get_signal_connection_list(signal_name):delayed.connect(signal_name,connection.callable,int(connection.flags))
+	delayed.configure(bool(original.speech_enabled),bool(original.subtitles_enabled))
+	game.faculty.remove_child(original);original.queue_free()
+	delayed.name="TeacherSpeechPlayer";game.faculty.add_child(delayed)
+	game.faculty.speech_player=delayed
+	return true
+
+func observe_speech_lifecycle(channel: String,serial: int,event: String,details: Dictionary) -> void:
+	if channel!=ROOM or event not in ["part_audible","part_started","part_completed","speech_wait","paused","resumed"]:return
+	var records: Array=metrics.get_or_add("speech_timeline",[])
+	if records.size()>=240:return
+	var sample: Dictionary=details.get("playback",game.faculty.speech_player.playback_state(channel,serial))
+	records.append({"event":event,"serial":serial,"at_ms":Time.get_ticks_msec(),"part_index":int(details.get("index",sample.get("part_index",-1))),"mode":sample.get("mode",details.get("mode","")),"audible":sample.get("audible",false),"part_seconds":sample.get("part_seconds",0.),"clock_source":sample.get("clock_source","")})
+
 # The animation canvas also hosts static declarative figures. Only actual motion
 # (tracks or bindings) requires an advancing playback clock.
 func scene_has_motion(element: Dictionary) -> bool:
-	return element.get("scene",{}).get("objects",[]).any(func(object):return not object.get("bindings",{}).is_empty() or not object.get("tracks",{}).is_empty())
+	return element.get("scene",{}).get("objects",[]).any(func(object):return object.get("type","")=="particles" or object.has("follow") or not object.get("bindings",{}).is_empty() or not object.get("tracks",{}).is_empty())
 
 func observe_presentation(slide: Dictionary) -> void:
 	var id:=str(slide.get("id",""))
 	if id.is_empty() or slide.get("hidden",false):return
 	var sample: Dictionary=observed_presentations.get_or_add(id,{"title":slide.get("title",""),"beats":[],"animations":{},"graphical":false})
+	if slide.get("audio_sync",{}).get("serial",0)>0:sample.speech_serial=int(slide.audio_sync.serial)
+	if not host and slide.get("audio_sync",{}).get("serial",0)>0 and game.faculty.speech_player.playback_state(ROOM).get("mode","")=="waiting":
+		metrics.local_audio_wait_visual_samples=int(metrics.get("local_audio_wait_visual_samples",0))+1
 	var beat:=int(slide.get("beat_index",-1))
-	if beat>=0 and beat not in sample.beats:sample.beats.append(beat)
+	if beat>=0 and beat not in sample.beats:
+		sample.beats.append(beat)
+		var events: Array=sample.get_or_add("beat_timeline",[])
+		var local: Dictionary=game.faculty.speech_player.playback_state(ROOM,int(sample.get("speech_serial",0)))
+		events.append({"beat":beat,"at_ms":Time.get_ticks_msec(),"local_audio":local.duplicate(true)})
 	for element: Dictionary in slide.get("elements",[]):
 		if str(element.id) not in slide.get("visible_ids",[]):continue
 		if element.kind in ["diagram","animation"]:sample.graphical=true
@@ -310,13 +369,22 @@ func observe_presentation(slide: Dictionary) -> void:
 		if element.kind=="animation":
 			var animation: Dictionary=slide.get("animation_states",{}).get(str(element.id),{})
 			var clock:=float(animation.get("time",0.))
+			if clock>float(sample.animations.get(str(element.id),0.))+.01:
+				# An old completed/paused cue may remain on the board while a
+				# different utterance buffers. Its own serial owns this clock;
+				# applying the new channel utterance's wait would reject the
+				# old cue's exact final audible sample arriving between polls.
+				var local: Dictionary=game.faculty.speech_player.playback_state(ROOM,int(sample.get("speech_serial",0)))
+				if local.get("mode","")=="waiting" and not local.get("audible",false):
+					var early: Array=metrics.get_or_add("scene_motion_while_local_audio_waiting",[])
+					if early.size()<24:early.append({"presentation_id":id,"speech_serial":sample.get("speech_serial",0),"beat":beat,"scene_seconds":clock,"at_ms":Time.get_ticks_msec(),"local_playback":local.duplicate(true)})
 			sample.animations[str(element.id)]=maxf(clock,float(sample.animations.get(str(element.id),0.)))
 			if beat>0 and (not scene_has_motion(element) or clock>.2):capture("graphical_instruction")
 	observe_completed_annotation(slide)
 
 func observe_completed_annotation(slide: Dictionary) -> void:
 	if DisplayServer.get_name()=="headless" or int(slide.get("beat_index",-1))<=0 or slide.get("handwritten_ids",[]).is_empty():return
-	var board: Node=game.lecture_classes.signs[ROOM].board
+	var board:=current_teaching_board()
 	if not board.document_finished or str(board.slide_state.get("id",""))!=str(slide.id) or int(board.slide_state.get("active_stage",-1))!=int(slide.get("active_stage",0)):return
 	var visible_owned: Array=[];var hidden_previous: Array=[]
 	for item: Dictionary in board.document_note.get("objects",[]):
@@ -348,7 +416,7 @@ func representative_completed_presentations() -> Array:
 			if sample.is_empty() or not sample.graphical or sample.beats.size()<2 or not range(beats.size()).all(func(index):return index in sample.beats):continue
 			var moving: Array=slide.elements.filter(func(element):return element.kind=="animation" and scene_has_motion(element))
 			if moving.any(func(element):return float(sample.animations.get(str(element.id),0.))<=.2):continue
-			completed.append({"id":item.id,"presentation_id":id,"title":slide.title,"source_fact_ids":item.completion_requirements,"observed_beats":sample.beats.duplicate(),"total_beats":beats.size(),"animation_seconds":sample.animations.duplicate(),"moving_scene_ids":moving.map(func(element):return str(element.id)),"completed_ms":item.completed_ms,"instructional_evidence":item.get("instructional_evidence",{})})
+			completed.append({"id":item.id,"segment_index":int(key),"presentation_id":id,"title":slide.title,"source_fact_ids":item.completion_requirements,"observed_beats":sample.beats.duplicate(),"total_beats":beats.size(),"animation_seconds":sample.animations.duplicate(),"moving_scene_ids":moving.map(func(element):return str(element.id)),"completed_ms":item.completed_ms,"instructional_evidence":item.get("instructional_evidence",{})})
 	return completed
 
 func write_rendezvous(name: String) -> bool:
@@ -358,7 +426,15 @@ func write_rendezvous(name: String) -> bool:
 	file.store_string("ready\n");file.close();return true
 
 func finish_representative_host() -> void:
-	if not await until(func():return state.get("lecture_taught_facts",{}).size()>=3 and not representative_completed_presentations().is_empty(),"completed source-bearing graphical instruction"):return
+	if not await until(func():
+		var completed:=representative_completed_presentations()
+		return state.get("lecture_taught_facts",{}).size()>= (6 if not source_subset.is_empty() else 3) and (completed.any(func(item):return int(item.segment_index)==1) if not source_subset.is_empty() else not completed.is_empty())
+	,"completed source-bearing graphical instruction across the selected main segments"):return
+	var delivery: Dictionary=state.get("lecture_metrics",{})
+	if not check(metrics.slide_samples>0 and float(delivery.get("slide_inspection_ms",-1.))==0.,"Prepared direct slides requested a fixed inspection wait instead of only actual board readiness"):return
+	if not check(metrics.speech_started>0 and metrics.speech_finished>0 and interruption_verified,"Representative verification lacked actual PCM completion and interruption/resumption"):return
+	metrics.prepared_direct_fixed_inspection_ms=delivery.slide_inspection_ms
+	metrics.actual_board_readiness_ms=delivery.get("slide_readiness_ms",0.)
 	metrics.verification_scope="representative instruction and interruption; full assessment not exercised"
 	metrics.completed=false;metrics.representative_pass=true
 	metrics.fact_receipts=state.get("lecture_taught_facts",{}).size()
@@ -371,10 +447,17 @@ func finish_representative_host() -> void:
 	write_report();print("DYNAMIC_LECTURE_HOST PASS ",JSON.stringify(metrics))
 	if not write_rendezvous("representative-finished"):return
 	await create_timer(3.).timeout
-	game.session.leave();game.queue_free();await process_frame;quit(0)
+	await finish_shutdown()
 
 func finish_representative_guest() -> void:
-	if not await until(func():return FileAccess.file_exists(rendezvous_dir.path_join("host-representative-ready")) and metrics.resumes>0 and observed_presentations.values().any(func(sample):return sample.graphical and sample.beats.size()>=2),"replicated source-bearing graphical instruction and question resumption"):return
+	if not await until(func():return FileAccess.file_exists(rendezvous_dir.path_join("host-representative-ready")) and metrics.resumes>0 and observed_presentations.values().filter(func(sample):return sample.graphical and sample.beats.size()>=2 and (source_subset.is_empty() or game.faculty.speech_player.presentation_result(ROOM,int(sample.get("speech_serial",0))).get("audio",false))).size()>=(6 if not source_subset.is_empty() else 1),"replicated source-bearing graphical instruction, completed local PCM and question resumption"):return
+	metrics.completed_local_presentations=observed_presentations.values().filter(func(sample):return sample.graphical and sample.beats.size()>=2 and game.faculty.speech_player.presentation_result(ROOM,int(sample.get("speech_serial",0))).get("audio",false)).map(func(sample):return {"title":sample.title,"serial":sample.speech_serial,"observed_beats":sample.beats.duplicate()})
+	if failure_injection and not source_subset.is_empty() and not check(int(metrics.get("preclass_failure_samples",0))>0,"Guest never observed the explicit failed preclass preparation state"):return
+	if guest_audio_delay_ms>0:
+		var delayed: Node=game.faculty.speech_player
+		if not check(delayed.released_clips>0 and not delayed.measured_delays_ms.is_empty() and delayed.measured_delays_ms.all(func(value):return int(value)>=guest_audio_delay_ms),"Controlled guest PCM delay was not actually applied"):return
+		if not check(int(metrics.get("local_audio_wait_visual_samples",0))>0,"Delayed guest test never observed a published slide while local audio waited"):return
+		if not check(metrics.get("scene_motion_while_local_audio_waiting",[]).is_empty(),"Actual guest board moved while delayed local PCM was still unavailable"):return
 	metrics.verification_scope="representative instruction and interruption; full assessment not exercised"
 	metrics.completed=false;metrics.representative_pass=true;metrics.course=course;metrics.week=week
 	metrics.observed_presentations=observed_presentations.duplicate(true)
@@ -384,7 +467,40 @@ func finish_representative_guest() -> void:
 	if not await until(func():return FileAccess.file_exists(rendezvous_dir.path_join("representative-finished")),"host finishes representative verification"):return
 	write_report();print("DYNAMIC_LECTURE_GUEST PASS ",JSON.stringify(metrics))
 	await create_timer(.5).timeout
-	game.session.leave();game.queue_free();await process_frame;quit(0)
+	await finish_shutdown()
+
+func finish_shutdown() -> void:
+	# The representative route deliberately ends in the middle of a live
+	# lesson. Let the real session-leave callbacks cancel class-owned work,
+	# then allow the outstanding async requests to unwind before freeing Main.
+	# Never hide a Godot resource leak or replace a nonzero exit with PASS.
+	var faculty: Node=game.faculty
+	var client: Node=game.host_openai
+	if process_frame.is_connected(capture_guest_question):process_frame.disconnect(capture_guest_question)
+	for node: Node in [faculty,game.lecture_classes,game.school]:node.set_process(false)
+	game.session.leave()
+	game.front.in_game=false
+	client.cancel_background_generation()
+	var end:=Time.get_ticks_msec()+10000
+	var settled:=false
+	while Time.get_ticks_msec()<end:
+		settled=faculty.character_jobs==0 and faculty.segment_plan_requests.is_empty() and client.active_requests.is_empty() and not client.busy and not client.background_busy and not client.speech_busy
+		if settled:break
+		await process_frame
+	print("DYNAMIC_LECTURE_SHUTDOWN ",JSON.stringify({"role":"host" if host else "guest","settled":settled,"character_jobs":faculty.character_jobs,"plan_jobs":faculty.segment_plan_requests.size(),"provider_requests":client.active_requests.size(),"text_busy":client.busy,"speech_busy":client.speech_busy,"background_busy":client.background_busy}))
+	if not settled:
+		fail("Active classroom/provider work did not settle during session teardown")
+		return
+	# These are test observers of the former authoritative state, not game
+	# ownership. Drop their references without mutating the old dictionaries.
+	state={};presentation={};visual_guard={};visual_resumed={};interruption_facts={};previous_taught={}
+	await process_frame
+	await process_frame
+	game.queue_free()
+	for frame in 4:await process_frame
+	game=null
+	print("DYNAMIC_LECTURE_SHUTDOWN PASS")
+	quit(0)
 
 func phase() -> String:
 	if room_start:return str(game.lecture_classes.classes.get(ROOM,{}).get("phase","complete")) if host else str(game.lecture_classes.public_classes.get(ROOM,{}).get("phase","complete"))
@@ -393,6 +509,11 @@ func phase() -> String:
 func current_stage() -> Dictionary:
 	if room_start:return game.lecture_classes._stage(state) if host and not state.is_empty() else game.lecture_classes.public_classes.get(ROOM,{}).get("stage",{})
 	return game.school.teaching_stage()
+
+func current_teaching_board() -> Node3D:
+	# Formal and desk-started classes configure different real board nodes.
+	# Reading an inactive room sign cannot establish formal presentation state.
+	return game.lecture_classes.signs[ROOM].board if room_start else game.school_world.teaching_board
 
 func verify_delivery_receipts(presentations: int) -> bool:
 	# One visible independent-study presentation can deliver several facts.
@@ -491,7 +612,7 @@ func take_seat(point: Vector3) -> bool:
 func look_at_teaching_board() -> void:
 	# Exercise ordinary seated head movement, retaining the assigned seat and
 	# production FOV. Captures should show the board a player is looking at.
-	var board: Node3D=game.lecture_classes.signs[ROOM].board
+	var board:=current_teaching_board()
 	var direction: Vector3=board.global_position-game.camera.global_position
 	var desired_yaw:=atan2(-direction.x,-direction.z)
 	var desired_pitch:=atan2(direction.y,Vector2(direction.x,direction.z).length())
@@ -578,6 +699,34 @@ func fixture_score(project: Dictionary,correct_objectives: bool) -> float:
 		earned+=.5 if question.get("answer_type","")=="explanation" else 1.0 if correct_objectives else 0.0
 	return 100.0*earned/maxi(1,questions.size())
 
+func verify_assessment_policy(paper: Dictionary,completed: Dictionary) -> bool:
+	var project: Dictionary=paper.get("project",{})
+	if not check(project.get("engine","")==Assessment.ENGINE and project.get("questions",[]).size()>=6,"A complete validated lecture-engine assessment was not distributed"):return false
+	var assessment: Dictionary=state.get("assessment_plan_state",{}) if room_start else game.school.formal_assessment_plan
+	var approved: Dictionary=assessment.get("approved",{})
+	var delivered:=Assessment.context(project,completed)
+	if not check(not delivered.has("error") and assessment.get("reconciled_candidate",false) and not approved.is_empty() and approved.get("fingerprint","")==delivered.get("fingerprint","") and project.get("assessment_fingerprint","")==delivered.get("fingerprint","") and assessment.get("context",{}).get("fingerprint","")==delivered.get("fingerprint",""),"Assessment candidate did not reconcile with the actual delivered curriculum"):return false
+	metrics.assessment_source=project.get("assessment_source","")
+	metrics.assessment_reconciled_candidate=true
+	if not failure_injection:
+		return check(project.get("ai_authored_assessment",false) and project.get("assessment_source","")=="ai_generated" and not assessment.get("metrics",{}).get("local_recovery",false),"Ordinary successful provider run did not issue its AI-authored assessment")
+	if not check(source_subset.is_empty(),"Full assessment recovery must not replace the source-subset preparation-retry scenario"):return false
+	var usage: Dictionary=assessment.get("metrics",{})
+	if not check(not project.get("ai_authored_assessment",true) and project.get("assessment_source","")=="validated_local" and approved.get("source","")=="validated_local" and approved.get("reviewed",false) and approved.get("review_method","")=="deterministic_catalogue","Injected failures did not produce the explicitly identified deterministic catalogue paper"):return false
+	if not check(assessment.get("local_recovery_attempted",false) and usage.get("local_recovery",false) and not assessment.get("failed",false) and not assessment.get("pending",false) and int(assessment.get("attempts",0))==Assessment.MAX_ATTEMPTS and int(usage.get("requests",0))==Assessment.MAX_ATTEMPTS and int(usage.get("validation_failures",0))==Assessment.MAX_ATTEMPTS,"Assessment recovery did not follow exactly the bounded rejected provider attempts"):return false
+	var validated:=Assessment.validate(approved.get("draft",{}),delivered,false)
+	if not check(not validated.has("error") and validated.get("questions",[]).size()==project.questions.size(),"Recovered paper failed independent source and answer validation: "+str(validated.get("error",""))):return false
+	var covered: Dictionary={}
+	for question: Dictionary in validated.questions:
+		for index in question.source_indices:
+			for objective in delivered.sources[int(index)].objectives:covered[str(objective)]=true
+	if not check(delivered.objectives.all(func(objective):return covered.has(str(objective))),"Recovered paper omitted a completed curriculum objective"):return false
+	metrics.assessment_failed_attempts=int(assessment.attempts)
+	metrics.assessment_validation_failures=int(usage.validation_failures)
+	metrics.assessment_local_recovery_verified=true
+	metrics.assessment_recovery_review_method=approved.review_method
+	return true
+
 func exercise_visual_questions() -> bool:
 	# Use real classroom requests, HTTP-authored actions, walking, marker contact,
 	# board playback and inspection. No board clock or delivery receipt is set here.
@@ -609,10 +758,13 @@ func exercise_visual_questions() -> bool:
 		# Use the authoritative completion timestamp, not the test polling time.
 		var drawn_at:=int(transaction.completed_ms)
 		if shape=="parallel":
-			var replies_before: int=transaction.get("reply_serials",[]).size()
+			# Follow-ups retire the previous answer and replace its serial list
+			# while preserving this transaction's original lecture checkpoint.
+			var replies_before: Array=transaction.get("reply_serials",[]).duplicate()
+			var request_before:=str(transaction.get("request_id",""))
 			game.faculty._question_request(1,ROOM,"Please highlight that parallel circuit and explain why both branches share the same voltage.",teacher,class_id)
 			if not await visual_until(func():
-				return state.get("lecture_board_note",{}).get("objects",[]).any(func(item):return str(item.get("id",""))=="fixture_parallel" and item.get("highlighted",false)) and transaction.get("reply_serials",[]).size()>replies_before
+				return state.get("lecture_board_note",{}).get("objects",[]).any(func(item):return str(item.get("id",""))=="fixture_parallel" and item.get("highlighted",false)) and str(transaction.get("request_id",""))!=request_before and transaction.get("reply_serials",[]).any(func(serial):return int(serial)>0 and serial not in replies_before)
 			,"parallel drawing follow-up highlight and answer"):return false
 			if not check(is_same(state.get("question_visual_transaction",{}),transaction) and transaction.presentation==checkpoint,"Follow-up replaced the suspended presentation checkpoint"):return false
 			metrics.visual_followup_verified=true
@@ -662,6 +814,8 @@ func observe() -> void:
 	var board:=current_stage()
 	if not host:
 		var snapshot: Dictionary=game.lecture_classes.public_classes if room_start else {"activity":game.school.activity,"roster":game.lecture_classes.formal_public}
+		var public_state: Dictionary=game.lecture_classes.public_classes.get(ROOM,{}) if room_start else game.school.activity
+		if public_state.get("preparation_failed",false) and phase() in ["arrival","travel"]:metrics.preclass_failure_samples=int(metrics.get("preclass_failure_samples",0))+1
 		var leaked:=forbidden(snapshot)
 		if not leaked.is_empty():fail("Guest snapshot exposed private host field "+leaked);return
 		for paper: Dictionary in game.school.papers.values():
@@ -673,9 +827,12 @@ func observe() -> void:
 			if not check(taught.is_empty() and assessment_for(1).is_empty(),"Coverage or assessment advanced before a validated curriculum was accepted"):return
 		if not previous_taught.keys().all(func(id):return taught.has(id)):fail("Completed fact coverage decreased during gameplay");return
 		previous_taught=taught.duplicate(true)
-		if representative and taught.size()>=3 and not metrics.get("source_bearing_interruption_ready",false):
+		var voice: Dictionary=game.faculty.speech_player.playback_state(ROOM)
+		var source_speaking: bool=voice.get("audible",false) and not voice.get("paused",false) and float(voice.get("part_seconds",0.))>.15
+		if representative and taught.size()>=3 and (source_subset.is_empty() or source_speaking) and not metrics.get("source_bearing_interruption_ready",false):
 			if not write_rendezvous("source-bearing-interruption-ready"):return
 			metrics.source_bearing_interruption_ready=true
+			metrics.interruption_ready_audio=voice.duplicate(true)
 		if not taught.is_empty() and not metrics.has("first_taught_fact_seconds"):metrics.first_taught_fact_seconds=float(Time.get_ticks_msec()-class_started_ms)/1000.
 		var serial:=int(state.get("lecture_action_serial",0))
 		if serial!=action_serial and serial>0:
@@ -683,18 +840,13 @@ func observe() -> void:
 			var action:=str(state.get("lecture_previous_action",""))
 			metrics.action_types[action]=int(metrics.action_types.get(action,0))+1
 		if state.get("preparation_failed",false):
-			if not check(phase()=="lesson" and assessment_for(1).is_empty(),"Preparation failure started or distributed an assessment"):return
-			if not room_start and not check(float(game.school.assessment_deadline)==0.,"Assessment clock ran before a usable paper was ready"):return
-			if failure_injection:
+			if not source_subset.is_empty():
+				if phase() not in ["arrival","travel"]:
+					fail("Prepared instruction failed after preparation: "+str(state.get("ai_status","")));return
+				if not observe_preclass_failure(taught):return
+			else:
 				var assessment: Dictionary=state.get("assessment_plan_state",{}) if room_start else game.school.formal_assessment_plan
-				if not check(assessment.get("failed",false) and int(assessment.get("attempts",0))>=3 and int(assessment.get("metrics",{}).get("validation_failures",0))>=3,"Injected assessment rejection did not exhaust its real preparation attempts"):return
-				metrics.assessment_failed_attempts=int(assessment.attempts)
-				metrics.assessment_validation_failures=int(assessment.metrics.validation_failures)
-			if retry_wait.is_empty():retry_wait={"until":Time.get_ticks_msec()+600,"facts":taught.size()}
-			elif Time.get_ticks_msec()>=int(retry_wait.until):
-				if not check(taught.size()==int(retry_wait.facts),"Preparation failure changed lecture coverage"):return
-				if not check(game.faculty.retry_lecture_preparation(ROOM,class_id),"Real preparation retry action failed"):return
-				metrics.retry_count+=1;retry_wait.clear()
+				fail("Full class preparation failed without usable validated recovery: "+JSON.stringify({"phase":phase(),"status":state.get("ai_status",""),"segments":state.get("lecture_preparation_failures",{}),"assessment_status":assessment.get("status",""),"assessment_error":assessment.get("error","")}));return
 		var events: Node=game.lecture_classes.classroom_events
 		var schedule: Dictionary=events.attempted.get(class_id,{})
 		for mode in schedule.get("event_counts",{}):metrics.events[mode]=schedule.event_counts[mode]
@@ -708,7 +860,15 @@ func observe() -> void:
 				if object_id=="fixture_parallel" and object.get("highlighted",false):samples.parallel_highlight=int(samples.get("parallel_highlight",0))+1
 	if not board.get("presentation_slide",{}).is_empty():
 		metrics.slide_samples+=1;capture("slide")
-		observe_presentation(board.presentation_slide)
+		# Observe the actual configured board view. A received host snapshot can
+		# be ahead of a guest's local PCM and is not proof of a visible cue.
+		var surface:=current_teaching_board()
+		if is_instance_valid(surface) and not surface.slide_state.is_empty():
+			observe_presentation(surface.slide_state)
+			metrics.observed_view_source="actual "+("room" if room_start else "formal")+" TeachingBoard slide_state"
+			# Headless state verifies local configuration and audible-clock
+			# synchronization; only native captures provide rendered pixels.
+			metrics.observed_view_mode="logical_headless" if DisplayServer.get_name()=="headless" else "configured_native_board"
 	participate_in_event()
 	sample_performance()
 	if Time.get_ticks_msec()-last_progress>10000:
@@ -718,6 +878,24 @@ func observe() -> void:
 		metrics.waiting_for=waiting_for;metrics.current_event=event_mode;metrics.phase=phase()
 		write_report()
 		print("DYNAMIC_LECTURE_PROGRESS ",JSON.stringify({"role":"host" if host else "guest","wait":waiting_for,"event":event_mode,"peers":game.session.roster.size(),"identities":game.school.identities.size(),"phase":phase(),"segment":board.get("index",-1),"facts":previous_taught.size(),"actions":action_serial,"speech_started":metrics.speech_started,"speech_finished":metrics.speech_finished,"status":state.get("assessment_status",state.get("ai_status","")) if host else "","pending":metrics.get("pending",{})}))
+
+func observe_preclass_failure(taught: Dictionary) -> bool:
+	if not check(failure_injection,"Unexpected fresh preparation failure: "+str(state.get("lecture_plan_status",""))+" "+str(state.get("ai_status",""))):return false
+	if not check(taught.is_empty() and assessment_for(1).is_empty() and state.get("lecture_delivery_pending",{}).is_empty() and not state.get("lecture_preparation_ready",false),"Failed fresh preparation started teaching, coverage, or assessment"):return false
+	if not check(int(state.get("lecture_preparation",{}).get("pending",-1))==0 and not state.get("lecture_preparation_failures",{}).is_empty(),"Failed preparation left phantom active requests or lost its per-segment failure report"):return false
+	var retained: Array=[]
+	for draft: Dictionary in state.get("lecture_presentation_drafts",{}).values():
+		for portion: Dictionary in draft.get("portions",{}).values():retained.append_array(portion.get("retained",[]))
+	if not check(retained.size()==1 and retained[0].concept_ids==[SourceFixture.IDS[0]],"Failed portion did not retain exactly its valid first composition"):return false
+	if retry_wait.is_empty():
+		retry_wait={"until":Time.get_ticks_msec()+600,"facts":0,"session_id":state.get("presentation_session_id",""),"retained_ids":retained.map(func(item):return str(item.id))}
+		metrics.preclass_failure={"phase":phase(),"at_ms":Time.get_ticks_msec(),"retained_ids":retry_wait.retained_ids.duplicate(),"session_id":retry_wait.session_id,"coverage":0,"prepared_other_segments":state.get("lecture_segment_plans",{}).keys(),"status":state.get("lecture_plan_status","")}
+	elif Time.get_ticks_msec()>=int(retry_wait.until):
+		if not check(state.get("presentation_session_id","")==retry_wait.session_id,"Preparation failure replaced the active session before explicit retry"):return false
+		if not check(game.faculty.retry_lecture_preparation(ROOM,class_id),"Real explicit fresh preparation retry was rejected"):return false
+		metrics.preclass_failure_verified=true;metrics.retry_count+=1;retry_wait.clear()
+		print("DYNAMIC_LECTURE_PRECLASS_RETRY_REQUESTED")
+	return true
 
 func participate_in_event() -> void:
 	var owner: Node=game.lecture_classes.classroom_events
@@ -784,7 +962,7 @@ func _capture_frame(label: String) -> void:
 	var prefix:=("host" if host else "guest")+"_"+("room" if room_start else "formal")+"_"+label
 	var picture:=root.get_texture().get_image()
 	if picture!=null and not picture.is_empty():picture.save_png(capture_dir.path_join(prefix+".png"))
-	var board: Node3D=game.lecture_classes.signs[ROOM].board
+	var board:=current_teaching_board()
 	if is_instance_valid(board) and is_instance_valid(board.viewport):
 		var board_picture: Image=board.viewport.get_texture().get_image()
 		if board_picture!=null and not board_picture.is_empty():board_picture.save_png(capture_dir.path_join(prefix+"_board_texture.png"))
@@ -796,6 +974,10 @@ func _capture_frame(label: String) -> void:
 func write_report() -> void:
 	if capture_dir.is_empty():return
 	metrics.rendering_backend=DisplayServer.get_name()
+	if is_instance_valid(game) and is_instance_valid(game.faculty) and is_instance_valid(game.faculty.speech_player):metrics.speech_diagnostics=game.faculty.speech_player.diagnostics()
+	if not host and guest_audio_delay_ms>0 and is_instance_valid(game.faculty.speech_player):
+		var delayed: Node=game.faculty.speech_player
+		metrics.controlled_guest_pcm_delay={"requested_ms":guest_audio_delay_ms,"delayed_clips":delayed.delayed_clips,"released_clips":delayed.released_clips,"actual_delays_ms":delayed.measured_delays_ms.duplicate()}
 	if representative:metrics.observed_presentations=observed_presentations.duplicate(true)
 	metrics.wire_bytes={"sent":sent_bytes,"received":received_bytes,"scope":"Complete ENet peer process, including avatar and classroom traffic"}
 	if not fps_samples.is_empty():

@@ -4,6 +4,8 @@ extends SceneTree
 const Students=preload("res://scripts/campus/academics/classroom_students.gd")
 const Profiles=preload("res://scripts/campus/academics/class_character_profile.gd")
 const Memory=preload("res://scripts/campus/academics/character_memory.gd")
+const SocialStyle=preload("res://scripts/campus/academics/character_social_style.gd")
+const Social=preload("res://scripts/campus/academics/classmate_social.gd")
 var checks:=0
 var failures: Array[String]=[]
 
@@ -34,6 +36,9 @@ class Game extends Node:
 		add_child(faculty);add_child(session);add_child(school);add_child(host_openai);add_child(lecture_classes)
 class CountedStudents extends Students:
 	var generated:=0
+	var greetings: Array[String]=[]
+	func _start_player_greeting(activity: Dictionary,member: Dictionary,_peer: int,_identity: String,_point: Vector3,_room: String) -> void:
+		greetings.append(str(member.profile.id));activity.social_pending=false
 	func _start_social_exchange(activity: Dictionary,_speaker: Dictionary,_listener: Dictionary,_history: Dictionary,_reverse: Dictionary,_room: String) -> void:
 		generated+=1
 		activity.social_pending=false
@@ -85,6 +90,37 @@ func _run() -> void:
 	check(not students._background_current("classroom",activity,"arrival"),"In-flight generation guard invalidates when audience leaves")
 	game.lecture_classes.classes.clear()
 	check(not students._activity_current(activity,"arrival"),"Ended class cannot retain a valid background callback")
+	# Same classroom and same audience: different personality signatures
+	# change who opens the conversation and whether they reconnect later.
+	var profiles: Dictionary={}
+	for index in range(150):
+		var id:="campus_student_"+str(index).pad_zeros(32)
+		var mode:=SocialStyle.mode_for_id(id)
+		if profiles.has(mode):continue
+		var profile:=Profiles.legacy_student(0)
+		profile.id=id
+		profile.traits=SocialStyle.effective_traits(id,profile.traits)
+		profiles[mode]=profile
+	if profiles.has("reticent") and profiles.has("gregarious"):
+		var quiet:={"profile":profiles.reticent,"position":Vector3.ZERO,"arrival":0.,"arrived":true,"seated":true,"action":"listening"}
+		var chatty:={"profile":profiles.gregarious,"position":Vector3(1.,0.,0.),"arrival":0.,"arrived":true,"seated":true,"action":"listening"}
+		var pair:=Social.pair_key(quiet.profile.id,chatty.profile.id)+":arrival"
+		var pair_actors: Array=[quiet,chatty]
+		var chosen:=Social.choose(pair_actors,game.faculty.brain,{},"arrival",4000.)
+		check(not chosen.is_empty() and chosen[0].profile.id==chatty.profile.id,"Shy student does not initiate; talkative student does")
+		check(Social.choose(pair_actors,game.faculty.brain,{pair:4060.},"arrival",4050.).is_empty(),"Repeated pair conversation observes cooldown")
+		check(not Social.choose(pair_actors,game.faculty.brain,{pair:4060.},"arrival",4070.).is_empty(),"Talkative student can reconnect after cooldown")
+		var room_activity:={"id":"personality-greetings","phase":"arrival","deadline":INF,"classmates":{quiet.profile.id:quiet,chatty.profile.id:chatty}}
+		game.session.roster[2]={}
+		game.lecture_classes.classes.classroom=room_activity
+		students.background_turns.clear();students.social_next_global=0.
+		students._greet_nearby_player(room_activity,"classroom",4100.)
+		check(students.greetings==[chatty.profile.id],"Talkative student initiates with player, not shy student")
+		students._greet_nearby_player(room_activity,"classroom",4121.)
+		check(students.greetings.size()==1,"Player greeting cooldown prevents spam")
+		students._greet_nearby_player(room_activity,"classroom",4400.)
+		check(students.greetings.size()==2,"Talkative student can approach same player again after cooldown")
+	else:check(false,"Both social extremes available")
 	# Dynamic lectures deliberately have no deadline; optional social behavior
 	# must still pass exactly the existing audience, priority and budget gates.
 	students.background_turns.clear();students.social_next_global=0.

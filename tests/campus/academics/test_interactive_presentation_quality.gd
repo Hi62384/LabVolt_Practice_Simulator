@@ -23,6 +23,21 @@ func curriculum_fact(requirements: Dictionary,code: String,title: String) -> Dic
 	return {}
 
 func source_visual_regressions(requirements: Dictionary) -> void:
+	check(Slides.AnimationDocument.quality_report(Content.flow_scene()).get("ok",false),"Charge-flow polarity labels must not overlap")
+	var cancellation:=Playback.new()
+	check(cancellation.load_scene(Content.ConceptVisuals.cancelling_currents()),"Reactive cancellation illustration must compile")
+	check(is_equal_approx(absf(cancellation.objects.capacitive.height),absf(cancellation.objects.inductive.height)) and cancellation.objects.capacitive.height==-cancellation.objects.inductive.height,"Equal opposite branch currents must have equal drawn lengths and opposite directions")
+	var dice_source:="Two fair dice have 36 equally likely ordered pairs; sum 2 has one pair while sum 7 has six pairs."
+	var dice:=Playback.new();check(dice.load_scene(Content.ConceptVisuals.probability(dice_source)),"Die sample space must compile in the production renderer")
+	check(dice.objects.ordered_pairs.points.size()==36 and dice.objects.sum_two.points==[[1,1]] and dice.objects.sum_seven.points.size()==6,"The dice example must show all thirty-six ordered pairs and the correct favorable sets")
+	check(dice.objects.sum_seven.points.all(func(pair):return pair[0]+pair[1]==7.),"Every highlighted sum-seven outcome must total seven")
+	var frequency_source:="Construct the frequency distribution for generated observations [8, 8, 6, 6, 6, 6, 8, 6, 7, 8, 7, 5, 7, 5, 6, 7]."
+	var frequencies:=Playback.new();check(frequencies.load_scene(Content.generic_visual({"id":"MTH255:9:worked","text":frequency_source}).get("scene",{})),"Actual frequency data must compile into a source-specific diagram")
+	for index in 4:
+		check(frequencies.objects["reading_"+str(index)].text==str([5,6,7,8][index]) and frequencies.objects["count_"+str(index)].text==str([2,6,4,4][index]),"Frequency diagram must use the actual reading and occurrence count")
+	check(is_equal_approx(frequencies.objects.frequency_0.height/frequencies.objects.frequency_1.height,1./3.),"Frequency bar heights must reflect the actual count ratio")
+	var radical:=Playback.new();check(radical.load_scene(Content.generic_visual({"id":"MTH255:4:worked","text":"Solve sqrt(x+42)=x over the reals."}).get("scene",{})),"Original radical equation must have its own graph")
+	check(is_equal_approx(radical.sample("square_root",7.),7.) and is_equal_approx(radical.sample("right_hand_side",7.),7.),"Both original sides must meet at the valid radical root")
 	check(MathSupport.formula("The line y = mx + b has slope m and vertical intercept b.")=="y = mx + b","The line's implicit product was lost or replaced by a prose paragraph")
 	check(MathSupport.formula("(a+b)² = a²+2ab+b²")=="(a+b)² = a²+2ab+b²","An implicit cross term was truncated into a false polynomial equality")
 	check(MathSupport.formula("x = 2unrecognized").is_empty(),"Unknown attached notation was cut after its coefficient")

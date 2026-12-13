@@ -36,6 +36,7 @@ def main() -> int:
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--only-character", action="store_true")
     selection.add_argument("--only-lecture", action="store_true")
+    selection.add_argument("--only-animation", action="store_true")
     args = parser.parse_args()
     if not args.godot:
         parser.error("Pass --godot or set GODOT_BIN")
@@ -46,8 +47,12 @@ def main() -> int:
     thread.start()
     tests = [] if args.only_character else ["test_host_openai_client", "test_teacher_ai", "test_openai_evaluation"]
     tests.extend(["test_character_http_transport", "test_character_background_http", "test_text_stream_http"])
+    if not args.only_character:
+        tests.append("test_animation_document_transport")
     if args.only_lecture:
         tests = ["test_lecture_response_limits", "test_semantic_context_budget", "test_speech_transcript", "test_assessment_provider_contract"]
+    if args.only_animation:
+        tests = ["test_animation_document_transport"]
     summary = {"source": "actual loopback HTTP, authored provider fixture; not live AI", "tests": []}
     try:
         for test in tests:
@@ -70,7 +75,7 @@ def main() -> int:
             log_path = output / (test + ".log")
             log_path.write_text(text, encoding="utf-8")
             script_errors = bool(re.search(r"SCRIPT ERROR:|Parse Error:|Compile Error:|Parse JSON failed", text))
-            passed = code == 0 and not script_errors and (not args.only_lecture or bool(re.search(r"\bPASS\b", text)))
+            passed = code == 0 and not script_errors and (not (args.only_lecture or args.only_animation) or bool(re.search(r"\bPASS\b", text)))
             summary["tests"].append({"test": test, "exit_code": code, "passed": passed, "script_errors": script_errors, "log": str(log_path)})
             print(f"{test}: {'PASS' if passed else 'FAIL'} (exit={code}, script_errors={script_errors})", flush=True)
             if not passed:

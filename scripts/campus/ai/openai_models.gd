@@ -175,6 +175,16 @@ static func endpoint(id: String) -> String:
 static func supports_dialogue_schema(id: String) -> bool:
 	return verified_family(id) in ["gpt-6-luna","gpt-6.1-terra","gpt-5.6-sol","gpt-5.4-mini"]
 
+## Declarative animation documents have open-ended, compiler-validated model
+## and construction dictionaries. JSON mode constrains their syntax without
+## incorrectly claiming that the NPC dialogue schema describes these objects.
+## Keep this capability separate from the narrower dialogue rollout. These
+## current model references document structured output support; unknown models,
+## legacy models and unverified fine-tunes retain their compatible prompt path.
+## https://developers.openai.com/api/docs/guides/structured-outputs
+static func supports_document_json(id: String) -> bool:
+	return supports_dialogue_schema(id) or verified_family(id) in ["gpt-6.2-astra","gpt-6.2-sol"]
+
 static func supports(id: String,purpose: String) -> bool:
 	if not valid_id(id):return false
 	var base:=verified_family(id)

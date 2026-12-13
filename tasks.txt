@@ -83,5 +83,23 @@
 
 
 
--massive multiplayer always online server
 
+
+
+
+
+-----------------------------------------------------------------
+-proper curriculumAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+-segments and minigsegments
+-events and minievents
+-end of class test/assignment
+-optimize framerate
+-better tts
+-stt tone
+-npc proper personalities and memory
+-teacher personality in segments and events
+-teacher personality custom segments and events
+-lab classes
+-better npc interaction
+-npc class interaction
+-dynamic animations

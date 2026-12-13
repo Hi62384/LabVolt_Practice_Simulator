@@ -52,22 +52,12 @@ func build(owner_game: Node) -> void:
 	add_child(screen)
 	var shade := ColorRect.new()
 	shade.color=Color(.025,.045,.065,.045)
+	shade.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	screen.add_child(shade)
 	panel = PanelContainer.new()
 	panel.position=Vector2(64,64)
 	panel.custom_minimum_size=Vector2(440,580)
-	var style := StyleBoxFlat.new()
-	style.bg_color=Color(.035,.065,.085,.94)
-	style.border_color=Color("41636b")
-	style.set_border_width_all(1)
-	style.shadow_color=Color(0,0,0,.35)
-	style.shadow_size=16
-	style.set_corner_radius_all(10)
-	style.content_margin_left=30
-	style.content_margin_right=30
-	style.content_margin_top=28
-	style.content_margin_bottom=28
 	var menu_skin := MenuTokens.surface(Color(0.055,0.115,0.15,0.84),MenuTokens.BORDER,20)
 	panel.add_theme_stylebox_override("panel",menu_skin)
 	screen.add_child(panel)
@@ -76,11 +66,13 @@ func build(owner_game: Node) -> void:
 	panel.add_child(column)
 	title=Label.new()
 	title.add_theme_font_size_override("font_size",38)
+	title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(title)
 	var subtitle := Label.new()
 	subtitle.text="Y O U R   C A M P U S   •   Y O U R   L A B"
 	subtitle.modulate=Color("80dfc5")
 	subtitle.add_theme_font_size_override("font_size",12)
+	subtitle.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(subtitle)
 	menu_scroll=ScrollContainer.new()
 	menu_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -134,11 +126,12 @@ func clear(next_page: String,heading: String) -> void:
 		screen.remove_child(menu_page)
 		menu_page.queue_free()
 		menu_page = null
-	panel.visible = next_page not in ["view_courses", "characters", "settings"]
+	panel.visible = next_page not in ["view_courses", "characters", "settings", "animation_world"]
 	page=next_page
 	body.add_theme_constant_override("separation", 7 if next_page=="home" else 12)
 	title.text=heading
-	menu_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED if next_page in ["home","characters","join","host","singleplayer"] else ScrollContainer.SCROLL_MODE_AUTO
+	menu_scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_AUTO
+	menu_scroll.set_deferred("scroll_vertical",0)
 	status.custom_minimum_size.y=0 if next_page in ["host","singleplayer"] else 40
 	title.add_theme_font_size_override("font_size", 30 if next_page in ["join","host","singleplayer"] else 38)
 	for child in body.get_children():
@@ -146,24 +139,33 @@ func clear(next_page: String,heading: String) -> void:
 		child.queue_free()
 	status.text=""
 	status.visible = next_page != "pause"
-	panel.position=Vector2(64,32)
-	panel.custom_minimum_size=Vector2(440,580)
-	panel.size=Vector2(440,580)
+	panel.custom_minimum_size=Vector2.ZERO
 	call_deferred("_layout_menu")
 func _layout_menu() -> void:
 	if not is_instance_valid(panel):return
 	var available := screen.size-Vector2(32,32)
 	panel.position=Vector2(32,32)
 	panel.custom_minimum_size=Vector2.ZERO
-	var target_width := 440
+	var target_width := 440.0
+	var target_height := minf(620.0,available.y-16.0)
 	if page in ["host","singleplayer","join"]:
-		var height := minf(448.0, available.y - 16) if page=="join" else panel.get_combined_minimum_size().y
-		panel.size = Vector2(minf(456.0, available.x - 32), height)
-		panel.position.y = maxf(16, (screen.size.y - panel.size.y) * .5)
-		return
-	if page=="openai":target_width=620
-	var target_height := minf(620, available.y-16)
-	panel.size=Vector2(maxf(1,minf(target_width,available.x-32)),maxf(1,target_height))
+		target_width=456.0
+	if page=="openai":target_width=620.0
+	if page=="join":target_height=minf(448.0,available.y-16.0)
+	if page in ["home","host","singleplayer"]:
+		# Retain the classic dimensions and fit every action when there is room.
+		# A compact window may scroll rather than clipping an action.
+		var scroll_min:=menu_scroll.get_combined_minimum_size().y
+		var form_height:=panel.get_combined_minimum_size().y-scroll_min+maxf(scroll_min,body.get_combined_minimum_size().y)
+		if page=="home":
+			target_height=minf(maxf(620.0,form_height),available.y-16.0)
+		else:
+			target_height=minf(form_height,available.y-16.0)
+		var mode:=ScrollContainer.SCROLL_MODE_DISABLED if form_height<=target_height else ScrollContainer.SCROLL_MODE_AUTO
+		if menu_scroll.vertical_scroll_mode!=mode:menu_scroll.vertical_scroll_mode=mode
+	panel.size=Vector2(maxf(1.0,minf(target_width,available.x-32.0)),maxf(1.0,target_height))
+	if page in ["host","singleplayer","join"]:
+		panel.position.y=maxf(16.0,(screen.size.y-panel.size.y)*.5)
 func _action_icon(value: String) -> String:
 	if "Back" in value or "Leave" in value:return "back"
 	if "Course" in value or "Class" in value or "Lecture" in value:return "course"
@@ -211,6 +213,7 @@ func home() -> void:
 	button("View Courses",view_courses_page)
 	button("Character Customizer",characters_page)
 	button("Settings",settings_page)
+	button("Animation World (Debug)",animation_world_page)
 	button("Quit",func():game.session.quit_gracefully())
 func network_page(join: bool) -> void:
 	clear("join" if join else "host","JOIN GAME" if join else "HOST GAME")
@@ -619,6 +622,9 @@ func campus_page() -> void:
 func settings_page() -> void:
 	clear("settings","Settings")
 	_mount_page(preload("res://scripts/campus/ui/settings_page.gd").new(), game)
+func animation_world_page() -> void:
+	clear("animation_world","Animation World")
+	_mount_page(preload("res://scenes/AnimationWorld.tscn").instantiate(), game)
 func pause_menu() -> void:
 	game.release_mouse()
 	if in_game and not game.session.online and not get_tree().paused:
@@ -734,10 +740,6 @@ func _show_room_notice(code: String) -> void:
 	notice_time = 5.0
 
 func _process(delta: float) -> void:
-	if is_instance_valid(room_notice):
-		notice_time = maxf(0, notice_time - delta)
-		room_notice.visible = notice_time > 0 and in_game and not screen.visible
-		room_notice.position = Vector2((get_viewport().get_visible_rect().size.x - room_notice.size.x) * 0.5, 24)
 	campus_tick+=delta
 	if is_instance_valid(campus_hud):
 		var computer_open: bool=is_instance_valid(game.computer_room_adapter) and is_instance_valid(game.computer_room_adapter.desktop) and game.computer_room_adapter.desktop.visible
@@ -752,6 +754,13 @@ func _process(delta: float) -> void:
 			campus_hud.update_state(room,state,float(game.school.remaining) if game.school.phase=="assignment" else -1.0,campus_navigation.update(game.player.global_position))
 			if not game.client_preferences.values.room_names:
 				campus_hud.location.get_parent().get_parent().hide()
+	if is_instance_valid(room_notice):
+		notice_time = maxf(0, notice_time - delta)
+		room_notice.visible = notice_time > 0 and in_game and not screen.visible
+		var notice_top := 24.0
+		if is_instance_valid(campus_hud) and campus_hud.is_visible_in_tree():
+			notice_top = maxf(notice_top, campus_hud.get_global_rect().end.y + 8.0)
+		room_notice.position = Vector2((get_viewport().get_visible_rect().size.x - room_notice.size.x) * 0.5, notice_top)
 
 func experiment_page() -> void:
 	clear("experiment","EXPERIMENT")

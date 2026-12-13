@@ -345,6 +345,9 @@ func run() -> void:
 	audio.format = AudioStreamWAV.FORMAT_16_BITS; audio.mix_rate = 16000
 	var pcm := PackedByteArray(); pcm.resize(320000); audio.data = pcm; wav = TeacherAI.wav_16k(pcm.slice(0,6400))
 	queue_and_resume(false); queue_and_resume(true); natural_onsets(); admission_accounting_idempotency(); simultaneous_recording(); manual_and_exclusions(); guest_projection_policy()
+	# Reproduce the native PREDELETE / tree-exit ordering with a live microphone.
+	router.segmenter.Release(); router.segmenter=null
+	router.clear_session(); router.clear_session()
 	speech.clear_session(); router.queue_free(); speech.queue_free(); anchor.queue_free(); game.queue_free(); await process_frame
 	print("LECTURE_QUESTION_BUDGET %s (%d checks; formal/room, two identities, onset/delivery, manual routing, finite drain and exact action resumption)" % ["PASS" if failures.is_empty() else "FAIL",checks])
 	quit(0 if failures.is_empty() else 1)

@@ -1,0 +1,23 @@
+{
+	"active_stage": 0,
+	"at_ms": 71224,
+	"beat_index": 1,
+	"board_distance_m": 5.14741325378418,
+	"board_note_id": "annotations:35dd396fa881afcfebf3dd1943712c7b:1:1:p1_a1_electrical-node",
+	"board_position": "(0.0, 6.82, -2.694)",
+	"camera_fov": 72.0,
+	"camera_position": "(-2.0, 6.140128, 2.0)",
+	"camera_rotation": "(0.099864, -0.402782, 0.0)",
+	"chair": 8,
+	"handwritten_ids": [],
+	"highlight_ids": [
+		"network"
+	],
+	"label": "representative",
+	"presentation_id": "35dd396fa881afcfebf3dd1943712c7b:1:1:p1_a1_electrical-node",
+	"source": "actual Main render targets; board_texture is the same board surface texture, not an independent fixture render",
+	"title": "One wire joins one electrical node",
+	"visible_ids": [
+		"network"
+	]
+}

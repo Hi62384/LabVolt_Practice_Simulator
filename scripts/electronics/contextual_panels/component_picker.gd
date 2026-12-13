@@ -2,6 +2,7 @@ extends PanelContainer
 signal chosen(type_id: String, instance_id: String)
 signal lab_lead_chosen(port: String)
 signal source_changed
+signal wire_color_changed(color: Color)
 signal closed
 const UI = preload("res://scripts/ui/design_system/widgets.gd")
 const Query = preload("res://scripts/electronics/inventory_value_search/query.gd")
@@ -10,7 +11,7 @@ const CATEGORIES = ["All", "Basic", "Resistors", "Potentiometers", "Capacitors",
 const Debug = preload("res://scripts/electronics/circuit_workspace/debug_instruments.gd")
 const Tokens = preload("res://scripts/ui/design_system/tokens.gd")
 const Artwork = preload("res://scripts/electronics/component_shop_ui/catalog_presentation.gd")
-const VARIABLE_FAMILIES := {"R":"Resistors","pot":"Potentiometers","C":"Capacitors","polar_cap":"Capacitors","variable_cap":"Capacitors","L":"Inductors","variable_inductor":"Inductors"}
+const VARIABLE_FAMILIES := {"R":"Resistors","variable_resistor":"Resistors","pot":"Potentiometers","C":"Capacitors","polar_cap":"Capacitors","variable_cap":"Capacitors","L":"Inductors","variable_inductor":"Inductors"}
 var profile := {}
 var catalog := {}
 var limits := {}
@@ -24,11 +25,24 @@ var persistent := false
 var back: Button
 var debug_source := false
 var physical_kit := false
+var kit_only := false
 var lab_leads := {}
 var placed := {}
 var placed_instances := {}
 var placing_type := ""
 var placing_instance := ""
+var configuring_type := ""
+var placement_settings := {}
+var placement_colors := {}
+var list_scroll: ScrollContainer
+var saved_list_scroll := 0
+var wire_color := Color("ed5555")
+const PAGE_SIZE := 40
+var page := 0
+var page_controls: HBoxContainer
+var page_label: Label
+var previous_page: Button
+var next_page: Button
 
 func set_board(board: Dictionary) -> void:
 	var counts := {}
@@ -54,6 +68,9 @@ func _style_placement(button: Button) -> void:
 	var category := str(button.get_meta("placement_group",""))
 	var active_group := not category.is_empty() and category==str(VARIABLE_FAMILIES.get(catalog.get(placing_type,{}).get("kind",""),""))
 	var active_part: bool = not placing_type.is_empty() and button.get_meta("placement_type","")==placing_type and button.get_meta("placement_instance","")==placing_instance
+	if not active_part and placing_type.begins_with("cv1:"):
+		var resolved:=Values.resolve(placing_type,catalog)
+		active_part=resolved.get("ok",false) and button.get_meta("placement_type","")==resolved.get("base_id","") and button.get_meta("placement_instance","")==placing_instance
 	_compact_style(button,active_group or active_part)
 
 func _remaining(type_id: String, available: int, instance_id := "") -> int:
@@ -61,7 +78,7 @@ func _remaining(type_id: String, available: int, instance_id := "") -> int:
 	return maxi(0,available-int(placed.get(type_id,0)))
 
 func _available_count(type_id: String) -> int:
-	if physical_kit:return int(limits.get(type_id,0))
+	if physical_kit or kit_only:return int(limits.get(type_id,0))
 	var owned := int(profile.get("inventory",{}).get(type_id,0))
 	return owned if limits.is_empty() else mini(owned,int(limits.get(type_id,0)))
 
@@ -88,7 +105,7 @@ func _ready() -> void:
 	if persistent:
 		search.add_theme_font_size_override("font_size",14)
 		search.add_theme_stylebox_override("normal",Tokens.surface(Color("0d202c"),Tokens.BORDER,5))
-	search.text_changed.connect(func(_value):_refresh())
+	search.text_changed.connect(func(_value):page=0;_refresh())
 	if persistent:
 		back=Button.new()
 		back.icon=UI.icon("back")
@@ -96,20 +113,27 @@ func _ready() -> void:
 		back.alignment=HORIZONTAL_ALIGNMENT_LEFT
 		_compact_style(back)
 		back.pressed.connect(func():
-			family="All"
-			_refresh())
+			var returning_from_edit:=not configuring_type.is_empty()
+			if returning_from_edit:configuring_type=""
+			else:family="All";page=0
+			_refresh()
+			if returning_from_edit:_restore_list_scroll())
 		root.add_child(back)
 	else:
 		filters = HFlowContainer.new()
 		root.add_child(filters)
-	var scroll := ScrollContainer.new();scroll.custom_minimum_size.y=80 if persistent else 220;scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;root.add_child(scroll)
-	rows=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;scroll.add_child(rows)
+	list_scroll=ScrollContainer.new();list_scroll.custom_minimum_size.y=80 if persistent else 220;list_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL;list_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;root.add_child(list_scroll)
+	rows=VBoxContainer.new();rows.size_flags_horizontal=Control.SIZE_EXPAND_FILL;list_scroll.add_child(rows)
 	if persistent:rows.add_theme_constant_override("separation",3)
+	page_controls=HBoxContainer.new();root.add_child(page_controls)
+	previous_page=UI.action("Previous","back",_move_page.bind(-1));page_controls.add_child(previous_page)
+	page_label=UI.text("","MutedLabel");page_controls.add_child(page_label)
+	next_page=UI.action("Next","plus",_move_page.bind(1));page_controls.add_child(next_page)
 	feedback=UI.text("", "MutedLabel");root.add_child(feedback)
 	hide()
 
-func configure(source_profile: Dictionary, source_catalog: Dictionary, kit_limits: Dictionary = {}, free_placement: bool = false) -> void:
-	profile=source_profile.duplicate(true);catalog=source_catalog.duplicate(true);limits=kit_limits.duplicate(true);creative=free_placement
+func configure(source_profile: Dictionary, source_catalog: Dictionary, kit_limits: Dictionary = {}, free_placement: bool = false, restrict_to_kit: bool = false) -> void:
+	profile=source_profile.duplicate(true);catalog=source_catalog.duplicate(true);limits=kit_limits.duplicate(true);creative=free_placement;kit_only=restrict_to_kit
 	if is_node_ready():_refresh_filters();_refresh()
 
 func open_picker() -> void:
@@ -122,6 +146,7 @@ func close_picker() -> void:
 func _change_source(index: int) -> void:
 	debug_source=index==1
 	family="All"
+	page=0
 	search.clear()
 	search.placeholder_text=("Search lab wires" if physical_kit else "Search debug components") if debug_source else "Search name or value"
 	source_changed.emit()
@@ -145,6 +170,15 @@ func _compact_row(title: String, detail: String, entry: Dictionary, select: Call
 	_style_placement(button)
 	button.accessibility_name=title+" "+detail
 	button.tooltip_text=button.accessibility_name
+	var editable:=persistent and not debug_source and not group and not type_id.is_empty() and (type_id=="wire" or (creative and not physical_kit and not Values.fields(entry).is_empty()))
+	if editable:
+		var summary:=PackedStringArray()
+		var settings: Dictionary=placement_settings.get(type_id,{})
+		for key in Values.fields(entry):
+			var spec: Dictionary=Values.fields(entry)[key]
+			summary.append(str(spec.label)+": "+preload("res://scripts/electronics/component_values/selectable_values.gd").display(str(key),float(settings.get(key,spec.default)),str(spec.unit)))
+		if entry.get("led_color_option",false):summary.append("Color: "+str(catalog.get(placement_colors.get(type_id,type_id),entry).get("name","LED")))
+		button.tooltip_text=title+"\n"+"\n".join(summary)
 	rows.add_child(button)
 	button.pressed.connect(select)
 	var contents := HBoxContainer.new()
@@ -153,12 +187,12 @@ func _compact_row(title: String, detail: String, entry: Dictionary, select: Call
 	button.add_child(contents)
 	contents.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	contents.offset_left=5
-	contents.offset_right=-6
+	contents.offset_right=-60 if editable else -6
 	var preview := TextureRect.new()
 	preview.custom_minimum_size=Vector2(38,0)
 	preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 	preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	preview.texture=Artwork.preview(entry)
+	preview.texture=UI.icon("mode_wire") if type_id=="wire" else Artwork.preview(entry)
 	preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	contents.add_child(preview)
 	var name_label := UI.text(title)
@@ -178,6 +212,12 @@ func _compact_row(title: String, detail: String, entry: Dictionary, select: Call
 		chevron.size_flags_horizontal=Control.SIZE_SHRINK_END
 		chevron.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
 		contents.add_child(chevron)
+	if editable:
+		var edit:=Button.new();edit.name="Edit_"+type_id;edit.text="Edit";edit.tooltip_text="Edit placement properties";edit.accessibility_name="Edit "+title+" placement properties"
+		_compact_style(edit);button.add_child(edit)
+		edit.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT)
+		edit.offset_left=-56;edit.offset_right=-3;edit.offset_top=-14;edit.offset_bottom=14
+		edit.pressed.connect(func():_edit_configuration(type_id))
 
 func _category(entry: Dictionary) -> String:
 	var category := str(entry.get("category",""))
@@ -207,20 +247,37 @@ func _refresh_filters() -> void:
 		button.text = category
 		button.toggle_mode = true
 		button.button_pressed = family == category
-		button.pressed.connect(func():family=category;_refresh_filters();_refresh())
+		button.pressed.connect(func():family=category;page=0;_refresh_filters();_refresh())
 		filters.add_child(button)
 
 func set_lab_leads(leads: Dictionary) -> void:
 	lab_leads=leads
 	if debug_source:_refresh()
 
+func _move_page(delta: int) -> void:
+	page+=delta
+	_refresh()
+
+func _page_bounds(count: int) -> Vector2i:
+	var pages := maxi(1,ceili(float(count)/PAGE_SIZE))
+	page=clampi(page,0,pages-1)
+	page_controls.visible=pages>1
+	page_label.text="%d / %d"%[page+1,pages]
+	previous_page.disabled=page==0
+	next_page.disabled=page+1>=pages
+	return Vector2i(page*PAGE_SIZE,mini(count,(page+1)*PAGE_SIZE))
+
 func _refresh() -> void:
 	if not is_instance_valid(rows):return
 	for child in rows.get_children():rows.remove_child(child);child.queue_free()
 	if is_instance_valid(back):
-		back.visible=family!="All"
-		back.text="Components / "+family
+		back.visible=family!="All" or not configuring_type.is_empty()
+		back.text="Components / "+(str(catalog.get(configuring_type,{}).get("name","Configure")) if not configuring_type.is_empty() else family)
 	var text := search.text.strip_edges()
+	page_controls.hide()
+	if not configuring_type.is_empty():
+		_show_configuration(configuring_type)
+		return
 	if physical_kit and debug_source:
 		for port in lab_leads:
 			var lead: Dictionary=lab_leads[port]
@@ -230,9 +287,11 @@ func _refresh() -> void:
 			rows.add_child(button)
 		feedback.text="Plug a lead into a lab device first." if lab_leads.is_empty() else "Choose a lead and click a breadboard hole."
 		return
+	if persistent and not debug_source and family in ["All","Basic"] and (text.is_empty() or "wire".contains(text.to_lower())):
+		_compact_row("Wire","Choose a color",{"kind":"wire"},func():chosen.emit("wire",""),false,"wire","")
 	var kind_filter: String = {"Resistors":"R","Potentiometers":"pot","Capacitors":"C","Inductors":"L","LEDs":"LED"}.get(family,"")
 	var numeric: bool = kind_filter in ["R", "C", "L"] and text != "" and (text[0].is_valid_int() or text[0] in ["-", "+", "."])
-	if numeric:
+	if numeric and not creative:
 		var search_profile: Dictionary=profile
 		if creative:
 			var preview_stock := {}
@@ -243,15 +302,17 @@ func _refresh() -> void:
 			search_profile.inventory=limits
 		var result: Dictionary=Query.search_owned(search_profile,catalog,kind_filter,text,{},{} if creative else limits)
 		if str(result.get("error",""))!="":feedback.text=str(result.error);return
-		for row in result.rows:
+		var bounds := _page_bounds(result.rows.size())
+		for index in range(bounds.x,bounds.y):
+			var row: Dictionary=result.rows[index]
 			_add_row(str(row.type),str(row.instance_id),str(row.value_label),int(row.quantity))
 		feedback.text=str(result.message) if result.rows.is_empty() else "%d closest owned parts"%result.rows.size()
 		return
-	var matches := 0
+	var matches: Array=[]
 	var listed_groups := {}
 	var group_counts := {}
 	var group_variants := {}
-	var group_families := persistent and family=="All" and text.is_empty() and not debug_source
+	var group_families := persistent and not creative and family=="All" and text.is_empty() and not debug_source
 	if group_families:
 		for id in catalog:
 			var group := str(VARIABLE_FAMILIES.get(catalog[id].get("kind",""),""))
@@ -259,10 +320,27 @@ func _refresh() -> void:
 			if not group.is_empty() and _shows_variant(catalog[id],available):
 				group_variants[group]=int(group_variants.get(group,0))+1
 				group_counts[group]=int(group_counts.get(group,0))+_remaining(id,available)
-	for id in catalog:
+	var ordered: Array=catalog.keys()
+	ordered.sort_custom(func(a,b):
+		var first: Dictionary=catalog[a]
+		var second: Dictionary=catalog[b]
+		if creative and not debug_source:
+			var priority:={"R":0,"C":1,"polar_cap":2,"L":3,"pot":4,"variable_resistor":5,"variable_cap":6,"variable_inductor":7}
+			var left: int=priority.get(str(first.get("kind","")),8)
+			var right: int=priority.get(str(second.get("kind","")),8)
+			if left!=right:return left<right
+		if str(first.get("unit",""))!=str(second.get("unit","")):return str(first.get("unit",""))<str(second.get("unit",""))
+		if float(first.get("value",-1.0))!=float(second.get("value",-1.0)):return float(first.get("value",-1.0))<float(second.get("value",-1.0))
+		return str(a)<str(b))
+	for id in ordered:
 		var entry: Dictionary=catalog[id]
 		var debug_part: bool=id in [Debug.SOURCE,Debug.METER]
 		if debug_part!=debug_source:continue
+		if persistent and creative and not physical_kit and not debug_part:
+			if str(id).begins_with("cv1:") or entry.get("fixed_catalog_variant",false):continue
+			if entry.get("led_color_option",false) and id!="led":continue
+			var canonical: String={"R":"r1000_t5_w25","C":"c0.1","polar_cap":"polar_cap","L":"l1","pot":"pot10k"}.get(str(entry.get("kind","")),"")
+			if not canonical.is_empty() and catalog.has(canonical) and id!=canonical:continue
 		var grouped_family := str(VARIABLE_FAMILIES.get(str(entry.get("kind","")),""))
 		if family not in ["All","Basic"] and _category(entry)!=family and str(entry.get("kind",""))!=kind_filter and grouped_family!=family:continue
 		if family=="Basic" and _category(entry)!="Basic":continue
@@ -274,14 +352,20 @@ func _refresh() -> void:
 		if group_families and int(group_variants.get(grouped_family,0))>1:
 			if not listed_groups.has(grouped_family):
 				listed_groups[grouped_family]=true
-				_compact_row(grouped_family,"Unlimited" if creative else "%d remaining" % group_counts[grouped_family],entry,func():
-					family=grouped_family
-					_refresh(),true)
-				matches+=1
+				matches.append({"group":grouped_family,"entry":entry,"count":group_counts[grouped_family]})
 			continue
-		_add_row(str(id),"",value_text,available)
-		matches+=1
-	feedback.text="Simulation only · no inventory required" if debug_source and matches>0 else "%d matching parts"%matches
+		matches.append({"id":str(id),"value":value_text,"available":available})
+	var bounds := _page_bounds(matches.size())
+	for index in range(bounds.x,bounds.y):
+		var item: Dictionary=matches[index]
+		if item.has("group"):
+			var group: String=item.group
+			_compact_row(group,"Unlimited" if creative else "%d remaining"%item.count,item.entry,func():
+				family=group
+				page=0
+				_refresh(),true)
+		else:_add_row(item.id,"",item.value,item.available)
+	feedback.text="Simulation only · no inventory required" if debug_source and not matches.is_empty() else "%d matching parts"%matches.size()
 
 func _add_row(id: String, instance_id: String, value_text: String, available: int) -> void:
 	var entry: Dictionary=catalog.get(id,{})
@@ -290,7 +374,8 @@ func _add_row(id: String, instance_id: String, value_text: String, available: in
 		if not value_text.is_empty() and not instance_id.is_empty():title+=" · "+value_text
 		var details := "%d remaining" % _remaining(id,available,instance_id) if not creative else "Unlimited"
 		if id in [Debug.SOURCE,Debug.METER]:details="Unlimited"
-		_compact_row(title,details,entry,func():chosen.emit(id,instance_id),false,id,instance_id)
+		if creative and not physical_kit:title={"R":"Resistor","C":"Capacitor","polar_cap":"Polarized capacitor","L":"Inductor","pot":"Potentiometer","LED":"LED"}.get(str(entry.get("kind","")),title)
+		_compact_row(title,details,entry,func():_choose_or_configure(id,instance_id),false,id,instance_id)
 		return
 	var card := UI.card(str(entry.get("name",id)),value_text+" · "+("Available: "+str(available) if not creative else "Design preview"),_icon(entry),str(entry.get("rarity","Common")))
 	rows.add_child(card)
@@ -299,3 +384,85 @@ func _add_row(id: String, instance_id: String, value_text: String, available: in
 		chosen.emit(id,instance_id)
 		if not persistent: close_picker(),true)
 	copy.add_child(place)
+
+func _choose_or_configure(id: String,instance_id: String) -> void:
+	if persistent and creative and not physical_kit and not debug_source and not Values.fields(catalog.get(id,{})).is_empty():
+		var selected_id:=str(placement_colors.get(id,id))
+		var result:=Values.configure(selected_id,placement_settings.get(id,{}),catalog)
+		if not result.ok:feedback.text=str(result.error);return
+		chosen.emit(str(result.id),instance_id)
+		return
+	chosen.emit(id,instance_id)
+
+func _edit_configuration(id: String) -> void:
+	if is_instance_valid(list_scroll):saved_list_scroll=list_scroll.scroll_vertical
+	configuring_type=id
+	_refresh()
+
+func _restore_list_scroll() -> void:
+	await get_tree().process_frame
+	if is_instance_valid(list_scroll) and configuring_type.is_empty():list_scroll.scroll_vertical=saved_list_scroll
+
+func _show_configuration(id: String) -> void:
+	if id=="wire":
+		_show_wire_configuration()
+		return
+	var entry: Dictionary=catalog.get(str(placement_colors.get(id,id)),{})
+	if entry.is_empty():configuring_type="";return
+	var fields:=Values.fields(entry)
+	var inputs:={}
+	var heading:=UI.text("Set component properties","SubtitleLabel")
+	rows.add_child(heading)
+	if entry.get("led_color_option",false):
+		var colors: Array=catalog.keys().filter(func(option):return catalog[option].get("led_color_option",false))
+		colors.sort_custom(func(a,b):return str(catalog[a].name)<str(catalog[b].name))
+		var selector:=OptionButton.new();selector.name="LEDColor";selector.accessibility_name="LED color"
+		for color_id in colors:selector.add_item(str(catalog[color_id].name).trim_suffix(" LED"))
+		selector.select(colors.find(str(placement_colors.get(id,id))));rows.add_child(selector)
+		selector.item_selected.connect(func(index: int):
+			placement_colors[id]=str(colors[index]);placement_settings.erase(id);call_deferred("_refresh"))
+	for key in fields:
+		if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"] and key=="steps":continue
+		var spec: Dictionary=fields[key]
+		var saved: Dictionary=placement_settings.get(id,{})
+		var value:=float(saved.get(key,spec.default))
+		inputs[str(key)]=value
+		preload("res://scripts/electronics/component_values/property_control.gd").add(rows,entry,str(key),spec,value,func(next: float):
+			inputs[str(key)]=next
+			var cache: Dictionary=placement_settings.get(id,{})
+			cache[str(key)]=next;placement_settings[id]=cache)
+	var place:=UI.action("Choose for placement","plus",func():
+		var settings:={}
+		for key in inputs:settings[key]=inputs[key]
+		var result:=Values.configure(str(placement_colors.get(id,id)),settings,catalog)
+		if not result.ok:feedback.text=str(result.error);return
+		placement_settings[id]=settings.duplicate(true)
+		configuring_type=""
+		chosen.emit(str(result.id),"")
+		_refresh();_restore_list_scroll())
+	place.name="ConfirmComponentProperties"
+	rows.add_child(place)
+	feedback.text="Choose values, then select the mounting holes."
+
+func _show_wire_configuration() -> void:
+	rows.add_child(UI.text("Wire","SubtitleLabel"))
+	var preview:=TextureRect.new()
+	preview.texture=UI.icon("mode_wire")
+	preview.custom_minimum_size=Vector2(0,64)
+	preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview.modulate=wire_color
+	rows.add_child(preview)
+	rows.add_child(UI.text("Wire color"))
+	preload("res://scripts/electronics/component_values/wire_palette.gd").add(rows,wire_color,func(color: Color):
+		wire_color=color
+		preview.modulate=color
+		wire_color_changed.emit(color))
+	var place:=UI.action("Choose for placement","plus",func():
+		configuring_type=""
+		wire_color_changed.emit(wire_color)
+		chosen.emit("wire","")
+		_refresh();_restore_list_scroll())
+	place.name="ConfirmComponentProperties"
+	rows.add_child(place)
+	feedback.text="Choose a color, then connect two available holes."

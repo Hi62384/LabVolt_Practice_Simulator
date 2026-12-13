@@ -19,6 +19,12 @@ import time
 
 SPAWN_CASES = ("test_faculty", "test_npc_spawn_smoke")
 
+SOCIAL_CASES = (
+    "test_student_background_budget", "test_student_population_portable",
+    "test_character_memory_v5", "test_character_memory_summaries",
+    "test_character_memory_resilience", "test_character_memory_migration",
+)
+
 LECTURE_CASES = (
     "test_predefined_curriculum",
     "test_predefined_plan_content",
@@ -29,6 +35,23 @@ LECTURE_CASES = (
     "test_segment_minisegment_plan",
     "test_educational_slide",
     "test_interactive_presentation_quality",
+    "test_fresh_presentation_generation",
+    "test_fresh_presentation_activities",
+    "test_curriculum_generation_contract",
+    "test_generated_presentation_fixtures",
+    "test_acceptance_electron_sequences",
+    "test_acceptance_measurement_sequences",
+    "test_presentation_speech_contract",
+    "test_speech_continuity",
+    "test_speech_continuity_controls",
+    "test_recorded_continuous_narration",
+    "test_presentation_speech_callers",
+    "test_generated_semantic_flexibility",
+    "test_presentation_audio_receiver_geometry",
+    "test_remote_presentation_audio_clock",
+    "test_question_visual_failures",
+    "test_question_presentation_readiness",
+    "test_speech_nested_resume",
     "test_presentation_preparation",
     "test_interactive_presentation_runtime",
     "test_interactive_presentation_delivery",
@@ -126,7 +149,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--godot", required=True)
     parser.add_argument("--logs", required=True)
-    parser.add_argument("--cases", nargs="+", choices=CASES + SPAWN_CASES + LECTURE_CASES, default=CASES)
+    parser.add_argument("--cases", nargs="+", choices=CASES + SPAWN_CASES + LECTURE_CASES + SOCIAL_CASES, default=CASES)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[3]
     sys.path.insert(0, str(root / "tests/menu_startup"))

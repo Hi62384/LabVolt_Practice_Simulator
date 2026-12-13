@@ -1,0 +1,60 @@
+{
+  "headless": {
+    "relay": "actual relay/worker.mjs through local Wrangler and DurableObject",
+    "headless": true,
+    "relay_ready": true,
+    "pass_found": true,
+    "expected_pass": "MENU_ROUTES PASS",
+    "unexpected_errors": [],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "exit_code": 0,
+    "game_seconds": 23.156542731999252,
+    "passed": true,
+    "total_seconds": 28.916363055999682
+  },
+  "native": {
+    "relay": "actual relay/worker.mjs through local Wrangler and DurableObject",
+    "headless": false,
+    "relay_ready": true,
+    "pass_found": true,
+    "expected_pass": "MENU_STARTUP_RENDER PASS",
+    "unexpected_errors": [],
+    "known_environment_errors": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "exit_code": 0,
+    "game_seconds": 37.438302768999165,
+    "passed": true,
+    "total_seconds": 43.696609415999774,
+    "route_assertions": {
+      "adapter": "llvmpipe (LLVM 19.1.7, 256 bits)",
+      "display": "X11",
+      "failures": [],
+      "routes": [
+        {
+          "faculty_mounted": true,
+          "in_game": true,
+          "mode": "Singleplayer",
+          "online": false,
+          "player_enabled": true,
+          "room_code_received": false
+        },
+        {
+          "faculty_mounted": true,
+          "in_game": true,
+          "mode": "Host Game",
+          "online": true,
+          "player_enabled": true,
+          "room_code_received": true
+        }
+      ]
+    },
+    "host_notice_nonoverlap_assertion": "Passed: room notice and location badge are visible, disjoint, and the room notice is inside the viewport."
+  }
+}

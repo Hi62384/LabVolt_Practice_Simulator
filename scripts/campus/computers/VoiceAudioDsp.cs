@@ -5,6 +5,7 @@ using System.Diagnostics;
 /// <summary>CPU-heavy PCM conversion and clip-level speech normalization, outside GDScript.</summary>
 public partial class VoiceAudioDsp : RefCounted
 {
+    public void Release() => Dispose();
     private const int MaxBytes = 16_000_000;
 
     public Godot.Collections.Dictionary NormalizePcm16(byte[] pcm, int rate, bool stereo, string projection)

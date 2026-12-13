@@ -1,0 +1,9 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+PRESENTATION_AUDIO_RECEIVER_GEOMETRY PASS {"checks":49,"failures":[],"observations":[{"case":"scene_revision_and_measured_history","crossings":6.0,"revision":3,"time":2.0},{"animation_seconds":0.75,"case":"within_part_anchor","crossings":2.0,"part_seconds":0.75},{"case":"loop_history","local_wrapped_crossings":2.0,"local_wrapped_time":0.5,"origin_expected_crossings":10.0,"origin_received_crossings":10.0},{"case":"late_join_after_host_loop","crossings":10.0,"local_time":3.0,"origin_history_segments":2},{"animation_seconds":1.0,"case":"conditional_stop","crossings":2.0,"heard_seconds":3.0},{"after_crossings":5.0,"before_crossings":6.0,"case":"same_clock_history_redraw","frame_changed":1},{"animation_seconds":4.0,"case":"receiver_canvas_caller_cost","crossings":8.0,"cue_count":64,"elapsed_us":13114,"mean_us_per_call":65.57,"scope":"Warmed production receiver.project plus Canvas.show_checkpoint and redraw scheduling; no rasterization, PCM or network timing and no performance threshold.","updates":200,"utterance_count":32}],"passed":true,"scope":"Production receiver, Playback and actual Canvas model with deterministic sample cursors; no native PCM or network claim."}

@@ -1,0 +1,24 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+ERROR: String formatting error: unsupported format character.
+   at: validated_evaluate (core/variant/variant_op.h:953)
+   GDScript backtrace (most recent call first):
+       [0] formatted_value (res://scripts/procedural_animation/playback.gd:550)
+       [1] object_bounds (res://scripts/procedural_animation/playback.gd:528)
+       [2] object_reference (res://scripts/procedural_animation/presentation_layout.gd:24)
+       [3] _references (res://scripts/campus/academics/educational_presentation_plan.gd:25)
+       [4] compile_beats (res://scripts/campus/academics/educational_presentation_plan.gd:68)
+       [5] compile (res://scripts/campus/academics/educational_slide.gd:248)
+       [6] build (res://scripts/campus/academics/educational_slide.gd:286)
+       [7] install (res://scripts/campus/academics/segment_minisegment_plan.gd:643)
+       [8] test_coverage (res://tests/campus/academics/test_dynamic_curriculum.gd:262)
+       [9] run (res://tests/campus/academics/test_dynamic_curriculum.gd:72)
+DYNAMIC_SELECTION_METRICS {"counts":{"brian":{"analogy":60,"brief_explanation":191,"check":40,"comparison":23,"consult_notes":139,"detailed_explanation":53,"directed_question":93,"draw_board":61,"explain":143,"independent_reading":149,"misconception":58,"personal_story":12,"physical_demo":11,"prediction":29,"read_notes":225,"static_slide":55,"teacher_example":50,"write_board":149,"write_definition":59},"dr_volts":{"analogy":66,"brief_explanation":176,"check":29,"comparison":19,"consult_notes":137,"detailed_explanation":53,"directed_question":31,"draw_board":144,"explain":145,"independent_reading":144,"misconception":20,"personal_story":24,"physical_demo":53,"prediction":54,"read_notes":211,"static_slide":50,"teacher_example":67,"write_board":122,"write_definition":55},"mr_bro":{"analogy":21,"brief_explanation":477,"check":3,"comparison":25,"consult_notes":34,"detailed_explanation":1,"directed_question":4,"draw_board":69,"explain":130,"independent_reading":408,"misconception":24,"personal_story":33,"physical_demo":1,"prediction":22,"read_notes":86,"static_slide":3,"teacher_example":27,"write_board":162,"write_definition":70},"mr_stone":{"analogy":56,"brief_explanation":182,"check":52,"comparison":24,"consult_notes":130,"detailed_explanation":52,"directed_question":68,"draw_board":64,"explain":149,"independent_reading":153,"misconception":21,"personal_story":12,"physical_demo":13,"prediction":21,"read_notes":221,"static_slide":66,"teacher_example":40,"write_board":212,"write_definition":64},"ms_bird_heart":{"analogy":103,"brief_explanation":184,"check":66,"comparison":23,"consult_notes":139,"detailed_explanation":48,"directed_question":34,"draw_board":75,"explain":194,"independent_reading":149,"misconception":25,"personal_story":26,"physical_demo":15,"prediction":23,"read_notes":216,"static_slide":53,"teacher_example":41,"write_board":126,"write_definition":60},"stanley":{"analogy":56,"brief_explanation":184,"check":35,"comparison":19,"consult_notes":140,"detailed_explanation":53,"directed_question":37,"draw_board":68,"explain":233,"independent_reading":147,"misconception":22,"personal_story":61,"physical_demo":5,"prediction":17,"read_notes":210,"static_slide":55,"teacher_example":33,"write_board":168,"write_definition":57}},"draws":9600,"unique_sequences":{"brian":200,"dr_volts":200,"mr_bro":200,"mr_stone":200,"ms_bird_heart":200,"stanley":200}}
+DYNAMIC_CURRICULUM_METRICS {"caller_ms":9424.158,"courses":5,"different_structures":0,"facts":802,"live_ai":false,"weeks":50}
+DYNAMIC_CURRICULUM PASS

@@ -1,0 +1,1729 @@
+{
+  "collection": "regressions",
+  "live_ai": false,
+  "scope": "Selected regression collections; not the complete repository test suite.",
+  "inputs": [
+    "qa-evidence/presentation-core/summary.json",
+    "qa-evidence/presentation-core-final/summary.json",
+    "qa-evidence/fresh-and-questions/summary.json",
+    "qa-evidence/lecture-regressions-final/summary.json",
+    "qa-evidence/question-failure-regressions/summary.json"
+  ],
+  "distinct_tests": 33,
+  "selected_passed": 33,
+  "input_attempts": 43,
+  "earlier_failed_attempts": 5,
+  "selected_with_non_cef_diagnostics": [],
+  "tests": [
+    {
+      "test": "test_board_measured_layout",
+      "test_source": "tests/campus/academics/test_board_measured_layout.gd",
+      "test_source_sha256_observed_at_packaging": "d894b26edda25693d97679388685ac69aac631c0196c9f8613f120ba8ea9141c",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 0.9,
+        "markers": [
+          "BOARD_MEASURED_LAYOUT PASS checks=233 objects=16 text_pages=7 unchanged_font=38 exact_reach=true physical_edit=true shared_player_ink=true"
+        ],
+        "test": "test_board_measured_layout",
+        "source_file": "qa-evidence/lecture-regressions-final/test_board_measured_layout.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286989.5015101,
+        "source_mtime_utc": "2026-12-03T08:36:29.501510+00:00",
+        "source_sha256": "f12f8d1837211ba6a53ee4a9e7c8538d33e60e818aceeda67e563d2555bd4487",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_board_measured_layout.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 0.9,
+          "markers": [
+            "BOARD_MEASURED_LAYOUT PASS checks=233 objects=16 text_pages=7 unchanged_font=38 exact_reach=true physical_edit=true shared_player_ink=true"
+          ],
+          "test": "test_board_measured_layout",
+          "source_file": "qa-evidence/lecture-regressions-final/test_board_measured_layout.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286989.5015101,
+          "source_mtime_utc": "2026-12-03T08:36:29.501510+00:00",
+          "source_sha256": "f12f8d1837211ba6a53ee4a9e7c8538d33e60e818aceeda67e563d2555bd4487",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_character_dossier_pipeline",
+      "test_source": "tests/campus/academics/test_character_dossier_pipeline.gd",
+      "test_source_sha256_observed_at_packaging": "a77e9b876d452ca517b6786738eecab4b9c7c5fbcf540ac5a8c02bba70c77d75",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.74,
+        "markers": [
+          "CHARACTER_DOSSIER_PIPELINE PASS checks=43 source=synthetic provider contract; no live language-quality or token-performance claim"
+        ],
+        "test": "test_character_dossier_pipeline",
+        "source_file": "qa-evidence/question-failure-regressions/test_character_dossier_pipeline.log",
+        "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+        "source_mtime": 1796288117.9450448,
+        "source_mtime_utc": "2026-12-03T08:55:17.945045+00:00",
+        "source_sha256": "da11e0ef308b7c6f96c56ae01391bb6d6852620c2dede4244287d02aa499784d",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_character_dossier_pipeline.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.74,
+          "markers": [
+            "CHARACTER_DOSSIER_PIPELINE PASS checks=43 source=synthetic provider contract; no live language-quality or token-performance claim"
+          ],
+          "test": "test_character_dossier_pipeline",
+          "source_file": "qa-evidence/question-failure-regressions/test_character_dossier_pipeline.log",
+          "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+          "source_mtime": 1796288117.9450448,
+          "source_mtime_utc": "2026-12-03T08:55:17.945045+00:00",
+          "source_sha256": "da11e0ef308b7c6f96c56ae01391bb6d6852620c2dede4244287d02aa499784d",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_character_interaction_pipeline",
+      "test_source": "tests/campus/academics/test_character_interaction_pipeline.gd",
+      "test_source_sha256_observed_at_packaging": "5ef36f5ee1ae7d3c9be2295e41676b00f3766ef7c997ee1bcbee02a882c7c70c",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.16,
+        "markers": [
+          "CHARACTER_PIPELINE PASS checks=73 failures=0 (deterministic fixture, not live AI)"
+        ],
+        "test": "test_character_interaction_pipeline",
+        "source_file": "qa-evidence/question-failure-regressions/test_character_interaction_pipeline.log",
+        "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+        "source_mtime": 1796288114.6421585,
+        "source_mtime_utc": "2026-12-03T08:55:14.642159+00:00",
+        "source_sha256": "04e97ccaf7008bde98ace4b9fc5028c83738bee38d3603ed98f3dfe9d38b6348",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_character_interaction_pipeline.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.16,
+          "markers": [
+            "CHARACTER_PIPELINE PASS checks=73 failures=0 (deterministic fixture, not live AI)"
+          ],
+          "test": "test_character_interaction_pipeline",
+          "source_file": "qa-evidence/question-failure-regressions/test_character_interaction_pipeline.log",
+          "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+          "source_mtime": 1796288114.6421585,
+          "source_mtime_utc": "2026-12-03T08:55:14.642159+00:00",
+          "source_sha256": "04e97ccaf7008bde98ace4b9fc5028c83738bee38d3603ed98f3dfe9d38b6348",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_character_request_accounting",
+      "test_source": "tests/campus/academics/test_character_request_accounting.gd",
+      "test_source_sha256_observed_at_packaging": "a51c490224ed4c434aa0d04276634dee2de8b797ac9ccc032dcf3ac82f66c4b8",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.56,
+        "markers": [
+          "CHARACTER_REQUEST_ACCOUNTING PASS"
+        ],
+        "test": "test_character_request_accounting",
+        "source_file": "qa-evidence/question-failure-regressions/test_character_request_accounting.log",
+        "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+        "source_mtime": 1796288116.1999521,
+        "source_mtime_utc": "2026-12-03T08:55:16.199952+00:00",
+        "source_sha256": "90adcd89b3578d31186c88ea09504af5c06fa1108b92a941e402e6f8edfad823",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_character_request_accounting.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.56,
+          "markers": [
+            "CHARACTER_REQUEST_ACCOUNTING PASS"
+          ],
+          "test": "test_character_request_accounting",
+          "source_file": "qa-evidence/question-failure-regressions/test_character_request_accounting.log",
+          "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+          "source_mtime": 1796288116.1999521,
+          "source_mtime_utc": "2026-12-03T08:55:16.199952+00:00",
+          "source_sha256": "90adcd89b3578d31186c88ea09504af5c06fa1108b92a941e402e6f8edfad823",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_curriculum_teacher_profiles",
+      "test_source": "tests/campus/academics/test_curriculum_teacher_profiles.gd",
+      "test_source_sha256_observed_at_packaging": "09412069ebe4bb8ccd19be3ed09f73d977eda4673d41635c523779695a00bae3",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 5.84,
+        "markers": [
+          "CURRICULUM_TEACHER_PROFILES PASS {\"checks\":196,\"largest_prompt_chars\":18033,\"live_ai\":false,\"main_scene\":false,\"methods\":{\"bill\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"bill_nye\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"bradley\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"brian\":[\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"misconception\"],\"chad\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"dr_volts\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"jeff\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"josh_wildes\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"mr_allu\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"mr_apple\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_blake\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_bro\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"mr_gusto\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_hamstrings\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_phillips\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_stone\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"ms_bird_heart\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"ms_clocks\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"ms_lunch\":[\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\"],\"ms_rivera\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"stanley\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"]},\"teachers\":21}"
+        ],
+        "test": "test_curriculum_teacher_profiles",
+        "source_file": "qa-evidence/lecture-regressions-final/test_curriculum_teacher_profiles.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286966.5152276,
+        "source_mtime_utc": "2026-12-03T08:36:06.515228+00:00",
+        "source_sha256": "06dac8c619e1c07345073d3a06d552455be75fd9c44b57b7d8a3c1534e3a8023",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_curriculum_teacher_profiles.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 5.84,
+          "markers": [
+            "CURRICULUM_TEACHER_PROFILES PASS {\"checks\":196,\"largest_prompt_chars\":18033,\"live_ai\":false,\"main_scene\":false,\"methods\":{\"bill\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"bill_nye\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"bradley\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"brian\":[\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"misconception\"],\"chad\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"dr_volts\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"jeff\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"josh_wildes\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"mr_allu\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"mr_apple\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_blake\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_bro\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"mr_gusto\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_hamstrings\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_phillips\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"mr_stone\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"ms_bird_heart\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"ms_clocks\":[\"draw_board\",\"draw_board\",\"detailed_explanation\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"draw_board\",\"work_example\",\"detailed_explanation\"],\"ms_lunch\":[\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\",\"explain\"],\"ms_rivera\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"],\"stanley\":[\"consult_notes\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"brief_explanation\",\"independent_example\",\"brief_explanation\"]},\"teachers\":21}"
+          ],
+          "test": "test_curriculum_teacher_profiles",
+          "source_file": "qa-evidence/lecture-regressions-final/test_curriculum_teacher_profiles.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286966.5152276,
+          "source_mtime_utc": "2026-12-03T08:36:06.515228+00:00",
+          "source_sha256": "06dac8c619e1c07345073d3a06d552455be75fd9c44b57b7d8a3c1534e3a8023",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_dynamic_curriculum",
+      "test_source": "tests/campus/academics/test_dynamic_curriculum.gd",
+      "test_source_sha256_observed_at_packaging": "81deecca3844e76352b68528db72fee2f50062100182e312ff4094a00bbffbbb",
+      "selected": {
+        "test": "test_dynamic_curriculum",
+        "passed": true,
+        "exit_code": null,
+        "exit_code_limit": "The historical engine receipt records a verified PASS and a strict clean log scan; a separate numeric process exit code was not retained.",
+        "verified_engine_receipt": "LabVolt/docs/verification/generated-presentations/evidence/engine/manifest.json",
+        "seconds": null,
+        "markers": [
+          "DYNAMIC_CURRICULUM PASS"
+        ],
+        "source_file": "qa-evidence/engine-final/dynamic-curriculum-format.log",
+        "source_summary": "LabVolt/docs/verification/generated-presentations/evidence/engine/manifest.json",
+        "source_mtime": 1796288607.2317507,
+        "source_mtime_utc": "2026-12-03T09:03:27.231751+00:00",
+        "source_sha256": "d8d14c11677193f5bb59040c45b65de69cd7e2e3f6eab0e6e934befd04e4ff72",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_dynamic_curriculum.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 11.29,
+          "markers": [
+            "DYNAMIC_CURRICULUM PASS"
+          ],
+          "test": "test_dynamic_curriculum",
+          "source_file": "qa-evidence/lecture-regressions-final/test_dynamic_curriculum.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286960.674715,
+          "source_mtime_utc": "2026-12-03T08:36:00.674715+00:00",
+          "source_sha256": "bb7739a34e31254737292a8ad2d06c2e6c6d7283b4de6db2503c541a7d8fe4b0",
+          "non_cef_diagnostics": [
+            "ERROR: String formatting error: unsupported format character."
+          ],
+          "preserved_attempt_log": "regressions/superseded/lecture-regressions-final/test_dynamic_curriculum.log"
+        },
+        {
+          "test": "test_dynamic_curriculum",
+          "passed": true,
+          "exit_code": null,
+          "exit_code_limit": "The historical engine receipt records a verified PASS and a strict clean log scan; a separate numeric process exit code was not retained.",
+          "verified_engine_receipt": "LabVolt/docs/verification/generated-presentations/evidence/engine/manifest.json",
+          "seconds": null,
+          "markers": [
+            "DYNAMIC_CURRICULUM PASS"
+          ],
+          "source_file": "qa-evidence/engine-final/dynamic-curriculum-format.log",
+          "source_summary": "LabVolt/docs/verification/generated-presentations/evidence/engine/manifest.json",
+          "source_mtime": 1796288607.2317507,
+          "source_mtime_utc": "2026-12-03T09:03:27.231751+00:00",
+          "source_sha256": "d8d14c11677193f5bb59040c45b65de69cd7e2e3f6eab0e6e934befd04e4ff72",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_educational_slide",
+      "test_source": "tests/campus/academics/test_educational_slide.gd",
+      "test_source_sha256_observed_at_packaging": "8164fb6c9df732c5961737b40ce26aaf26c64c6b025f3ceefb72d14deaaa1779",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.94,
+        "markers": [
+          "EDUCATIONAL_SLIDE PASS"
+        ],
+        "test": "test_educational_slide",
+        "source_file": "qa-evidence/presentation-core-final/test_educational_slide.log",
+        "source_summary": "qa-evidence/presentation-core-final/summary.json",
+        "source_mtime": 1796286472.0386343,
+        "source_mtime_utc": "2026-12-03T08:27:52.038634+00:00",
+        "source_sha256": "f14feade4d2e440faa1a2522ab3c5dd32368cfe6c34bcecac9fba5de86e7e255",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_educational_slide.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 2.75,
+          "markers": [],
+          "test": "test_educational_slide",
+          "source_file": "qa-evidence/presentation-core/test_educational_slide.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286357.7550297,
+          "source_mtime_utc": "2026-12-03T08:25:57.755030+00:00",
+          "source_sha256": "97ab89308a0fa5e38c6e712d717415656114b5bdf21a4222c43590364fd5e367",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type."
+          ],
+          "preserved_attempt_log": "regressions/superseded/presentation-core/test_educational_slide.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.94,
+          "markers": [
+            "EDUCATIONAL_SLIDE PASS"
+          ],
+          "test": "test_educational_slide",
+          "source_file": "qa-evidence/presentation-core-final/test_educational_slide.log",
+          "source_summary": "qa-evidence/presentation-core-final/summary.json",
+          "source_mtime": 1796286472.0386343,
+          "source_mtime_utc": "2026-12-03T08:27:52.038634+00:00",
+          "source_sha256": "f14feade4d2e440faa1a2522ab3c5dd32368cfe6c34bcecac9fba5de86e7e255",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_faculty",
+      "test_source": "tests/campus/academics/test_faculty.gd",
+      "test_source_sha256_observed_at_packaging": "16f780e5ae4e796033b961effb98958c82d1eb3fca65a2c79b6e5d4cbb8b0091",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 14.74,
+        "markers": [
+          "PASS faculty roster, eligibility and lab rotation lock"
+        ],
+        "test": "test_faculty",
+        "source_file": "qa-evidence/presentation-core-final/test_faculty.log",
+        "source_summary": "qa-evidence/presentation-core-final/summary.json",
+        "source_mtime": 1796286486.7783158,
+        "source_mtime_utc": "2026-12-03T08:28:06.778316+00:00",
+        "source_sha256": "6b176f91edc6c758cc7384b415a465ecf10919d4ae0aba906153342a8ffb7ec7",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_faculty.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 6.39,
+          "markers": [],
+          "test": "test_faculty",
+          "source_file": "qa-evidence/presentation-core/test_faculty.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286367.7703917,
+          "source_mtime_utc": "2026-12-03T08:26:07.770392+00:00",
+          "source_sha256": "6606d3559f11a2dcfee4c028b5236e9ca51674ee0ace78918e20469971db552a",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type.",
+            "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+          ],
+          "preserved_attempt_log": "regressions/superseded/presentation-core/test_faculty.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 14.74,
+          "markers": [
+            "PASS faculty roster, eligibility and lab rotation lock"
+          ],
+          "test": "test_faculty",
+          "source_file": "qa-evidence/presentation-core-final/test_faculty.log",
+          "source_summary": "qa-evidence/presentation-core-final/summary.json",
+          "source_mtime": 1796286486.7783158,
+          "source_mtime_utc": "2026-12-03T08:28:06.778316+00:00",
+          "source_sha256": "6b176f91edc6c758cc7384b415a465ecf10919d4ae0aba906153342a8ffb7ec7",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_fresh_presentation_generation",
+      "test_source": "tests/campus/academics/test_fresh_presentation_generation.gd",
+      "test_source_sha256_observed_at_packaging": "8c347deb0daafbba169e93f45733e1f258d82194ae11e6f3d01b5d713a7f346e",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.38,
+        "markers": [
+          "FRESH_PRESENTATION_GENERATION PASS (40 checks; mocked provider, no live AI claim)"
+        ],
+        "test": "test_fresh_presentation_generation",
+        "source_file": "qa-evidence/question-failure-regressions/test_fresh_presentation_generation.log",
+        "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+        "source_mtime": 1796288122.5600836,
+        "source_mtime_utc": "2026-12-03T08:55:22.560084+00:00",
+        "source_sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_fresh_presentation_generation.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.39,
+          "markers": [
+            "FRESH_PRESENTATION_GENERATION PASS (29 checks; mocked provider, no live AI claim)"
+          ],
+          "test": "test_fresh_presentation_generation",
+          "source_file": "qa-evidence/presentation-core/test_fresh_presentation_generation.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286325.4791214,
+          "source_mtime_utc": "2026-12-03T08:25:25.479121+00:00",
+          "source_sha256": "b09d72d7188c1a9a5201715d569b855f673d4baa417b63e6e7e7818ca676f00f",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 143,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 1.5,
+          "markers": [],
+          "test": "test_fresh_presentation_generation",
+          "source_file": "qa-evidence/presentation-core-final/test_fresh_presentation_generation.log",
+          "source_summary": "qa-evidence/presentation-core-final/summary.json",
+          "source_mtime": 1796286445.7860835,
+          "source_mtime_utc": "2026-12-03T08:27:25.786083+00:00",
+          "source_sha256": "1f6ba1b1c4beabdc2edeabfdd3e8d9630e100a16aa3ddbd24a108742ced41355",
+          "non_cef_diagnostics": [
+            "ERROR: Fresh generation/targeted repair failed: [\"p1_a2_first: Presentation: Title does not fit at a readable size.; Unknown reveal element: motion; Animation command has no declared target.; Missing narration-referenced object: motion.moving; Animation command has no declared target.; Missing narration-referenced object: motion.track; A generated explanation needs relevant visible geometry; text/equations alone are not a presentation.\", \"p1_a2_second: Dependencies must refer to earlier valid minisegments.\", \"Missing meaningful instructional delivery: first, second\"]",
+            "ERROR: Repair regenerated the already accepted concept.",
+            "ERROR: A failed repair did not retain the already validated concept.",
+            "ERROR: Explicit retry regenerated an accepted portion instead of only missing work.",
+            "ERROR: Review recovery regenerated a complete composition unnecessarily.",
+            "ERROR: Direct visual fixture failed: [\"Title does not fit at a readable size.\", \"Unknown reveal element: motion\", \"Animation command has no declared target.\", \"Missing narration-referenced object: motion.moving\", \"Animation command has no declared target.\", \"Missing narration-referenced object: motion.track\", \"A generated explanation needs relevant visible geometry; text/equations alone are not a presentation.\"]",
+            "ERROR: Prepared content entered slow handwriting or an unexplained pause.",
+            "ERROR: Supplementary answers cannot use the same coordinated presentation format.",
+            "SCRIPT ERROR: Invalid access to property or key 'motion' on a base object of type 'Dictionary'.",
+            "ERROR: BUG: Unreferenced static string to 0: Variant",
+            "WARNING: A Thread object is being destroyed without its completion having been realized.",
+            "ERROR: 7 RID allocations of type '23NavMeshGeometryParser2D' were leaked at exit.",
+            "ERROR: 6 RID allocations of type '23NavMeshGeometryParser3D' were leaked at exit.",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: BUG: Unreferenced static string to 0: servers",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools11BucketLargeE",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools12BucketMediumE",
+            "ERROR: Pages in use exist at exit in PagedAllocator: N7Variant5Pools11BucketSmallE",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: BUG: Unreferenced static string to 0: current_animation_changed",
+            "ERROR: BUG: Unreferenced static string to 0: autoshrink_changed",
+            "ERROR: BUG: Unreferenced static string to 0: interface_added",
+            "ERROR: BUG: Unreferenced static string to 0: size_changed",
+            "ERROR: BUG: Unreferenced static string to 0: SceneReplicationInterface",
+            "ERROR: BUG: Unreferenced static string to 0: physics_frame",
+            "ERROR: BUG: Unreferenced static string to 0: bus_renamed",
+            "ERROR: BUG: Unreferenced static string to 0: bus_layout_changed",
+            "ERROR: BUG: Unreferenced static string to 0: node_changed",
+            "ERROR: BUG: Unreferenced static string to 0: SceneCacheInterface",
+            "ERROR: BUG: Unreferenced static string to 0: ThemeContext",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: BUG: Unreferenced static string to 0: SceneRPCInterface",
+            "ERROR: BUG: Unreferenced static string to 0: animation_player_changed",
+            "ERROR: BUG: Unreferenced static string to 0: fallback_changed",
+            "ERROR: BUG: Unreferenced static string to 0: animation_libraries_updated",
+            "ERROR: BUG: Unreferenced static string to 0: mixer_applied",
+            "ERROR: BUG: Unreferenced static string to 0: mixer_updated",
+            "ERROR: BUG: Unreferenced static string to 0: animation_list_changed",
+            "ERROR: BUG: Unreferenced static string to 0: caches_cleared",
+            "ERROR: BUG: Unreferenced static string to 0: _recognize_path",
+            "ERROR: BUG: Unreferenced static string to 0: _exists",
+            "ERROR: Can't emit non-existing signal \"\".",
+            "ERROR: BUG: Unreferenced static string to 0: _shortcut_input",
+            "ERROR: BUG: Unreferenced static string to 0: _input",
+            "ERROR: BUG: Unreferenced static string to 0: _physics_process",
+            "ERROR: BUG: Unreferenced static string to 0: _unhandled_key_input",
+            "ERROR: BUG: Unreferenced static string to 0: _enter_tree",
+            "ERROR: BUG: Unreferenced static string to 0: _unhandled_input",
+            "ERROR: BUG: Unreferenced static string to 0: child_order_changed",
+            "ERROR: BUG: Unreferenced static string to 0: child_entered_tree",
+            "ERROR: Pages in use exist at exit in PagedAllocator: N10StringName5_DataE"
+          ],
+          "preserved_attempt_log": "regressions/superseded/presentation-core-final/test_fresh_presentation_generation.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.7,
+          "markers": [
+            "FRESH_PRESENTATION_GENERATION PASS (33 checks; mocked provider, no live AI claim)"
+          ],
+          "test": "test_fresh_presentation_generation",
+          "source_file": "qa-evidence/fresh-and-questions/test_fresh_presentation_generation.log",
+          "source_summary": "qa-evidence/fresh-and-questions/summary.json",
+          "source_mtime": 1796286763.7514064,
+          "source_mtime_utc": "2026-12-03T08:32:43.751406+00:00",
+          "source_sha256": "38f21884595cb47ac13e2aa1cf1ae53dd0ddfc5f1f4b11e5580fe38ff7d15075",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.38,
+          "markers": [
+            "FRESH_PRESENTATION_GENERATION PASS (40 checks; mocked provider, no live AI claim)"
+          ],
+          "test": "test_fresh_presentation_generation",
+          "source_file": "qa-evidence/question-failure-regressions/test_fresh_presentation_generation.log",
+          "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+          "source_mtime": 1796288122.5600836,
+          "source_mtime_utc": "2026-12-03T08:55:22.560084+00:00",
+          "source_sha256": "78bd64d36588d6bb86035a4b3dcdd8b4c3732adc0aca91033caf568c788b8bde",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_interactive_presentation_delivery",
+      "test_source": "tests/campus/academics/test_interactive_presentation_delivery.gd",
+      "test_source_sha256_observed_at_packaging": "96c0895fac9a75f35ee5ece583cc3bab66fa4a7141230cba53cdeb3dc2aec33b",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 13.5,
+        "markers": [
+          "INTERACTIVE_PRESENTATION_DELIVERY PASS checks=17 actual caption lifecycle; embedded animation and exact beat resume"
+        ],
+        "test": "test_interactive_presentation_delivery",
+        "source_file": "qa-evidence/presentation-core/test_interactive_presentation_delivery.log",
+        "source_summary": "qa-evidence/presentation-core/summary.json",
+        "source_mtime": 1796286345.45349,
+        "source_mtime_utc": "2026-12-03T08:25:45.453490+00:00",
+        "source_sha256": "e00dc4e9b03e38678c9d6f66cac18f731054d49d75e08e2e95056ed41c5ed605",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_interactive_presentation_delivery.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 13.5,
+          "markers": [
+            "INTERACTIVE_PRESENTATION_DELIVERY PASS checks=17 actual caption lifecycle; embedded animation and exact beat resume"
+          ],
+          "test": "test_interactive_presentation_delivery",
+          "source_file": "qa-evidence/presentation-core/test_interactive_presentation_delivery.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286345.45349,
+          "source_mtime_utc": "2026-12-03T08:25:45.453490+00:00",
+          "source_sha256": "e00dc4e9b03e38678c9d6f66cac18f731054d49d75e08e2e95056ed41c5ed605",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_interactive_presentation_quality",
+      "test_source": "tests/campus/academics/test_interactive_presentation_quality.gd",
+      "test_source_sha256_observed_at_packaging": "0ffd8f92fe8b772354e501d1cb9908e438e0d332f2a12d77ee964274f1023661",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.06,
+        "markers": [
+          "INTERACTIVE_PRESENTATION_QUALITY PASS (431 checks, 12 initial curriculum fixtures)"
+        ],
+        "test": "test_interactive_presentation_quality",
+        "source_file": "qa-evidence/presentation-core-final/test_interactive_presentation_quality.log",
+        "source_summary": "qa-evidence/presentation-core-final/summary.json",
+        "source_mtime": 1796286489.6044,
+        "source_mtime_utc": "2026-12-03T08:28:09.604400+00:00",
+        "source_sha256": "f865851dedac4151d7f5be19cdb4f2e793dcc2db00b38f7de8a0741d7ac33c00",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_interactive_presentation_quality.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.06,
+          "markers": [
+            "INTERACTIVE_PRESENTATION_QUALITY PASS (431 checks, 12 initial curriculum fixtures)"
+          ],
+          "test": "test_interactive_presentation_quality",
+          "source_file": "qa-evidence/presentation-core-final/test_interactive_presentation_quality.log",
+          "source_summary": "qa-evidence/presentation-core-final/summary.json",
+          "source_mtime": 1796286489.6044,
+          "source_mtime_utc": "2026-12-03T08:28:09.604400+00:00",
+          "source_sha256": "f865851dedac4151d7f5be19cdb4f2e793dcc2db00b38f7de8a0741d7ac33c00",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_coverage",
+      "test_source": "tests/campus/academics/test_lecture_coverage.gd",
+      "test_source_sha256_observed_at_packaging": "68838476f6f68042e3484a13e36ad948114f2c92da5aa5840603e1e8a86abd59",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.95,
+        "markers": [
+          "LECTURE_COVERAGE PASS"
+        ],
+        "test": "test_lecture_coverage",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_coverage.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286949.3835444,
+        "source_mtime_utc": "2026-12-03T08:35:49.383544+00:00",
+        "source_sha256": "d3f6e1b5ee453657f67c9bfede607377e49da2c051b7146688cc217d6337c4f3",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_coverage.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.95,
+          "markers": [
+            "LECTURE_COVERAGE PASS"
+          ],
+          "test": "test_lecture_coverage",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_coverage.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286949.3835444,
+          "source_mtime_utc": "2026-12-03T08:35:49.383544+00:00",
+          "source_sha256": "d3f6e1b5ee453657f67c9bfede607377e49da2c051b7146688cc217d6337c4f3",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_delivery",
+      "test_source": "tests/campus/academics/test_lecture_delivery.gd",
+      "test_source_sha256_observed_at_packaging": "eb99b91cecb0dc9610b0245de89e4d5ed8715f4d42eb5b9d15b79cbb48981ccf",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.04,
+        "markers": [
+          "LECTURE_DELIVERY PASS"
+        ],
+        "test": "test_lecture_delivery",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_delivery.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286923.056533,
+        "source_mtime_utc": "2026-12-03T08:35:23.056533+00:00",
+        "source_sha256": "9e908e667209b5b6fd4a5fcb5b486afbd7cf947feb44eb648b8e4c576b898b99",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_delivery.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.04,
+          "markers": [
+            "LECTURE_DELIVERY PASS"
+          ],
+          "test": "test_lecture_delivery",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_delivery.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286923.056533,
+          "source_mtime_utc": "2026-12-03T08:35:23.056533+00:00",
+          "source_sha256": "9e908e667209b5b6fd4a5fcb5b486afbd7cf947feb44eb648b8e4c576b898b99",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_erase_selection",
+      "test_source": "tests/campus/academics/test_lecture_erase_selection.gd",
+      "test_source_sha256_observed_at_packaging": "d5d992c98040931d8b817a1d6fc1c3bdb30fe29103d3b4ddb78f856f5181a67d",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.37,
+        "markers": [
+          "LECTURE_ERASE_SELECTION PASS checks=1200 seeded_choices=400 modes={\"all\":36,\"object\":106,\"region\":98}"
+        ],
+        "test": "test_lecture_erase_selection",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_erase_selection.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286988.603585,
+        "source_mtime_utc": "2026-12-03T08:36:28.603585+00:00",
+        "source_sha256": "b836a449a3dfe00e66569d29cc989a30b7a71639bccd5772d0a56dcb933c8668",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_erase_selection.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.37,
+          "markers": [
+            "LECTURE_ERASE_SELECTION PASS checks=1200 seeded_choices=400 modes={\"all\":36,\"object\":106,\"region\":98}"
+          ],
+          "test": "test_lecture_erase_selection",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_erase_selection.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286988.603585,
+          "source_mtime_utc": "2026-12-03T08:36:28.603585+00:00",
+          "source_sha256": "b836a449a3dfe00e66569d29cc989a30b7a71639bccd5772d0a56dcb933c8668",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_hand_invitation",
+      "test_source": "tests/campus/academics/test_lecture_hand_invitation.gd",
+      "test_source_sha256_observed_at_packaging": "1fbda0a0cb24b545b1c6017269b3d9bd9f5d62d853b2078907ee194c8f78ae5b",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.67,
+        "markers": [
+          "LECTURE_HAND_INVITATION PASS checks=34 routes=2 live_ai=false actual_main=false invitation_callback_fixture=true"
+        ],
+        "test": "test_lecture_hand_invitation",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_hand_invitation.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286934.442609,
+        "source_mtime_utc": "2026-12-03T08:35:34.442609+00:00",
+        "source_sha256": "db2c929c3c9f186fc49d03834fbb041b2298974e47c13a5e794c8fc67ed454c3",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_hand_invitation.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.67,
+          "markers": [
+            "LECTURE_HAND_INVITATION PASS checks=34 routes=2 live_ai=false actual_main=false invitation_callback_fixture=true"
+          ],
+          "test": "test_lecture_hand_invitation",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_hand_invitation.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286934.442609,
+          "source_mtime_utc": "2026-12-03T08:35:34.442609+00:00",
+          "source_sha256": "db2c929c3c9f186fc49d03834fbb041b2298974e47c13a5e794c8fc67ed454c3",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_hand_projection",
+      "test_source": "tests/campus/academics/test_lecture_hand_projection.gd",
+      "test_source_sha256_observed_at_packaging": "6449431f19b3b9fd95f8f3549054cf2e514a5704511d80942f499a0b4e2326ad",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.77,
+        "markers": [
+          "LECTURE_HAND_PROJECTION PASS checks=11"
+        ],
+        "test": "test_lecture_hand_projection",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_hand_projection.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286937.2122762,
+        "source_mtime_utc": "2026-12-03T08:35:37.212276+00:00",
+        "source_sha256": "3a90556368dc41c42c99bca9ff32ba66aaca798a2ca4f4f9679373f9373c1335",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_hand_projection.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.77,
+          "markers": [
+            "LECTURE_HAND_PROJECTION PASS checks=11"
+          ],
+          "test": "test_lecture_hand_projection",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_hand_projection.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286937.2122762,
+          "source_mtime_utc": "2026-12-03T08:35:37.212276+00:00",
+          "source_sha256": "3a90556368dc41c42c99bca9ff32ba66aaca798a2ca4f4f9679373f9373c1335",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_interruptions",
+      "test_source": "tests/campus/academics/test_lecture_interruptions.gd",
+      "test_source_sha256_observed_at_packaging": "4c24146db29a96c2afa1cd7d92b6df25b398a00a9f1fb08bf83289c7aa7c834a",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.34,
+        "markers": [
+          "LECTURE_INTERRUPTION_MATRIX PASS"
+        ],
+        "test": "test_lecture_interruptions",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_interruptions.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286931.7716162,
+        "source_mtime_utc": "2026-12-03T08:35:31.771616+00:00",
+        "source_sha256": "7af372f59a8a5e9ebb5a96b7ed4b67a79c132c636712d3462e7ad9aa60a21c56",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_interruptions.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.34,
+          "markers": [
+            "LECTURE_INTERRUPTION_MATRIX PASS"
+          ],
+          "test": "test_lecture_interruptions",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_interruptions.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286931.7716162,
+          "source_mtime_utc": "2026-12-03T08:35:31.771616+00:00",
+          "source_sha256": "7af372f59a8a5e9ebb5a96b7ed4b67a79c132c636712d3462e7ad9aa60a21c56",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_presentation_delivery",
+      "test_source": "tests/campus/academics/test_lecture_presentation_delivery.gd",
+      "test_source_sha256_observed_at_packaging": "90e63b1161242364b1012e4ec3f474f1355e893c8c077a373fdd16923013753f",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 5.37,
+        "markers": [
+          "LECTURE_PRESENTATION_DELIVERY PASS audio=1 caption=1 unseen=3 cancelled=1"
+        ],
+        "test": "test_lecture_presentation_delivery",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_presentation_delivery.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286928.4288397,
+        "source_mtime_utc": "2026-12-03T08:35:28.428840+00:00",
+        "source_sha256": "1a1dea0d5f6b0160d660abb3fb13a1f2ff0c8cb02ae096f086759cac770db9ce",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_presentation_delivery.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 5.37,
+          "markers": [
+            "LECTURE_PRESENTATION_DELIVERY PASS audio=1 caption=1 unseen=3 cancelled=1"
+          ],
+          "test": "test_lecture_presentation_delivery",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_presentation_delivery.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286928.4288397,
+          "source_mtime_utc": "2026-12-03T08:35:28.428840+00:00",
+          "source_sha256": "1a1dea0d5f6b0160d660abb3fb13a1f2ff0c8cb02ae096f086759cac770db9ce",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_question_budget",
+      "test_source": "tests/campus/academics/test_lecture_question_budget.gd",
+      "test_source_sha256_observed_at_packaging": "6bc77e694b750bc749656a20fda59a278e01515f1742bdfdd5e6c0715920da1e",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.79,
+        "markers": [
+          "LECTURE_QUESTION_BUDGET PASS (388 checks; formal/room, two identities, onset/delivery, manual routing, finite drain and exact action resumption)"
+        ],
+        "test": "test_lecture_question_budget",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_question_budget.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286941.0047033,
+        "source_mtime_utc": "2026-12-03T08:35:41.004703+00:00",
+        "source_sha256": "b2a783da07af1fb34fc32aae4916a932e6ef0f34d6bf15958914b42a7f5419af",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_question_budget.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.79,
+          "markers": [
+            "LECTURE_QUESTION_BUDGET PASS (388 checks; formal/room, two identities, onset/delivery, manual routing, finite drain and exact action resumption)"
+          ],
+          "test": "test_lecture_question_budget",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_question_budget.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286941.0047033,
+          "source_mtime_utc": "2026-12-03T08:35:41.004703+00:00",
+          "source_sha256": "b2a783da07af1fb34fc32aae4916a932e6ef0f34d6bf15958914b42a7f5419af",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_question_fallback",
+      "test_source": "tests/campus/academics/test_lecture_question_fallback.gd",
+      "test_source_sha256_observed_at_packaging": "701c63b132599a16e147b0afc43648a79cd98854d6b6f198cb6c41e38608b4c8",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.23,
+        "markers": [
+          "LECTURE_QUESTION_FALLBACK PASS {\"cases\":36,\"checks\":462}"
+        ],
+        "test": "test_lecture_question_fallback",
+        "source_file": "qa-evidence/question-failure-regressions/test_lecture_question_fallback.log",
+        "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+        "source_mtime": 1796288121.1746578,
+        "source_mtime_utc": "2026-12-03T08:55:21.174658+00:00",
+        "source_sha256": "fd726ce0b9a459ea08b3f73187a93caef4dab60b574d5d5453840ca92c29e842",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_question_fallback.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 4.43,
+          "markers": [
+            "LECTURE_QUESTION_FALLBACK PASS {\"cases\":36,\"checks\":462}"
+          ],
+          "test": "test_lecture_question_fallback",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_question_fallback.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286945.4329817,
+          "source_mtime_utc": "2026-12-03T08:35:45.432982+00:00",
+          "source_sha256": "fd726ce0b9a459ea08b3f73187a93caef4dab60b574d5d5453840ca92c29e842",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.23,
+          "markers": [
+            "LECTURE_QUESTION_FALLBACK PASS {\"cases\":36,\"checks\":462}"
+          ],
+          "test": "test_lecture_question_fallback",
+          "source_file": "qa-evidence/question-failure-regressions/test_lecture_question_fallback.log",
+          "source_summary": "qa-evidence/question-failure-regressions/summary.json",
+          "source_mtime": 1796288121.1746578,
+          "source_mtime_utc": "2026-12-03T08:55:21.174658+00:00",
+          "source_sha256": "fd726ce0b9a459ea08b3f73187a93caef4dab60b574d5d5453840ca92c29e842",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_lecture_snapshot_privacy",
+      "test_source": "tests/campus/academics/test_lecture_snapshot_privacy.gd",
+      "test_source_sha256_observed_at_packaging": "34d73ca46016a3ab3635cdaf9a2aaf8d03d7b7eb95c1d53988957f2eaa50c764",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.88,
+        "markers": [
+          "LECTURE_SNAPSHOT_PRIVACY PASS: early marks, reconnect records, room and formal closure, full keys withheld"
+        ],
+        "test": "test_lecture_snapshot_privacy",
+        "source_file": "qa-evidence/lecture-regressions-final/test_lecture_snapshot_privacy.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796287000.431178,
+        "source_mtime_utc": "2026-12-03T08:36:40.431178+00:00",
+        "source_sha256": "7ca2354d790d1d60f9c7c4713381a0cf2cbcc73b2f15837e25356017be6cb1e0",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_lecture_snapshot_privacy.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.88,
+          "markers": [
+            "LECTURE_SNAPSHOT_PRIVACY PASS: early marks, reconnect records, room and formal closure, full keys withheld"
+          ],
+          "test": "test_lecture_snapshot_privacy",
+          "source_file": "qa-evidence/lecture-regressions-final/test_lecture_snapshot_privacy.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796287000.431178,
+          "source_mtime_utc": "2026-12-03T08:36:40.431178+00:00",
+          "source_sha256": "7ca2354d790d1d60f9c7c4713381a0cf2cbcc73b2f15837e25356017be6cb1e0",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_predefined_curriculum",
+      "test_source": "tests/campus/academics/test_predefined_curriculum.gd",
+      "test_source_sha256_observed_at_packaging": "203f63fdcd5f388052933afea3c99da8687df5dd002732a594fc8c5ee23cf4e4",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 1.76,
+        "markers": [
+          "PREDEFINED_CURRICULUM PASS"
+        ],
+        "test": "test_predefined_curriculum",
+        "source_file": "qa-evidence/presentation-core-final/test_predefined_curriculum.log",
+        "source_summary": "qa-evidence/presentation-core-final/summary.json",
+        "source_mtime": 1796286488.54335,
+        "source_mtime_utc": "2026-12-03T08:28:08.543350+00:00",
+        "source_sha256": "f217c1308d6bd1a0071d07d735c9e53eede970f333ec1dd79fc524278f948ff2",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_predefined_curriculum.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 1.76,
+          "markers": [
+            "PREDEFINED_CURRICULUM PASS"
+          ],
+          "test": "test_predefined_curriculum",
+          "source_file": "qa-evidence/presentation-core-final/test_predefined_curriculum.log",
+          "source_summary": "qa-evidence/presentation-core-final/summary.json",
+          "source_mtime": 1796286488.54335,
+          "source_mtime_utc": "2026-12-03T08:28:08.543350+00:00",
+          "source_sha256": "f217c1308d6bd1a0071d07d735c9e53eede970f333ec1dd79fc524278f948ff2",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_predefined_plan_content",
+      "test_source": "tests/campus/academics/test_predefined_plan_content.gd",
+      "test_source_sha256_observed_at_packaging": "a2ca94a2a8a328cfdf2e3408aa121b338c139097b6875b1312bc9c01d88b94d9",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.62,
+        "markers": [
+          "PREDEFINED_PLAN_CONTENT PASS"
+        ],
+        "test": "test_predefined_plan_content",
+        "source_file": "qa-evidence/presentation-core/test_predefined_plan_content.log",
+        "source_summary": "qa-evidence/presentation-core/summary.json",
+        "source_mtime": 1796286361.3752162,
+        "source_mtime_utc": "2026-12-03T08:26:01.375216+00:00",
+        "source_sha256": "0bc8310eb815b780fdd6d07fc829023181a688d7f7a7fb674096bd3c28e002e1",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_predefined_plan_content.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.62,
+          "markers": [
+            "PREDEFINED_PLAN_CONTENT PASS"
+          ],
+          "test": "test_predefined_plan_content",
+          "source_file": "qa-evidence/presentation-core/test_predefined_plan_content.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286361.3752162,
+          "source_mtime_utc": "2026-12-03T08:26:01.375216+00:00",
+          "source_sha256": "0bc8310eb815b780fdd6d07fc829023181a688d7f7a7fb674096bd3c28e002e1",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_presentation_annotation_rendering",
+      "test_source": "tests/campus/academics/test_presentation_annotation_rendering.gd",
+      "test_source_sha256_observed_at_packaging": "80a84e4780061c6112d9d0c20bbc867f6540743b4982b4d67faea33f267551d9",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 5.01,
+        "markers": [
+          "PRESENTATION_ANNOTATION_RENDERING PASS checks=199 stages=6 first_week_targets=24"
+        ],
+        "test": "test_presentation_annotation_rendering",
+        "source_file": "qa-evidence/lecture-regressions-final/test_presentation_annotation_rendering.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286997.5552104,
+        "source_mtime_utc": "2026-12-03T08:36:37.555210+00:00",
+        "source_sha256": "8cf03f499c8dd0b6e04e9e22d9ab4ba0997b6a21ecad9eb45cb9a53ef37062d5",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_presentation_annotation_rendering.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 5.01,
+          "markers": [
+            "PRESENTATION_ANNOTATION_RENDERING PASS checks=199 stages=6 first_week_targets=24"
+          ],
+          "test": "test_presentation_annotation_rendering",
+          "source_file": "qa-evidence/lecture-regressions-final/test_presentation_annotation_rendering.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286997.5552104,
+          "source_mtime_utc": "2026-12-03T08:36:37.555210+00:00",
+          "source_sha256": "8cf03f499c8dd0b6e04e9e22d9ab4ba0997b6a21ecad9eb45cb9a53ef37062d5",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_presentation_physical_actions",
+      "test_source": "tests/campus/academics/test_presentation_physical_actions.gd",
+      "test_source_sha256_observed_at_packaging": "63ba86763e9d7d8383b9b0d3d9ad01e1fe62752952c10619bcf6a6211f24fd65",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 20.16,
+        "markers": [
+          "PRESENTATION_PHYSICAL_ACTIONS PASS checks=17 actual captions; controlled slow physical route/stroke; question interrupt and five action types"
+        ],
+        "test": "test_presentation_physical_actions",
+        "source_file": "qa-evidence/presentation-core-final/test_presentation_physical_actions.log",
+        "source_summary": "qa-evidence/presentation-core-final/summary.json",
+        "source_mtime": 1796286470.1025736,
+        "source_mtime_utc": "2026-12-03T08:27:50.102574+00:00",
+        "source_sha256": "b470b11203cebcdb229eb126447c0e51c9b66044df6237b1d4a02281e46aee0c",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_presentation_physical_actions.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 4.8,
+          "markers": [],
+          "test": "test_presentation_physical_actions",
+          "source_file": "qa-evidence/presentation-core/test_presentation_physical_actions.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286354.9988892,
+          "source_mtime_utc": "2026-12-03T08:25:54.998889+00:00",
+          "source_sha256": "1674f8d661d58444c1eac2012a692e3003aa6be7cf0a96df97075c8d59710979",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type.",
+            "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+          ],
+          "preserved_attempt_log": "regressions/superseded/presentation-core/test_presentation_physical_actions.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 20.16,
+          "markers": [
+            "PRESENTATION_PHYSICAL_ACTIONS PASS checks=17 actual captions; controlled slow physical route/stroke; question interrupt and five action types"
+          ],
+          "test": "test_presentation_physical_actions",
+          "source_file": "qa-evidence/presentation-core-final/test_presentation_physical_actions.log",
+          "source_summary": "qa-evidence/presentation-core-final/summary.json",
+          "source_mtime": 1796286470.1025736,
+          "source_mtime_utc": "2026-12-03T08:27:50.102574+00:00",
+          "source_sha256": "b470b11203cebcdb229eb126447c0e51c9b66044df6237b1d4a02281e46aee0c",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_presentation_preparation",
+      "test_source": "tests/campus/academics/test_presentation_preparation.gd",
+      "test_source_sha256_observed_at_packaging": "d2d33f41c85757c560845bafe6f11c875132e09d1907b143b0bfe8bf9a329d29",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.06,
+        "markers": [
+          "PRESENTATION_PREPARATION PASS (178 prepared presentations)"
+        ],
+        "test": "test_presentation_preparation",
+        "source_file": "qa-evidence/presentation-core/test_presentation_preparation.log",
+        "source_summary": "qa-evidence/presentation-core/summary.json",
+        "source_mtime": 1796286331.9540346,
+        "source_mtime_utc": "2026-12-03T08:25:31.954035+00:00",
+        "source_sha256": "4bde0dd1a5513388dc198261d94c5e983f8ed94124973d327c3fa3582018a2aa",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_presentation_preparation.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.06,
+          "markers": [
+            "PRESENTATION_PREPARATION PASS (178 prepared presentations)"
+          ],
+          "test": "test_presentation_preparation",
+          "source_file": "qa-evidence/presentation-core/test_presentation_preparation.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286331.9540346,
+          "source_mtime_utc": "2026-12-03T08:25:31.954035+00:00",
+          "source_sha256": "4bde0dd1a5513388dc198261d94c5e983f8ed94124973d327c3fa3582018a2aa",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_progressive_presentations",
+      "test_source": "tests/campus/academics/test_progressive_presentations.gd",
+      "test_source_sha256_observed_at_packaging": "4be5037106747cde25779bec547280ca3cbca138224bbc8b79eb2be7d15fcd48",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.33,
+        "markers": [
+          "PROGRESSIVE_PRESENTATIONS PASS {\"checks\":363,\"ety155_week3_objective_note_eligibility\":{\"eligible\":12,\"total\":12},\"late_join_clock_skew_seconds\":[-120,120],\"mixed_calculation_duration_seconds\":3.68291172826872,\"passed\":true,\"pen_lifted_object_transitions\":{\"cases\":2,\"new_writing_preserves_prior_objects\":true,\"pause_late_join\":true,\"selected_objects_erase\":true,\"whole_board_erase\":true},\"retained_characters\":1812,\"same_id_pause_resume\":true,\"scope\":\"Lightweight production faculty and board fixtures; controlled speech completion and physical approach, simulated host/client clocks, no Main, network or OpenAI\",\"unchanged_refreshes_without_rebuild\":1000,\"worked_pages\":23}"
+        ],
+        "test": "test_progressive_presentations",
+        "source_file": "qa-evidence/lecture-regressions-final/test_progressive_presentations.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286972.3435397,
+        "source_mtime_utc": "2026-12-03T08:36:12.343540+00:00",
+        "source_sha256": "42a4a7a97ec3cd04af7c8cce2fddfc6ce5578536201ec641f2d25fb582cd625b",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_progressive_presentations.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.33,
+          "markers": [
+            "PROGRESSIVE_PRESENTATIONS PASS {\"checks\":363,\"ety155_week3_objective_note_eligibility\":{\"eligible\":12,\"total\":12},\"late_join_clock_skew_seconds\":[-120,120],\"mixed_calculation_duration_seconds\":3.68291172826872,\"passed\":true,\"pen_lifted_object_transitions\":{\"cases\":2,\"new_writing_preserves_prior_objects\":true,\"pause_late_join\":true,\"selected_objects_erase\":true,\"whole_board_erase\":true},\"retained_characters\":1812,\"same_id_pause_resume\":true,\"scope\":\"Lightweight production faculty and board fixtures; controlled speech completion and physical approach, simulated host/client clocks, no Main, network or OpenAI\",\"unchanged_refreshes_without_rebuild\":1000,\"worked_pages\":23}"
+          ],
+          "test": "test_progressive_presentations",
+          "source_file": "qa-evidence/lecture-regressions-final/test_progressive_presentations.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286972.3435397,
+          "source_mtime_utc": "2026-12-03T08:36:12.343540+00:00",
+          "source_sha256": "42a4a7a97ec3cd04af7c8cce2fddfc6ce5578536201ec641f2d25fb582cd625b",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_question_presentation_audio_clock",
+      "test_source": "tests/campus/academics/test_question_presentation_audio_clock.gd",
+      "test_source_sha256_observed_at_packaging": "b0cd19c716c02af1a6cb046e455af2c88ef841386a783eefb587630505a7c919",
+      "selected": {
+        "passed": true,
+        "exit_code": 0,
+        "seconds": 6.542,
+        "artifact": "questions/question-presentation-audio-clock.log",
+        "source_file": "LabVolt/docs/verification/generated-presentations/evidence/questions/question-presentation-audio-clock.log",
+        "source_sha256": "b19745472f3250647630e9e79237c57f944d9af1156d4de4dc0c6d269503161c",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Later final rerun already preserved in evidence/questions; original collection attempts retained below."
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 5.94,
+          "markers": [
+            "QUESTION_PRESENTATION_AUDIO_CLOCK PASS original=1.0s animation=1.0 real PCM, two supplements, nested cancellation and exact restore"
+          ],
+          "test": "test_question_presentation_audio_clock",
+          "source_file": "qa-evidence/fresh-and-questions/test_question_presentation_audio_clock.log",
+          "source_summary": "qa-evidence/fresh-and-questions/summary.json",
+          "source_mtime": 1796286769.6903963,
+          "source_mtime_utc": "2026-12-03T08:32:49.690396+00:00",
+          "source_sha256": "b19745472f3250647630e9e79237c57f944d9af1156d4de4dc0c6d269503161c",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_question_visual_transactions",
+      "test_source": "tests/campus/academics/test_question_visual_transactions.gd",
+      "test_source_sha256_observed_at_packaging": "793bff97f612b38f579592cc6b1dc5af92e7e9de4fc501d3a5c252e690099dd4",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 4.0,
+        "markers": [
+          "QUESTION_VISUAL_TRANSACTIONS PASS checks=53 provider=controlled route/stroke receipts, real speech scheduler"
+        ],
+        "test": "test_question_visual_transactions",
+        "source_file": "qa-evidence/fresh-and-questions/test_question_visual_transactions.log",
+        "source_summary": "qa-evidence/fresh-and-questions/summary.json",
+        "source_mtime": 1796286773.686764,
+        "source_mtime_utc": "2026-12-03T08:32:53.686764+00:00",
+        "source_sha256": "171f0282628ea0e687556df99f783291e0f97179f6e9b562d3342a290095491c",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_question_visual_transactions.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": -9,
+          "passed": false,
+          "skipped": false,
+          "stopped_for": "script_error",
+          "seconds": 4.74,
+          "markers": [],
+          "test": "test_question_visual_transactions",
+          "source_file": "qa-evidence/presentation-core/test_question_visual_transactions.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286350.1976025,
+          "source_mtime_utc": "2026-12-03T08:25:50.197603+00:00",
+          "source_sha256": "1674f8d661d58444c1eac2012a692e3003aa6be7cf0a96df97075c8d59710979",
+          "non_cef_diagnostics": [
+            "SCRIPT ERROR: Parse Error: Cannot infer the type of \"focused\" variable because the value doesn't have a set type.",
+            "SCRIPT ERROR: Compile Error: Failed to compile depended scripts."
+          ],
+          "preserved_attempt_log": "regressions/superseded/presentation-core/test_question_visual_transactions.log"
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 4.16,
+          "markers": [
+            "QUESTION_VISUAL_TRANSACTIONS PASS checks=53 provider=controlled route/stroke receipts, real speech scheduler"
+          ],
+          "test": "test_question_visual_transactions",
+          "source_file": "qa-evidence/presentation-core-final/test_question_visual_transactions.log",
+          "source_summary": "qa-evidence/presentation-core-final/summary.json",
+          "source_mtime": 1796286449.9445534,
+          "source_mtime_utc": "2026-12-03T08:27:29.944553+00:00",
+          "source_sha256": "171f0282628ea0e687556df99f783291e0f97179f6e9b562d3342a290095491c",
+          "non_cef_diagnostics": []
+        },
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 4.0,
+          "markers": [
+            "QUESTION_VISUAL_TRANSACTIONS PASS checks=53 provider=controlled route/stroke receipts, real speech scheduler"
+          ],
+          "test": "test_question_visual_transactions",
+          "source_file": "qa-evidence/fresh-and-questions/test_question_visual_transactions.log",
+          "source_summary": "qa-evidence/fresh-and-questions/summary.json",
+          "source_mtime": 1796286773.686764,
+          "source_mtime_utc": "2026-12-03T08:32:53.686764+00:00",
+          "source_sha256": "171f0282628ea0e687556df99f783291e0f97179f6e9b562d3342a290095491c",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_segment_minisegment_plan",
+      "test_source": "tests/campus/academics/test_segment_minisegment_plan.gd",
+      "test_source_sha256_observed_at_packaging": "7bf2b4eb2576b80bf7dcc6dcb67cbedf4570f04f728c32077b06bbef0bef5262",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.42,
+        "markers": [
+          "SEGMENT_MINISEGMENT_PLAN PASS"
+        ],
+        "test": "test_segment_minisegment_plan",
+        "source_file": "qa-evidence/presentation-core/test_segment_minisegment_plan.log",
+        "source_summary": "qa-evidence/presentation-core/summary.json",
+        "source_mtime": 1796286328.8948236,
+        "source_mtime_utc": "2026-12-03T08:25:28.894824+00:00",
+        "source_sha256": "43a0497860bc5bc4c92ec2a180cd68e4e8fc33bb6b6d16350efbc0c053d51faa",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_segment_minisegment_plan.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.42,
+          "markers": [
+            "SEGMENT_MINISEGMENT_PLAN PASS"
+          ],
+          "test": "test_segment_minisegment_plan",
+          "source_file": "qa-evidence/presentation-core/test_segment_minisegment_plan.log",
+          "source_summary": "qa-evidence/presentation-core/summary.json",
+          "source_mtime": 1796286328.8948236,
+          "source_mtime_utc": "2026-12-03T08:25:28.894824+00:00",
+          "source_sha256": "43a0497860bc5bc4c92ec2a180cd68e4e8fc33bb6b6d16350efbc0c053d51faa",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_teaching_presentation_overhaul",
+      "test_source": "tests/campus/academics/test_teaching_presentation_overhaul.gd",
+      "test_source_sha256_observed_at_packaging": "fc8063c190a3057b02d1d4c2c5958c022d81c38d955cacd896388bfc7bd9edca",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 2.5,
+        "markers": [
+          "TEACHING_PRESENTATION_OVERHAUL LOCAL_FIXTURE PASS objects=2 profiles=21 registered_events=24 snapshot_bytes=20388"
+        ],
+        "test": "test_teaching_presentation_overhaul",
+        "source_file": "qa-evidence/lecture-regressions-final/test_teaching_presentation_overhaul.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286969.01472,
+        "source_mtime_utc": "2026-12-03T08:36:09.014720+00:00",
+        "source_sha256": "9cd33ae6337d63de941fd6d32522f6af63401a4ed8b3d555d049ab1c4223843a",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_teaching_presentation_overhaul.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 2.5,
+          "markers": [
+            "TEACHING_PRESENTATION_OVERHAUL LOCAL_FIXTURE PASS objects=2 profiles=21 registered_events=24 snapshot_bytes=20388"
+          ],
+          "test": "test_teaching_presentation_overhaul",
+          "source_file": "qa-evidence/lecture-regressions-final/test_teaching_presentation_overhaul.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286969.01472,
+          "source_mtime_utc": "2026-12-03T08:36:09.014720+00:00",
+          "source_sha256": "9cd33ae6337d63de941fd6d32522f6af63401a4ed8b3d555d049ab1c4223843a",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_unattended_lecture_lifecycle",
+      "test_source": "tests/campus/academics/test_unattended_lecture_lifecycle.gd",
+      "test_source_sha256_observed_at_packaging": "5ddb69daeae60c060b77ed8fddedaafdef98414bbcb91a9852bc9aa0521ccb28",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 14.89,
+        "markers": [
+          "UNATTENDED_LECTURE_LIFECYCLE PASS (room/formal, frozen stages, resume, expiry, travel, grade integrity)"
+        ],
+        "test": "test_unattended_lecture_lifecycle",
+        "source_file": "qa-evidence/lecture-regressions-final/test_unattended_lecture_lifecycle.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286987.2327366,
+        "source_mtime_utc": "2026-12-03T08:36:27.232737+00:00",
+        "source_sha256": "aa2caf13ebca99e49bebf9c57b005b2be359a171645e81ca4b6d19a28db7d74a",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_unattended_lecture_lifecycle.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 14.89,
+          "markers": [
+            "UNATTENDED_LECTURE_LIFECYCLE PASS (room/formal, frozen stages, resume, expiry, travel, grade integrity)"
+          ],
+          "test": "test_unattended_lecture_lifecycle",
+          "source_file": "qa-evidence/lecture-regressions-final/test_unattended_lecture_lifecycle.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286987.2327366,
+          "source_mtime_utc": "2026-12-03T08:36:27.232737+00:00",
+          "source_sha256": "aa2caf13ebca99e49bebf9c57b005b2be359a171645e81ca4b6d19a28db7d74a",
+          "non_cef_diagnostics": []
+        }
+      ]
+    },
+    {
+      "test": "test_whiteboard_snapshot",
+      "test_source": "tests/campus/academics/test_whiteboard_snapshot.gd",
+      "test_source_sha256_observed_at_packaging": "1cef01d4cf9bff6e72a4650e04d2ab37662788540ffcc488c7c10d8cc15f38a9",
+      "selected": {
+        "exit_code": 0,
+        "passed": true,
+        "skipped": false,
+        "stopped_for": "",
+        "seconds": 3.04,
+        "markers": [
+          "WHITEBOARD_SNAPSHOT PASS"
+        ],
+        "test": "test_whiteboard_snapshot",
+        "source_file": "qa-evidence/lecture-regressions-final/test_whiteboard_snapshot.log",
+        "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+        "source_mtime": 1796286992.5469508,
+        "source_mtime_utc": "2026-12-03T08:36:32.546951+00:00",
+        "source_sha256": "efb2f27b9e66f348bb4599392ae8a3e7e1774ac29031dae496aded55ada090d3",
+        "non_cef_diagnostics": [],
+        "selection_rule": "Latest passing attempt by source log modification time within the named input collections.",
+        "artifact": "regressions/logs/test_whiteboard_snapshot.log"
+      },
+      "latest_input_attempt_passed": true,
+      "later_failed_attempt_than_selected": false,
+      "attempts": [
+        {
+          "exit_code": 0,
+          "passed": true,
+          "skipped": false,
+          "stopped_for": "",
+          "seconds": 3.04,
+          "markers": [
+            "WHITEBOARD_SNAPSHOT PASS"
+          ],
+          "test": "test_whiteboard_snapshot",
+          "source_file": "qa-evidence/lecture-regressions-final/test_whiteboard_snapshot.log",
+          "source_summary": "qa-evidence/lecture-regressions-final/summary.json",
+          "source_mtime": 1796286992.5469508,
+          "source_mtime_utc": "2026-12-03T08:36:32.546951+00:00",
+          "source_sha256": "efb2f27b9e66f348bb4599392ae8a3e7e1774ac29031dae496aded55ada090d3",
+          "non_cef_diagnostics": []
+        }
+      ]
+    }
+  ]
+}

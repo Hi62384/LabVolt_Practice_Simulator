@@ -38,11 +38,14 @@ func _run() -> void:
 	_check(not game.paper_ui.has_method("daq_page"), "Removed Computer I/O menu is still available")
 	_check(game.control_bodies.daq.get_meta("role", "") == "ac_daq_usb", "Computer I/O cable connection missing")
 	_check(game.terminal_bodies.has("DAQ_POWER_A") and game.terminal_bodies.has("DAQ_POWER_B"), "DAQ low-power sockets missing")
-	_check(game.campus.registry.rooms.has("circuit_studio"), "Circuit Studio missing from campus directory")
+	_check(game.campus.registry.get_room("shop").get("title")=="Invention Workshop", "M102 workshop name missing")
+	_check(game.campus.registry.get_room("circuit_studio").get("kind")=="lecture", "M210 was not converted to a lecture room")
 	_check(is_instance_valid(game.circuit_studio) and game.circuit_studio.mount_succeeded, "Circuit Studio failed to mount")
 	if is_instance_valid(game.circuit_studio) and game.circuit_studio.mount_succeeded:
 		_check(game.circuit_studio.room.adapter.stations.size() == 5, "Circuit Studio workstations missing")
-		_check(game.campus.streamer.contents.has("circuit_studio"), "Circuit Studio is not streamed into campus")
+		_check(game.campus.streamer.contents.get("shop",[]).has(game.circuit_studio.room), "Invention Workshop is not streamed into M102")
+		for station in game.circuit_studio.room.station_anchors.values():
+			_check(game.campus.registry.locate(station.global_position)=="shop","Station is outside M102")
 		for action in ["ic_builder", "pcb_builder", "assembly_table"]:
 			var station: Node=game.circuit_studio.room.station_anchors.get(action)
 			_check(is_instance_valid(station), action + " target missing")
@@ -71,9 +74,50 @@ func _run() -> void:
 	var stale_practice: Dictionary={"identity":identity,"project":{"title":"Old session sheet","practice_scope":"ungraded"},"answers":{"old":"work"},"strokes":{}}
 	_check(practice_store.write(identity,{1:stale_practice})==OK,"Could not seed a worksheet from an old session")
 	var old_practice_digest:=FileAccess.get_sha256(practice_store._path(identity))
+	# Guard against accidentally reintroducing the December 9 presentation.
+	var classic_theme=preload("res://scripts/ui/design_system/theme.gd").create()
+	_check(front.screen.theme.default_font_size==classic_theme.default_font_size,"Classic startup theme was not restored")
+	_check(front.title.text=="College Simulator" and front.title.get_theme_font_size("font_size")==38,"Classic startup title missing")
+	var classic_subtitle:=false
+	for label_node in front.panel.find_children("*","Label",true,false):
+		if label_node.text=="Y O U R   C A M P U S   •   Y O U R   L A B":classic_subtitle=true
+	_check(classic_subtitle,"Classic startup subtitle missing")
+	_check(front.body.get_child(0).text=="Learn. Explore. Experiment.","Classic home introduction missing")
+	_check(front.panel.get_theme_stylebox("panel").bg_color.is_equal_approx(Color(0.055,0.115,0.15,0.84)),"Classic startup panel missing")
+	_check(_button(front.body,"Host Game").theme_type_variation=="PrimaryButton" and _button(front.body,"Singleplayer").theme_type_variation=="Button","Classic home button hierarchy missing")
+	_check(front.body.find_children("*","HSeparator",true,false).is_empty(),"Redesigned home separator still present")
+	_check(front.body.modulate.a==1.0,"Startup page unexpectedly faded")
 	var viewport_rect := root.get_viewport().get_visible_rect()
-	for label in ["Host Game", "Singleplayer", "View Courses", "Join Game", "Character Customizer", "Settings"]:
+	for label in ["Host Game", "Singleplayer", "View Courses", "Join Game", "Character Customizer", "Settings", "Animation World (Debug)", "Quit"]:
 		_usable(_button(front.body, label), viewport_rect, label)
+	var original_window_size:=root.size
+	root.size=Vector2i(960,600)
+	for index in 4:await process_frame
+	for label in ["Animation World (Debug)","Quit"]:
+		var compact_button:=_button(front.body,label)
+		if is_instance_valid(compact_button):
+			front.menu_scroll.ensure_control_visible(compact_button)
+			await process_frame
+			_check(front.menu_scroll.get_global_rect().encloses(compact_button.get_global_rect()) and root.get_visible_rect().encloses(compact_button.get_global_rect()),label+" is not reachable at 960 by 600")
+	root.size=original_window_size
+	for index in 4:await process_frame
+	front.menu_scroll.scroll_vertical=0
+	await process_frame
+	var animation_world:=_button(front.body,"Animation World (Debug)")
+	if is_instance_valid(animation_world):
+		_check(front.menu_scroll.get_global_rect().encloses(animation_world.get_global_rect()) and viewport_rect.encloses(animation_world.get_global_rect()),"Animation World home button is clipped")
+		animation_world.pressed.emit()
+		await process_frame
+		var animation_page: Control=front.menu_page
+		_check(front.page=="animation_world" and is_instance_valid(animation_page),"Animation World route did not open")
+		if is_instance_valid(animation_page):
+			_check(animation_page.setup_page.visible and not animation_page.workspace.visible,"Animation World must open the existing API setup first")
+			_check(is_instance_valid(_button(animation_page,"Connect API Key")) or is_instance_valid(_button(animation_page,"Remove connected API key")),"Animation World API setup missing")
+			_button(animation_page,"Enter Animation World").pressed.emit();await process_frame
+			_check(animation_page.workspace.visible and is_instance_valid(animation_page.input_field) and is_equal_approx(animation_page.speed.value,.85),"Animation World input or slower voice default missing")
+			_check(not front.in_game and not game.session.online and not game.player.enabled,"Debug animation route started gameplay or a network session")
+			_button(animation_page,"Back to Menu").pressed.emit();await process_frame
+			_check(front.page=="home" and is_instance_valid(_button(front.body,"Singleplayer")),"Animation World Back did not restore home")
 	for offline: bool in [true, false]:
 		var label := "Singleplayer" if offline else "Host Game"
 		var route_button := _button(front.body, label)
@@ -85,6 +129,16 @@ func _run() -> void:
 		for caption in ["Back","Play"]:
 			var action := _button(front.body,caption)
 			_check(is_instance_valid(action) and front.menu_scroll.get_global_rect().encloses(action.get_global_rect()) and viewport_rect.encloses(action.get_global_rect()), label + " clips " + caption)
+		# Keep the original no-scroll contract and exercise the restored
+		# form at the same compact window size as the home-page checks.
+		root.size=Vector2i(960,600)
+		for index in 4:await process_frame
+		_check(front.menu_scroll.vertical_scroll_mode==ScrollContainer.SCROLL_MODE_DISABLED and not front.menu_scroll.get_v_scroll_bar().visible,label+" Play options can scroll at 960 by 600")
+		for caption in ["Back","Play","Programming Setup","OpenAI Settings"]:
+			var compact_action := _button(front.body,caption)
+			_check(is_instance_valid(compact_action) and front.menu_scroll.get_global_rect().encloses(compact_action.get_global_rect()) and root.get_visible_rect().encloses(compact_action.get_global_rect()),label+" clips "+caption+" at 960 by 600")
+		root.size=original_window_size
+		for index in 4:await process_frame
 		var programming := _button(front.body,"Programming Setup")
 		_usable(programming, viewport_rect, label + " Programming Setup")
 		if is_instance_valid(programming):
@@ -99,6 +153,9 @@ func _run() -> void:
 			ai_settings.pressed.emit()
 			await process_frame
 			_check(front.page=="openai", label + " did not open OpenAI Settings")
+			var settings_owner: Node=front.body.get_child(-1)
+			var installer_ref: WeakRef=weakref(settings_owner.local_installer)
+			_check(installer_ref.get_ref()!=null,label+" missing local voice installer bridge")
 			var key_caption := "Remove connected API key" if game.host_openai.configured() else "Connect API Key"
 			_check(is_instance_valid(_button(front.body,key_caption)), label + " OpenAI key control missing")
 			if not game.host_openai.configured():
@@ -125,11 +182,13 @@ func _run() -> void:
 			_button(front.body,"Cancel").pressed.emit()
 			await process_frame
 			_check(front.page==("singleplayer" if offline else "host"), label + " OpenAI Cancel returned to the wrong screen")
+			_check(installer_ref.get_ref()==null,label+" closing OpenAI Settings leaked the managed local installer")
 			if OS.get_environment("LABVOLT_TEST_OPENAI_FIXTURE")=="1":
 				game.host_openai.set_local_test_endpoint("http://127.0.0.1:%s/v1"%OS.get_environment("LABVOLT_OPENAI_FIXTURE_PORT") if OS.has_environment("LABVOLT_OPENAI_FIXTURE_PORT") else "http://127.0.0.1:28768/v1")
 				_button(front.body,"OpenAI Settings").pressed.emit()
 				await process_frame
 				var controls: VBoxContainer=front.body.get_child(-1)
+				var configured_installer_ref: WeakRef=weakref(controls.local_installer)
 				if controls.remove_key.visible:
 					var key_deadline:=Time.get_ticks_msec()+5000
 					while controls.fetching_models and Time.get_ticks_msec()<key_deadline:await process_frame
@@ -179,6 +238,7 @@ func _run() -> void:
 				_check(game.host_openai.image_reasoning_effort=="xhigh" and game.host_openai.reasoning_effort.is_empty(),label+" did not save independent reasoning settings")
 				await process_frame
 				_check(front.page==("singleplayer" if offline else "host"), label + " OpenAI Accept returned to the wrong screen")
+				_check(configured_installer_ref.get_ref()==null,label+" accepting OpenAI Settings leaked the managed local installer")
 		var play := _button(front.body, "Play")
 		if not offline and Session.relay_endpoint().is_empty():
 			_usable(_button(front.body, "Relay account · Not connected"), viewport_rect, "Relay account setup")
@@ -220,7 +280,8 @@ func _run() -> void:
 				await _check_singleplayer_pause(game)
 				await _check_invention_world(game)
 		if front.in_game or game.session.online:
-			front.leave_game()
+			await front.leave_game()
+			_check(not front.in_game and not game.session.online and not front.leaving_game,label+" did not finish graceful session departure")
 		else:
 			front.home()
 		await process_frame
@@ -240,6 +301,13 @@ func _run() -> void:
 	_check(invite == {"code": "ABCDEFGHJK", "endpoint": "wss://labvolt-relay.example-team.workers.dev"}, "Personal room code did not route to its relay")
 	_check(RelayAccount.parse_invite("ABCDEFGHJK@example.com/path", "").is_empty(), "Invalid room relay address accepted")
 	_check_food_icons()
+	# Finish actual ownership teardown with Mono alive, including any
+	# queue_free operations issued by the final fixture. The Python runner
+	# still requires a clean process exit after this marker.
+	game.queue_free()
+	await process_frame
+	await process_frame
+	_check(not is_instance_valid(game),"Main scene was not destroyed before shutdown")
 	_finish()
 
 func _check_singleplayer_pause(game: Node) -> void:

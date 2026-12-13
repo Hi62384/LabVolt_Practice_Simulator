@@ -66,10 +66,10 @@ func refresh() -> void:
 	_refresh_floor_leads()
 	if old_phase!=school.phase and game.front.in_game and school.mode=="Class":game.sfx.play("bell")
 	old_phase=school.phase
+	# SchoolSession owns the complete host/guest progress text.
+	# Reuse this single snapshot for the HUD, legacy board and teaching board.
 	var class_progress: String=school.class_progress_label()
 	timer_label.text=class_progress
-	if not str(school.activity.get("ai_status","")).is_empty():
-		timer_label.text+="\n"+str(school.activity.ai_status)
 	for id in visuals.keys():
 		if not school.papers.has(id):
 			visuals[id].root.queue_free()
@@ -135,6 +135,9 @@ func refresh() -> void:
 		teaching_board.rotation=whiteboard.rotation
 	if board_active:
 		var stage: Dictionary=school.teaching_stage() if school.phase=="lesson" else {"text":value}
+		if stage.has("presentation_slide") and is_instance_valid(game.faculty):
+			stage=stage.duplicate(false)
+			stage.presentation_slide=game.faculty.remote_presentation_slide(str(school.activity.get("room",{}).get("id","")),str(school.activity.get("id",school.assessment_id)),stage.presentation_slide)
 		teaching_board.show_content(str(school.activity.get("course_id","")),school.phase,str(school.project.get("title","")),stage,class_progress)
 		teaching_board.show_presentation_slide(stage.get("presentation_slide",{}))
 		var animation: Dictionary=stage.get("animation",{})
@@ -456,6 +459,7 @@ func _page(visual: Dictionary,paper: Dictionary) -> void:
 		return
 	var page = preload("res://scripts/math_course_paper.gd").new() if paper.project.get("course_id", "") in ["MTH147", "MTH255"] else preload("res://scripts/worksheet_page.gd").new()
 	page.paper=paper.duplicate(true);page.paper.project=school._public_project(paper.project,(paper.lesson or not paper.mark.is_empty()) and paper.owner==multiplayer.get_unique_id());page.page=int(paper.page);page.writable=false
+	if paper.get("printed",false) and paper.owner==multiplayer.get_unique_id():page.print_profile=str(game.characters.selected) if game.characters.selected!="" else "__default__"
 	visual.viewport.add_child(page);page.scale=Vector2(512./780.,720./1100.)
 	if page.has_method("fit_preview"):page.fit_preview(visual.viewport)
 	var annotations=preload("res://scripts/paper_annotations.gd").new();annotations.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);annotations.writable=false;annotations.items=paper.get("annotations",{}).get(str(paper.page),[]).duplicate(true);page.add_child(annotations)
@@ -464,6 +468,9 @@ func _page(visual: Dictionary,paper: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	if teacher==null:return
+	if not multiplayer.is_server() and school.phase=="lesson" and is_instance_valid(teaching_board) and teaching_board.active:
+		var stage: Dictionary=school.teaching_stage()
+		if stage.has("presentation_slide") and is_instance_valid(game.faculty):teaching_board.show_presentation_slide(game.faculty.remote_presentation_slide(str(school.activity.get("room",{}).get("id","")),str(school.activity.get("id",school.assessment_id)),stage.presentation_slide))
 	timer_label.visible=school.mode=="Class" and game.player.enabled
 	var moving := teacher.position.distance_to(school.teacher_position)>.01
 	teacher.position=teacher.position.lerp(school.teacher_position,1-exp(-10*delta))

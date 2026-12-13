@@ -125,11 +125,16 @@ func _build_laptop(root: Node3D,id: int) -> void:
  var chassis:=_box(body,Vector3.ZERO,Vector3(.46,.045,.32),Color("667b84"))
  chassis.set_meta("material_segment","case")
  _box(body,Vector3(0,.026,-.035),Vector3(.40,.007,.185),Color("273a46")).set_meta("material_segment","keys")
+ var keys:=MeshInstance3D.new()
  if keyboard_mesh==null:
-  var key_mesh:=BoxMesh.new();key_mesh.size=Vector3(.029,.006,.027)
-  keyboard_mesh=preload("res://scripts/campus/items/EquipmentSurfaceGeometry.cs").new().KeyboardMesh(key_mesh,10,4)
+  # Let the receiver retain the finished resource. The managed builder
+  # disposes its temporary BoxMesh, SurfaceTool and ArrayMesh references.
+  var worker=preload("res://scripts/campus/items/EquipmentSurfaceGeometry.cs").new()
+  worker.BuildKeyboardMesh(keys,Vector3(.029,.006,.027),10,4)
+  worker.Release()
+  keyboard_mesh=keys.mesh as ArrayMesh
   keyboard_material=_material(Color("a4b5b4"))
- var keys:=MeshInstance3D.new();keys.mesh=keyboard_mesh;keys.material_override=keyboard_material;keys.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;body.add_child(keys)
+ keys.mesh=keyboard_mesh;keys.material_override=keyboard_material;keys.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;body.add_child(keys)
  keys.set_meta("material_segment","keys")
  keys.set_meta("unlit_material",keyboard_material)
  root.set_meta("equipment_keyboard",keys)

@@ -1,0 +1,20 @@
+{
+  "exit_code": 0,
+  "passed": true,
+  "skipped": false,
+  "stopped_for": "",
+  "seconds": 2.63,
+  "markers": [
+    "PRESENTATION_FIRST_RENDER PASS {\"backend\":\"X11\",\"checks\":26,\"failures\":[],\"native\":true,\"observations\":[{\"frame\":0,\"label\":\"configured\",\"readiness\":{\"backend\":\"X11\",\"generation\":1,\"id\":\"first\",\"mode\":\"waiting\",\"ready\":false,\"rendered\":false}},{\"frame\":1,\"label\":\"rendered\",\"readiness\":{\"backend\":\"X11\",\"generation\":1,\"id\":\"first\",\"mode\":\"rendered_frame\",\"ready\":true,\"rendered\":true}},{\"frame\":7,\"label\":\"reactivated\",\"readiness\":{\"backend\":\"X11\",\"generation\":11,\"id\":\"disabled\",\"mode\":\"rendered_frame\",\"ready\":true,\"rendered\":true}}],\"passed\":true,\"scope\":\"Actual production board draw and viewport readback; narration readiness uses the production inspection gate. No live AI, TTS or audible speech.\"}"
+  ],
+  "unexpected_errors": [],
+  "source_sha256": {
+    "scripts/campus/academics/teaching_board.gd": "4bf0922599b4bd23fb1ef6e3e96d76c9f639505203b602d4c4182243c969770a",
+    "scripts/campus/academics/educational_slide_renderer.gd": "7706f292fc6201eb66d4ef2cd8582ad3a04bce9bdd2d4585172ed9e851958ad8",
+    "scripts/procedural_animation/canvas.gd": "170f37d2ab17243e2f1ed824fc4ef3a6e2c66f9762fa349ad391d82b1b0dbe86",
+    "tests/campus/academics/test_presentation_first_render.gd": "6f5a617286eefef43d8d36e64366c3e3022f26a49626cc38683797a2e0822648"
+  },
+  "changed_during_run": [],
+  "head": "9ee4c32a6bfb642fb008d6d3accfb56060ddc25e",
+  "scope": "Native production board rendering and first-frame receipt; no full Main, live AI or audio claim"
+}

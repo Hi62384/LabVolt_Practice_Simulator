@@ -28,4 +28,9 @@ static func all() -> Dictionary:
 		out[row[0]]={"name":row[1],"kind":row[0],"category":row[2],"rating":row[3],"pins":pins(row[0]),"unit":"","price":24,"space":5,"rarity":"Uncommon","io_version":1,"commercial_version":1}
 	out.hd44780.columns=16;out.hd44780.rows=2
 	out.hd44780_20x4=out.hd44780.duplicate(true);out.hd44780_20x4.name="HD44780 · 20 × 4 LCD";out.hd44780_20x4.columns=20;out.hd44780_20x4.rows=4
+	out.quartz.frequency=32768.0;out.quartz.motional_resistance=35000.0;out.quartz.motional_inductance=8.0;out.quartz.shunt_capacitance=1.2e-12
+	out.oscillator.frequency=1000000.0;out.oscillator.driver_resistance=40.0
+	for id in ["hd44780","hd44780_20x4","ssd1306","ili9341","xpt2046","ws2812","pca9685","oscillator"]:
+		out[id].vmin=4.5 if id in ["hd44780","hd44780_20x4","ws2812"] else 2.3 if id=="pca9685" else 2.7
+		out[id].vmax=5.5 if id in ["hd44780","hd44780_20x4","ws2812","pca9685","oscillator"] else 3.6
 	return out

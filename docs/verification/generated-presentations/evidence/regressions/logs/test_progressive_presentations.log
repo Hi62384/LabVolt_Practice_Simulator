@@ -1,0 +1,9 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+PROGRESSIVE_PRESENTATIONS PASS {"checks":363,"ety155_week3_objective_note_eligibility":{"eligible":12,"total":12},"late_join_clock_skew_seconds":[-120,120],"mixed_calculation_duration_seconds":3.68291172826872,"passed":true,"pen_lifted_object_transitions":{"cases":2,"new_writing_preserves_prior_objects":true,"pause_late_join":true,"selected_objects_erase":true,"whole_board_erase":true},"retained_characters":1812,"same_id_pause_resume":true,"scope":"Lightweight production faculty and board fixtures; controlled speech completion and physical approach, simulated host/client clocks, no Main, network or OpenAI","unchanged_refreshes_without_rebuild":1000,"worked_pages":23}

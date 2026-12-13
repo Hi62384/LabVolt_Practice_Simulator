@@ -154,7 +154,7 @@ static func valid(dorm: Dictionary, supplies: Dictionary) -> bool:
 static func _hotbar_full(dorm: Dictionary) -> bool:
 	return dorm.get("carry_items",[]).size()+dorm.get("carried_components",[]).size()>=6
 
-static func move(dorm: Dictionary, intent: Dictionary, calculators: Array, world := false) -> String:
+static func move(dorm: Dictionary, intent: Dictionary, _calculators: Array, world := false) -> String:
 	var bags: Dictionary=dorm.get("backpacks",{})
 	var id := str(intent.get("bag",""))
 	if not bags.has(id):return "Backpack unavailable"
@@ -236,9 +236,6 @@ static func move(dorm: Dictionary, intent: Dictionary, calculators: Array, world
 					carried.append("kit:"+str(item.id))
 				"supply":
 					if item.id in carried:return "Store the copy in your hotbar first"
-					if Config.Keypad.model_for(item.id) in calculators:
-						for key in carried:
-							if Config.Keypad.model_for(key) in calculators:return "Store your current calculator first"
 					carried.append(item.id)
 				"component":
 					var parts: Array=dorm.get("carried_components",[]).duplicate(true)

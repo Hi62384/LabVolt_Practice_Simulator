@@ -92,7 +92,7 @@ static func reactance_trends() -> Dictionary:
 	return _scene("Frequency changes inductive and capacitive reactance differently",objects)
 
 static func cancelling_currents() -> Dictionary:
-	return _scene("Opposite reactive phasors cancel in the source sum",[_line("voltage",430,275,300,0,"82c8dc",true),_line("capacitive",430,275,0,-110,"46dfc1",true),_line("inductive",430,275,0,150,"ffc671",true),_label("v","Shared voltage reference V",525,325,29),_label("c","IC leads V by 90°",470,165,31),_label("l","IL lags V by 90°",470,420,31),_label("given","Ideal L and C branches; equal current magnitudes",90,110,30),_label("sum","IC + IL = 0; both branch currents remain present",95,490,30)])
+	return _scene("Opposite reactive phasors cancel in the source sum",[_line("voltage",430,275,300,0,"82c8dc",true),_line("capacitive",430,275,0,-135,"46dfc1",true),_line("inductive",430,275,0,135,"ffc671",true),_label("v","Shared voltage reference V",525,325,29),_label("c","IC leads V by 90°",470,165,31),_label("l","IL lags V by 90°",470,420,31),_label("given","Ideal L and C branches; equal current magnitudes",90,110,30),_label("sum","IC + IL = 0; both branch currents remain present",95,490,30)])
 
 static func breadboard_nodes() -> Dictionary:
 	var objects: Array=[_label("example","Example: each group of five shares one node",110,115,31),_box("gap",440,120,80,270,"ffc671"),_label("trench","Gap",445,440,29),_label("meaning","Nearby holes can be electrically separate",130,490,30)]
@@ -102,6 +102,33 @@ static func breadboard_nodes() -> Dictionary:
 		objects.append(_label("node_"+str(group),["Node A","Node B","Node C","Node D"][group],x+40,y-35,31))
 		for hole in 5:objects.append({"id":"hole_"+str(group)+"_"+str(hole),"type":"circle","x":x+55.*hole,"y":y,"radius":10.,"color":"46dfc1","fill":"071a28"})
 	return _scene("Trace conducting strips rather than physical closeness",objects)
+
+## Source-independent comparison using normalized rather than invented
+## measured quantities. This is also useful in reference-fixture generation.
+static func waveform_comparison() -> Dictionary:
+	var sine:=_graph("sine","sin(tau*u)",0.,1.,-1.3,1.3)
+	sine.x=70.;sine.width=390.;sine.x_label="cycle fraction";sine.y_label="relative voltage"
+	var square:=_graph("square","0",0.,1.,-1.3,1.3,"ffc671")
+	square.erase("function");square.points=[[0,1],[.5,1],[.5,-1],[1,-1]]
+	square.x=500.;square.width=390.;square.x_label="cycle fraction";square.y_label="relative voltage"
+	return _scene("Equal peaks can give different RMS values",[sine,square,_label("sine_label","Sine: peak / √2",90,110,28),_label("square_label","Square: peak",530,110,28),_label("comparison","Equal peak does not mean equal RMS.",150,470,30)])
+
+static func periodic_example(source: String) -> Dictionary:
+	var hz:=RegEx.create_from_string("(?i)([0-9]+(?:[.][0-9]+)?)\\s*Hz\\b").search(source)
+	if hz==null:return {}
+	var frequency:=float(hz.get_string(1))
+	if frequency<=0. or frequency>1000000000.:return {}
+	var amplitude:=1.
+	var axis:="relative value"
+	var peak:=RegEx.create_from_string("(?i)([0-9]+(?:[.][0-9]+)?)\\s*V\\s*peak\\b").search(source)
+	if peak!=null:
+		amplitude=float(peak.get_string(1));axis="voltage (V)"
+		if amplitude<=0.:return {}
+	var period:=1./frequency
+	var curve:=_graph("cycle","%s*sin(tau*u/%s)"%[str(amplitude),str(period)],0.,period,-1.3*amplitude,1.3*amplitude)
+	curve.x_label="time (s)";curve.y_label=axis
+	curve.bindings={"progress":"clampf(t / 4, 0, 1)"}
+	return _scene("Period and frequency describe one cycle",[curve,_label("period","One cycle: T = 1/f = "+str(period)+" s",110,470,30)])
 
 static func waveform(source: String) -> Dictionary:
 	var offset:=2.;var amplitude:=3.;var period:=4.;var shift:=1.;var kind:="sin";var axis:="input t (time units)"
@@ -202,6 +229,16 @@ static func data_scene(quartiles: bool) -> Dictionary:
 	return _scene("Position and frequency answer different questions",objects)
 
 static func probability(source: String) -> Dictionary:
+	if source.begins_with("Two fair dice have 36 equally likely ordered pairs"):
+		var outcomes:=_graph("ordered_pairs","0",.5,6.5,.5,6.5)
+		outcomes.erase("function");outcomes.points=[];outcomes.plot_style="scatter"
+		outcomes.x_label="first die";outcomes.y_label="second die"
+		var sevens:=outcomes.duplicate(true);sevens.id="sum_seven";sevens.color="ffc671";sevens.layer=1
+		for first in range(1,7):
+			for second in range(1,7):outcomes.points.append([first,second])
+			sevens.points.append([first,7-first])
+		var two:=outcomes.duplicate(true);two.id="sum_two";two.points=[[1,1]];two.color="b4adff";two.layer=1
+		return _scene("Count ordered die pairs, not distinct sums",[outcomes,sevens,two,_label("total","6 × 6 = 36 equally likely ordered pairs",150,115,30),_label("legend","Violet: sum 2, one pair; gold: sum 7, six pairs",65,485,29)])
 	var bag:="bag with two red" in source or "without replacement" in source.to_lower()
 	var first:="R: 2/3" if bag else "H: 1/2"
 	var second:="B: 1/3" if bag else "T: 1/2"
@@ -245,7 +282,16 @@ static func digital(source: String,title: String) -> Dictionary:
 		if "low-to-high" in text or ("voltage" in text and "period" not in text and "frequency" not in text):
 			graph.points=[[0,0],[4,0],[5,5],[10,5]];graph.y_min=-.5;graph.y_max=5.5;graph.y_label="example voltage (V)"
 			caption="Example LOW → HIGH; thresholds depend on device"
-		return _scene("Read time and signal level separately",[graph,_label("caption",caption,90,480,30)])
+		# Keep the full waveform visible and move a time cursor across the actual
+		# graph plot. GraphGeometry shares the renderer's axis insets, so the
+		# cursor stays aligned with physical time regardless of signal units.
+		var left:=GraphGeometry.point(graph,Vector2(float(graph.x_min),float(graph.y_max)))
+		var right:=GraphGeometry.point(graph,Vector2(float(graph.x_max),float(graph.y_min)))
+		var cursor:=_line("time_cursor",left.x,left.y,0.,right.y-left.y,"ff8184")
+		cursor.dash=true;cursor.layer=1
+		cursor.tracks={"x":[[0.,left.x],[6.,right.x],[8.,right.x]]}
+		cursor.easing="linear"
+		return _scene("Read time and signal level separately",[graph,cursor,_label("caption",caption,90,480,30)])
 	if "binary" in text or "weights" in text or "powers of two" in text or "1011" in text:
 		var objects: Array=[_label("caption","Example 1011: only the one bits contribute",120,470,30)]
 		for index in 4:
@@ -286,6 +332,26 @@ static func build(fact: Dictionary) -> Dictionary:
 	return {}
 
 static func source_application(source: String) -> Dictionary:
+	var frequencies:=GeneratedMath.frequency_parameters(source)
+	if not frequencies.is_empty():
+		var rows: Array=frequencies.rows
+		var largest:=1
+		for row: Array in rows:largest=maxi(largest,int(row[1]))
+		var width:=700./float(rows.size())
+		var objects: Array=[_line("baseline",120,400,720),_label("meaning","Bar height counts occurrences of each reading",115,110,29),_label("count","Total observations: %d"%int(frequencies.count),220,485,30)]
+		for index in rows.size():
+			var x:=130.+float(index)*width;var height:=220.*float(rows[index][1])/float(largest)
+			objects.append(_box("frequency_"+str(index),x,400.-height,width-28.,height,"46dfc1"))
+			objects.append(_label("reading_"+str(index),str(rows[index][0]),x,440,28))
+			objects.append(_label("count_"+str(index),str(rows[index][1]),x+(width-28.)*.5-10.,385.-height,30))
+		return _scene("Count the actual supplied observations",objects)
+	var radical:=GeneratedMath.radical_parameters(source)
+	if not radical.is_empty():
+		var extent:=maxf(3.,float(radical.valid)*1.5)
+		var left:=_graph("square_root","sqrt(u+(%d))"%int(radical.offset),0.,extent,0.,extent)
+		left.x_label="candidate x";left.y_label="value";left.equal_axes=true
+		var right:=left.duplicate(true);right.id="right_hand_side";right.function="u";right.color="ffc671"
+		return _scene("Check the original equation before keeping a root",[left,right,_label("domain","Original equation requires x ≥ 0",155,110,31),_label("solution","√(x + %d) and x meet at x = %d"%[int(radical.offset),int(radical.valid)],100,475,31)])
 	var conversion:=GeneratedMath.complex_conversion_parameters(source)
 	if not conversion.is_empty():
 		var a:=float(conversion.real);var b:=float(conversion.imaginary);var radius:=float(conversion.radius)

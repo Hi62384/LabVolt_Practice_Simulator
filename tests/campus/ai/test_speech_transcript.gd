@@ -4,6 +4,9 @@ var failures: Array[String]=[]
 
 func _initialize() -> void:
 	for pair: Array in [
+		["Now compare two shots.","Now, compare 2 shots!"],
+		["Now compare two shots.","Now compare two shots.\u200b"],
+		["The word is \"current\".","The word is “current”."],
 		["My bench press record is 315 pounds.","My bench press record is three hundred and fifteen pounds."],
 		["The voltage is 12.5 V.","The voltage is twelve point five volts."],
 		["The current is -2 A.","The current is negative two amperes."],
@@ -42,6 +45,10 @@ func _initialize() -> void:
 	]:
 		if not Transcript.matches(pair[0],pair[1]):failures.append("Equivalent: "+str(pair)+" => "+Transcript.canonical(pair[0])+" / "+Transcript.canonical(pair[1]))
 	for pair: Array in [
+		["Now compare two shots.","Now compare three shots."],
+		["Now compare two shots.","Compare two shots."],
+		["Now compare two shots.","Now compare two shots. They are equal."],
+		["I am not\u200bable.","I am notable."],
 		["The voltage is 12.5 V.","The voltage is one hundred twenty five volts."],
 		["The current is -2 A.","The current is two amperes."],
 		["Do not touch the terminal.","Do touch the terminal."],
@@ -79,6 +86,8 @@ func _initialize() -> void:
 	for original in ["Use V = IR.","Apply I = V/R.","The value is 5 kΩ.","The angle is θ.","Divide by √2.","Use I = ΔQ / Δt.","V_rms = V_peak / √2.","2 × 3 = 6.","6 ÷ 2 = 3.","The result is R₁.","The RMS value.","The value is 2.5e-3."]:
 		var spoken:=Transcript.spoken_form(original)
 		if spoken==original or not Transcript.matches(original,spoken):failures.append("Unsafe or missing spoken-form conversion: "+original)
+	var diagnostic:=Transcript.comparison("Now compare two shots.","Now compare three shots.")
+	if diagnostic.matched or diagnostic.first_difference!=2 or diagnostic.expected_token!="2" or diagnostic.actual_token!="3" or not diagnostic.short_utterance:failures.append("Short transcript mismatch lacks precise local evidence")
 	for failure: String in failures:push_error(failure)
 	print("SPEECH_TRANSCRIPT ","PASS" if failures.is_empty() else "FAIL")
 	quit(0 if failures.is_empty() else 1)

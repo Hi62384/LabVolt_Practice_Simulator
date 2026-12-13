@@ -22,6 +22,18 @@ static func all() -> Dictionary:
 	]
 	for row in rows:
 		out[row[0]]={"name":row[1],"category":row[2],"kind":row[0],"pins":row[3],"rating":row[4],"price":12,"space":4,"rarity":"Uncommon","unit":"","io_version":1}
+	out.io_slider.name="Linear slider";out.io_slider.unit="Ω";out.io_slider.minimum=0.0;out.io_slider.value=10000.0;out.io_slider.steps=20
+	for id in ["io_encoder","io_keypad","io_selector"]:out[id].contact_resistance=.01
+	out.io_joystick.track_resistance=10000.0;out.io_joystick.contact_resistance=.01
+	for id in ["io_motor","io_vibration"]:
+		out[id].winding_resistance=20.0;out[id].motor_constant=.02;out[id].inertia=1e-5;out[id].friction=2e-5
+	out.io_relay.coil_resistance=125.0;out.io_relay.pickup_voltage=3.5;out.io_relay.release_voltage=1.5;out.io_relay.contact_resistance=.05
+	for id in ["io_rgb","io_bar","io_matrix"]:out[id].led_resistance=10.0
+	out.io_bridge.driver_resistance=2.0
+	for id in ["io_pixels","io_graphic"]:out[id].vmin=3.0;out[id].vmax=5.5
+	out.io_pixels.channel_current=.02
+	out.io_servo.vmin=4.5;out.io_servo.vmax=6.0;out.io_servo.servo_speed=360.0
+	out.io_bridge.vmin=2.0;out.io_bridge.vmax=6.0
 	return out
 
 static func supports(kind: String) -> bool:

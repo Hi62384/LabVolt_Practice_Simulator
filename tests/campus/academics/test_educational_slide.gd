@@ -67,7 +67,12 @@ func _run() -> void:
 		slide.id="test-slide";slide.duration=0.;slide.finish_at=100.
 		var snapshot:=State.receive_slide(State.project_slide(slide,100.),200.)
 		physical.show_presentation_slide(snapshot)
-		await process_frame
+		if DisplayServer.get_name()!="headless":
+			check(not physical.automatic_slide_ready("test-slide"),"Native slide was ready before its first frame")
+			await RenderingServer.frame_post_draw
+			await process_frame
+		else:
+			check(physical.automatic_slide_readiness("test-slide").mode=="logical_headless" and not physical.automatic_slide_readiness("test-slide").rendered,"Headless readiness claimed a displayed frame")
 		check(physical.automatic_slide_ready("test-slide"),"Snapshot slide was not visible on physical board")
 		var original=physical.automatic_slide_view
 		physical.show_presentation_slide(snapshot)
@@ -80,6 +85,10 @@ func _run() -> void:
 		check(not physical.automatic_slide_ready("test-slide"),"Hidden slide still visible")
 		snapshot=snapshot.duplicate(true);snapshot.hidden=false
 		physical.show_presentation_slide(snapshot)
+		if DisplayServer.get_name()!="headless":
+			check(not physical.automatic_slide_ready("test-slide"),"Restoring hidden content reused an obsolete render receipt")
+			await RenderingServer.frame_post_draw
+			await process_frame
 		check(physical.automatic_slide_ready("test-slide") and is_same(original,physical.automatic_slide_view),"Restoring a slide rebuilt or lost it")
 		var display:={"phase":"lesson","lecture_presentation_slide":snapshot.duplicate(true),"lecture_board_note":{"id":"annotations","objects":[]}}
 		display.lecture_presentation_slide.segment=0

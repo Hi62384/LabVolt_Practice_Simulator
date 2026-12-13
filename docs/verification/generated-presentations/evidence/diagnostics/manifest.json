@@ -1,0 +1,74 @@
+{
+  "collection": "diagnostics",
+  "packaged_at_utc": "2026-12-03T09:24:52.925501+00:00",
+  "artifact_policy": "Only named logs, summary JSON, deterministic traces and native screenshots. User data, identities, memory stores, configuration secrets and relay databases are excluded.",
+  "source_hash_limit": "Source hashes were observed during packaging, after the historical tests. They are not a source-pinned-before-and-after execution claim.",
+  "sensitive_pattern_scan": {
+    "files_checked": 4,
+    "pattern_names": [
+      "provider_key",
+      "github_token",
+      "private_key",
+      "bearer_value",
+      "sensitive_assignment"
+    ],
+    "matches": 0,
+    "limit": "A bounded pattern scan, not a proof against all possible secrets."
+  },
+  "source_sha256_observed_at_packaging": {
+    "scripts/campus/voice/voice_diagnostics.gd": "2d49b8bb2e238e8ce929566027c57ed62054cc9be92eda3dd8387441e3ddc3bb",
+    "tests/campus/academics/test_voice_diagnostics_ui.gd": "6004f4b72a30f37897eea1d0fa3d402a334cd5e71cfcab7716f43f5ad22caba2"
+  },
+  "artifacts": [
+    {
+      "artifact": "result.json",
+      "source_file": "qa-evidence/voice-diagnostics-native-final/result.json",
+      "source_mtime_utc": "2026-12-03T08:38:32.122496+00:00",
+      "sha256": "e03b4c429a5ffa6bad2cf19def8b42d4c42a930d322696765a28b562ae6fd5b1",
+      "bytes": 755,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "menu-routes.log",
+      "source_file": "qa-evidence/voice-diagnostics-native-final/menu-routes.log",
+      "source_mtime_utc": "2026-12-03T08:38:30.926192+00:00",
+      "sha256": "54d10e8245088e3f72aaf0a0cac8887ad7d10da40d1c00f9042da99a0c895f0e",
+      "bytes": 910,
+      "non_cef_diagnostics": [
+        "WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver."
+      ]
+    },
+    {
+      "artifact": "relay.log",
+      "source_file": "qa-evidence/voice-diagnostics-native-final/relay.log",
+      "source_mtime_utc": "2026-12-03T08:38:24.726219+00:00",
+      "sha256": "25c50e8c00cd906c11f531951b080eabd692a33249045d5e34b9adf7c0feb465",
+      "bytes": 5012,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "voice-diagnostics-ui.json",
+      "source_file": "qa-evidence/voice-diagnostics-native-final/voice-diagnostics-ui.json",
+      "source_mtime_utc": "2026-12-03T08:38:30.924492+00:00",
+      "sha256": "b68ad208769a2cad0b6485b5de7b02a4c6ed19c3892e228841773d2ef80ff6f6",
+      "bytes": 263,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "voice-diagnostics-copied.png",
+      "source_file": "qa-evidence/voice-diagnostics-native-final/voice-diagnostics-copied.png",
+      "source_mtime_utc": "2026-12-03T08:38:30.839071+00:00",
+      "sha256": "d9f00d00e13d4cfb8d8b998cf7c9ff4ef5b8666e1161c8b720bf3dabaf48706e",
+      "bytes": 74692,
+      "non_cef_diagnostics": []
+    },
+    {
+      "artifact": "voice-diagnostics-minimum.png",
+      "source_file": "qa-evidence/voice-diagnostics-native-final/voice-diagnostics-minimum.png",
+      "source_mtime_utc": "2026-12-03T08:38:30.923954+00:00",
+      "sha256": "ed254e54c63b502ce615692476ad214565e95ebc3ec0e2f75b82cd2306b3cb23",
+      "bytes": 44629,
+      "non_cef_diagnostics": []
+    }
+  ]
+}

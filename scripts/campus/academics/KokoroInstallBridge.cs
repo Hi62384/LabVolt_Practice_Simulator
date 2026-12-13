@@ -10,6 +10,9 @@ public partial class KokoroInstallBridge : RefCounted
     private static string state = "idle", message = "";
     private static int progress;
 
+    // The settings panel owns only this native bridge. Installation state and
+    // work are process-wide and do not depend on a live GodotObject wrapper.
+    public void Release() => Dispose();
     public bool Supported() => OperatingSystem.IsWindows() && RuntimeInformation.OSArchitecture == Architecture.X64;
 
     // No Godot objects, UI calls, or file/network work on the game thread.
@@ -25,7 +28,7 @@ public partial class KokoroInstallBridge : RefCounted
             }
             state = "running"; message = "Preparing optional local voices…"; progress = 0;
         }
-        _ = Task.Run(() =>
+        _ = Task.Run(static () =>
         {
             try
             {

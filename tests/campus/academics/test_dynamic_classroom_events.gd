@@ -23,6 +23,8 @@ class Students:
 class Classes:
 	var classes: Dictionary={}
 	var classroom_students:=Students.new()
+	var occupied:=true
+	func human_present(_room: String) -> bool:return occupied
 	func _inside(_peer: int,_room: String) -> bool:return true
 	func _stage(_activity: Dictionary) -> Dictionary:return {"index":0,"count":2,"title":"Current and resistance"}
 class Faculty:
@@ -151,6 +153,46 @@ func run() -> void:
 	assert(not Controller.automatic_break_allowed({"lecture_metrics":{"delivered_actions":12,"delivered_instruction_words":649}},{}))
 	assert(Controller.automatic_break_allowed({"lecture_metrics":{"delivered_actions":12,"delivered_instruction_words":650}},{}))
 	assert(not Controller.automatic_break_allowed({"lecture_metrics":{"delivered_actions":50,"delivered_instruction_words":4000}},{"break":1}))
+	# Repeated roster polls must not reactivate an unattended event, even
+	# with a seated NPC. A returning identity resumes the correct phase.
+	activity.phase="lesson";activity.private_event_used=[]
+	assert(service.start("room",490.,[],"practice",{},true))
+	var reconnect_state: Dictionary=service.rooms.room
+	var reconnect_id: String=reconnect_state.round.event_id
+	assert(service.lifecycle.states[reconnect_id].phase=="announcing")
+	game.session.roster.erase(1);game.session.roster.erase(2)
+	game.school.identities.erase(1);game.school.identities.erase(2)
+	game.lecture_classes.occupied=false
+	for poll in 3:
+		service.sync_roster("room",491.+float(poll)*.1)
+		assert(service.lifecycle.states[reconnect_id].phase=="interrupted" and reconnect_state.round.present.has("npc"))
+	activity.classmates.npc.seated=false
+	for poll in 3:
+		service.sync_roster("room",491.5+float(poll)*.1)
+		assert(service.lifecycle.states[reconnect_id].phase=="interrupted" and reconnect_state.round.present.is_empty())
+	game.session.roster[4]={};game.school.identities[4]="alice"
+	game.lecture_classes.occupied=true
+	service.sync_roster("room",492.)
+	assert(service.lifecycle.states[reconnect_id].phase=="announcing" and activity.students.alice.peer==4)
+	assert(service.perform(1,"room",activity.id,reconnect_id,"hand",true,492.)=="denied")
+	service.tick(493.1)
+	assert(service.lifecycle.states[reconnect_id].phase=="active")
+	game.session.roster.erase(4);game.school.identities.erase(4)
+	game.lecture_classes.occupied=false
+	for poll in 4:
+		service.sync_roster("room",494.+float(poll)*.1)
+		assert(service.lifecycle.states[reconnect_id].phase=="interrupted")
+	game.session.roster[5]={};game.school.identities[5]="alice"
+	game.lecture_classes.occupied=true
+	service.sync_roster("room",495.)
+	assert(service.lifecycle.states[reconnect_id].phase=="active" and activity.students.alice.peer==5)
+	assert(service.perform(4,"room",activity.id,reconnect_id,"hand",true,495.)=="denied")
+	assert(service.perform(5,"room",activity.id,reconnect_id,"hand",true,495.)=="accepted")
+	activity.phase="assignment";service.tick(496.)
+	assert(service.rooms.is_empty() and service.lifecycle.reservations.is_empty())
+	game.session.roster={1:{},2:{},3:{}}
+	game.school.identities={1:"alice",2:"bob",3:"observer"}
+	activity.students.alice.peer=1;activity.students.bob.peer=2;activity.classmates.npc.seated=true
 	# Legacy timed classes retain their deadline authority.
 	activity.phase="lesson";activity.private_event_used=[];activity.deadline=1000.
 	assert(service.start("room",500.,[],"board"))

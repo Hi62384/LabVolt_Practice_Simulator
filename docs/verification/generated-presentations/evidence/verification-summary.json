@@ -1,0 +1,214 @@
+{
+  "schema": "generated-presentation-verification.v1",
+  "evidence_scope": {
+    "curriculum_inventory": true,
+    "all_curriculum_prompt_contract": true,
+    "strict_fixture_compilation": true,
+    "native_fixture_rendering": true,
+    "live_ai_generation": false,
+    "actual_audible_sync": false,
+    "full_gameplay_performance_benchmark": false
+  },
+  "coverage": {
+    "capability_mapping_review_pending": 0,
+    "failed": 0,
+    "fixture_only": 9,
+    "live_ai_observed": 0,
+    "render_review_pending": 802,
+    "scientific_review_pending": 802,
+    "unsupported": 0,
+    "untested": 793
+  },
+  "curriculum_contract": {
+    "totals": {
+      "generation_entry_probes": 189,
+      "portions": 315,
+      "requirements": 802,
+      "stages": 189,
+      "teacher_prompt_variants": 2026,
+      "weeks": 50
+    },
+    "source_payload": {
+      "requirements_with_netlists": 12,
+      "requirements_with_resources": 50,
+      "requirements_with_variables_and_units": 451
+    },
+    "maxima": {
+      "encoded_chars": 19653,
+      "facts_per_stage": 10,
+      "input_token_upper_bound": 20798,
+      "output_tokens": 10000,
+      "portions_per_stage": 3,
+      "prompt_chars": 19105,
+      "wire_chars": 19741
+    },
+    "checks": 45644,
+    "errors": [],
+    "unresolved_capability_mapping": 0
+  },
+  "focused_regressions": [
+    {
+      "exit_code": 0,
+      "passed": true,
+      "skipped": false,
+      "stopped_for": "",
+      "seconds": 2.71,
+      "markers": [
+        "PRESENTATION_COVERAGE_AUDIT PASS (1647 checks)"
+      ],
+      "test": "test_presentation_coverage_audit"
+    },
+    {
+      "exit_code": 0,
+      "passed": true,
+      "skipped": false,
+      "stopped_for": "",
+      "seconds": 2.31,
+      "markers": [
+        "GENERATED_PRESENTATION_FIXTURES PASS (137 checks, 9 test-authored compositions)"
+      ],
+      "test": "test_generated_presentation_fixtures"
+    },
+    {
+      "exit_code": 0,
+      "passed": true,
+      "skipped": false,
+      "stopped_for": "",
+      "seconds": 9.31,
+      "markers": [
+        "CURRICULUM_GENERATION_CONTRACT PASS (45644 checks)"
+      ],
+      "test": "test_curriculum_generation_contract"
+    }
+  ],
+  "native_render": {
+    "exit_code": 0,
+    "passed": true,
+    "skipped": false,
+    "stopped_for": "",
+    "seconds": 11.89,
+    "markers": [
+      "GENERATED_PRESENTATION_RENDER PASS (9 compositions)"
+    ],
+    "unexpected_errors": [],
+    "known_environment_exclusions": [
+      "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+      "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+      "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+    ],
+    "changed_during_capture": [],
+    "source_sha256": {
+      "scripts/procedural_animation/canvas.gd": "170f37d2ab17243e2f1ed824fc4ef3a6e2c66f9762fa349ad391d82b1b0dbe86",
+      "scripts/procedural_animation/document.gd": "9053880e14ea4798a6b6fd51fd96bfeacbeb2fdc0c05377642822ba1746143a4",
+      "scripts/procedural_animation/formula.gd": "f6a0a9ac5d86eae9fdc95f8c17720667a3906e96f7e1c8d05d76dcf8badb5938",
+      "scripts/procedural_animation/graph_geometry.gd": "e1d335692592b97c7b7be640f918b25311eaa5b55c878970d8aa8f597c24991f",
+      "scripts/procedural_animation/motion_math.gd": "c2d982bc73202c061483e165de13755e56e2f86929a52440ed8abd41cb15aca8",
+      "scripts/procedural_animation/playback.gd": "6d316057bb64aa7d545af999414799f2ae4e3345d49e0373b963b326d842887d",
+      "scripts/procedural_animation/presentation_layout.gd": "194ab99023f3bba9c00c25fcb74007363f8d658f25b53f133a44f1ba1a691184",
+      "scripts/procedural_animation/storage.gd": "5a95c3008120823d95667ee208f291b3823abceaaa0b921b60c99266b453610c",
+      "scripts/campus/academics/educational_concept_visuals.gd": "0c7fb94f681a25c16deb318d40d4360f618019f79af9710e13ebbdb2280b0985",
+      "scripts/campus/academics/educational_digital_examples.gd": "681d64b7cd7ff8c9c3265e5441c0f91e54b5ce78f9f98dbe60c0b82996d15d3c",
+      "scripts/campus/academics/educational_digital_visuals.gd": "ef9bcee02d35faf853c8fc9f15d245a167ae4b34697c5b518cffbcb914bfd5ba",
+      "scripts/campus/academics/educational_electrical_examples.gd": "f46bcb50b8f785f3c89ec98b739ffbb5c9d20c37ab30b20a3e95997c74bff041",
+      "scripts/campus/academics/educational_equation_layout.gd": "e831d7d9528e1c0df0cdec159a7675b9f5686e4ed4659a4a97fbd764c30e2c21",
+      "scripts/campus/academics/educational_generated_math_examples.gd": "a1e61f1115c420a14939b5d4fbbfffbefa5ba81a465e02636d53f14861d31a0d",
+      "scripts/campus/academics/educational_math_concept_examples.gd": "6c8dd1d21ec82cd9941c7fef733c6b4af4e226891c95fbb4d34bc449fe59887c",
+      "scripts/campus/academics/educational_math_support.gd": "8574e2ea754c711617b0fa81db1c418f069fdb3aceb69a2a4515f0b5ed141a9c",
+      "scripts/campus/academics/educational_presentation_content.gd": "16e6c6773fd86e055ad0507f3704c24cc3ba6311dff0385fbf32d01976e113f8",
+      "scripts/campus/academics/educational_presentation_plan.gd": "b21d396d88676df125e36df209bba402474858ef0bce3916c147e7ebd7f66ef7",
+      "scripts/campus/academics/educational_semantic_review.gd": "bde24431444a6695fefa7191332d30726d4186c10c38a044344c1fcb2d8ccefb",
+      "scripts/campus/academics/educational_slide.gd": "d45132fe181f152030d451c80d415a0b84818f08d1c16767019d7f5ed48bb535",
+      "scripts/campus/academics/educational_slide_renderer.gd": "7706f292fc6201eb66d4ef2cd8582ad3a04bce9bdd2d4585172ed9e851958ad8",
+      "scripts/campus/academics/educational_switching_visuals.gd": "af79fabb868b49493eff14d88bd5488d2b89741c45a7e28c7499044f837c2396",
+      "scripts/campus/academics/educational_worked_examples.gd": "f5e409e936b0a8de5702e5c60739eef1d52068579056533c223ece7df38d32e4",
+      "scripts/campus/academics/teaching_board.gd": "46c33e118f0273cc03997daec80e421acabeae01d37ebe0755a188e1e52cd6dc",
+      "scripts/campus/academics/classroom_visuals.gd": "ea212952661af131964fad7033dab0c58050f8d7fa33a8c17b49965c86dd43cf",
+      "scripts/campus/academics/lesson_board_state.gd": "493fdf4ea7a7792f43af5527616c31b309ebc1d10cb27f546b4d1e9aa6f5b2d2",
+      "tests/campus/academics/generated_presentation_fixtures.gd": "49f67820951ce5d0730e30b20cdc27ecaf741f41ebb0b57ba8260dbb9ca2f21d",
+      "tests/campus/academics/render_generated_presentations.gd": "3b920a95d56669aa9a898df204c77f7b4fb5a621ba6642303a9151c724540f6d"
+    },
+    "source_revision": "c5b039d4085289a0377cc0a95dacd898cd3ecdb0",
+    "live_ai": false,
+    "actual_audio": false,
+    "scope": "Test-authored procedural documents through native production board renderer",
+    "captured_at_utc": "2026-12-03T08:37:35.289624+00:00",
+    "revision_note": "Exact capture source hashes retained. The later external motion-history cache invalidation changed no visual geometry; the strict 137-check scientific fixture suite passed afterward."
+  },
+  "native_capture_counts": {
+    "compositions": 9,
+    "board_frames": 27,
+    "seated_views": 9
+  },
+  "capture_monitor_samples": {
+    "median_process_ms": 138.522,
+    "max_process_ms": 147.403,
+    "limitation": "Godot process-monitor snapshots from an isolated llvmpipe screenshot harness, including setup/capture overhead; not steady-state frame cost or full-game performance."
+  },
+  "visual_review": {
+    "kind": "assistant_render_review",
+    "reviewed": "All nine final board panels plus current and transformer seated views; numerical timelines separately asserted by fixture tests.",
+    "issues_found_and_resolved": [
+      "Incorrect battery/branch bypass topology in early test fixtures",
+      "Stale DC-current caption after opening switch",
+      "Algebra step overlap and misplaced divider",
+      "Oversized value highlight bounds",
+      "Horizontal coil orientation",
+      "Small scene-only board layout"
+    ],
+    "remaining_claim_limits": [
+      "Only nine independently composed test fixtures have been rendered.",
+      "793 other requirement visuals remain untested by these fixtures.",
+      "All 802 live AI explanations, actual audible synchronization, and repeated live-session diversity remain unvalidated."
+    ]
+  },
+  "post_capture_regression_source_sha256": {
+    "assets/campus/curricula/lecture_requirements.json": "18867b30ad669544638496671a52bb10038c6ed07c0168c72ec70b94da5bbf38",
+    "scripts/campus/academics/class_character_profile.gd": "304a4f3c911d06c710a91906ae4c9171848e56051f78d99c5ce868e20542c760",
+    "scripts/campus/academics/classroom_visuals.gd": "ea212952661af131964fad7033dab0c58050f8d7fa33a8c17b49965c86dd43cf",
+    "scripts/campus/academics/curriculum_concept_catalog.gd": "f5c5dab1ef666bb64343b99c069cd73564d7a38d97613769dea0923d411680ba",
+    "scripts/campus/academics/curriculum_objective_source.gd": "f5781af1c8820521f09424cec01532ae0fe49322c686651fb83adbb61c84dd88",
+    "scripts/campus/academics/curriculum_sources.gd": "8566bb7e6a3563c8046c6b4b2b72a4311f434f697dde8192ed5ed9f17b48608a",
+    "scripts/campus/academics/curriculum_validator.gd": "1789661870a5c9b5081c19e6c3de13f48907391137e08d7ae73942461391c8db",
+    "scripts/campus/academics/educational_concept_visuals.gd": "0c7fb94f681a25c16deb318d40d4360f618019f79af9710e13ebbdb2280b0985",
+    "scripts/campus/academics/educational_digital_examples.gd": "681d64b7cd7ff8c9c3265e5441c0f91e54b5ce78f9f98dbe60c0b82996d15d3c",
+    "scripts/campus/academics/educational_digital_visuals.gd": "ef9bcee02d35faf853c8fc9f15d245a167ae4b34697c5b518cffbcb914bfd5ba",
+    "scripts/campus/academics/educational_electrical_examples.gd": "f46bcb50b8f785f3c89ec98b739ffbb5c9d20c37ab30b20a3e95997c74bff041",
+    "scripts/campus/academics/educational_equation_layout.gd": "e831d7d9528e1c0df0cdec159a7675b9f5686e4ed4659a4a97fbd764c30e2c21",
+    "scripts/campus/academics/educational_generated_math_examples.gd": "a1e61f1115c420a14939b5d4fbbfffbefa5ba81a465e02636d53f14861d31a0d",
+    "scripts/campus/academics/educational_math_concept_examples.gd": "6c8dd1d21ec82cd9941c7fef733c6b4af4e226891c95fbb4d34bc449fe59887c",
+    "scripts/campus/academics/educational_math_support.gd": "8574e2ea754c711617b0fa81db1c418f069fdb3aceb69a2a4515f0b5ed141a9c",
+    "scripts/campus/academics/educational_presentation_content.gd": "16e6c6773fd86e055ad0507f3704c24cc3ba6311dff0385fbf32d01976e113f8",
+    "scripts/campus/academics/educational_presentation_plan.gd": "b21d396d88676df125e36df209bba402474858ef0bce3916c147e7ebd7f66ef7",
+    "scripts/campus/academics/educational_semantic_review.gd": "bde24431444a6695fefa7191332d30726d4186c10c38a044344c1fcb2d8ccefb",
+    "scripts/campus/academics/educational_slide.gd": "d45132fe181f152030d451c80d415a0b84818f08d1c16767019d7f5ed48bb535",
+    "scripts/campus/academics/educational_slide_renderer.gd": "7706f292fc6201eb66d4ef2cd8582ad3a04bce9bdd2d4585172ed9e851958ad8",
+    "scripts/campus/academics/educational_switching_visuals.gd": "af79fabb868b49493eff14d88bd5488d2b89741c45a7e28c7499044f837c2396",
+    "scripts/campus/academics/educational_worked_examples.gd": "f5e409e936b0a8de5702e5c60739eef1d52068579056533c223ece7df38d32e4",
+    "scripts/campus/academics/faculty_roster.gd": "9c495e08fecefaf73b05335a61aeaa668a9403cc19894f006260d7df60aaea6e",
+    "scripts/campus/academics/lesson_board_state.gd": "493fdf4ea7a7792f43af5527616c31b309ebc1d10cb27f546b4d1e9aa6f5b2d2",
+    "scripts/campus/academics/predefined_curriculum.gd": "ba5e418f06ee918dc37351ce1855d542eb058d89ffc6757f8edb7ac94781d152",
+    "scripts/campus/academics/presentation_coverage_audit.gd": "909ebb560ccc4796a0f8e083f665b63159d209b12c583fc35546bd0aa9f806ab",
+    "scripts/campus/academics/presentation_generation.gd": "808e7faf3acb0e90dc6e09f1d7d5f742832c04fb1df6b9027aacf0e07ca80e36",
+    "scripts/campus/academics/segment_minisegment_plan.gd": "f5cab1427579d826ffcb9275efb4a185e8c7a9566fb4db47d3780d80e1529e29",
+    "scripts/campus/academics/teaching_board.gd": "46c33e118f0273cc03997daec80e421acabeae01d37ebe0755a188e1e52cd6dc",
+    "scripts/campus/ai/host_openai_client.gd": "51defeb20c38e17ada3f65d56fdd0391aa1d1f92d0fb2e730674a29a249f4937",
+    "scripts/campus/ai/openai_models.gd": "2f06a793b94c2d3c8b8ea74e4679771ab4f55556ec0a44e49a8330fbf8508aac",
+    "scripts/campus_course_provider.gd": "24e4539b4d0923b0b5aade964fbb7790f6f669d7be8e163ff616ad1cdccb0735",
+    "scripts/procedural_animation/canvas.gd": "170f37d2ab17243e2f1ed824fc4ef3a6e2c66f9762fa349ad391d82b1b0dbe86",
+    "scripts/procedural_animation/document.gd": "9053880e14ea4798a6b6fd51fd96bfeacbeb2fdc0c05377642822ba1746143a4",
+    "scripts/procedural_animation/formula.gd": "f6a0a9ac5d86eae9fdc95f8c17720667a3906e96f7e1c8d05d76dcf8badb5938",
+    "scripts/procedural_animation/graph_geometry.gd": "e1d335692592b97c7b7be640f918b25311eaa5b55c878970d8aa8f597c24991f",
+    "scripts/procedural_animation/motion_math.gd": "c2d982bc73202c061483e165de13755e56e2f86929a52440ed8abd41cb15aca8",
+    "scripts/procedural_animation/playback.gd": "adbf0e514689c6dd35559a3844a3206b3939202f9754e1583c9714b96f5507b4",
+    "scripts/procedural_animation/presentation_layout.gd": "194ab99023f3bba9c00c25fcb74007363f8d658f25b53f133a44f1ba1a691184",
+    "scripts/procedural_animation/storage.gd": "5a95c3008120823d95667ee208f291b3823abceaaa0b921b60c99266b453610c",
+    "tests/campus/academics/generated_presentation_fixtures.gd": "49f67820951ce5d0730e30b20cdc27ecaf741f41ebb0b57ba8260dbb9ca2f21d",
+    "tests/campus/academics/render_generated_presentations.gd": "3b920a95d56669aa9a898df204c77f7b4fb5a621ba6642303a9151c724540f6d",
+    "tests/campus/academics/test_curriculum_generation_contract.gd": "8a78f6bd3299520d58f53b27a76b8a37074076b8b167002b52c4d08c8c8a3261",
+    "tests/campus/academics/test_generated_presentation_fixtures.gd": "e735ac423c3180b84da9ce87bd5c48bd0eea4a8111d242d176d2d4aee9b4ec66",
+    "tests/campus/academics/test_presentation_coverage_audit.gd": "56d472cd00fd2f413b34fec0c20ad75b3f3f634d6df815091dbe4672c2d8a5f6"
+  },
+  "changed_since_native_capture": [
+    "scripts/procedural_animation/playback.gd"
+  ]
+}

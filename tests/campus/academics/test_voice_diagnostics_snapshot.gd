@@ -6,14 +6,14 @@ func _initialize() -> void:run.call_deferred()
 func run() -> void:
  root.size=Vector2i(1280,720)
  var window:=Diagnostics.new();root.add_child(window);window.configure(null)
- assert(not window.live.button_pressed,"Diagnostics should default to a frozen snapshot.")
+ assert(not window.auto_refresh.button_pressed,"Diagnostics should default to a frozen snapshot.")
  var lines: Array[String]=[]
  for index in 80:lines.append("Line %d"%index)
  var snapshot:="\n".join(lines)
  window._set_snapshot(snapshot)
  window.readout.set_caret_line(35,false);window.readout.set_caret_column(3,false)
  window.readout.select(34,0,35,3)
- window.live.button_pressed=true
+ window.auto_refresh.button_pressed=true
  window._process(2.0)
  assert(window.readout.text==snapshot and window.readout.has_selection(),"Live refresh cannot interfere with selection.")
  window.readout.deselect()

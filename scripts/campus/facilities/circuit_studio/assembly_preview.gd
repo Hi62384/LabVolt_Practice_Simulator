@@ -1,5 +1,6 @@
 extends Control
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
+const Art=preload("res://scripts/campus/facilities/circuit_studio/assembly_part_art.gd")
 
 signal cell_clicked(cell: Vector3i, part_index: int)
 
@@ -7,6 +8,10 @@ var design: Dictionary={}
 var library: Dictionary={}
 var pcbs: Dictionary={}
 var placement_height := 0
+var selected_index := -1
+var thumbnail_mode := false
+var auto_fit := false
+var active_tool := "select"
 var _camera: Camera3D
 var _ghost: MeshInstance3D
 var _ghost_material: StandardMaterial3D
@@ -19,7 +24,7 @@ var _orbiting := false
 var _panning := false
 
 func _ready() -> void:
-	mouse_filter=MOUSE_FILTER_STOP
+	mouse_filter=MOUSE_FILTER_IGNORE if thumbnail_mode else MOUSE_FILTER_STOP
 	var container:=SubViewportContainer.new()
 	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	container.mouse_filter=MOUSE_FILTER_IGNORE
@@ -27,7 +32,8 @@ func _ready() -> void:
 	add_child(container)
 	var viewport:=SubViewport.new()
 	viewport.own_world_3d=true
-	viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE if thumbnail_mode else SubViewport.UPDATE_WHEN_VISIBLE
+	if thumbnail_mode:container.resized.connect(func():viewport.render_target_update_mode=SubViewport.UPDATE_ONCE)
 	container.add_child(viewport)
 	var scene:=Node3D.new()
 	viewport.add_child(scene)
@@ -60,6 +66,7 @@ func _ready() -> void:
 	var floor_grid:=MeshInstance3D.new()
 	floor_grid.mesh=grid
 	scene.add_child(floor_grid)
+	floor_grid.visible=not thumbnail_mode
 	_parts=design.get("parts",[]).duplicate(true)
 	# The render expands nested blueprints, so use their *visible* member
 	# footprints for editor hit-testing. Keep the index of the containing
@@ -86,12 +93,12 @@ func _ready() -> void:
 	for part in visible_parts:
 		var kind:=str(part.get("type",""))
 		var instance:=MeshInstance3D.new()
-		if kind=="wheel":
-			var wheel:=CylinderMesh.new()
-			wheel.top_radius=.14
-			wheel.bottom_radius=.14
-			wheel.height=.09
-			instance.mesh=wheel
+		if kind in ["wheel","dc_motor"]:
+			var cylinder:=CylinderMesh.new()
+			cylinder.top_radius=.14 if kind=="wheel" else .09
+			cylinder.bottom_radius=cylinder.top_radius
+			cylinder.height=.09 if kind=="wheel" else .20
+			instance.mesh=cylinder
 			instance.rotation.z=PI/2
 		else:
 			var part_box:=BoxMesh.new()
@@ -104,6 +111,7 @@ func _ready() -> void:
 		instance.rotation.y=float(part.get("turns",0))*PI*.5
 		scene.add_child(instance)
 		instances.append(instance)
+		Art.add_details(instance,kind)
 		if kind=="wheel":
 			instance.set_meta("kind",kind)
 			instance.set_meta("channel",part.get("motor_control",""))
@@ -133,6 +141,27 @@ func _ready() -> void:
 	_ghost.hide()
 	scene.add_child(_ghost)
 	mouse_exited.connect(_ghost.hide)
+	if selected_index>=0 and not thumbnail_mode:
+		for entry in _selection_bounds:
+			if int(entry.index)!=selected_index:continue
+			var bounds: AABB=entry.bounds
+			var highlight:=MeshInstance3D.new()
+			var wire:=BoxMesh.new();wire.size=bounds.size*1.02;highlight.mesh=wire
+			var edge:=StandardMaterial3D.new();edge.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+			edge.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;edge.albedo_color=Color(.3,.9,.82,.13)
+			highlight.material_override=edge;highlight.position=bounds.get_center();scene.add_child(highlight)
+	if auto_fit:fit_view()
+	if thumbnail_mode:viewport.set_deferred("render_target_update_mode",SubViewport.UPDATE_ONCE)
+
+func fit_view() -> void:
+	if not is_instance_valid(_camera):return
+	var bounds:=AABB(Vector3(-.15,0,-.15),Vector3(.3,.3,.3))
+	if not _selection_bounds.is_empty():
+		bounds=_selection_bounds[0].bounds
+		for entry in _selection_bounds:bounds=bounds.merge(entry.bounds)
+	camera_state.focus=bounds.get_center()
+	camera_state.distance=clampf(bounds.size.length()*1.85,2.0 if not thumbnail_mode else .85,12.0)
+	_update_camera()
 
 func preview_power(delta: float, channels: Dictionary, battery: bool) -> void:
 	for instance in _powered_parts:
@@ -170,7 +199,36 @@ func _grid_cell(at: Vector2) -> Vector3i:
 	return Vector3i(roundi(hit.x/.3),placement_height,roundi(hit.z/.3))
 
 func _inside_grid(cell: Vector3i) -> bool:
-	return absi(cell.x)<=6 and absi(cell.z)<=6
+	return absi(cell.x)<=6 and absi(cell.z)<=6 and cell.y>=0 and cell.y<=6
+
+func _target_cell(at: Vector2) -> Vector3i:
+	if active_tool!="place":return _grid_cell(at)
+	return _snap_from_ray(_camera.project_ray_origin(at),_camera.project_ray_normal(at),_grid_cell(at))
+
+func _snap_from_ray(origin: Vector3,direction: Vector3,fallback: Vector3i) -> Vector3i:
+	var nearest:=INF
+	var target:=fallback
+	for entry in _selection_bounds:
+		var bounds: AABB=entry.bounds
+		var hit: Variant=bounds.intersects_ray(origin,direction)
+		if hit==null or origin.distance_squared_to(hit)>=nearest:continue
+		nearest=origin.distance_squared_to(hit)
+		var point: Vector3=hit-bounds.get_center()
+		var normal:=Vector3i.ZERO
+		if absf(point.x)>=absf(point.y) and absf(point.x)>=absf(point.z):normal.x=1 if point.x>0 else -1
+		elif absf(point.y)>=absf(point.z):normal.y=1 if point.y>0 else -1
+		else:normal.z=1 if point.z>0 else -1
+		var center:=bounds.get_center()
+		var cell:=Vector3i(roundi(center.x/.3),roundi((center.y-.14)/.3),roundi(center.z/.3))
+		target=cell+normal
+	return target
+
+func _cell_occupied(cell: Vector3i) -> bool:
+	var point:=Vector3(cell)*.3+Vector3.UP*.14
+	for entry in _selection_bounds:
+		var bounds: AABB=entry.bounds
+		if bounds.has_point(point):return true
+	return false
 
 func _pick_part(at: Vector2) -> int:
 	var origin:=_camera.project_ray_origin(at)
@@ -188,6 +246,7 @@ func _pick_part(at: Vector2) -> int:
 	return found
 
 func _gui_input(event: InputEvent) -> void:
+	if thumbnail_mode:return
 	if event is InputEventMouseButton:
 		match event.button_index:
 			MOUSE_BUTTON_RIGHT: _orbiting=event.pressed
@@ -198,7 +257,7 @@ func _gui_input(event: InputEvent) -> void:
 					_update_camera()
 			MOUSE_BUTTON_LEFT:
 				if event.pressed:
-					var cell:=_grid_cell(event.position)
+					var cell:=_target_cell(event.position)
 					var index:=_pick_part(event.position)
 					if _inside_grid(cell) or index>=0:cell_clicked.emit(cell,index)
 			_: return
@@ -213,9 +272,9 @@ func _gui_input(event: InputEvent) -> void:
 			camera_state.focus-=_camera.basis.x*event.relative.x*camera_scale
 			camera_state.focus+=_camera.basis.y*event.relative.y*camera_scale
 			_update_camera()
-		var cell:=_grid_cell(event.position)
-		_ghost.visible=_inside_grid(cell) and not _orbiting and not _panning
+		var cell:=_target_cell(event.position)
+		_ghost.visible=active_tool in ["place","move"] and _inside_grid(cell) and not _orbiting and not _panning
 		if _ghost.visible:
 			_ghost.position=Vector3(cell)*.3+Vector3.UP*.14
-			_ghost_material.albedo_color=Color(1,.32,.25,.42) if _pick_part(event.position)>=0 else Color(.23,.92,.77,.42)
+			_ghost_material.albedo_color=Color(1,.32,.25,.42) if _cell_occupied(cell) else Color(.23,.92,.77,.42)
 		accept_event()

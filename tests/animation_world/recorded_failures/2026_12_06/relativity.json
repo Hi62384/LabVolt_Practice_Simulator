@@ -1,0 +1,3493 @@
+{
+  "provenance": {
+    "archive": "Animation_World_Debug_2026-12-06_22-44-24_1027899545.zip",
+    "source": "Original user debug export; metadata and credentials excluded",
+    "build": {
+      "engine_version": "4.5.1-stable (official)",
+      "game_version": "",
+      "git_commit": "464c3c1e222088c4192a70ebbf885b0e242d1cd2"
+    },
+    "request": "explain general relativity",
+    "settings": {
+      "animation_length_mode": "standard",
+      "reasoning_effort": "",
+      "reasoning_mode": "standard",
+      "text_model": "gpt-6-luna",
+      "tts_enabled": true,
+      "tts_model": "gpt-realtime-2.1-mini",
+      "voice_speed": 0.8500000000000001
+    },
+    "approval_at_export": "incomplete"
+  },
+  "responses": [
+    {
+      "index": 1,
+      "purpose": "teaching_content",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\n  \"title\": \"Gravity as Curved Spacetime\",\n  \"narration\": \"General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time. In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement. A nearby spacecraft and a passing beam of light then follow paths through this curved spacetime, so their routes appear bent relative to distant straight paths. The spacecraft is in free fall, meaning its engines are off and no other forces are shown in this idealized view. The theory predicts these effects quantitatively, including orbital motion and the bending of starlight near massive objects.\",\n  \"visual_complexity\": \"complex\",\n  \"learning_plan\": {\n    \"learning_objective\": \"Explain how mass-energy relates to spacetime geometry and how spacecraft and light follow paths through curved spacetime.\",\n    \"requested_concepts\": [\n      \"general relativity\",\n      \"spacetime geometry\",\n      \"free fall\",\n      \"light bending\"\n    ],\n    \"shared_model\": {\n      \"assumptions\": \"Illustrative, idealized diagram; no scale or measured data. The grid represents spacetime geometry.\",\n      \"quantities\": \"Earth mass-energy; spacecraft and light paths\",\n      \"units\": \"None shown\",\n      \"coordinate_convention\": \"Two-dimensional schematic projection; animation progression represents time.\"\n    },\n    \"shared_visuals\": \"Earth labeled at the center of a projected grid. Curved grid lines illustrate changed spacetime geometry, not a physical fabric or measurement. In the next view, keep the grid visible; show labeled spacecraft and light beam with solid curved paths, plus dashed straight reference lines labeled as distant-path comparisons. No numeric axes.\",\n    \"scenes\": [\n      {\n        \"narration\": \"General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time. In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement.\",\n        \"goal\": \"Introduce general relativity and show how the diagram represents the relation between Earth’s mass-energy and spacetime geometry.\",\n        \"objectives\": [\n          \"Define spacetime as the combined framework of space and time.\",\n          \"Show Earth’s mass-energy alongside a grid that represents curved spacetime.\"\n        ],\n        \"required_relationships\": [\n          \"The grid curves around labeled Earth as a representation of changed spacetime geometry.\",\n          \"The grid is identified as an illustration, not a physical fabric or measurement.\"\n        ],\n        \"dependencies\": [],\n        \"intent\": \"introduce\"\n      },\n      {\n        \"narration\": \"A nearby spacecraft and a passing beam of light then follow paths through this curved spacetime, so their routes appear bent relative to distant straight paths. The spacecraft is in free fall, meaning its engines are off and no other forces are shown in this idealized view. The theory predicts these effects quantitatively, including orbital motion and the bending of starlight near massive objects.\",\n        \"goal\": \"Show spacecraft and light following paths through curved spacetime, then connect the illustration to predicted gravitational effects.\",\n        \"objectives\": [\n          \"Explain free fall in the idealized spacecraft view.\",\n          \"Show that light and spacecraft paths can bend near massive objects.\"\n        ],\n        \"required_relationships\": [\n          \"The spacecraft’s solid path curves across the grid while its engines are off.\",\n          \"The light beam’s solid path bends relative to dashed straight reference lines.\",\n          \"Orbital motion and starlight bending are identified as quantitative predictions.\"\n        ],\n        \"dependencies\": [\n          \"scene_1\"\n        ],\n        \"intent\": \"result\"\n      }\n    ]\n  }\n}"
+    },
+    {
+      "index": 2,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"minisegments\":[{\"method\":\"brief_explanation\",\"purpose\":\"Introduce general relativity using Earth and a curved grid as an illustration of spacetime geometry.\",\"concept_ids\":[\"animation_world_text\"],\"slide\":{\"title\":\"Earth and spacetime geometry\",\"layout\":\"diagram_focus\",\"elements\":[{\"id\":\"earth_grid\",\"kind\":\"animation\",\"stage\":0,\"persistent\":true,\"scene\":{\"version\":2,\"title\":\"Earth and curved grid\",\"duration\":1,\"loop\":false,\"objects\":[{\"id\":\"grid_h1\",\"type\":\"path\",\"curve_mode\":\"spline\",\"points\":[[90,128],[260,140],[450,155],[640,140],[830,128]],\"stroke\":2,\"color\":\"65C3D8\",\"layer\":2},{\"id\":\"grid_h2\",\"type\":\"path\",\"curve_mode\":\"spline\",\"points\":[[90,188],[260,192],[450,198],[640,192],[830,188]],\"stroke\":2,\"color\":\"65C3D8\",\"layer\":2},{\"id\":\"grid_h3\",\"type\":\"path\",\"curve_mode\":\"spline\",\"points\":[[90,392],[260,388],[450,382],[640,388],[830,392]],\"stroke\":2,\"color\":\"65C3D8\",\"layer\":2},{\"id\":\"grid_h4\",\"type\":\"path\",\"curve_mode\":\"spline\",\"points\":[[90,452],[260,440],[450,425],[640,440],[830,452]],\"stroke\":2,\"color\":\"65C3D8\",\"layer\":2},{\"id\":\"grid_v1\",\"type\":\"path\",\"curve_mode\":\"spline\",\"points\":[[180,100],[195,200],[225,290],[195,380],[180,480]],\"stroke\":2,\"color\":\"65C3D8\",\"layer\":2},{\"id\":\"grid_v2\",\"type\":\"path\",\"curve_mode\":\"spline\",\"points\":[[330,100],[350,200],[375,290],[350,380],[330,480]],\"stroke\":2,\"color\":\"65C3D8\",\"layer\":2},{\"id\":\"grid_v3\",\"type\":\"path\",\"curve_mode\":\"spline\",\"points\":[[570,100],[550,200],[525,290],[550,380],[570,480]],\"stroke\":2,\"color\":\"65C3D8\",\"layer\":2},{\"id\":\"grid_v4\",\"type\":\"path\",\"curve_mode\":\"spline\",\"points\":[[720,100],[705,200],[675,290],[705,380],[720,480]],\"stroke\":2,\"color\":\"65C3D8\",\"layer\":2},{\"id\":\"earth\",\"type\":\"circle\",\"x\":450,\"y\":290,\"radius\":96,\"fill\":\"286E9A\",\"stroke\":3,\"color\":\"B9E8F4\",\"layer\":4},{\"id\":\"continent_a\",\"type\":\"polygon\",\"points\":[[407,232],[431,219],[448,232],[440,250],[420,257],[405,248]],\"fill\":\"72B77B\",\"color\":\"72B77B\",\"layer\":5},{\"id\":\"continent_b\",\"type\":\"polygon\",\"points\":[[461,270],[483,259],[500,275],[493,295],[476,301],[466,289]],\"fill\":\"72B77B\",\"color\":\"72B77B\",\"layer\":5},{\"id\":\"continent_c\",\"type\":\"polygon\",\"points\":[[419,315],[440,306],[452,322],[443,346],[426,350],[412,334]],\"fill\":\"72B77B\",\"color\":\"72B77B\",\"layer\":5}]}},{\"id\":\"relation_label\",\"kind\":\"animation\",\"stage\":0,\"scene\":{\"version\":2,\"title\":\"Gravity and spacetime geometry\",\"duration\":1,\"loop\":false,\"objects\":[{\"id\":\"relation_text\",\"type\":\"text\",\"x\":62,\"y\":117,\"text\":\"Gravity ↔ spacetime geometry\",\"font\":27,\"color\":\"F4F7FA\",\"layer\":8}]}},{\"id\":\"definition_label\",\"kind\":\"animation\",\"stage\":1,\"scene\":{\"version\":2,\"title\":\"Spacetime definition\",\"duration\":1,\"loop\":false,\"objects\":[{\"id\":\"definition_text\",\"type\":\"text\",\"x\":62,\"y\":160,\"text\":\"Spacetime = space + time\",\"font\":25,\"color\":\"F4F7FA\",\"layer\":8}]}},{\"id\":\"earth_grid_labels\",\"kind\":\"animation\",\"stage\":2,\"scene\":{\"version\":2,\"title\":\"Earth and the illustrative grid\",\"duration\":1,\"loop\":false,\"objects\":[{\"id\":\"earth_label\",\"type\":\"text\",\"x\":578,\"y\":278,\"text\":\"Earth: mass-energy\",\"font\":24,\"color\":\"F4F7FA\",\"layer\":8},{\"id\":\"earth_leader\",\"type\":\"line\",\"x\":548,\"y\":290,\"width\":22,\"height\":0,\"stroke\":2,\"color\":\"F4F7FA\",\"layer\":7},{\"id\":\"grid_label\",\"type\":\"text\",\"x\":578,\"y\":371,\"text\":\"Curved grid: changed geometry\",\"font\":23,\"color\":\"F4F7FA\",\"layer\":8},{\"id\":\"grid_leader\",\"type\":\"line\",\"x\":525,\"y\":360,\"width\":43,\"height\":7,\"stroke\":2,\"color\":\"F4F7FA\",\"layer\":7},{\"id\":\"illustration_note\",\"type\":\"text\",\"x\":62,\"y\":474,\"text\":\"Illustration—not physical fabric or measurement\",\"font\":22,\"color\":\"FFD479\",\"layer\":8}]}}],\"beats\":[{\"id\":\"b1\",\"narration\":\"General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time.\",\"stage\":0,\"focus_ids\":[\"earth_grid.grid_h2\",\"relation_label.relation_text\"],\"reveal_ids\":[\"earth_grid\",\"relation_label\"]},{\"id\":\"b2\",\"narration\":\"In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement.\",\"stage\":1,\"focus_ids\":[\"earth_grid.earth\",\"earth_grid.grid_h2\",\"definition_label.definition_text\",\"earth_grid_labels.earth_label\",\"earth_grid_labels.grid_label\",\"earth_grid_labels.illustration_note\"],\"reveal_ids\":[\"definition_label\",\"earth_grid_labels\"]}]}}]}"
+    },
+    {
+      "index": 3,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"animation_world_patch\":[{\"op\":\"update_beat\",\"id\":\"b2\",\"set\":{\"stage\":2.0,\"reveal_ids\":[\"earth_grid_labels\"],\"focus_ids\":[\"earth_grid.earth\",\"earth_grid.grid_h2\",\"earth_grid_labels.earth_label\",\"earth_grid_labels.grid_label\",\"earth_grid_labels.illustration_note\"]}}]}"
+    },
+    {
+      "index": 4,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"animation_world_patch\":[{\"op\":\"update_scene\",\"element\":\"relation_label\",\"id\":\"scene\",\"set\":{\"objects\":[{\"color\":\"F4F7FA\",\"font\":27.0,\"id\":\"relation_text\",\"layer\":8.0,\"text\":\"Gravity ↔ spacetime geometry\",\"type\":\"text\",\"width\":401.0,\"x\":62.0,\"y\":117.0},{\"color\":\"65C3D8\",\"curve\":[[570.0,220.0],[640.0,224.0],[720.0,240.0],[800.0,224.0],[880.0,220.0]],\"curve_mode\":\"spline\",\"id\":\"rel_h1\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[570.0,275.0],[640.0,280.0],[720.0,292.0],[800.0,280.0],[880.0,275.0]],\"curve_mode\":\"spline\",\"id\":\"rel_h2\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[570.0,365.0],[640.0,360.0],[720.0,350.0],[800.0,360.0],[880.0,365.0]],\"curve_mode\":\"spline\",\"id\":\"rel_h3\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[570.0,415.0],[640.0,410.0],[720.0,397.0],[800.0,410.0],[880.0,415.0]],\"curve_mode\":\"spline\",\"id\":\"rel_h4\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[600.0,180.0],[608.0,250.0],[620.0,320.0],[608.0,390.0],[600.0,460.0]],\"curve_mode\":\"spline\",\"id\":\"rel_v1\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[680.0,180.0],[686.0,250.0],[700.0,320.0],[686.0,390.0],[680.0,460.0]],\"curve_mode\":\"spline\",\"id\":\"rel_v2\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[760.0,180.0],[754.0,250.0],[740.0,320.0],[754.0,390.0],[760.0,460.0]],\"curve_mode\":\"spline\",\"id\":\"rel_v3\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[840.0,180.0],[832.0,250.0],[820.0,320.0],[832.0,390.0],[840.0,460.0]],\"curve_mode\":\"spline\",\"id\":\"rel_v4\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"B9E8F4\",\"fill\":\"286E9A\",\"id\":\"rel_earth\",\"layer\":4.0,\"radius\":43.0,\"stroke\":3.0,\"type\":\"circle\",\"x\":720.0,\"y\":320.0}]}},{\"op\":\"update_scene\",\"element\":\"definition_label\",\"id\":\"scene\",\"set\":{\"objects\":[{\"color\":\"F4F7FA\",\"font\":25.0,\"id\":\"definition_text\",\"layer\":8.0,\"text\":\"Spacetime = space + time\",\"type\":\"text\",\"width\":310.0,\"x\":62.0,\"y\":160.0},{\"color\":\"65C3D8\",\"curve\":[[570.0,220.0],[640.0,224.0],[720.0,240.0],[800.0,224.0],[880.0,220.0]],\"curve_mode\":\"spline\",\"id\":\"def_h1\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[570.0,275.0],[640.0,280.0],[720.0,292.0],[800.0,280.0],[880.0,275.0]],\"curve_mode\":\"spline\",\"id\":\"def_h2\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[570.0,365.0],[640.0,360.0],[720.0,350.0],[800.0,360.0],[880.0,365.0]],\"curve_mode\":\"spline\",\"id\":\"def_h3\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[570.0,415.0],[640.0,410.0],[720.0,397.0],[800.0,410.0],[880.0,415.0]],\"curve_mode\":\"spline\",\"id\":\"def_h4\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[600.0,180.0],[608.0,250.0],[620.0,320.0],[608.0,390.0],[600.0,460.0]],\"curve_mode\":\"spline\",\"id\":\"def_v1\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[680.0,180.0],[686.0,250.0],[700.0,320.0],[686.0,390.0],[680.0,460.0]],\"curve_mode\":\"spline\",\"id\":\"def_v2\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[760.0,180.0],[754.0,250.0],[740.0,320.0],[754.0,390.0],[760.0,460.0]],\"curve_mode\":\"spline\",\"id\":\"def_v3\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"65C3D8\",\"curve\":[[840.0,180.0],[832.0,250.0],[820.0,320.0],[832.0,390.0],[840.0,460.0]],\"curve_mode\":\"spline\",\"id\":\"def_v4\",\"layer\":2.0,\"stroke\":2.0,\"type\":\"path\"},{\"color\":\"B9E8F4\",\"fill\":\"286E9A\",\"id\":\"def_earth\",\"layer\":4.0,\"radius\":43.0,\"stroke\":3.0,\"type\":\"circle\",\"x\":720.0,\"y\":320.0}]} }]}"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "candidate_731c6003a612330cb458",
+      "kind": "provider_draft",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Introduce general relativity using Earth and a curved grid as an illustration of spacetime geometry.",
+        "slide": {
+          "beats": [
+            {
+              "focus_ids": [
+                "earth_grid.grid_h2",
+                "relation_label.relation_text"
+              ],
+              "id": "b1",
+              "narration": "General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time.",
+              "reveal_ids": [
+                "earth_grid",
+                "relation_label"
+              ],
+              "stage": 0.0
+            },
+            {
+              "focus_ids": [
+                "earth_grid.earth",
+                "earth_grid.grid_h2",
+                "definition_label.definition_text",
+                "earth_grid_labels.earth_label",
+                "earth_grid_labels.grid_label",
+                "earth_grid_labels.illustration_note"
+              ],
+              "id": "b2",
+              "narration": "In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement.",
+              "reveal_ids": [
+                "definition_label",
+                "earth_grid_labels"
+              ],
+              "stage": 1.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "earth_grid",
+              "kind": "animation",
+              "persistent": true,
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "65C3D8",
+                    "curve_mode": "spline",
+                    "id": "grid_h1",
+                    "layer": 2.0,
+                    "points": [
+                      [
+                        90.0,
+                        128.0
+                      ],
+                      [
+                        260.0,
+                        140.0
+                      ],
+                      [
+                        450.0,
+                        155.0
+                      ],
+                      [
+                        640.0,
+                        140.0
+                      ],
+                      [
+                        830.0,
+                        128.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve_mode": "spline",
+                    "id": "grid_h2",
+                    "layer": 2.0,
+                    "points": [
+                      [
+                        90.0,
+                        188.0
+                      ],
+                      [
+                        260.0,
+                        192.0
+                      ],
+                      [
+                        450.0,
+                        198.0
+                      ],
+                      [
+                        640.0,
+                        192.0
+                      ],
+                      [
+                        830.0,
+                        188.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve_mode": "spline",
+                    "id": "grid_h3",
+                    "layer": 2.0,
+                    "points": [
+                      [
+                        90.0,
+                        392.0
+                      ],
+                      [
+                        260.0,
+                        388.0
+                      ],
+                      [
+                        450.0,
+                        382.0
+                      ],
+                      [
+                        640.0,
+                        388.0
+                      ],
+                      [
+                        830.0,
+                        392.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve_mode": "spline",
+                    "id": "grid_h4",
+                    "layer": 2.0,
+                    "points": [
+                      [
+                        90.0,
+                        452.0
+                      ],
+                      [
+                        260.0,
+                        440.0
+                      ],
+                      [
+                        450.0,
+                        425.0
+                      ],
+                      [
+                        640.0,
+                        440.0
+                      ],
+                      [
+                        830.0,
+                        452.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve_mode": "spline",
+                    "id": "grid_v1",
+                    "layer": 2.0,
+                    "points": [
+                      [
+                        180.0,
+                        100.0
+                      ],
+                      [
+                        195.0,
+                        200.0
+                      ],
+                      [
+                        225.0,
+                        290.0
+                      ],
+                      [
+                        195.0,
+                        380.0
+                      ],
+                      [
+                        180.0,
+                        480.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve_mode": "spline",
+                    "id": "grid_v2",
+                    "layer": 2.0,
+                    "points": [
+                      [
+                        330.0,
+                        100.0
+                      ],
+                      [
+                        350.0,
+                        200.0
+                      ],
+                      [
+                        375.0,
+                        290.0
+                      ],
+                      [
+                        350.0,
+                        380.0
+                      ],
+                      [
+                        330.0,
+                        480.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve_mode": "spline",
+                    "id": "grid_v3",
+                    "layer": 2.0,
+                    "points": [
+                      [
+                        570.0,
+                        100.0
+                      ],
+                      [
+                        550.0,
+                        200.0
+                      ],
+                      [
+                        525.0,
+                        290.0
+                      ],
+                      [
+                        550.0,
+                        380.0
+                      ],
+                      [
+                        570.0,
+                        480.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve_mode": "spline",
+                    "id": "grid_v4",
+                    "layer": 2.0,
+                    "points": [
+                      [
+                        720.0,
+                        100.0
+                      ],
+                      [
+                        705.0,
+                        200.0
+                      ],
+                      [
+                        675.0,
+                        290.0
+                      ],
+                      [
+                        705.0,
+                        380.0
+                      ],
+                      [
+                        720.0,
+                        480.0
+                      ]
+                    ],
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "B9E8F4",
+                    "fill": "286E9A",
+                    "id": "earth",
+                    "layer": 4.0,
+                    "radius": 96.0,
+                    "stroke": 3.0,
+                    "type": "circle",
+                    "x": 450.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_a",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        407.0,
+                        232.0
+                      ],
+                      [
+                        431.0,
+                        219.0
+                      ],
+                      [
+                        448.0,
+                        232.0
+                      ],
+                      [
+                        440.0,
+                        250.0
+                      ],
+                      [
+                        420.0,
+                        257.0
+                      ],
+                      [
+                        405.0,
+                        248.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_b",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        461.0,
+                        270.0
+                      ],
+                      [
+                        483.0,
+                        259.0
+                      ],
+                      [
+                        500.0,
+                        275.0
+                      ],
+                      [
+                        493.0,
+                        295.0
+                      ],
+                      [
+                        476.0,
+                        301.0
+                      ],
+                      [
+                        466.0,
+                        289.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_c",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        419.0,
+                        315.0
+                      ],
+                      [
+                        440.0,
+                        306.0
+                      ],
+                      [
+                        452.0,
+                        322.0
+                      ],
+                      [
+                        443.0,
+                        346.0
+                      ],
+                      [
+                        426.0,
+                        350.0
+                      ],
+                      [
+                        412.0,
+                        334.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  }
+                ],
+                "title": "Earth and curved grid",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "relation_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 27.0,
+                    "id": "relation_text",
+                    "layer": 8.0,
+                    "text": "Gravity ↔ spacetime geometry",
+                    "type": "text",
+                    "x": 62.0,
+                    "y": 117.0
+                  }
+                ],
+                "title": "Gravity and spacetime geometry",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "definition_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 25.0,
+                    "id": "definition_text",
+                    "layer": 8.0,
+                    "text": "Spacetime = space + time",
+                    "type": "text",
+                    "x": 62.0,
+                    "y": 160.0
+                  }
+                ],
+                "title": "Spacetime definition",
+                "version": 2.0
+              },
+              "stage": 1.0
+            },
+            {
+              "id": "earth_grid_labels",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 24.0,
+                    "id": "earth_label",
+                    "layer": 8.0,
+                    "text": "Earth: mass-energy",
+                    "type": "text",
+                    "x": 578.0,
+                    "y": 278.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 0.0,
+                    "id": "earth_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 22.0,
+                    "x": 548.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "font": 23.0,
+                    "id": "grid_label",
+                    "layer": 8.0,
+                    "text": "Curved grid: changed geometry",
+                    "type": "text",
+                    "x": 578.0,
+                    "y": 371.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 7.0,
+                    "id": "grid_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 43.0,
+                    "x": 525.0,
+                    "y": 360.0
+                  },
+                  {
+                    "color": "FFD479",
+                    "font": 22.0,
+                    "id": "illustration_note",
+                    "layer": 8.0,
+                    "text": "Illustration—not physical fabric or measurement",
+                    "type": "text",
+                    "x": 62.0,
+                    "y": 474.0
+                  }
+                ],
+                "title": "Earth and the illustrative grid",
+                "version": 2.0
+              },
+              "stage": 2.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "Earth and spacetime geometry"
+        }
+      }
+    },
+    {
+      "id": "candidate_ccbc122921456b56ef88",
+      "kind": "locally_repaired",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Introduce general relativity using Earth and a curved grid as an illustration of spacetime geometry.",
+        "slide": {
+          "beats": [
+            {
+              "focus_ids": [
+                "earth_grid.grid_h2",
+                "relation_label.relation_text"
+              ],
+              "id": "b1",
+              "narration": "General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time.",
+              "reveal_ids": [
+                "earth_grid",
+                "relation_label"
+              ],
+              "stage": 0.0
+            },
+            {
+              "focus_ids": [
+                "earth_grid.earth",
+                "earth_grid.grid_h2",
+                "definition_label.definition_text",
+                "earth_grid_labels.earth_label",
+                "earth_grid_labels.grid_label",
+                "earth_grid_labels.illustration_note"
+              ],
+              "id": "b2",
+              "narration": "In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement.",
+              "reveal_ids": [
+                "definition_label",
+                "earth_grid_labels"
+              ],
+              "stage": 1.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "earth_grid",
+              "kind": "animation",
+              "persistent": true,
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        128.0
+                      ],
+                      [
+                        260.0,
+                        140.0
+                      ],
+                      [
+                        450.0,
+                        155.0
+                      ],
+                      [
+                        640.0,
+                        140.0
+                      ],
+                      [
+                        830.0,
+                        128.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h1",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        188.0
+                      ],
+                      [
+                        260.0,
+                        192.0
+                      ],
+                      [
+                        450.0,
+                        198.0
+                      ],
+                      [
+                        640.0,
+                        192.0
+                      ],
+                      [
+                        830.0,
+                        188.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h2",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        392.0
+                      ],
+                      [
+                        260.0,
+                        388.0
+                      ],
+                      [
+                        450.0,
+                        382.0
+                      ],
+                      [
+                        640.0,
+                        388.0
+                      ],
+                      [
+                        830.0,
+                        392.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h3",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        452.0
+                      ],
+                      [
+                        260.0,
+                        440.0
+                      ],
+                      [
+                        450.0,
+                        425.0
+                      ],
+                      [
+                        640.0,
+                        440.0
+                      ],
+                      [
+                        830.0,
+                        452.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h4",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        180.0,
+                        100.0
+                      ],
+                      [
+                        195.0,
+                        200.0
+                      ],
+                      [
+                        225.0,
+                        290.0
+                      ],
+                      [
+                        195.0,
+                        380.0
+                      ],
+                      [
+                        180.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v1",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        330.0,
+                        100.0
+                      ],
+                      [
+                        350.0,
+                        200.0
+                      ],
+                      [
+                        375.0,
+                        290.0
+                      ],
+                      [
+                        350.0,
+                        380.0
+                      ],
+                      [
+                        330.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v2",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        570.0,
+                        100.0
+                      ],
+                      [
+                        550.0,
+                        200.0
+                      ],
+                      [
+                        525.0,
+                        290.0
+                      ],
+                      [
+                        550.0,
+                        380.0
+                      ],
+                      [
+                        570.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v3",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        720.0,
+                        100.0
+                      ],
+                      [
+                        705.0,
+                        200.0
+                      ],
+                      [
+                        675.0,
+                        290.0
+                      ],
+                      [
+                        705.0,
+                        380.0
+                      ],
+                      [
+                        720.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v4",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "B9E8F4",
+                    "fill": "286E9A",
+                    "id": "earth",
+                    "layer": 4.0,
+                    "radius": 96.0,
+                    "stroke": 3.0,
+                    "type": "circle",
+                    "x": 450.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_a",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        407.0,
+                        232.0
+                      ],
+                      [
+                        431.0,
+                        219.0
+                      ],
+                      [
+                        448.0,
+                        232.0
+                      ],
+                      [
+                        440.0,
+                        250.0
+                      ],
+                      [
+                        420.0,
+                        257.0
+                      ],
+                      [
+                        405.0,
+                        248.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_b",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        461.0,
+                        270.0
+                      ],
+                      [
+                        483.0,
+                        259.0
+                      ],
+                      [
+                        500.0,
+                        275.0
+                      ],
+                      [
+                        493.0,
+                        295.0
+                      ],
+                      [
+                        476.0,
+                        301.0
+                      ],
+                      [
+                        466.0,
+                        289.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_c",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        419.0,
+                        315.0
+                      ],
+                      [
+                        440.0,
+                        306.0
+                      ],
+                      [
+                        452.0,
+                        322.0
+                      ],
+                      [
+                        443.0,
+                        346.0
+                      ],
+                      [
+                        426.0,
+                        350.0
+                      ],
+                      [
+                        412.0,
+                        334.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  }
+                ],
+                "title": "Earth and curved grid",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "relation_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 27.0,
+                    "id": "relation_text",
+                    "layer": 8.0,
+                    "text": "Gravity ↔ spacetime geometry",
+                    "type": "text",
+                    "width": 401.0,
+                    "x": 62.0,
+                    "y": 117.0
+                  }
+                ],
+                "title": "Gravity and spacetime geometry",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "definition_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 25.0,
+                    "id": "definition_text",
+                    "layer": 8.0,
+                    "text": "Spacetime = space + time",
+                    "type": "text",
+                    "width": 310.0,
+                    "x": 62.0,
+                    "y": 160.0
+                  }
+                ],
+                "title": "Spacetime definition",
+                "version": 2.0
+              },
+              "stage": 1.0
+            },
+            {
+              "id": "earth_grid_labels",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 24.0,
+                    "id": "earth_label",
+                    "layer": 8.0,
+                    "text": "Earth: mass-energy",
+                    "type": "text",
+                    "width": 227.0,
+                    "x": 578.0,
+                    "y": 278.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 0.0,
+                    "id": "earth_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 22.0,
+                    "x": 548.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "font": 23.0,
+                    "id": "grid_label",
+                    "layer": 8.0,
+                    "text": "Curved grid: changed geometry",
+                    "type": "text",
+                    "width": 352.0,
+                    "x": 578.0,
+                    "y": 371.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 7.0,
+                    "id": "grid_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 43.0,
+                    "x": 525.0,
+                    "y": 360.0
+                  },
+                  {
+                    "color": "FFD479",
+                    "font": 22.0,
+                    "id": "illustration_note",
+                    "layer": 8.0,
+                    "text": "Illustration—not physical fabric or measurement",
+                    "type": "text",
+                    "width": 522.0,
+                    "x": 62.0,
+                    "y": 474.0
+                  }
+                ],
+                "title": "Earth and the illustrative grid",
+                "version": 2.0
+              },
+              "stage": 2.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "Earth and spacetime geometry"
+        }
+      }
+    },
+    {
+      "id": "candidate_87255c1232a7a8bbc236",
+      "kind": "rejected_structure",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Introduce general relativity using Earth and a curved grid as an illustration of spacetime geometry.",
+        "slide": {
+          "beats": [
+            {
+              "focus_ids": [
+                "earth_grid.grid_h2",
+                "relation_label.relation_text"
+              ],
+              "id": "b1",
+              "narration": "General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time.",
+              "reveal_ids": [
+                "earth_grid",
+                "relation_label"
+              ],
+              "stage": 0.0
+            },
+            {
+              "focus_ids": [
+                "earth_grid.earth",
+                "earth_grid.grid_h2",
+                "definition_label.definition_text",
+                "earth_grid_labels.earth_label",
+                "earth_grid_labels.grid_label",
+                "earth_grid_labels.illustration_note"
+              ],
+              "id": "b2",
+              "narration": "In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement.",
+              "reveal_ids": [
+                "definition_label",
+                "earth_grid_labels"
+              ],
+              "stage": 1.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "earth_grid",
+              "kind": "animation",
+              "persistent": true,
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        128.0
+                      ],
+                      [
+                        260.0,
+                        140.0
+                      ],
+                      [
+                        450.0,
+                        155.0
+                      ],
+                      [
+                        640.0,
+                        140.0
+                      ],
+                      [
+                        830.0,
+                        128.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h1",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        188.0
+                      ],
+                      [
+                        260.0,
+                        192.0
+                      ],
+                      [
+                        450.0,
+                        198.0
+                      ],
+                      [
+                        640.0,
+                        192.0
+                      ],
+                      [
+                        830.0,
+                        188.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h2",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        392.0
+                      ],
+                      [
+                        260.0,
+                        388.0
+                      ],
+                      [
+                        450.0,
+                        382.0
+                      ],
+                      [
+                        640.0,
+                        388.0
+                      ],
+                      [
+                        830.0,
+                        392.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h3",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        452.0
+                      ],
+                      [
+                        260.0,
+                        440.0
+                      ],
+                      [
+                        450.0,
+                        425.0
+                      ],
+                      [
+                        640.0,
+                        440.0
+                      ],
+                      [
+                        830.0,
+                        452.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h4",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        180.0,
+                        100.0
+                      ],
+                      [
+                        195.0,
+                        200.0
+                      ],
+                      [
+                        225.0,
+                        290.0
+                      ],
+                      [
+                        195.0,
+                        380.0
+                      ],
+                      [
+                        180.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v1",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        330.0,
+                        100.0
+                      ],
+                      [
+                        350.0,
+                        200.0
+                      ],
+                      [
+                        375.0,
+                        290.0
+                      ],
+                      [
+                        350.0,
+                        380.0
+                      ],
+                      [
+                        330.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v2",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        570.0,
+                        100.0
+                      ],
+                      [
+                        550.0,
+                        200.0
+                      ],
+                      [
+                        525.0,
+                        290.0
+                      ],
+                      [
+                        550.0,
+                        380.0
+                      ],
+                      [
+                        570.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v3",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        720.0,
+                        100.0
+                      ],
+                      [
+                        705.0,
+                        200.0
+                      ],
+                      [
+                        675.0,
+                        290.0
+                      ],
+                      [
+                        705.0,
+                        380.0
+                      ],
+                      [
+                        720.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v4",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "B9E8F4",
+                    "fill": "286E9A",
+                    "id": "earth",
+                    "layer": 4.0,
+                    "radius": 96.0,
+                    "stroke": 3.0,
+                    "type": "circle",
+                    "x": 450.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_a",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        407.0,
+                        232.0
+                      ],
+                      [
+                        431.0,
+                        219.0
+                      ],
+                      [
+                        448.0,
+                        232.0
+                      ],
+                      [
+                        440.0,
+                        250.0
+                      ],
+                      [
+                        420.0,
+                        257.0
+                      ],
+                      [
+                        405.0,
+                        248.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_b",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        461.0,
+                        270.0
+                      ],
+                      [
+                        483.0,
+                        259.0
+                      ],
+                      [
+                        500.0,
+                        275.0
+                      ],
+                      [
+                        493.0,
+                        295.0
+                      ],
+                      [
+                        476.0,
+                        301.0
+                      ],
+                      [
+                        466.0,
+                        289.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_c",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        419.0,
+                        315.0
+                      ],
+                      [
+                        440.0,
+                        306.0
+                      ],
+                      [
+                        452.0,
+                        322.0
+                      ],
+                      [
+                        443.0,
+                        346.0
+                      ],
+                      [
+                        426.0,
+                        350.0
+                      ],
+                      [
+                        412.0,
+                        334.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  }
+                ],
+                "title": "Earth and curved grid",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "relation_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 27.0,
+                    "id": "relation_text",
+                    "layer": 8.0,
+                    "text": "Gravity ↔ spacetime geometry",
+                    "type": "text",
+                    "width": 401.0,
+                    "x": 62.0,
+                    "y": 117.0
+                  }
+                ],
+                "title": "Gravity and spacetime geometry",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "definition_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 25.0,
+                    "id": "definition_text",
+                    "layer": 8.0,
+                    "text": "Spacetime = space + time",
+                    "type": "text",
+                    "width": 310.0,
+                    "x": 62.0,
+                    "y": 160.0
+                  }
+                ],
+                "title": "Spacetime definition",
+                "version": 2.0
+              },
+              "stage": 1.0
+            },
+            {
+              "id": "earth_grid_labels",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 24.0,
+                    "id": "earth_label",
+                    "layer": 8.0,
+                    "text": "Earth: mass-energy",
+                    "type": "text",
+                    "width": 227.0,
+                    "x": 578.0,
+                    "y": 278.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 0.0,
+                    "id": "earth_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 22.0,
+                    "x": 548.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "font": 23.0,
+                    "id": "grid_label",
+                    "layer": 8.0,
+                    "text": "Curved grid: changed geometry",
+                    "type": "text",
+                    "width": 352.0,
+                    "x": 578.0,
+                    "y": 371.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 7.0,
+                    "id": "grid_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 43.0,
+                    "x": 525.0,
+                    "y": 360.0
+                  },
+                  {
+                    "color": "FFD479",
+                    "font": 22.0,
+                    "id": "illustration_note",
+                    "layer": 8.0,
+                    "text": "Illustration—not physical fabric or measurement",
+                    "type": "text",
+                    "width": 522.0,
+                    "x": 62.0,
+                    "y": 474.0
+                  }
+                ],
+                "title": "Earth and the illustrative grid",
+                "version": 2.0
+              },
+              "stage": 2.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "Earth and spacetime geometry"
+        }
+      }
+    },
+    {
+      "id": "candidate_974f33cc17d7d614dec0",
+      "kind": "applied_patch",
+      "request_index": 3,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Introduce general relativity using Earth and a curved grid as an illustration of spacetime geometry.",
+        "slide": {
+          "beats": [
+            {
+              "focus_ids": [
+                "earth_grid.grid_h2",
+                "relation_label.relation_text"
+              ],
+              "id": "b1",
+              "narration": "General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time.",
+              "reveal_ids": [
+                "earth_grid",
+                "relation_label"
+              ],
+              "stage": 0.0
+            },
+            {
+              "focus_ids": [
+                "earth_grid.earth",
+                "earth_grid.grid_h2",
+                "earth_grid_labels.earth_label",
+                "earth_grid_labels.grid_label",
+                "earth_grid_labels.illustration_note"
+              ],
+              "id": "b2",
+              "narration": "In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement.",
+              "reveal_ids": [
+                "earth_grid_labels"
+              ],
+              "stage": 2.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "earth_grid",
+              "kind": "animation",
+              "persistent": true,
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        128.0
+                      ],
+                      [
+                        260.0,
+                        140.0
+                      ],
+                      [
+                        450.0,
+                        155.0
+                      ],
+                      [
+                        640.0,
+                        140.0
+                      ],
+                      [
+                        830.0,
+                        128.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h1",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        188.0
+                      ],
+                      [
+                        260.0,
+                        192.0
+                      ],
+                      [
+                        450.0,
+                        198.0
+                      ],
+                      [
+                        640.0,
+                        192.0
+                      ],
+                      [
+                        830.0,
+                        188.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h2",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        392.0
+                      ],
+                      [
+                        260.0,
+                        388.0
+                      ],
+                      [
+                        450.0,
+                        382.0
+                      ],
+                      [
+                        640.0,
+                        388.0
+                      ],
+                      [
+                        830.0,
+                        392.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h3",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        452.0
+                      ],
+                      [
+                        260.0,
+                        440.0
+                      ],
+                      [
+                        450.0,
+                        425.0
+                      ],
+                      [
+                        640.0,
+                        440.0
+                      ],
+                      [
+                        830.0,
+                        452.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h4",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        180.0,
+                        100.0
+                      ],
+                      [
+                        195.0,
+                        200.0
+                      ],
+                      [
+                        225.0,
+                        290.0
+                      ],
+                      [
+                        195.0,
+                        380.0
+                      ],
+                      [
+                        180.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v1",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        330.0,
+                        100.0
+                      ],
+                      [
+                        350.0,
+                        200.0
+                      ],
+                      [
+                        375.0,
+                        290.0
+                      ],
+                      [
+                        350.0,
+                        380.0
+                      ],
+                      [
+                        330.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v2",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        570.0,
+                        100.0
+                      ],
+                      [
+                        550.0,
+                        200.0
+                      ],
+                      [
+                        525.0,
+                        290.0
+                      ],
+                      [
+                        550.0,
+                        380.0
+                      ],
+                      [
+                        570.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v3",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        720.0,
+                        100.0
+                      ],
+                      [
+                        705.0,
+                        200.0
+                      ],
+                      [
+                        675.0,
+                        290.0
+                      ],
+                      [
+                        705.0,
+                        380.0
+                      ],
+                      [
+                        720.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v4",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "B9E8F4",
+                    "fill": "286E9A",
+                    "id": "earth",
+                    "layer": 4.0,
+                    "radius": 96.0,
+                    "stroke": 3.0,
+                    "type": "circle",
+                    "x": 450.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_a",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        407.0,
+                        232.0
+                      ],
+                      [
+                        431.0,
+                        219.0
+                      ],
+                      [
+                        448.0,
+                        232.0
+                      ],
+                      [
+                        440.0,
+                        250.0
+                      ],
+                      [
+                        420.0,
+                        257.0
+                      ],
+                      [
+                        405.0,
+                        248.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_b",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        461.0,
+                        270.0
+                      ],
+                      [
+                        483.0,
+                        259.0
+                      ],
+                      [
+                        500.0,
+                        275.0
+                      ],
+                      [
+                        493.0,
+                        295.0
+                      ],
+                      [
+                        476.0,
+                        301.0
+                      ],
+                      [
+                        466.0,
+                        289.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_c",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        419.0,
+                        315.0
+                      ],
+                      [
+                        440.0,
+                        306.0
+                      ],
+                      [
+                        452.0,
+                        322.0
+                      ],
+                      [
+                        443.0,
+                        346.0
+                      ],
+                      [
+                        426.0,
+                        350.0
+                      ],
+                      [
+                        412.0,
+                        334.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  }
+                ],
+                "title": "Earth and curved grid",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "relation_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 27.0,
+                    "id": "relation_text",
+                    "layer": 8.0,
+                    "text": "Gravity ↔ spacetime geometry",
+                    "type": "text",
+                    "width": 401.0,
+                    "x": 62.0,
+                    "y": 117.0
+                  }
+                ],
+                "title": "Gravity and spacetime geometry",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "definition_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 25.0,
+                    "id": "definition_text",
+                    "layer": 8.0,
+                    "text": "Spacetime = space + time",
+                    "type": "text",
+                    "width": 310.0,
+                    "x": 62.0,
+                    "y": 160.0
+                  }
+                ],
+                "title": "Spacetime definition",
+                "version": 2.0
+              },
+              "stage": 1.0
+            },
+            {
+              "id": "earth_grid_labels",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 24.0,
+                    "id": "earth_label",
+                    "layer": 8.0,
+                    "text": "Earth: mass-energy",
+                    "type": "text",
+                    "width": 227.0,
+                    "x": 578.0,
+                    "y": 278.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 0.0,
+                    "id": "earth_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 22.0,
+                    "x": 548.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "font": 23.0,
+                    "id": "grid_label",
+                    "layer": 8.0,
+                    "text": "Curved grid: changed geometry",
+                    "type": "text",
+                    "width": 352.0,
+                    "x": 578.0,
+                    "y": 371.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 7.0,
+                    "id": "grid_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 43.0,
+                    "x": 525.0,
+                    "y": 360.0
+                  },
+                  {
+                    "color": "FFD479",
+                    "font": 22.0,
+                    "id": "illustration_note",
+                    "layer": 8.0,
+                    "text": "Illustration—not physical fabric or measurement",
+                    "type": "text",
+                    "width": 522.0,
+                    "x": 62.0,
+                    "y": 474.0
+                  }
+                ],
+                "title": "Earth and the illustrative grid",
+                "version": 2.0
+              },
+              "stage": 2.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "Earth and spacetime geometry"
+        }
+      }
+    }
+  ],
+  "validation": [
+    {
+      "at_ms": 979739,
+      "candidate_id": "candidate_87255c1232a7a8bbc236",
+      "errors": [
+        "p1_a1_m1: Presentation: A beat reveals an element from another stage: earth_grid_labels; Narration refers to a hidden object: earth_grid_labels.earth_label; Narration refers to a hidden object: earth_grid_labels.grid_label; Narration refers to a hidden object: earth_grid_labels.illustration_note"
+      ],
+      "issues": [
+        {
+          "actual": {},
+          "code": "narration_mismatch",
+          "element_id": "earth_grid_labels",
+          "expected": "p1_a1_m1: Presentation: A beat reveals an element from another stage: earth_grid_labels; Narration refers to a hidden object: earth_grid_labels.earth_label; Narration refers to a hidden object: earth_grid_labels.grid_label; Narration refers to a hidden object: earth_grid_labels.illustration_note",
+          "object_id": "earth_label",
+          "permitted_operations": [
+            "update_object",
+            "replace_object",
+            "update_beat"
+          ],
+          "permitted_properties": [],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        },
+        {
+          "actual": {},
+          "code": "narration_mismatch",
+          "element_id": "earth_grid_labels",
+          "expected": "p1_a1_m1: Presentation: A beat reveals an element from another stage: earth_grid_labels; Narration refers to a hidden object: earth_grid_labels.earth_label; Narration refers to a hidden object: earth_grid_labels.grid_label; Narration refers to a hidden object: earth_grid_labels.illustration_note",
+          "object_id": "grid_label",
+          "permitted_operations": [
+            "update_object",
+            "replace_object",
+            "update_beat"
+          ],
+          "permitted_properties": [],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        },
+        {
+          "actual": {},
+          "code": "narration_mismatch",
+          "element_id": "earth_grid_labels",
+          "expected": "p1_a1_m1: Presentation: A beat reveals an element from another stage: earth_grid_labels; Narration refers to a hidden object: earth_grid_labels.earth_label; Narration refers to a hidden object: earth_grid_labels.grid_label; Narration refers to a hidden object: earth_grid_labels.illustration_note",
+          "object_id": "illustration_note",
+          "permitted_operations": [
+            "update_object",
+            "replace_object",
+            "update_beat"
+          ],
+          "permitted_properties": [],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        }
+      ],
+      "ok": false,
+      "phase": "structure",
+      "request_index": 2,
+      "scene_id": "scene_1"
+    },
+    {
+      "at_ms": 987709,
+      "candidate_id": "candidate_974f33cc17d7d614dec0",
+      "errors": [
+        "p1_a2_m1: Presentation: relation_label.objects: No visible explanatory geometry or graph.; definition_label.objects: No visible explanatory geometry or graph."
+      ],
+      "issues": [
+        {
+          "actual": null,
+          "code": "structural_error",
+          "expected": "p1_a2_m1: Presentation: relation_label.objects: No visible explanatory geometry or graph.; definition_label.objects: No visible explanatory geometry or graph.",
+          "object_id": "",
+          "permitted_operations": [
+            "update_object",
+            "replace_object",
+            "update_scene",
+            "update_beat"
+          ],
+          "permitted_properties": [],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        }
+      ],
+      "ok": false,
+      "phase": "structure",
+      "request_index": 3,
+      "scene_id": "scene_1"
+    },
+    {
+      "at_ms": 1003754,
+      "candidate_id": "candidate_974f33cc17d7d614dec0",
+      "errors": [
+        "Patch operations or fields are invalid for the exact rejected draft."
+      ],
+      "issues": [
+        {
+          "actual": null,
+          "code": "structural_error",
+          "expected": "Patch operations or fields are invalid for the exact rejected draft.",
+          "object_id": "",
+          "permitted_operations": [
+            "update_object",
+            "replace_object",
+            "update_scene",
+            "update_beat"
+          ],
+          "permitted_properties": [],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        }
+      ],
+      "ok": false,
+      "phase": "structure",
+      "request_index": 4,
+      "scene_id": "scene_1"
+    }
+  ],
+  "repairs": [
+    {
+      "accepted": true,
+      "changes": [
+        "earth_grid: { \"code\": \"curve_alias\", \"object_id\": \"grid_h1\", \"field\": \"curve\", \"before_field\": \"points\", \"operation\": \"rename\", \"reason\": \"Explicit curve_mode selects the interpretation of these coordinates.\" }",
+        "earth_grid: { \"code\": \"curve_alias\", \"object_id\": \"grid_h2\", \"field\": \"curve\", \"before_field\": \"points\", \"operation\": \"rename\", \"reason\": \"Explicit curve_mode selects the interpretation of these coordinates.\" }",
+        "earth_grid: { \"code\": \"curve_alias\", \"object_id\": \"grid_h3\", \"field\": \"curve\", \"before_field\": \"points\", \"operation\": \"rename\", \"reason\": \"Explicit curve_mode selects the interpretation of these coordinates.\" }",
+        "earth_grid: { \"code\": \"curve_alias\", \"object_id\": \"grid_h4\", \"field\": \"curve\", \"before_field\": \"points\", \"operation\": \"rename\", \"reason\": \"Explicit curve_mode selects the interpretation of these coordinates.\" }",
+        "earth_grid: { \"code\": \"curve_alias\", \"object_id\": \"grid_v1\", \"field\": \"curve\", \"before_field\": \"points\", \"operation\": \"rename\", \"reason\": \"Explicit curve_mode selects the interpretation of these coordinates.\" }",
+        "earth_grid: { \"code\": \"curve_alias\", \"object_id\": \"grid_v2\", \"field\": \"curve\", \"before_field\": \"points\", \"operation\": \"rename\", \"reason\": \"Explicit curve_mode selects the interpretation of these coordinates.\" }",
+        "earth_grid: { \"code\": \"curve_alias\", \"object_id\": \"grid_v3\", \"field\": \"curve\", \"before_field\": \"points\", \"operation\": \"rename\", \"reason\": \"Explicit curve_mode selects the interpretation of these coordinates.\" }",
+        "earth_grid: { \"code\": \"curve_alias\", \"object_id\": \"grid_v4\", \"field\": \"curve\", \"before_field\": \"points\", \"operation\": \"rename\", \"reason\": \"Explicit curve_mode selects the interpretation of these coordinates.\" }",
+        "relation_label.relation_text: expanded text width using the actual font metrics.",
+        "definition_label.definition_text: expanded text width using the actual font metrics.",
+        "earth_grid_labels.earth_label: expanded text width using the actual font metrics.",
+        "earth_grid_labels.grid_label: expanded text width using the actual font metrics.",
+        "earth_grid_labels.illustration_note: expanded text width using the actual font metrics."
+      ],
+      "id": "local_2",
+      "kind": "deterministic",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "validation": "complete scene recompiled; full presentation validation follows"
+    },
+    {
+      "accepted": true,
+      "base_candidate_id": "candidate_87255c1232a7a8bbc236",
+      "candidate_id": "candidate_974f33cc17d7d614dec0",
+      "changed_fields": [],
+      "error": "",
+      "id": "repair_3",
+      "operations": [
+        {
+          "id": "b2",
+          "op": "update_beat",
+          "set": {
+            "focus_ids": [
+              "earth_grid.earth",
+              "earth_grid.grid_h2",
+              "earth_grid_labels.earth_label",
+              "earth_grid_labels.grid_label",
+              "earth_grid_labels.illustration_note"
+            ],
+            "reveal_ids": [
+              "earth_grid_labels"
+            ],
+            "stage": 2.0
+          }
+        }
+      ],
+      "request_index": 3,
+      "scene_id": "scene_1"
+    },
+    {
+      "accepted": false,
+      "base_candidate_id": "candidate_974f33cc17d7d614dec0",
+      "candidate_id": "",
+      "changed_fields": [],
+      "error": "Patch operations or fields are invalid for the exact rejected draft.",
+      "id": "repair_4",
+      "operations": [
+        {
+          "element": "relation_label",
+          "id": "scene",
+          "op": "update_scene",
+          "set": {
+            "objects": [
+              {
+                "color": "F4F7FA",
+                "font": 27.0,
+                "id": "relation_text",
+                "layer": 8.0,
+                "text": "Gravity ↔ spacetime geometry",
+                "type": "text",
+                "width": 401.0,
+                "x": 62.0,
+                "y": 117.0
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    570.0,
+                    220.0
+                  ],
+                  [
+                    640.0,
+                    224.0
+                  ],
+                  [
+                    720.0,
+                    240.0
+                  ],
+                  [
+                    800.0,
+                    224.0
+                  ],
+                  [
+                    880.0,
+                    220.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "rel_h1",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    570.0,
+                    275.0
+                  ],
+                  [
+                    640.0,
+                    280.0
+                  ],
+                  [
+                    720.0,
+                    292.0
+                  ],
+                  [
+                    800.0,
+                    280.0
+                  ],
+                  [
+                    880.0,
+                    275.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "rel_h2",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    570.0,
+                    365.0
+                  ],
+                  [
+                    640.0,
+                    360.0
+                  ],
+                  [
+                    720.0,
+                    350.0
+                  ],
+                  [
+                    800.0,
+                    360.0
+                  ],
+                  [
+                    880.0,
+                    365.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "rel_h3",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    570.0,
+                    415.0
+                  ],
+                  [
+                    640.0,
+                    410.0
+                  ],
+                  [
+                    720.0,
+                    397.0
+                  ],
+                  [
+                    800.0,
+                    410.0
+                  ],
+                  [
+                    880.0,
+                    415.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "rel_h4",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    600.0,
+                    180.0
+                  ],
+                  [
+                    608.0,
+                    250.0
+                  ],
+                  [
+                    620.0,
+                    320.0
+                  ],
+                  [
+                    608.0,
+                    390.0
+                  ],
+                  [
+                    600.0,
+                    460.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "rel_v1",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    680.0,
+                    180.0
+                  ],
+                  [
+                    686.0,
+                    250.0
+                  ],
+                  [
+                    700.0,
+                    320.0
+                  ],
+                  [
+                    686.0,
+                    390.0
+                  ],
+                  [
+                    680.0,
+                    460.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "rel_v2",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    760.0,
+                    180.0
+                  ],
+                  [
+                    754.0,
+                    250.0
+                  ],
+                  [
+                    740.0,
+                    320.0
+                  ],
+                  [
+                    754.0,
+                    390.0
+                  ],
+                  [
+                    760.0,
+                    460.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "rel_v3",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    840.0,
+                    180.0
+                  ],
+                  [
+                    832.0,
+                    250.0
+                  ],
+                  [
+                    820.0,
+                    320.0
+                  ],
+                  [
+                    832.0,
+                    390.0
+                  ],
+                  [
+                    840.0,
+                    460.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "rel_v4",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "B9E8F4",
+                "fill": "286E9A",
+                "id": "rel_earth",
+                "layer": 4.0,
+                "radius": 43.0,
+                "stroke": 3.0,
+                "type": "circle",
+                "x": 720.0,
+                "y": 320.0
+              }
+            ]
+          }
+        },
+        {
+          "element": "definition_label",
+          "id": "scene",
+          "op": "update_scene",
+          "set": {
+            "objects": [
+              {
+                "color": "F4F7FA",
+                "font": 25.0,
+                "id": "definition_text",
+                "layer": 8.0,
+                "text": "Spacetime = space + time",
+                "type": "text",
+                "width": 310.0,
+                "x": 62.0,
+                "y": 160.0
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    570.0,
+                    220.0
+                  ],
+                  [
+                    640.0,
+                    224.0
+                  ],
+                  [
+                    720.0,
+                    240.0
+                  ],
+                  [
+                    800.0,
+                    224.0
+                  ],
+                  [
+                    880.0,
+                    220.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "def_h1",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    570.0,
+                    275.0
+                  ],
+                  [
+                    640.0,
+                    280.0
+                  ],
+                  [
+                    720.0,
+                    292.0
+                  ],
+                  [
+                    800.0,
+                    280.0
+                  ],
+                  [
+                    880.0,
+                    275.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "def_h2",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    570.0,
+                    365.0
+                  ],
+                  [
+                    640.0,
+                    360.0
+                  ],
+                  [
+                    720.0,
+                    350.0
+                  ],
+                  [
+                    800.0,
+                    360.0
+                  ],
+                  [
+                    880.0,
+                    365.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "def_h3",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    570.0,
+                    415.0
+                  ],
+                  [
+                    640.0,
+                    410.0
+                  ],
+                  [
+                    720.0,
+                    397.0
+                  ],
+                  [
+                    800.0,
+                    410.0
+                  ],
+                  [
+                    880.0,
+                    415.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "def_h4",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    600.0,
+                    180.0
+                  ],
+                  [
+                    608.0,
+                    250.0
+                  ],
+                  [
+                    620.0,
+                    320.0
+                  ],
+                  [
+                    608.0,
+                    390.0
+                  ],
+                  [
+                    600.0,
+                    460.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "def_v1",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    680.0,
+                    180.0
+                  ],
+                  [
+                    686.0,
+                    250.0
+                  ],
+                  [
+                    700.0,
+                    320.0
+                  ],
+                  [
+                    686.0,
+                    390.0
+                  ],
+                  [
+                    680.0,
+                    460.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "def_v2",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    760.0,
+                    180.0
+                  ],
+                  [
+                    754.0,
+                    250.0
+                  ],
+                  [
+                    740.0,
+                    320.0
+                  ],
+                  [
+                    754.0,
+                    390.0
+                  ],
+                  [
+                    760.0,
+                    460.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "def_v3",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "65C3D8",
+                "curve": [
+                  [
+                    840.0,
+                    180.0
+                  ],
+                  [
+                    832.0,
+                    250.0
+                  ],
+                  [
+                    820.0,
+                    320.0
+                  ],
+                  [
+                    832.0,
+                    390.0
+                  ],
+                  [
+                    840.0,
+                    460.0
+                  ]
+                ],
+                "curve_mode": "spline",
+                "id": "def_v4",
+                "layer": 2.0,
+                "stroke": 2.0,
+                "type": "path"
+              },
+              {
+                "color": "B9E8F4",
+                "fill": "286E9A",
+                "id": "def_earth",
+                "layer": 4.0,
+                "radius": 43.0,
+                "stroke": 3.0,
+                "type": "circle",
+                "x": 720.0,
+                "y": 320.0
+              }
+            ]
+          }
+        }
+      ],
+      "request_index": 4,
+      "scene_id": "scene_1"
+    }
+  ],
+  "replay": {
+    "selected": "actual_playback",
+    "schema_version": 1,
+    "approval_at_export": "incomplete",
+    "source_files": [
+      "animation.json",
+      "timeline.json"
+    ],
+    "sanitization": "Only source session_id omitted; scene objects, authored beats, narration and recorded timing retained. No source repairs applied.",
+    "scenes": [
+      {
+        "id": "scene_1",
+        "index": 0,
+        "narration": "General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time. In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement.",
+        "status": "structurally_invalid",
+        "source_redacted": false,
+        "source": {
+          "beats": [
+            {
+              "focus_ids": [
+                "earth_grid.grid_h2",
+                "relation_label.relation_text"
+              ],
+              "id": "b1",
+              "narration": "General relativity is Einstein’s theory that connects gravity with spacetime geometry: the combined framework of space and time.",
+              "reveal_ids": [
+                "earth_grid",
+                "relation_label"
+              ],
+              "stage": 0.0
+            },
+            {
+              "focus_ids": [
+                "earth_grid.earth",
+                "earth_grid.grid_h2",
+                "earth_grid_labels.earth_label",
+                "earth_grid_labels.grid_label",
+                "earth_grid_labels.illustration_note"
+              ],
+              "id": "b2",
+              "narration": "In this illustration, Earth’s mass-energy curves the drawn grid to represent changed spacetime geometry; the grid is a visual aid, not a physical fabric or a measurement.",
+              "reveal_ids": [
+                "earth_grid_labels"
+              ],
+              "stage": 2.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "earth_grid",
+              "kind": "animation",
+              "persistent": true,
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        128.0
+                      ],
+                      [
+                        260.0,
+                        140.0
+                      ],
+                      [
+                        450.0,
+                        155.0
+                      ],
+                      [
+                        640.0,
+                        140.0
+                      ],
+                      [
+                        830.0,
+                        128.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h1",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        188.0
+                      ],
+                      [
+                        260.0,
+                        192.0
+                      ],
+                      [
+                        450.0,
+                        198.0
+                      ],
+                      [
+                        640.0,
+                        192.0
+                      ],
+                      [
+                        830.0,
+                        188.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h2",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        392.0
+                      ],
+                      [
+                        260.0,
+                        388.0
+                      ],
+                      [
+                        450.0,
+                        382.0
+                      ],
+                      [
+                        640.0,
+                        388.0
+                      ],
+                      [
+                        830.0,
+                        392.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h3",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        90.0,
+                        452.0
+                      ],
+                      [
+                        260.0,
+                        440.0
+                      ],
+                      [
+                        450.0,
+                        425.0
+                      ],
+                      [
+                        640.0,
+                        440.0
+                      ],
+                      [
+                        830.0,
+                        452.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_h4",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        180.0,
+                        100.0
+                      ],
+                      [
+                        195.0,
+                        200.0
+                      ],
+                      [
+                        225.0,
+                        290.0
+                      ],
+                      [
+                        195.0,
+                        380.0
+                      ],
+                      [
+                        180.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v1",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        330.0,
+                        100.0
+                      ],
+                      [
+                        350.0,
+                        200.0
+                      ],
+                      [
+                        375.0,
+                        290.0
+                      ],
+                      [
+                        350.0,
+                        380.0
+                      ],
+                      [
+                        330.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v2",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        570.0,
+                        100.0
+                      ],
+                      [
+                        550.0,
+                        200.0
+                      ],
+                      [
+                        525.0,
+                        290.0
+                      ],
+                      [
+                        550.0,
+                        380.0
+                      ],
+                      [
+                        570.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v3",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "65C3D8",
+                    "curve": [
+                      [
+                        720.0,
+                        100.0
+                      ],
+                      [
+                        705.0,
+                        200.0
+                      ],
+                      [
+                        675.0,
+                        290.0
+                      ],
+                      [
+                        705.0,
+                        380.0
+                      ],
+                      [
+                        720.0,
+                        480.0
+                      ]
+                    ],
+                    "curve_mode": "spline",
+                    "id": "grid_v4",
+                    "layer": 2.0,
+                    "stroke": 2.0,
+                    "type": "path"
+                  },
+                  {
+                    "color": "B9E8F4",
+                    "fill": "286E9A",
+                    "id": "earth",
+                    "layer": 4.0,
+                    "radius": 96.0,
+                    "stroke": 3.0,
+                    "type": "circle",
+                    "x": 450.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_a",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        407.0,
+                        232.0
+                      ],
+                      [
+                        431.0,
+                        219.0
+                      ],
+                      [
+                        448.0,
+                        232.0
+                      ],
+                      [
+                        440.0,
+                        250.0
+                      ],
+                      [
+                        420.0,
+                        257.0
+                      ],
+                      [
+                        405.0,
+                        248.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_b",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        461.0,
+                        270.0
+                      ],
+                      [
+                        483.0,
+                        259.0
+                      ],
+                      [
+                        500.0,
+                        275.0
+                      ],
+                      [
+                        493.0,
+                        295.0
+                      ],
+                      [
+                        476.0,
+                        301.0
+                      ],
+                      [
+                        466.0,
+                        289.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  },
+                  {
+                    "color": "72B77B",
+                    "fill": "72B77B",
+                    "id": "continent_c",
+                    "layer": 5.0,
+                    "points": [
+                      [
+                        419.0,
+                        315.0
+                      ],
+                      [
+                        440.0,
+                        306.0
+                      ],
+                      [
+                        452.0,
+                        322.0
+                      ],
+                      [
+                        443.0,
+                        346.0
+                      ],
+                      [
+                        426.0,
+                        350.0
+                      ],
+                      [
+                        412.0,
+                        334.0
+                      ]
+                    ],
+                    "type": "polygon"
+                  }
+                ],
+                "title": "Earth and curved grid",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "relation_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 27.0,
+                    "id": "relation_text",
+                    "layer": 8.0,
+                    "text": "Gravity ↔ spacetime geometry",
+                    "type": "text",
+                    "width": 401.0,
+                    "x": 62.0,
+                    "y": 117.0
+                  }
+                ],
+                "title": "Gravity and spacetime geometry",
+                "version": 2.0
+              },
+              "stage": 0.0
+            },
+            {
+              "id": "definition_label",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 25.0,
+                    "id": "definition_text",
+                    "layer": 8.0,
+                    "text": "Spacetime = space + time",
+                    "type": "text",
+                    "width": 310.0,
+                    "x": 62.0,
+                    "y": 160.0
+                  }
+                ],
+                "title": "Spacetime definition",
+                "version": 2.0
+              },
+              "stage": 1.0
+            },
+            {
+              "id": "earth_grid_labels",
+              "kind": "animation",
+              "scene": {
+                "duration": 1.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "F4F7FA",
+                    "font": 24.0,
+                    "id": "earth_label",
+                    "layer": 8.0,
+                    "text": "Earth: mass-energy",
+                    "type": "text",
+                    "width": 227.0,
+                    "x": 578.0,
+                    "y": 278.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 0.0,
+                    "id": "earth_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 22.0,
+                    "x": 548.0,
+                    "y": 290.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "font": 23.0,
+                    "id": "grid_label",
+                    "layer": 8.0,
+                    "text": "Curved grid: changed geometry",
+                    "type": "text",
+                    "width": 352.0,
+                    "x": 578.0,
+                    "y": 371.0
+                  },
+                  {
+                    "color": "F4F7FA",
+                    "height": 7.0,
+                    "id": "grid_leader",
+                    "layer": 7.0,
+                    "stroke": 2.0,
+                    "type": "line",
+                    "width": 43.0,
+                    "x": 525.0,
+                    "y": 360.0
+                  },
+                  {
+                    "color": "FFD479",
+                    "font": 22.0,
+                    "id": "illustration_note",
+                    "layer": 8.0,
+                    "text": "Illustration—not physical fabric or measurement",
+                    "type": "text",
+                    "width": 522.0,
+                    "x": 62.0,
+                    "y": 474.0
+                  }
+                ],
+                "title": "Earth and the illustrative grid",
+                "version": 2.0
+              },
+              "stage": 2.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "prepared_direct": true,
+          "title": "Earth and spacetime geometry"
+        },
+        "sanitized_source_sha256": "649004c51b3d36f1c26ae6f69627da14f54ad67ccb96d07b9e13fe08751f5cb1"
+      }
+    ],
+    "timeline": {
+      "actual_displayed_seconds": 9.967629999999998,
+      "audio_included": false,
+      "clock": "neutral_audio_timeline_seconds",
+      "duration": 20.55,
+      "parts": [
+        {
+          "duration": 9.3,
+          "hold": 0.0,
+          "part": 0,
+          "segment": 0,
+          "start": 0.0
+        },
+        {
+          "duration": 11.25,
+          "hold": 0.0,
+          "part": 1,
+          "segment": 0,
+          "start": 9.3
+        }
+      ],
+      "playback_rate": 0.8500000000000001,
+      "position_at_export": 11.27,
+      "schema_version": 1,
+      "segments": [
+        {
+          "beat_durations": [
+            9.3,
+            11.25
+          ],
+          "duration": 20.55,
+          "part_beats": [
+            0,
+            1
+          ],
+          "part_durations": [
+            9.3,
+            11.25
+          ],
+          "part_pauses_ms": [
+            0,
+            0
+          ],
+          "scene_id": "scene_1",
+          "timing_source": "measured_prepared_audio"
+        }
+      ],
+      "simulation_clock": "active_neutral_narration_seconds_excluding_inspection_holds",
+      "state_at_export": "paused"
+    }
+  }
+}

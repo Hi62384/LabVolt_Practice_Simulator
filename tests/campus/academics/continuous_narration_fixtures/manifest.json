@@ -1,0 +1,18 @@
+{
+  "file": "continuous_explanation.wav",
+  "text": "Watch the wheel turn while its axle moves with it. Both share the same center and the same rotation. At the end of one turn, the marks return to their starting positions.",
+  "visual_parts": [
+    "Watch the wheel turn while its axle moves with it.",
+    "Both share the same center and the same rotation.",
+    "At the end of one turn, the marks return to their starting positions."
+  ],
+  "source": "Original LabVolt text, one continuous CMU Flite slt synthesis through FFmpeg",
+  "format": "mono PCM16 WAV, 16000 Hz, canonical 44-byte header",
+  "sha256": "d158cab0cefe481245de745e98aec68fd859faee87007542466f9701024c2196",
+  "duration_seconds": 9.41,
+  "frame_count": 150560,
+  "provider_calls": 0,
+  "transcript_verification": "unavailable",
+  "word_timestamps": "unavailable",
+  "limitations": "Recorded synthetic speech exercises scheduling, pauses and PCM clocks; it does not certify cloud-provider diction, transcript or quality."
+}

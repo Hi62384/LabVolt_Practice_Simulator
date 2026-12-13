@@ -145,7 +145,7 @@ func _build_workshop() -> void:
 	add_child(workshop)
 	workshop.configure(game, "shop")
 	var signage = preload("res://scripts/campus/presentation/entrance_signage.gd")
-	signage.mount(self, "ELECTRONICS WORKSHOP", Vector3(26, 2.72, 9.78), PI, Vector2(5.2, .72), 54)
+	signage.mount(self, "INVENTION WORKSHOP", Vector3(26, 2.72, 9.78), PI, Vector2(5.2, .72), 54)
 	var diffuser := StandardMaterial3D.new()
 	diffuser.albedo_color = Color("fff6e6")
 	diffuser.emission_enabled = true
@@ -173,6 +173,8 @@ func _build_workshop() -> void:
 	for x in [18.6,22.2,25.8,29.4,33.0]:
 		contacts.append(Transform3D(Basis.from_scale(Vector3(2.95,1,1.4)),Vector3(x,.022,8.65)))
 	contacts.append(Transform3D(Basis.from_scale(Vector3(6.1,1,1.5)),Vector3(30.1,.022,-3.19)))
+	for x in [21.2,24.5]:
+		contacts.append(Transform3D(Basis.from_scale(Vector3(2.95,1,1.4)),Vector3(x,.022,-2.55)))
 	preload("res://scripts/campus/presentation/lighting/interior_shadows.gd").add_contacts(self,contacts)
 	for station in [
 		[Vector3(18.6, 0, 8.65), "electronics_store", "ELECTRONICS STORE"],

@@ -1,7 +1,10 @@
 extends Node
+const PrintedDocuments = preload("res://scripts/campus/items/printed_document_store.gd")
 const Whiteboard = preload("res://scripts/ui/paper_workspace/whiteboard_workspace.gd")
 signal updated
 signal academic_records_changed
+## Emitted on the host after a peer's academic identity has been accepted.
+signal identity_registered(peer: int,identity: String)
 signal activity_started(entrance: Vector3)
 signal activity_completed
 const Course = preload("res://scripts/course_generator.gd")
@@ -29,7 +32,7 @@ var local_identity := ""
 var sent_identity := false
 var gradebook := {}
 var archive := {}
-const SHARED_EDITS := ["answer","notebook_page","erase","stroke","annotation","remove_annotation","undo_annotation","redo_annotation","erase_area","undo_stroke","redo_stroke"]
+const SHARED_EDITS := ["answer","notebook_page","notebook_ruling","erase","stroke","annotation","remove_annotation","undo_annotation","redo_annotation","erase_area","undo_stroke","redo_stroke"]
 var document_readers := {}
 var document_sequences := {}
 var document_sequence := 0
@@ -112,6 +115,10 @@ func _reset_session() -> void:
 	project={}
 	activity={}
 	presentation={}
+	# Release the old class's reviewed candidate, source context and drafts.
+	# Replace the dictionary instead of mutating a still-unwinding coroutine.
+	formal_assessment_plan={}
+	assessment_deadline=0.
 	presentation_geometry_cache.clear();sent_presentation_revisions.clear();presentation_resync_at.clear()
 	public_math_projects.clear()
 	allocation={}
@@ -242,6 +249,7 @@ func _identify(peer: int,token: String) -> void:
 		elif phase=="assignment":
 			_give(peer,project,false,false)
 			_notice(peer,"You joined during the lab. This copy is ungraded practice; your first graded round starts after the break.")
+	identity_registered.emit(peer,token)
 	broadcast()
 
 func _restore_submitted_papers(peer: int,token: String) -> void:
@@ -366,6 +374,7 @@ func _near(peer: int,point: Vector3) -> bool:
 	return pos.distance_to(point)<3.6
 
 func shareable_document(paper: Dictionary) -> bool:
+	if paper.get("printed",false):return false
 	if paper.is_empty() or paper.get("held",false) or paper.get("stowed",false):return false
 	if not multiplayer.is_server():return bool(paper.get("shared_capable",false))
 	if not paper.mark.is_empty() or _official(paper) or _class_assessment(paper) or not str(paper.get("room_class","")).is_empty():return false
@@ -638,8 +647,41 @@ func _table_position(pos: Vector3, peer := 0) -> bool:
 	for x in [-6.0,0.0,6.0]:
 		if absf(pos.x-x)<2.25 and pos.z> -2.65 and pos.z< -2.38 and absf(pos.y-.785)<.05:return true
 	return false
+func _print_document(peer: int,action: Dictionary) -> void:
+	if not PrintedDocuments.valid_metadata(action) or not game.session.roster.has(peer):return
+	var pose: Vector3=game.player.global_position if peer==multiplayer.get_unique_id() else game.session.poses.get(peer,{}).get("position",Vector3.INF)
+	if not PrintedDocuments.near_station(room_bridge.registry,pose):return
+	if held(peer)!=0 or _holding_cable(peer) or _holding_kit(peer):
+		_notice(peer,"Put down your held item before collecting a printout.");return
+	var uid: String=action.uid
+	var count: int=action.pages
+	for paper in papers.values():
+		if paper.owner==peer and paper.get("document_uid","")==uid:
+			_notice(peer,"That printout is already in this session.");return
+	var content: Variant=action.get("content",{})
+	if not content is Dictionary:return
+	if not content.is_empty():
+		if not PrintedDocuments.Notes.valid(content) or content.get("document_uid")!=uid or content.get("pages")!=count:return
+		for key in ["strokes","annotations"]:
+			for index in content.get(key,{}):
+				if int(index) not in range(count):return
+	var project_data := {"title":"Printed document","topic":0,"difficulty":0,"source":"Personal printout","questions":[],"theory":"","procedure":"","data":"","seed":0,"guide_pages":[]}
+	for index in range(count):project_data.guide_pages.append({"title":"Page %d"%(index+1),"text":""})
+	var id := _give(peer,project_data,true,false)
+	if id==0:return
+	var paper: Dictionary=papers[id]
+	paper.guide=true
+	paper.printed=true
+	paper.document_uid=uid
+	paper.position=pose
+	paper.strokes=content.get("strokes",{}).duplicate(true)
+	paper.annotations=content.get("annotations",{}).duplicate(true)
+	paper.page=clampi(int(content.get("page",0)),0,count-1)
+	_notice(peer,"Collected a %d-page printout."%count)
+	broadcast()
+
 func apply(peer: int,a: Dictionary) -> void:
-	var byte_limit := 2004096 if DormSupplies.is_notebook(str(a.get("op",""))) else 64000
+	var byte_limit := 2004096 if DormSupplies.is_notebook(str(a.get("op",""))) or a.get("op")=="print_document" else 64000
 	if not identities.has(peer) or a.size()>(9 if str(a.get("op","")) in SHARED_EDITS else 8) or var_to_bytes(a).size()>byte_limit:return
 	var now := Time.get_ticks_msec()
 	var recent: Dictionary=last_requests.get(peer,{"time":now,"count":0})
@@ -665,6 +707,9 @@ func apply(peer: int,a: Dictionary) -> void:
 		return
 	if op in ["board_mark","board_path","board_edit"]:
 		_mark_whiteboard(peer,a)
+		return
+	if op=="print_document":
+		_print_document(peer,a)
 		return
 	if DormSupplies.PowerBanks.valid_key(op):return
 	if DormSupplies.is_supply(op) or op.begins_with("bag:"):
@@ -706,6 +751,10 @@ func apply(peer: int,a: Dictionary) -> void:
 			papers[id].guide=true;papers[id].notebook=true
 			papers[id].notebook_configuration=configuration.duplicate(true)
 			papers[id].notebook_page_limit=capacity
+			papers[id].page_rulings={}
+			if Equipment.notebook_is_hybrid(papers[id]):
+				for key in content.get("page_rulings",{}):
+					if int(key)<pages:papers[id].page_rulings[key]=content.page_rulings[key]
 			var copy_uid := DormSupplies.notebook_uid(op)
 			papers[id].document_uid = str(content.get("document_uid",papers[id].document_uid)) if copy_uid.is_empty() else copy_uid
 			papers[id].supply_id=op
@@ -869,6 +918,17 @@ func apply(peer: int,a: Dictionary) -> void:
 				var count := page_count(paper)
 				paper.project.guide_pages.append({"title":"Notes · %d"%(count+1),"text":""})
 				paper.page=count
+			"notebook_ruling":
+				const NotebookEquipment = preload("res://scripts/campus/items/equipment_configuration.gd")
+				if not NotebookEquipment.notebook_is_hybrid(paper) or not paper.mark.is_empty() or paper.get("grading_pending",false):return
+				var target: Variant=a.get("page")
+				var ruling: Variant=a.get("ruling")
+				if not target is int or target<0 or target>=page_count(paper):return
+				if not ruling is String or ruling not in NotebookEquipment.NOTEBOOK_PAGE_TYPES:return
+				if NotebookEquipment.notebook_page_ruling(paper,target)==ruling:return
+				var rulings: Dictionary=paper.get_or_add("page_rulings",{})
+				if ruling==NotebookEquipment.HYBRID_DEFAULT_RULING:rulings.erase(str(target))
+				else:rulings[str(target)]=ruling
 			"answer":
 				if not paper.mark.is_empty() or paper.get("grading_pending",false):return
 				var key := str(a.get("key",""))
@@ -1609,6 +1669,11 @@ func advance(delta: float) -> void:
 	elif phase=="lesson":
 		if (activity.get("ai_teaching",false) or (activity.get("kind","")=="lecture" and LecturePlan.coverage_driven(activity,presentation))) and not _prepare_formal_ai_assessments():return
 		if activity.get("kind","")=="lecture" and LecturePlan.coverage_driven(activity,presentation) and not _distribute_formal_assessment():return
+		# Only a successfully prepared/distributed paper reaches this transition.
+		# Clear both status channels for timed/native assessments as well as
+		# coverage-driven lectures, before broadcasting the new clock.
+		activity.erase("assessment_status")
+		activity.erase("ai_status")
 		phase="assignment"
 		remaining=assessment_seconds
 		assessment_deadline=_academic_now()+remaining
@@ -1701,7 +1766,7 @@ func _public_presentation(recipient: int=0,delta: bool=false) -> Dictionary:
 	if not str(activity.get("course_id","")).begins_with("MTH") and not LessonPlan.coverage_driven(activity,presentation):
 		return presentation.duplicate(true)
 	# Never transmit future worked solutions or the host's private practice key.
-	var safe := {"title":presentation.get("title",""),"course_id":activity.get("course_id",""),"duration_seconds":teaching_seconds,"current_only":true,"stages":[]}
+	var safe := {"title":presentation.get("title",""),"course_id":activity.get("course_id",""),"duration_seconds":teaching_seconds,"dynamic_curriculum":bool(presentation.get("dynamic_curriculum",false)),"current_only":true,"stages":[]}
 	if phase=="lesson":
 		var stage:=teaching_stage().duplicate(false)
 		var known: Dictionary=sent_presentation_revisions.get(recipient,{}) if delta else {}
@@ -1763,7 +1828,7 @@ func _public_state(recipient: int,delta: bool=false) -> Dictionary:
 			paper.shared_capable=shareable_document(source)
 			paper.shared_access=shared_document_access(recipient,source)
 			if not paper.shared_access:
-				paper.answers={};paper.strokes={};paper.annotations={};paper.erase("math_ui")
+				paper.answers={};paper.strokes={};paper.annotations={};paper.erase("math_ui");paper.erase("page_rulings")
 			paper.mark={};paper.erase("procedure");paper.erase("annotation_history")
 		paper=paper.duplicate(true)
 		paper.project=_public_project(source.project,(not source.mark.is_empty() or source.lesson) and source.owner==recipient)
@@ -1817,6 +1882,8 @@ func _snapshot(data: Dictionary) -> void:
 		if stage.has("presentation_slide"):
 			var packet: Dictionary=stage.presentation_slide
 			stage.presentation_slide=LessonBoardState.receive_slide(packet,Time.get_unix_time_from_system(),previous.get("presentation_slide",{}))
+			var faculty: Node=game.get("faculty")
+			if not multiplayer.is_server() and is_instance_valid(faculty) and faculty.has_method("receive_presentation_audio_cue"):faculty.receive_presentation_audio_cue(str(activity.get("room",{}).get("id","")),str(activity.get("id",data.get("assessment_id",""))),stage.presentation_slide)
 			if stage.presentation_slide.is_empty() and not packet.is_empty():missing_baseline=true
 		if stage.has("animation") and not stage.animation.has("scene"):
 			var old: Dictionary=previous.get("animation",{})
@@ -2108,20 +2175,11 @@ func begin_lesson() -> bool:
 	return false
 
 func class_progress_label() -> String:
-	if phase=="travel" and not str(activity.get("ai_status","")).is_empty():
-		return "Class starts in %02d:%02d · %s"%[int(ceili(remaining))/60,int(ceili(remaining))%60,str(activity.ai_status)]
-	if phase=="lesson" and LecturePlan.coverage_driven(activity,presentation):
-		if activity.get("lecture_break",false):return "Short lecture break"
-		var preparing:=str(activity.get("assessment_status",""))
-		if not preparing.is_empty():return preparing
-		var preparation:=str(activity.get("ai_status",""))
-		if not preparation.is_empty():return preparation
-		var stage:=teaching_stage()
-		if stage.is_empty():return "Preparing the lecture…"
-		if stage.get("awaiting_answer",false):return "Teacher is waiting for an answer"
-		return "Lesson · Segment %d / %d"%[int(stage.get("index",0))+1,int(stage.get("count",1))]
-	var seconds:=maxi(0,ceili(remaining))
-	return "%s · %02d:%02d"%[phase.capitalize(),seconds/60,seconds%60]
+	var coverage:=phase=="lesson" and LecturePlan.coverage_driven(activity,presentation)
+	var stage: Dictionary={}
+	if coverage and not activity.get("lecture_break",false) and str(activity.get("assessment_status","")).strip_edges().is_empty() and str(activity.get("ai_status","")).strip_edges().is_empty():
+		stage=teaching_stage()
+	return LectureRuntime.progress_label(phase,remaining,activity,coverage,stage)
 
 func teaching_stage() -> Dictionary:
 	if presentation.get("current_only",false):return presentation.get("stages",[{}])[0] if not presentation.get("stages",[]).is_empty() else {}

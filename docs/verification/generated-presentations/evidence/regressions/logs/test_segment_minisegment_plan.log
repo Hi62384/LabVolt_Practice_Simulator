@@ -1,0 +1,10 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+SEGMENT_PLAN_METRICS {"course":"ELM253","delivered_receipts":102,"first_segment_methods":{"dr_volts":["draw_board","draw_board","detailed_explanation","draw_board","draw_board","draw_board","draw_board","draw_board","work_example","detailed_explanation"],"mr_bro":["consult_notes","brief_explanation","brief_explanation","brief_explanation","brief_explanation","brief_explanation","brief_explanation","brief_explanation","brief_explanation","independent_example","brief_explanation"]},"live_ai":false,"real_audio":false,"teachers":[{"concepts":35,"minisegments":41,"segments":6,"teacher":"mr_bro"},{"concepts":35,"minisegments":35,"segments":6,"teacher":"dr_volts"}],"week":1}
+SEGMENT_MINISEGMENT_PLAN PASS

@@ -11,6 +11,11 @@ const MotionCanvas=preload("res://scripts/procedural_animation/canvas.gd")
 const BoardInk=preload("res://scripts/campus/academics/board_ink.gd")
 const SlideRenderer=preload("res://scripts/campus/academics/educational_slide_renderer.gd")
 var automatic_slide_view: Control
+var automatic_render_generation:=0
+var automatic_render_pending:=-1
+var automatic_render_ready:=-1
+var automatic_render_id:=""
+var automatic_render_callback: Callable
 const BoardState=preload("res://scripts/campus/academics/lesson_board_state.gd")
 const Eraser=preload("res://scripts/campus/academics/board_eraser.gd")
 const Layout=preload("res://scripts/campus/academics/board_layout.gd")
@@ -264,6 +269,8 @@ func _set_projector(value: bool) -> void:
 	var show_page:=value and active
 	var changed:=projector_root.visible!=show_page
 	projector_root.visible=show_page
+	if changed and not show_page:_invalidate_automatic_render()
+	if changed and show_page and is_instance_valid(automatic_slide_view):automatic_slide_view.queue_redraw()
 	if changed and show_page:_layout_page()
 	presentation_background.color=Color("112431") if dedicated_display else Color.TRANSPARENT
 	presentation_background.visible=dedicated_display
@@ -818,6 +825,7 @@ func _lesson(stage: Dictionary,animation_requested: bool=false) -> void:
 			elif item is String:_label("• "+_limited(item,85 if not event_mode else 260),40 if not event_mode else 25,words)
 
 func _clear_slide_clock() -> void:
+	_invalidate_automatic_render()
 	if not slide_key.is_empty():slide_generation+=1
 	slide_key="";slide_state={};slide_page=-1
 	if is_instance_valid(slide_tween):slide_tween.kill()
@@ -847,11 +855,14 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 			automatic_slide_view=SlideRenderer.new()
 			measured_root.add_child(automatic_slide_view)
 			automatic_slide_view.frame_changed.connect(_presentation_frame_changed)
+			automatic_slide_view.draw.connect(_automatic_slide_drawn)
 			automatic_slide_view.configure(rendered)
 			_set_projector(true);_layout_page()
 			viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 		else:
+			var previous_geometry: String=automatic_slide_view.geometry_key
 			automatic_slide_view.configure(rendered)
+			if previous_geometry!=automatic_slide_view.geometry_key:_invalidate_automatic_render()
 		slide_state=slide
 		_sync_annotation_visibility()
 		_set_projector(not bool(slide.get("hidden",false)))
@@ -874,7 +885,49 @@ func show_presentation_slide(slide: Dictionary,force: bool=false) -> void:
 	projector_viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 func automatic_slide_ready(id: String) -> bool:
-	return active and projector_root.visible and projection_kind=="slide" and slide_key==id and is_instance_valid(automatic_slide_view)
+	if not active or not projector_root.visible or projection_kind!="slide" or slide_key!=id or not is_instance_valid(automatic_slide_view):return false
+	# A dedicated headless authority has no display frame to acknowledge. Keep
+	# that server path explicit and distinguish it from native visual evidence.
+	return DisplayServer.get_name()=="headless" or (automatic_render_ready==automatic_render_generation and automatic_render_id==id)
+
+func automatic_slide_readiness(id: String) -> Dictionary:
+	var ready:=automatic_slide_ready(id)
+	var backend:=DisplayServer.get_name()
+	var rendered: bool=ready and backend!="headless" and automatic_render_ready==automatic_render_generation and automatic_render_id==id
+	return {"ready":ready,"rendered":rendered,"mode":"rendered_frame" if rendered else "logical_headless" if ready and backend=="headless" else "waiting","backend":backend,"generation":automatic_render_generation,"id":id}
+
+func _invalidate_automatic_render() -> void:
+	if automatic_render_callback.is_valid() and RenderingServer.frame_post_draw.is_connected(automatic_render_callback):
+		RenderingServer.frame_post_draw.disconnect(automatic_render_callback)
+	automatic_render_callback=Callable()
+	automatic_render_generation+=1
+	automatic_render_pending=-1
+	automatic_render_ready=-1
+	automatic_render_id=""
+
+func _automatic_slide_drawn() -> void:
+	# configure()/queue_redraw() only schedule a frame. The CanvasItem draw
+	# signal confirms this renderer submitted its commands; frame_post_draw
+	# then confirms those commands reached the viewport render target.
+	# Headless still emits CanvasItem draw signals, but has no post-draw frame
+	# to release a pending connection. Its readiness is explicitly logical.
+	if DisplayServer.get_name()=="headless":return
+	if not active or not projector_root.visible or projection_kind!="slide" or not is_instance_valid(automatic_slide_view):return
+	if not is_instance_valid(viewport) or viewport.render_target_update_mode==SubViewport.UPDATE_DISABLED:return
+	if automatic_render_ready==automatic_render_generation or automatic_render_pending==automatic_render_generation:return
+	automatic_render_pending=automatic_render_generation
+	automatic_render_callback=_automatic_slide_presented.bind(automatic_render_generation,slide_key)
+	RenderingServer.frame_post_draw.connect(automatic_render_callback,CONNECT_ONE_SHOT)
+
+func _automatic_slide_presented(generation: int,id: String) -> void:
+	# A hidden, replaced or cleared presentation cannot inherit an old frame's
+	# receipt, including replacement while the renderer is finishing its draw.
+	if generation!=automatic_render_generation or id!=slide_key:return
+	if not active or not projector_root.visible or projection_kind!="slide" or not is_instance_valid(automatic_slide_view):return
+	automatic_render_callback=Callable()
+	automatic_render_ready=generation
+	automatic_render_id=id
+	automatic_render_pending=-1
 
 func _presentation_frame_changed() -> void:
 	if active and is_instance_valid(viewport) and projector_root.visible:

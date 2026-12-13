@@ -4,6 +4,7 @@ const Profiles=preload("res://scripts/campus/academics/class_character_profile.g
 const Toon=preload("res://scripts/toon_character.gd")
 const Avatar=preload("res://scripts/avatar_model.gd")
 const Social=preload("res://scripts/campus/academics/classmate_social.gd")
+const SocialStyle=preload("res://scripts/campus/academics/character_social_style.gd")
 const Motion=preload("res://scripts/campus/academics/character_motion.gd")
 const SeatedPose=preload("res://scripts/campus/academics/student_seated_pose.gd")
 const Behavior=preload("res://scripts/campus/academics/character_behavior.gd")
@@ -292,25 +293,33 @@ func _greet_nearby_player(activity: Dictionary,room: String,now: float) -> void:
 	var room_classes: Node=game.lecture_classes
 	for peer in game.session.roster:
 		var identity:=str(game.school.identities.get(peer,""))
-		if identity.is_empty() or greeted.has(identity) or not room_classes._inside(int(peer),room):continue
+		if identity.is_empty() or not room_classes._inside(int(peer),room):continue
 		var position: Vector3=room_classes._position(int(peer))
 		var candidate: Dictionary={}
 		var best:=0.55
 		for member in activity.classmates.values():
 			if not member.get("arrived",false) or member.has("line") or member.has("walk") or member.get("using_bench",false) or member.get("removed_from_class",false) or member.get("leaving_class",false):continue
+			var profile_id:=str(member.profile.id)
+			var mode:=SocialStyle.mode(member.profile)
+			var greeting: Variant=greeted.get(SocialStyle.greeting_key(identity,profile_id),false)
+			if (greeting is bool and greeting) or ((greeting is float or greeting is int) and now<float(greeting)):continue
+			if mode=="reticent" or _voice_pending(profile_id):continue
 			var distance: float=member.position.distance_to(position)
 			if distance>2.6:continue
 			var bond: Dictionary=game.faculty.brain.relationship(member.profile.id,identity)
-			if int(bond.get("resentment",0))>=2 or str(member.get("mood","steady")) in ["angry","irritated","anxious"]:continue
-			var score: float=float(member.profile.traits.initiative)+minf(float(bond.familiarity)*.08,.24)-distance*.1
+			if int(bond.get("resentment",0))>=2 or str(member.get("mood","steady"))=="anxious":continue
+			if str(member.get("mood","steady")) in ["angry","irritated"] and mode!="abrasive":continue
+			var score: float=SocialStyle.initiative(member.profile)+minf(float(bond.familiarity)*.08,.24)-distance*.1
 			if score<=best:continue
 			candidate=member
 			best=score
 		if candidate.is_empty():continue
 		if not _reserve_background_turn(room,activity):return
 		var profile: Dictionary=candidate.profile
-		var connection: Dictionary=game.faculty.brain.relationship(profile.id,identity)
-		greeted[identity]=true
+		var key:=SocialStyle.greeting_key(identity,str(profile.id))
+		# A quieter character gets one optional opening; the talkative one
+		# can reconnect later, still bounded by the shared request budget.
+		greeted[key]=now+SocialStyle.greeting_cooldown(profile) if SocialStyle.may_reinitiate(profile,str(activity.phase)) else true
 		activity.player_greeting_next=now+20.
 		social_next_global=now+18.
 		activity.social_pending=true
@@ -321,8 +330,8 @@ func _start_player_greeting(activity: Dictionary,member: Dictionary,peer: int,id
 	var phase:=str(activity.phase)
 	var response: Dictionary=await game.faculty.generate_character_exchange(member.profile,identity,activity,"",{
 		"initiate":true,"intention":"Recognize this nearby person and decide whether to greet, reconnect, tease, or raise an unresolved issue from real memory.",
-		"observations":{"interlocutor_visible":true,"phase":phase},
-		"_valid":func():return _background_current(room,activity,phase) and not member.get("removed_from_class",false) and str(game.school.identities.get(peer,""))==identity})
+		"observations":{"interlocutor_visible":true,"phase":phase,"current_activity":str(member.get("action",""))},
+		"_valid":func():return _background_current(room,activity,phase) and not member.get("removed_from_class",false) and str(game.school.identities.get(peer,""))==identity and game.lecture_classes._inside(peer,room) and game.lecture_classes._position(peer).distance_to(member.position)<=3.8})
 	activity.social_pending=false
 	if not _activity_current(activity,phase) or str(game.school.identities.get(peer,""))!=identity:return
 	if not game.lecture_classes._inside(peer,room) or game.lecture_classes._position(peer).distance_to(member.position)>3.8:return
@@ -614,20 +623,22 @@ func _before_class(activity: Dictionary,now: float,room: String="") -> void:
 	var assignment:=str(activity.phase)=="assignment"
 	var interval:=60. if assignment else (40. if lesson else 18.)
 	# Routine idling is local. Only occasional socially motivated decisions use
-	# the provider, and each pair gets at most one exchange in a phase.
+	# the provider. Talkative students can reconnect during unstructured time.
 	if (lesson or assignment) and now<float(activity.get("last_social_at",-60.))+interval:return
 	var actors: Array=activity.get("classmates",{}).values().filter(func(member):
 		return (member.get("seated",false) or member.get("arrived",false)) and member.arrival<=now and not member.has("line") and not member.has("walk") and not member.get("using_bench",false) and not member.get("removed_from_class",false) and not _voice_pending(str(member.profile.id)))
 	if assignment:actors=actors.filter(func(member):return member.action!="sleeping")
 	if (lesson or assignment) and not actors.any(func(member):return member.action in ["whispering","joking","arguing","helping classmate"]):return
 	var pairs: Dictionary=activity.get_or_add("social_pairs",{})
-	var selected:=Social.choose(actors,game.faculty.brain,pairs,str(activity.phase))
+	var selected:=Social.choose(actors,game.faculty.brain,pairs,str(activity.phase),now)
 	activity.social_next=now+5.
 	if selected.is_empty():return
 	var speaker: Dictionary=selected[0]
 	var listener: Dictionary=selected[1]
 	if not _reserve_background_turn(room,activity):return
-	pairs[Social.pair_key(speaker.profile.id,listener.profile.id)+":"+str(activity.phase)]=true
+	var pair:=Social.pair_key(speaker.profile.id,listener.profile.id)+":"+str(activity.phase)
+	var repeatable:=SocialStyle.may_reinitiate(speaker.profile,str(activity.phase)) or SocialStyle.may_reinitiate(listener.profile,str(activity.phase))
+	pairs[pair]=now+60. if repeatable else true
 	activity.social_next=now+interval
 	activity.last_social_at=now
 	social_next_global=now+18.

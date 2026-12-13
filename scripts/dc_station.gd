@@ -64,6 +64,12 @@ var capture_remaining := 0
 
 func _init() -> void:
 	scope_capture.configure(scope)
+
+func release_native() -> void:
+	# The coupled cache can still own a former network solver after reset.
+	var coupled: Variant=coupled_cache.get("solver")
+	if is_instance_valid(coupled) and coupled!=solver:coupled.release_native()
+	if is_instance_valid(solver):solver.release_native()
 func restore_scope(saved: Dictionary) -> void:
 	scope=ScopeSettings.normalize(saved)
 	scope_capture.configure(scope)
@@ -158,6 +164,15 @@ func _forget_replaced_board_state(next_board: Dictionary) -> void:
 		if not current.is_empty():
 			for field in ["pressed","setting","source_voltage","source_frequency","source_wave"]:
 				current.erase(field)
+		# Reinstall the newly selected physical knob's own persisted setting,
+		# not the previous component's live control state.
+		if not current.is_empty() and next_instances.has(id):
+			for state_id in next_board.get("component_runtime",{}):
+				if str(state_id)!=prefix and not str(state_id).begins_with(prefix+"/"):continue
+				var saved: Variant=next_board.component_runtime[state_id]
+				if not preload("res://scripts/inventory_authority/component_persistence.gd").passive_valid(saved):continue
+				if not next_board.has("controls"):next_board.controls={}
+				next_board.controls[state_id]={"setting":saved.setting}
 		for key in solver.memory.keys():
 			if str(key)==prefix or str(key).begins_with(prefix+"/"):solver.memory.erase(key)
 		for key in solver.battery_discharge.keys():
@@ -192,7 +207,7 @@ static func _fixed_parts(parts: Array, definitions: Dictionary, checked: Diction
 				fixed=_fixed_parts(definitions[id].get("parts",[]),definitions,checked)
 			else:
 				var model: Dictionary=catalog.simulation_entry(id)
-				fixed=model.get("source_mode","")=="battery_adjustable" or model.get("kind","") in ["R","C","L","D","LED","V","button","toggle","pot","variable_cap","variable_inductor","photodiode","solar_panel","polar_cap","buzzer","seven_segment"]
+				fixed=model.get("source_mode","")=="battery_adjustable" or model.get("kind","") in ["R","C","L","D","LED","V","button","toggle","pot","variable_resistor","variable_cap","variable_inductor","photodiode","photoresistor","solar_panel","polar_cap","buzzer","seven_segment"]
 			checked[id]=fixed
 		if not checked[id]:return false
 	return true
@@ -331,7 +346,7 @@ func prepare_step(dt: float) -> void:
 				if str(device.model).begins_with("worker:"):
 					firmware_states[device.id]=preload("res://scripts/component_models/library.gd").tick(device.config,device.nodes,result.get("v",{}),firmware_states.get(device.id,{}),dt,result.get("i",{}),device.id)
 				else:
-					firmware_states[device.id]=preload("res://scripts/stateful_devices.gd").tick(device.model,device.nodes,result.get("v",{}),firmware_states.get(device.id,{}),dt)
+					firmware_states[device.id]=preload("res://scripts/stateful_devices.gd").tick(device.model,device.nodes,result.get("v",{}),firmware_states.get(device.id,{}),dt,device.get("config",{}))
 				continue
 			if device.kind!="controller":continue
 			live_ids[device.id]=true
@@ -410,11 +425,12 @@ func test_measure() -> String:
 	# Remove the meter's own loading when measuring a passive network.
 	circuit=circuit.filter(func(p):return p.id!="vmeter")
 	circuit.append({"id":"test","kind":"I","a":"COM","b":"VΩ","value":.001})
-	var testing = Solver.new()
 	var leads: Array=wires.duplicate(true)
 	if board_simulating():leads.append_array(preload("res://scripts/breadboard_model.gd").wires_only(board))
 	if circuit.any(func(p):return p.kind in ["V","supply","current_source"]):return "LIVE — disconnect board battery"
+	var testing = Solver.new()
 	var measured: Dictionary=testing.solve(circuit,leads)
+	testing.release_native()
 	if not measured.ok:return "OL / open"
 	var voltage: float=measured.v.get("VΩ",0)-measured.v.get("COM",0)
 	if absf(voltage)>2:return "OL / open" if meter_mode=="Diode" else ("%.2f Ω"%(absf(voltage)*1000) if absf(voltage)<1e4 else "OL / open")
@@ -489,14 +505,25 @@ func apply(action: Dictionary, preserve_board_leads := false) -> String:
 						if action.get("source_adjust","") not in settings:return "Invalid source adjustment"
 						var source := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
 						preload("res://scripts/electronics/portable_sources.gd").adjust(source,control,action)
-					"pot10k","variable_cap","variable_inductor","photodiode","solar_panel":
+					"variable_resistor","variable_cap","variable_inductor":
 						if not bool(action.get("pressed",true)):return ""
-						var default_setting := .65 if input_type in ["photodiode","solar_panel"] else .5
-						control.setting=clampf(float(control.get("setting",part.get("setting",default_setting)))+(-.05 if bool(action.get("reverse",false)) else .05),0,1)
+						var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
+						var adjustment := preload("res://scripts/electronics/component_values/adjustable_passive.gd").adjust(model,part,control,action)
+						if not adjustment.ok:return str(adjustment.error)
+						control.setting=adjustment.setting
+					"pot10k","photodiode","photoresistor","solar_panel":
+						if not bool(action.get("pressed",true)):return ""
+						var default_setting := .65 if input_type in ["photodiode","photoresistor","solar_panel"] else .5
+						var increment := .05
+						if input_type=="pot10k":
+							var model := preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
+							increment=1.0/clampi(int(model.get("steps",20)),1,100)
+						control.setting=clampf(float(control.get("setting",part.get("setting",default_setting)))+(-increment if bool(action.get("reverse",false)) else increment),0,1)
 					_:
-						var io_defaults := preload("res://scripts/io_devices/controls.gd").defaults(str(part.type))
+						var io_kind:=str(preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type)).get("kind",part.type))
+						var io_defaults := preload("res://scripts/io_devices/controls.gd").defaults(io_kind)
 						if io_defaults.is_empty():return "This component has no manual control"
-						var io_change := preload("res://scripts/io_devices/controls.gd").apply(str(part.type),board.get("io_controls",{}).get(requested,io_defaults),action.get("command",{}))
+						var io_change := preload("res://scripts/io_devices/controls.gd").apply(io_kind,board.get("io_controls",{}).get(requested,io_defaults),action.get("command",{}))
 						if not io_change.ok:return str(io_change.error)
 						if not board.has("io_controls"):board.io_controls={}
 						board.io_controls[requested]=io_change.state
@@ -687,8 +714,11 @@ func test_capacitance() -> String:
 	var tester=Solver.new();var volts: Array=[]
 	for index in 3:
 		var solved: Dictionary=tester.solve(circuit,leads,.0001)
-		if not solved.ok:return "OL / open"
+		if not solved.ok:
+			tester.release_native()
+			return "OL / open"
 		volts.append(float(solved.v.get("VΩ",0))-float(solved.v.get("COM",0)))
+	tester.release_native()
 	var first: float=volts[1]-volts[0];var second: float=volts[2]-volts[1]
 	if first<=1e-12 or absf(volts[2])>2:return "OL / no capacitance"
 	if absf(second/first-1)>.02:return "Isolate capacitor from parallel loads"

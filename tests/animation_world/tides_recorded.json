@@ -1,0 +1,557 @@
+{
+  "input": "Explain how the Moon's gravity causes ocean tides. Animate the Earth, Moon, and changing water levels with clear labels.",
+  "explanation": {
+    "title": "How the Moon Causes Ocean Tides",
+    "narration": "Show Earth rotating as the Moon moves around it, with a label on each body. The Moon’s gravity pulls more strongly on the side of Earth facing it, creating a slight bulge in the ocean; a second bulge forms on the far side because Earth and Moon orbit a shared center of mass. As Earth rotates through these bulges, many coastlines experience two high tides and two low tides each day, though local geography and the Sun also affect the timing and height."
+  },
+  "drafts": [
+    {
+      "minisegments": [
+        {
+          "method": "brief_explanation",
+          "purpose": "Show how the Moon and Earth’s motion relate to ocean bulges and tides, while noting why local tides vary.",
+          "concept_ids": [
+            "animation_world_text"
+          ],
+          "slide": {
+            "title": "Earth, Moon, and tides",
+            "layout": "diagram_focus",
+            "elements": [
+              {
+                "id": "tides",
+                "kind": "animation",
+                "stage": 0,
+                "scene": {
+                  "version": 1,
+                  "title": "Earth, Moon, and tides",
+                  "duration": 18,
+                  "loop": true,
+                  "parameters": {
+                    "orbit": [
+                      0,
+                      -1,
+                      1
+                    ]
+                  },
+                  "objects": [
+                    {
+                      "id": "orbit",
+                      "type": "ellipse",
+                      "x": 450,
+                      "y": 280,
+                      "width": 370,
+                      "height": 240,
+                      "stroke": 2,
+                      "color": "#82c8dc",
+                      "fill": "#0b2030"
+                    },
+                    {
+                      "id": "near_bulge",
+                      "type": "ellipse",
+                      "x": 450,
+                      "y": 280,
+                      "width": 210,
+                      "height": 106,
+                      "stroke": 2,
+                      "color": "#46dfc1",
+                      "fill": "#46dfc1",
+                      "alpha": 0.35
+                    },
+                    {
+                      "id": "earth",
+                      "type": "circle",
+                      "x": 450,
+                      "y": 280,
+                      "radius": 72,
+                      "stroke": 3,
+                      "color": "#82c8dc",
+                      "fill": "#173b52"
+                    },
+                    {
+                      "id": "land",
+                      "type": "ellipse",
+                      "x": 450,
+                      "y": 280,
+                      "width": 55,
+                      "height": 28,
+                      "stroke": 1,
+                      "color": "#46dfc1",
+                      "fill": "#46dfc1",
+                      "tracks": {
+                        "rotation": [
+                          [
+                            0,
+                            0
+                          ],
+                          [
+                            18,
+                            360
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "id": "moon",
+                      "type": "circle",
+                      "x": 630,
+                      "y": 280,
+                      "radius": 25,
+                      "stroke": 2,
+                      "color": "#e2edf4",
+                      "fill": "#71899a",
+                      "bindings": {
+                        "x": "450+180*cos(t*0.349)",
+                        "y": "280+120*sin(t*0.349)"
+                      }
+                    },
+                    {
+                      "id": "earth_label",
+                      "type": "text",
+                      "x": 420,
+                      "y": 390,
+                      "text": "Earth",
+                      "font": 20,
+                      "color": "#e2edf4"
+                    },
+                    {
+                      "id": "moon_label",
+                      "type": "text",
+                      "x": 607,
+                      "y": 320,
+                      "text": "Moon",
+                      "font": 18,
+                      "color": "#e2edf4",
+                      "bindings": {
+                        "x": "450+180*cos(t*0.349)-23",
+                        "y": "280+120*sin(t*0.349)+40"
+                      }
+                    },
+                    {
+                      "id": "pull",
+                      "type": "arrow",
+                      "x": 520,
+                      "y": 280,
+                      "width": 55,
+                      "height": 0,
+                      "stroke": 3,
+                      "color": "#ffc671"
+                    },
+                    {
+                      "id": "far_bulge",
+                      "type": "ellipse",
+                      "x": 450,
+                      "y": 280,
+                      "width": 210,
+                      "height": 106,
+                      "stroke": 2,
+                      "color": "#46dfc1",
+                      "fill": "#46dfc1",
+                      "alpha": 0.35
+                    },
+                    {
+                      "id": "coast_a",
+                      "type": "point",
+                      "x": 550,
+                      "y": 280,
+                      "radius": 6,
+                      "color": "#ffc671",
+                      "fill": "#ffc671"
+                    },
+                    {
+                      "id": "coast_b",
+                      "type": "point",
+                      "x": 350,
+                      "y": 280,
+                      "radius": 6,
+                      "color": "#ffc671",
+                      "fill": "#ffc671"
+                    },
+                    {
+                      "id": "sun",
+                      "type": "circle",
+                      "x": 105,
+                      "y": 160,
+                      "radius": 34,
+                      "stroke": 2,
+                      "color": "#ffc671",
+                      "fill": "#ffc671"
+                    },
+                    {
+                      "id": "sun_label",
+                      "type": "text",
+                      "x": 76,
+                      "y": 210,
+                      "text": "Sun",
+                      "font": 17,
+                      "color": "#ffc671"
+                    },
+                    {
+                      "id": "coastline",
+                      "type": "path",
+                      "x": 760,
+                      "y": 330,
+                      "points": [
+                        [
+                          0,
+                          40
+                        ],
+                        [
+                          25,
+                          5
+                        ],
+                        [
+                          45,
+                          45
+                        ],
+                        [
+                          70,
+                          10
+                        ],
+                        [
+                          95,
+                          42
+                        ]
+                      ],
+                      "stroke": 3,
+                      "color": "#82c8dc"
+                    },
+                    {
+                      "id": "local_label",
+                      "type": "text",
+                      "x": 745,
+                      "y": 390,
+                      "text": "Local coastline",
+                      "font": 16,
+                      "color": "#e2edf4"
+                    },
+                    {
+                      "id": "variation",
+                      "type": "text",
+                      "x": 725,
+                      "y": 430,
+                      "text": "Geography + Sun affect tides",
+                      "font": 15,
+                      "color": "#ffc671"
+                    }
+                  ]
+                }
+              }
+            ],
+            "beats": [
+              {
+                "id": "b1",
+                "narration": "Show Earth rotating as the Moon moves around it, with a label on each body.",
+                "stage": 0,
+                "focus_ids": [
+                  "tides.earth",
+                  "tides.moon",
+                  "tides.earth_label",
+                  "tides.moon_label"
+                ],
+                "reveal_ids": [
+                  "tides"
+                ],
+                "animation_commands": [
+                  {
+                    "target": "tides",
+                    "command": {
+                      "op": "play"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "b2",
+                "narration": "The Moon’s gravity pulls more strongly on the side of Earth facing it, creating a slight bulge in the ocean; a second bulge forms on the far side because Earth and Moon orbit a shared center of mass.",
+                "stage": 0,
+                "focus_ids": [
+                  "tides.near_bulge",
+                  "tides.far_bulge",
+                  "tides.pull",
+                  "tides.orbit"
+                ],
+                "reveal_ids": []
+              },
+              {
+                "id": "b3",
+                "narration": "As Earth rotates through these bulges, many coastlines experience two high tides and two low tides each day, though local geography and the Sun also affect the timing and height.",
+                "stage": 0,
+                "focus_ids": [
+                  "tides.land",
+                  "tides.coast_a",
+                  "tides.coast_b",
+                  "tides.sun",
+                  "tides.coastline",
+                  "tides.variation"
+                ],
+                "reveal_ids": []
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "minisegments": [
+        {
+          "method": "brief_explanation",
+          "purpose": "Explain how the Moon’s gravity, Earth’s rotation, and local conditions relate to tides.",
+          "concept_ids": [
+            "animation_world_text"
+          ],
+          "slide": {
+            "title": "Earth, Moon, and tides",
+            "layout": "diagram_focus",
+            "elements": [
+              {
+                "id": "tides",
+                "kind": "animation",
+                "stage": 0,
+                "scene": {
+                  "version": 1,
+                  "title": "Earth, Moon, and tides",
+                  "duration": 12,
+                  "loop": true,
+                  "parameters": {},
+                  "objects": [
+                    {
+                      "id": "orbit",
+                      "type": "path",
+                      "points": [
+                        [
+                          480,
+                          260
+                        ],
+                        [
+                          570,
+                          180
+                        ],
+                        [
+                          660,
+                          260
+                        ],
+                        [
+                          570,
+                          340
+                        ],
+                        [
+                          480,
+                          260
+                        ]
+                      ],
+                      "color": "#82c8dc",
+                      "stroke": 3
+                    },
+                    {
+                      "id": "earth",
+                      "type": "circle",
+                      "x": 420,
+                      "y": 200,
+                      "radius": 100,
+                      "color": "#82c8dc",
+                      "fill": "#0b2030",
+                      "stroke": 4
+                    },
+                    {
+                      "id": "near_bulge",
+                      "type": "ellipse",
+                      "x": 495,
+                      "y": 240,
+                      "width": 70,
+                      "height": 62,
+                      "color": "#46dfc1",
+                      "fill": "#46dfc1",
+                      "alpha": 0.35,
+                      "stroke": 2
+                    },
+                    {
+                      "id": "far_bulge",
+                      "type": "ellipse",
+                      "x": 375,
+                      "y": 240,
+                      "width": 70,
+                      "height": 62,
+                      "color": "#46dfc1",
+                      "fill": "#46dfc1",
+                      "alpha": 0.35,
+                      "stroke": 2
+                    },
+                    {
+                      "id": "land",
+                      "type": "path",
+                      "points": [
+                        [
+                          380,
+                          225
+                        ],
+                        [
+                          400,
+                          212
+                        ],
+                        [
+                          420,
+                          218
+                        ],
+                        [
+                          433,
+                          236
+                        ],
+                        [
+                          418,
+                          250
+                        ],
+                        [
+                          397,
+                          247
+                        ]
+                      ],
+                      "color": "#ffc671",
+                      "fill": "#ffc671",
+                      "stroke": 2,
+                      "tracks": {
+                        "rotation": [
+                          [
+                            0,
+                            0
+                          ],
+                          [
+                            12,
+                            360
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "id": "coast",
+                      "type": "point",
+                      "x": 420,
+                      "y": 200,
+                      "radius": 8,
+                      "color": "#ffc671",
+                      "fill": "#ffc671",
+                      "follow": {
+                        "path": "orbit",
+                        "progress": "t/12",
+                        "rotate": false
+                      }
+                    },
+                    {
+                      "id": "moon",
+                      "type": "circle",
+                      "x": 570,
+                      "y": 160,
+                      "radius": 34,
+                      "color": "#e2edf4",
+                      "fill": "#e2edf4",
+                      "stroke": 2,
+                      "follow": {
+                        "path": "orbit",
+                        "progress": "t/12",
+                        "rotate": false
+                      }
+                    },
+                    {
+                      "id": "earth_label",
+                      "type": "text",
+                      "x": 385,
+                      "y": 365,
+                      "font": 26,
+                      "color": "#e2edf4",
+                      "text": "Earth"
+                    },
+                    {
+                      "id": "moon_label",
+                      "type": "text",
+                      "x": 540,
+                      "y": 365,
+                      "font": 26,
+                      "color": "#e2edf4",
+                      "text": "Moon"
+                    },
+                    {
+                      "id": "center",
+                      "type": "point",
+                      "x": 480,
+                      "y": 260,
+                      "radius": 5,
+                      "color": "#ffc671",
+                      "fill": "#ffc671"
+                    },
+                    {
+                      "id": "center_label",
+                      "type": "text",
+                      "x": 465,
+                      "y": 390,
+                      "font": 22,
+                      "color": "#ffc671",
+                      "text": "shared center of mass"
+                    },
+                    {
+                      "id": "tide_label",
+                      "type": "text",
+                      "x": 80,
+                      "y": 130,
+                      "font": 24,
+                      "color": "#46dfc1",
+                      "text": "ocean bulges"
+                    },
+                    {
+                      "id": "sun_label",
+                      "type": "text",
+                      "x": 720,
+                      "y": 130,
+                      "font": 24,
+                      "color": "#ffc671",
+                      "text": "Sun"
+                    },
+                    {
+                      "id": "local_label",
+                      "type": "text",
+                      "x": 80,
+                      "y": 420,
+                      "font": 22,
+                      "color": "#e2edf4",
+                      "text": "coastlines vary"
+                    }
+                  ]
+                }
+              }
+            ],
+            "beats": [
+              {
+                "id": "b1",
+                "narration": "Show Earth rotating as the Moon moves around it, with a label on each body.",
+                "stage": 0,
+                "focus_ids": [
+                  "tides"
+                ],
+                "reveal_ids": [
+                  "tides"
+                ]
+              },
+              {
+                "id": "b2",
+                "narration": "The Moon’s gravity pulls more strongly on the side of Earth facing it, creating a slight bulge in the ocean; a second bulge forms on the far side because Earth and Moon orbit a shared center of mass.",
+                "stage": 0,
+                "focus_ids": [
+                  "tides"
+                ],
+                "reveal_ids": []
+              },
+              {
+                "id": "b3",
+                "narration": "As Earth rotates through these bulges, many coastlines experience two high tides and two low tides each day, though local geography and the Sun also affect the timing and height.",
+                "stage": 0,
+                "focus_ids": [
+                  "tides"
+                ],
+                "reveal_ids": []
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "review_reason": "The visual does not accurately show the narrated motion or geometry: Earth itself stays fixed while the land rotates, the coast marker follows the Moon’s orbit, and the bulges are not positioned as opposing ocean bulges aligned with the Earth–Moon axis. The marked shared center of mass is also not on that axis."
+}

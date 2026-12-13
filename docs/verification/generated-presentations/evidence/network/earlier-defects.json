@@ -1,0 +1,253 @@
+{
+  "scope": "Historical failure evidence, kept separately from the final passing run. Excerpts are derived from unchanged original reports; large user-data directories and teardown logs are not included.",
+  "nested_interruption": {
+    "original_report_sha256": "db93973884017fea433bd7683698f86b3420f801e95ef414a140f0f69d658662",
+    "original_result_sha256": "4ee00973b859a83acd60a97539c4b6a2f4a16171cc0b58a034241bf40c573fc7",
+    "original_run_passed": false,
+    "source_at_launch": {
+      "head": "c5b039d4085289a0377cc0a95dacd898cd3ecdb0",
+      "modified_tracked_paths": [
+        "scripts/campus/academics/character_interaction.gd",
+        "scripts/campus/academics/classroom_visuals.gd",
+        "scripts/campus/academics/faculty.gd",
+        "scripts/campus/academics/segment_minisegment_plan.gd",
+        "scripts/campus/academics/teaching_board.gd",
+        "scripts/procedural_animation/README.md",
+        "scripts/procedural_animation/playback.gd",
+        "tests/campus/academics/run_dynamic_lecture_network.py",
+        "tests/campus/academics/test_dynamic_lecture_network.gd",
+        "tests/campus/academics/test_fresh_presentation_generation.gd",
+        "tests/campus/ai/openai_fixture_server.py",
+        "tests/procedural_animation/test_measured_motion.gd"
+      ],
+      "sha256": {
+        "scripts/campus/academics/faculty.gd": "4de3f8f491555ef4096aeba26570743aaae851f62523ef505d3390b2d98315a5",
+        "scripts/campus/academics/lecture_runtime.gd": "394317cd407c77b4ac5502b424a61943bbae07662bb80d9de1f23917456eae4d",
+        "scripts/campus/academics/teacher_speech_player.gd": "f0e70ea5e704a72d1ea3bc687ec85a239b39c5ecd13d773a7aa0ba68058bd029",
+        "scripts/campus/academics/classroom_visuals.gd": "3dfdef931e674952eb9545c7b7e71919c93e64cfaa0f6d1bd6ce20387d176161",
+        "scripts/campus/academics/teaching_board.gd": "15137f5c7ca721c699c3d4970eb9346cb65110963b5bb63795b48a1a3a880c57",
+        "scripts/campus/academics/lesson_board_state.gd": "493fdf4ea7a7792f43af5527616c31b309ebc1d10cb27f546b4d1e9aa6f5b2d2",
+        "scripts/campus/academics/board_commands.gd": "f24d64a39e20738db5a131a845a396830faf084d6f55bc5af1aec90401947d3b",
+        "scripts/campus/academics/board_equation_strokes.gd": "725d99514ed2121bb808fa80c578590d4cc07785f1e8ddf8d7ceae6e80e2635b",
+        "scripts/campus/academics/board_primitives.gd": "ea0bb8772e0e5a618255c6bb9494cd2763827ffd11aff02beff5274ac6518750",
+        "scripts/campus/academics/educational_slide.gd": "d45132fe181f152030d451c80d415a0b84818f08d1c16767019d7f5ed48bb535",
+        "scripts/campus/academics/educational_slide_renderer.gd": "7706f292fc6201eb66d4ef2cd8582ad3a04bce9bdd2d4585172ed9e851958ad8",
+        "scripts/campus/academics/educational_presentation_plan.gd": "b21d396d88676df125e36df209bba402474858ef0bce3916c147e7ebd7f66ef7",
+        "scripts/campus/academics/educational_presentation_content.gd": "16e6c6773fd86e055ad0507f3704c24cc3ba6311dff0385fbf32d01976e113f8",
+        "scripts/campus/academics/educational_concept_visuals.gd": "0c7fb94f681a25c16deb318d40d4360f618019f79af9710e13ebbdb2280b0985",
+        "scripts/campus/academics/educational_worked_examples.gd": "f5e409e936b0a8de5702e5c60739eef1d52068579056533c223ece7df38d32e4",
+        "scripts/campus/academics/educational_electrical_examples.gd": "f46bcb50b8f785f3c89ec98b739ffbb5c9d20c37ab30b20a3e95997c74bff041",
+        "scripts/campus/academics/educational_digital_examples.gd": "681d64b7cd7ff8c9c3265e5441c0f91e54b5ce78f9f98dbe60c0b82996d15d3c",
+        "scripts/campus/academics/educational_digital_visuals.gd": "ef9bcee02d35faf853c8fc9f15d245a167ae4b34697c5b518cffbcb914bfd5ba",
+        "scripts/campus/academics/educational_switching_visuals.gd": "af79fabb868b49493eff14d88bd5488d2b89741c45a7e28c7499044f837c2396",
+        "scripts/campus/academics/educational_generated_math_examples.gd": "a1e61f1115c420a14939b5d4fbbfffbefa5ba81a465e02636d53f14861d31a0d",
+        "scripts/campus/academics/educational_math_concept_examples.gd": "6c8dd1d21ec82cd9941c7fef733c6b4af4e226891c95fbb4d34bc449fe59887c",
+        "scripts/campus/academics/educational_math_support.gd": "8574e2ea754c711617b0fa81db1c418f069fdb3aceb69a2a4515f0b5ed141a9c",
+        "scripts/campus/academics/educational_semantic_review.gd": "bde24431444a6695fefa7191332d30726d4186c10c38a044344c1fcb2d8ccefb",
+        "scripts/campus/academics/classroom_event_journal.gd": "62145efe182dba89da0c29ef253b0549eb8bd01e6a28927476aa021c1f728212",
+        "scripts/procedural_animation/canvas.gd": "170f37d2ab17243e2f1ed824fc4ef3a6e2c66f9762fa349ad391d82b1b0dbe86",
+        "scripts/procedural_animation/graph_geometry.gd": "e1d335692592b97c7b7be640f918b25311eaa5b55c878970d8aa8f597c24991f",
+        "scripts/campus/academics/class_start/room_classes.gd": "4f5319432e62110427a52eeaebfbb5b1d2cc660dd2f51ee166d2d813c37be34b",
+        "scripts/campus/academics/segment_minisegment_plan.gd": "f5cab1427579d826ffcb9275efb4a185e8c7a9566fb4db47d3780d80e1529e29",
+        "tests/campus/academics/test_dynamic_lecture_network.gd": "2b980451c5f6d306a8056f70ae8a05a6a5762ece25807117e0f62e8da676bce6",
+        "tests/campus/academics/dynamic_lecture_fixtures.gd": "8301d7f024b948e3a666ee92f124ff008f8cb7a5aa6015a42018d7177b0162ba",
+        "tests/campus/academics/export_dynamic_lecture_fixtures.gd": "7047e8466d55dd111773921f307f99bd90da63ac3fbee046f90805ca3d7e65a1",
+        "tests/campus/academics/run_dynamic_lecture_network.py": "881ba2a875c96712bc1d412340d7e1513766b8b932595d70822bace67be37df2",
+        "tests/campus/ai/openai_fixture_server.py": "eab1a373ef5e1cd320c26ac314058a25a80714500c7ca8e1d3b8eee8d6c65189"
+      }
+    },
+    "observation": "After two answers, the original serial 7 remained suspended with no active question owner, no queue, no provider work and no teacher route. The run was stopped after the defect was observed.",
+    "pending": {
+      "ai_status": "",
+      "ai_waiting": false,
+      "assessment_status": "",
+      "board": {
+        "pause_reasons": [],
+        "paused": false,
+        "remaining_seconds": 0.0,
+        "segment": 0
+      },
+      "delivery": {
+        "action": "brief_explanation",
+        "segment": 0,
+        "serial": 7
+      },
+      "generation": 0,
+      "provider_busy": false,
+      "provider_requests": 0,
+      "questions": {
+        "formal_npc": false,
+        "npc": false,
+        "owners": 0,
+        "queued": 0,
+        "room_owned": false
+      },
+      "route": {
+        "index": 0,
+        "kind": "",
+        "phase": "",
+        "remaining_points": 0
+      },
+      "speech": {
+        "active": false,
+        "awaiting": 0,
+        "presenting": false,
+        "queued": 0,
+        "remaining_ms": 0,
+        "serial": 0,
+        "suspended": 1
+      },
+      "wait_age_ms": 0
+    },
+    "relevant_speech_events": [
+      {
+        "at_ms": 59786,
+        "audible": false,
+        "clock_source": "mixer_position",
+        "event": "part_started",
+        "mode": "audio",
+        "part_index": 0,
+        "part_seconds": 0.0,
+        "serial": 7
+      },
+      {
+        "at_ms": 59857,
+        "audible": true,
+        "clock_source": "mixer_position",
+        "event": "part_audible",
+        "mode": "audio",
+        "part_index": 0,
+        "part_seconds": 0.0485890003799796,
+        "serial": 7
+      },
+      {
+        "at_ms": 60069,
+        "audible": true,
+        "clock_source": "mixer_position",
+        "event": "paused",
+        "mode": "audio",
+        "part_index": 0,
+        "part_seconds": 0.25703300166893,
+        "serial": 7
+      },
+      {
+        "at_ms": 61159,
+        "audible": false,
+        "clock_source": "none",
+        "event": "paused",
+        "mode": "waiting",
+        "part_index": 0,
+        "part_seconds": 0.0,
+        "serial": 8
+      },
+      {
+        "at_ms": 62030,
+        "audible": true,
+        "clock_source": "mixer_position",
+        "event": "part_audible",
+        "mode": "audio",
+        "part_index": 0,
+        "part_seconds": 0.0768400003799796,
+        "serial": 9
+      },
+      {
+        "at_ms": 63009,
+        "audible": true,
+        "clock_source": "mixer_position",
+        "event": "part_completed",
+        "mode": "audio",
+        "part_index": 0,
+        "part_seconds": 1.0,
+        "serial": 9
+      },
+      {
+        "at_ms": 63011,
+        "audible": false,
+        "clock_source": "mixer_position",
+        "event": "resumed",
+        "mode": "audio",
+        "part_index": 0,
+        "part_seconds": 0.0,
+        "serial": 8
+      },
+      {
+        "at_ms": 63030,
+        "audible": true,
+        "clock_source": "mixer_position",
+        "event": "part_audible",
+        "mode": "audio",
+        "part_index": 0,
+        "part_seconds": 0.0505360003799796,
+        "serial": 8
+      },
+      {
+        "at_ms": 64064,
+        "audible": true,
+        "clock_source": "mixer_position",
+        "event": "part_completed",
+        "mode": "audio",
+        "part_index": 0,
+        "part_seconds": 1.0,
+        "serial": 8
+      }
+    ],
+    "fix": "An explicit final owner release marks all suspended layers. Automatic priority restoration does not release an unrelated manual hold.",
+    "final_regression": "nested-resume.log; main-result.json and host-metrics.json"
+  },
+  "unheard_remote_motion": {
+    "original_report_sha256": "0adad19f155edbeff984c9758396acdcdb931bf9d5d70ecbc9f94312198e9d94",
+    "source_receipt": "This focused pre-fix reproduction did not pin a source map; no exact revision claim is made. It used the actual renderer and SpeechPlayer with controlled local inputs, not a measured ENet delay.",
+    "observation": {
+      "local_playback": {
+        "audible": false,
+        "audible_seconds": 0.0,
+        "buffered_seconds": 0.0,
+        "clock_source": "none",
+        "mode": "waiting",
+        "part_duration_seconds": 0.0,
+        "part_index": 0,
+        "part_seconds": 0.0,
+        "paused": false,
+        "serial": 1,
+        "wait_ms": 359,
+        "wait_reason": "initial_audio_wait"
+      },
+      "received_host_seconds": 0.1,
+      "rendered_scene_seconds": 0.599642666666667,
+      "scenario": "Actual renderer receives a playing host checkpoint while actual guest SpeechPlayer is waiting for PCM",
+      "unheard_motion_reproduced": true
+    },
+    "fix": "Buffer published cue origins and select/advance them using the guest local PCM sample. Disable canvas wall-clock extrapolation.",
+    "final_regression": "remote-clock-trace.json and final delayed Main/ENet guest-metrics.json"
+  },
+  "headless_frame_receipt": {
+    "original_result_sha256": "0f6952948006b1001e4573174c5bf11a00de4022d3d147647d2e0d04815e20c0",
+    "original_run_passed": false,
+    "observation": "After the nested resume fix, both functional peer markers were present, but the runner correctly failed because the headless guest registered duplicate frame_post_draw observers.",
+    "peers": [
+      {
+        "role": "host",
+        "pass_found": true,
+        "exit_code": 0,
+        "unexpected_errors": [],
+        "teaching_board_sha256": "dfd68e241b11decc5b4845a56304041c0698f64d7247dcd8c7bac3afbba50c55"
+      },
+      {
+        "role": "guest",
+        "pass_found": true,
+        "exit_code": 0,
+        "unexpected_errors": [
+          "ERROR: Signal 'frame_post_draw' is already connected to given callable 'Node3D(teaching_board.gd)::_automatic_slide_presented' in that object.",
+          "ERROR: Signal 'frame_post_draw' is already connected to given callable 'Node3D(teaching_board.gd)::_automatic_slide_presented' in that object.",
+          "ERROR: Signal 'frame_post_draw' is already connected to given callable 'Node3D(teaching_board.gd)::_automatic_slide_presented' in that object.",
+          "ERROR: Signal 'frame_post_draw' is already connected to given callable 'Node3D(teaching_board.gd)::_automatic_slide_presented' in that object.",
+          "ERROR: Signal 'frame_post_draw' is already connected to given callable 'Node3D(teaching_board.gd)::_automatic_slide_presented' in that object.",
+          "ERROR: Signal 'frame_post_draw' is already connected to given callable 'Node3D(teaching_board.gd)::_automatic_slide_presented' in that object."
+        ],
+        "teaching_board_sha256": "dfd68e241b11decc5b4845a56304041c0698f64d7247dcd8c7bac3afbba50c55"
+      }
+    ],
+    "fix": "Headless readiness is explicitly logical and skips native post-draw observers. Invalidation disconnects a pending native observer.",
+    "final_regression": "Separate first-render readiness tests in ENGINE_AND_RUNTIME.md; both-native final Main report has no unexpected errors."
+  }
+}

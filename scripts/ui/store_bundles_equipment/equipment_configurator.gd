@@ -113,6 +113,8 @@ func build(owner: RefCounted, purchase_completed: Callable, product: Dictionary,
 			selector.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
 			for index in option.labels.size():
 				selector.add_item("%s  ·  +$%d"%[option.labels[index],option.prices[index]])
+			if kind==Config.NOTEBOOK and group=="hardware" and key=="ruling":
+				selector.tooltip_text="Hybrid lets you choose lined, grid, blank or dotted paper separately for every page. Other types are fixed."
 			if group=="hardware":feature_selectors[key]=selector
 			selector.select(int(configuration[group][key]))
 			selector.item_selected.connect(_select.bind(group,key))

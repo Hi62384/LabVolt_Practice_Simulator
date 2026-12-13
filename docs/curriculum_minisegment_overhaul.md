@@ -111,6 +111,17 @@ For example, m8's delivered narration explains squaring the instantaneous values
 
 ### Formal route and rejected-provider recovery
 
+**Assessment policy update — December 3, 2026.** The following run records the
+earlier explicit assessment retry. Commit
+`9ac371dd8dbc0deea010450433b5621c2591b690` later introduced preclass candidates
+and bounded source-validated local assessment recovery. Current full-source
+failure injection verifies the explicitly labelled `validated_local` paper,
+reconciliation with delivered facts, objective coverage and the ordinary
+assessment lifecycle. It does not claim that the recovery paper is AI-authored.
+Successful-provider runs still require AI-authored papers; a failed recovery
+without a usable paper remains a failure. These assessment changes do not
+relax fresh presentation generation or its separate explicit-retry scenario.
+
 A separate complete formal Main/ENet run selected Bill teaching ETY155 Week 1 through the actual schedule. It passed all four main segments and 18/18 required teaching receipts. Two injected initial plan failures led to one complete validated local fallback; the remaining segments used the normal planned path. Three deliberately rejected assessment drafts were followed by one explicit preparation retry and a successful fourth draft. Both human grades matched expected results (83.33% and 16.67%), three NPCs submitted, and official progression and persistence passed. Both peers exited 0 naturally after 173.393 seconds, without cleanup termination or unexpected errors. The [formal result](verification/curriculum-minisegments-2026-12-01/ety155-formal-recovery-run.json) and delivery report retain the evidence. This run also used local provider fixtures and synthetic speech.
 
 ## 5. AI context, inspector and performance

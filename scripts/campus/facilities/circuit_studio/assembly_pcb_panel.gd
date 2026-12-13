@@ -86,6 +86,16 @@ func open_board(owner_game: Node,invention_key: String,show_window: bool=true) -
 				touch.toggled.connect(func(pressed: bool):
 					if pressed:_begin_hold(id,{"op":"touch","x":x.value,"y":y.value,"pressed":true})
 					else:_end_hold(id))
+		elif entry.get("passive",{}) is Dictionary and not entry.get("passive",{}).is_empty():
+			var model: Dictionary=entry.passive
+			for reverse in [true,false]:
+				var adjust:=Button.new();adjust.text="−" if reverse else "+";row.add_child(adjust)
+				adjust.pressed.connect(_adjust.bind(id,reverse))
+			var value_row:=HBoxContainer.new();controls.add_child(value_row)
+			var direct:=LineEdit.new();direct.custom_minimum_size.x=130;direct.placeholder_text="Value ("+str(model.unit)+")";value_row.add_child(direct)
+			direct.text_submitted.connect(_set_passive_value.bind(id))
+			var readout:=Label.new();readout.size_flags_horizontal=Control.SIZE_EXPAND_FILL;value_row.add_child(readout)
+			widget.passive=model;widget.passive_readout=readout;widget.direct=direct
 		elif entry.kind in ["battery_adjustable","battery_generator","battery_generator_adjustable"]:
 			var settings: Array=["wave"] if entry.kind=="battery_generator" else ["voltage"] if entry.kind=="battery_adjustable" else ["voltage","frequency","wave"]
 			for setting in settings:
@@ -149,10 +159,17 @@ func _sync_controls() -> void:
 		if widget.has("press") and not held.has(str(id)+":"):
 			widget.press.set_pressed_no_signal(bool(state.get("pressed",false)))
 		if widget.has("toggle"):widget.toggle.text="On" if state.get("pressed",false) else "Off"
+		if widget.has("passive"):
+			var display: String=preload("res://scripts/electronics/component_values/adjustable_passive.gd").display(widget.passive,state)
+			widget.passive_readout.text=display+" · step "+preload("res://scripts/electronics/component_values/values.gd").format_value(float(widget.passive.step),str(widget.passive.unit))
+			if not widget.direct.has_focus():widget.direct.text=display
 		if widget.has("readout"):
 			var v: float=float(state.get("source_voltage",5.0))
 			var hz: float=float(state.get("source_frequency",60.0))
 			widget.readout.text="%.1f V · %.1f Hz · wave %d"%[v,hz,int(state.get("source_wave",0))] if widget.kind!="battery_adjustable" else "%.1f V DC"%v
+
+func _set_passive_value(raw: String,id: String) -> void:
+	_submit(id,{"passive_value":raw})
 
 func _submit(id: String,command: Dictionary) -> void:
 	_mark_pending(id)

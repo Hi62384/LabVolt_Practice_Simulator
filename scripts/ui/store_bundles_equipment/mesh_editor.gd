@@ -38,6 +38,10 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:
+		if is_instance_valid(geometry):geometry.Release()
+		geometry=null
+		return
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT] and drag=="brush":
 		finish()
 

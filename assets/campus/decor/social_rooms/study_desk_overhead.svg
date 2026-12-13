@@ -1,0 +1,188 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="800" viewBox="0 0 1600 800">
+  <defs>
+    <linearGradient id="surface" x1="0" y1="0" x2="0.95" y2="1">
+      <stop stop-color="#f4f1e8"/><stop offset=".52" stop-color="#e9e9e2"/><stop offset="1" stop-color="#d5dbd6"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#b4bab1"/><stop offset="1" stop-color="#737f7c"/>
+    </linearGradient>
+    <linearGradient id="navy" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#4b6470"/><stop offset="1" stop-color="#253e4c"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#fffdf6"/><stop offset="1" stop-color="#eee9dc"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#9cad80"/><stop offset=".55" stop-color="#64865d"/><stop offset="1" stop-color="#3c6755"/>
+    </linearGradient>
+    <linearGradient id="greenLight" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#c0c497"/><stop offset="1" stop-color="#63836b"/>
+    </linearGradient>
+    <radialGradient id="coffee" cx=".37" cy=".32" r=".8">
+      <stop stop-color="#a56e47"/><stop offset=".7" stop-color="#795037"/><stop offset="1" stop-color="#453124"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#d5ddd8"/><stop offset=".43" stop-color="#f2f3e8"/><stop offset="1" stop-color="#82928e"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#e9c58b"/><stop offset="1" stop-color="#b68d58"/>
+    </linearGradient>
+  </defs>
+  <!-- Straight overhead view; softly layered contact shadows, no perspective. -->
+  <rect width="1600" height="800" fill="#17242b"/>
+  <rect x="34" y="78" width="1532" height="656" rx="27" fill="#10191d" opacity=".27"/>
+  <rect x="43" y="83" width="1514" height="644" rx="23" fill="#0b1419" opacity=".32"/>
+  <rect x="54" y="76" width="1492" height="642" rx="20" fill="#111c21" opacity=".58"/>
+  <rect x="60" y="89" width="1480" height="622" rx="15" fill="url(#edge)" stroke="#536362" stroke-width="2"/>
+  <rect x="60" y="76" width="1480" height="622" rx="15" fill="url(#surface)" stroke="#bcc4bc" stroke-width="2"/>
+  <rect x="66" y="82" width="1468" height="610" rx="11" fill="none" stroke="#ffffff" stroke-opacity=".53" stroke-width="2"/>
+  <!-- Extremely fine laminate marks: the centre is intentionally unobstructed. -->
+  <g stroke="#63786e" stroke-opacity=".055" stroke-width="1" fill="none">
+    <path d="M92 139 H1506 M92 202 H1506 M92 271 H1506 M92 338 H1506 M92 409 H1506 M92 477 H1506 M92 546 H1506 M92 613 H1506"/>
+    <path d="M97 111 H1434 M172 167 H1500 M104 235 H1415 M153 303 H1490 M104 373 H1435 M155 445 H1495 M101 511 H1411 M184 579 H1500 M96 654 H1424" stroke-opacity=".04"/>
+  </g>
+
+  <!-- Ceramic planter and a leafy succulent. -->
+  <g transform="translate(180 202)">
+    <ellipse cx="8" cy="13" rx="82" ry="74" fill="#243831" opacity=".14"/>
+    <circle cx="3" cy="6" r="72" fill="#52665e" opacity=".24"/>
+    <circle r="70" fill="#9daaa0" stroke="#798a7d" stroke-width="2"/>
+    <circle r="64" fill="#e6e8dd" stroke="#f7f7ec" stroke-width="3"/>
+    <circle r="51" fill="#695747"/>
+    <circle r="47" fill="#473e32"/>
+    <g fill="#b4a58a" opacity=".63">
+      <circle cx="-32" cy="-14" r="3"/><circle cx="27" cy="24" r="4"/><circle cx="-21" cy="31" r="2.5"/><circle cx="15" cy="-39" r="3"/><circle cx="37" cy="-9" r="2"/><circle cx="-36" cy="11" r="4"/>
+    </g>
+    <g fill="url(#green)" stroke="#50765d" stroke-width="1.4">
+      <path d="M0 7 C-22 -9 -25 -47 -5 -69 C16 -47 20 -17 0 7Z" transform="rotate(-8)"/>
+      <path d="M0 7 C-22 -9 -25 -47 -5 -69 C16 -47 20 -17 0 7Z" transform="rotate(62)"/>
+      <path d="M0 7 C-22 -9 -25 -47 -5 -69 C16 -47 20 -17 0 7Z" transform="rotate(134)"/>
+      <path d="M0 7 C-22 -9 -25 -47 -5 -69 C16 -47 20 -17 0 7Z" transform="rotate(208)"/>
+      <path d="M0 7 C-22 -9 -25 -47 -5 -69 C16 -47 20 -17 0 7Z" transform="rotate(281)"/>
+    </g>
+    <g fill="url(#greenLight)" stroke="#648366" stroke-width="1">
+      <path d="M0 8 Q-18 -19 -7 -46 Q12 -29 0 8Z" transform="rotate(28)"/>
+      <path d="M0 8 Q-18 -19 -7 -46 Q12 -29 0 8Z" transform="rotate(113)"/>
+      <path d="M0 8 Q-18 -19 -7 -46 Q12 -29 0 8Z" transform="rotate(205)"/>
+      <path d="M0 8 Q-18 -19 -7 -46 Q12 -29 0 8Z" transform="rotate(298)"/>
+      <ellipse rx="10" ry="13" fill="#a9bd86"/>
+    </g>
+    <g stroke="#d4d8a7" stroke-opacity=".47" stroke-width="1" fill="none">
+      <path d="M0 0 L-5 -58 M0 0 L50 -23 M0 0 L48 35 M0 0 L-14 52 M0 0 L-52 -4"/>
+    </g>
+  </g>
+
+  <!-- Layered closed notebook, paper stack, bookmark and pencil. -->
+  <g transform="translate(306 181) rotate(-7)">
+    <rect x="-7" y="9" width="166" height="218" rx="6" fill="#283c3b" opacity=".13"/>
+    <rect x="5" y="14" width="160" height="210" rx="5" fill="#a59e91"/>
+    <rect x="3" y="9" width="160" height="210" rx="5" fill="url(#paper)" stroke="#b6b5a9"/>
+    <path d="M11 204 H151 M11 208 H151 M11 212 H151" stroke="#b6b4aa" stroke-width="1"/>
+    <rect x="-1" y="-3" width="161" height="210" rx="6" fill="url(#navy)" stroke="#243a46" stroke-width="2"/>
+    <rect x="0" y="0" width="16" height="203" rx="4" fill="#263e4b"/>
+    <path d="M19 5 V201" stroke="#74939e" stroke-opacity=".5"/>
+    <rect x="39" y="45" width="102" height="48" rx="3" fill="none" stroke="#a8b9ae" stroke-width="1.5" opacity=".8"/>
+    <path d="M57 63 H123 M67 74 H113" stroke="#b8c7bc" stroke-width="2" opacity=".7"/>
+    <rect x="138" y="1" width="7" height="202" rx="2" fill="#152e3b" opacity=".84"/>
+    <path d="M105 205 v22 l6 -5 6 5 v-22" fill="#c49b64"/>
+    <path d="M25 5 H133" stroke="#c0d0cb" stroke-opacity=".19"/>
+  </g>
+  <g transform="translate(108 346) rotate(6)">
+    <rect x="0" y="5" width="133" height="11" rx="5" fill="#52625a" opacity=".13"/>
+    <rect width="111" height="8" rx="2" fill="url(#wood)" stroke="#b38a53" stroke-width=".7"/>
+    <path d="M10 2 H108 M10 6 H108" stroke="#fff0be" stroke-opacity=".6" stroke-width="1"/>
+    <path d="M111 0 L132 4 L111 8Z" fill="#ead2aa"/>
+    <path d="M126 2.9 L132 4 L126 5.1Z" fill="#36454a"/>
+    <rect x="-7" width="10" height="8" rx="2" fill="#c18b83"/>
+    <rect width="7" height="8" fill="url(#metal)"/>
+  </g>
+
+  <!-- A small stack of pale sticky notes and two paper clips. -->
+  <g transform="translate(126 496) rotate(-6)">
+    <rect x="3" y="8" width="108" height="108" rx="3" fill="#354b43" opacity=".14"/>
+    <rect x="1" y="4" width="108" height="108" rx="2" fill="#b5ab78"/>
+    <rect width="108" height="108" rx="2" fill="#e8dfac"/>
+    <path d="M0 22 H108" stroke="#d0c591" stroke-width="1"/>
+    <path d="M88 108 L108 88 V108Z" fill="#d4ca98"/>
+    <path d="M4 4 H104" stroke="#fff3cf" stroke-width="2" opacity=".7"/>
+  </g>
+  <g transform="translate(267 551) rotate(-29)" fill="none" stroke-linecap="round">
+    <path d="M0 30 V4 A9 9 0 0 1 18 4 V39 A6 6 0 0 1 6 39 V6 A3 3 0 0 1 12 6 V31" stroke="#626f69" stroke-width="3" opacity=".22" transform="translate(2 3)"/>
+    <path d="M0 30 V4 A9 9 0 0 1 18 4 V39 A6 6 0 0 1 6 39 V6 A3 3 0 0 1 12 6 V31" stroke="#738b88" stroke-width="2.8"/>
+    <path d="M0 26 V4 A9 9 0 0 1 18 4" stroke="#d5dfd7" stroke-width="1.1"/>
+  </g>
+  <g transform="translate(315 580) rotate(23)" fill="none" stroke-linecap="round">
+    <path d="M0 25 V3 A8 8 0 0 1 16 3 V34 A5 5 0 0 1 6 34 V5 A2 2 0 0 1 10 5 V26" stroke="#456869" stroke-width="3"/>
+  </g>
+
+  <!-- Stationery tray, with pens held at the edge instead of in the workspace. -->
+  <g transform="translate(1187 144)">
+    <rect x="5" y="10" width="304" height="111" rx="16" fill="#41534f" opacity=".15"/>
+    <rect width="304" height="111" rx="15" fill="#8b9b94" stroke="#6f817c" stroke-width="1.5"/>
+    <rect x="5" y="5" width="294" height="101" rx="12" fill="#b6c3b8"/>
+    <rect x="13" y="13" width="278" height="85" rx="9" fill="#748981"/>
+    <rect x="15" y="15" width="274" height="81" rx="8" fill="#94a79a"/>
+    <path d="M17 90 H284" stroke="#cbd3c5" stroke-opacity=".45" stroke-width="1.5"/>
+    <g transform="translate(29 28)">
+      <rect y="4" width="238" height="11" rx="5" fill="#384b49" opacity=".25"/>
+      <rect x="0" width="215" height="10" rx="5" fill="#364e61"/>
+      <rect x="8" y="1" width="179" height="3" rx="1" fill="#76919e"/>
+      <rect x="0" width="44" height="10" rx="4" fill="#263e4c"/>
+      <path d="M14 -2 H44 Q48 -2 48 1" fill="none" stroke="#bdc9c6" stroke-width="2"/>
+      <rect x="209" y="1" width="13" height="8" fill="url(#metal)"/>
+      <path d="M222 1 L235 5 L222 9Z" fill="#54635e"/>
+    </g>
+    <g transform="translate(46 58)">
+      <rect y="4" width="211" height="11" rx="4" fill="#40554e" opacity=".18"/>
+      <rect width="187" height="11" rx="3" fill="#d6b573"/>
+      <path d="M7 2 H184 M7 8 H184" stroke="#f3dda2" stroke-width="1"/>
+      <rect x="-6" width="12" height="11" rx="2" fill="#b98179"/>
+      <rect width="8" height="11" fill="url(#metal)"/>
+      <path d="M187 0 L208 5.5 L187 11Z" fill="#edd3aa"/>
+      <path d="M202 3.8 L208 5.5 L202 7.2Z" fill="#374748"/>
+    </g>
+  </g>
+
+  <!-- Coffee on a dark cork coaster, handle visible from directly above. -->
+  <g transform="translate(1399 375)">
+    <ellipse cx="8" cy="13" rx="86" ry="79" fill="#3c493f" opacity=".13"/>
+    <circle r="78" fill="#a98b6b" stroke="#8b715a" stroke-width="2"/>
+    <circle r="73" fill="#b39778" stroke="#d6bba0" stroke-opacity=".7"/>
+    <g fill="#775e49" opacity=".28">
+      <circle cx="-54" cy="-31" r="1.7"/><circle cx="-44" cy="42" r="2"/><circle cx="58" cy="36" r="1.3"/><circle cx="42" cy="-47" r="1.5"/><circle cx="12" cy="67" r="2"/><circle cx="-64" cy="4" r="1.5"/>
+    </g>
+    <path d="M45 -19 C89 -42 106 25 48 29" fill="none" stroke="#4a5850" stroke-opacity=".2" stroke-width="17" transform="translate(4 5)"/>
+    <path d="M45 -19 C89 -42 106 25 48 29" fill="none" stroke="#a2ada3" stroke-width="17"/>
+    <path d="M47 -21 C85 -36 94 18 49 25" fill="none" stroke="#e2e9df" stroke-width="10"/>
+    <circle cx="3" cy="5" r="56" fill="#2e4037" opacity=".20"/>
+    <circle r="56" fill="#dbe3d9" stroke="#9cae9f" stroke-width="2"/>
+    <circle r="47" fill="#b8c2b3"/>
+    <circle r="43" fill="url(#coffee)" stroke="#584433" stroke-width="2"/>
+    <path d="M-31 20 C-44 -4 -21 -36 5 -36 M17 35 C33 31 41 16 41 5" stroke="#d6ab78" stroke-opacity=".8" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <g fill="#e3bc85" opacity=".62">
+      <circle cx="-23" cy="-25" r="2.5"/><circle cx="-28" cy="-21" r="1.4"/><circle cx="-33" cy="-13" r="1.8"/><circle cx="26" cy="23" r="1.7"/><circle cx="20" cy="28" r="1.1"/>
+    </g>
+    <path d="M-42 -31 A52 52 0 0 1 20 -48" stroke="#ffffff" stroke-opacity=".72" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </g>
+
+  <!-- Closed pocket book and a small capped highlighter. -->
+  <g transform="translate(1227 522) rotate(6)">
+    <rect x="5" y="6" width="184" height="133" rx="6" fill="#36463d" opacity=".15"/>
+    <rect x="3" y="5" width="178" height="128" rx="4" fill="#a6aa9b"/>
+    <rect x="3" y="2" width="178" height="128" rx="4" fill="#f5f0e1" stroke="#c2c0ad"/>
+    <rect x="-1" y="-4" width="184" height="128" rx="5" fill="#6b8478" stroke="#506b60" stroke-width="1.5"/>
+    <rect x="0" y="-4" width="13" height="128" rx="4" fill="#4d695d"/>
+    <path d="M16 2 V118" stroke="#b7c9b4" stroke-opacity=".5"/>
+    <rect x="45" y="25" width="100" height="64" rx="3" fill="none" stroke="#c6d0b8" stroke-width="1.3"/>
+    <path d="M65 46 H125 M73 59 H117" stroke="#d5dcc9" stroke-width="2"/>
+    <path d="M22 124 H171" stroke="#e8e5d6" stroke-width="2"/>
+  </g>
+  <g transform="translate(1152 608) rotate(-68)">
+    <rect x="3" y="5" width="97" height="22" rx="5" fill="#364b44" opacity=".13"/>
+    <rect width="101" height="22" rx="5" fill="#d2b976" stroke="#aa945e" stroke-width="1"/>
+    <rect x="2" y="3" width="70" height="4" rx="2" fill="#f2dca4"/>
+    <rect x="75" width="26" height="22" rx="4" fill="#596c65"/>
+    <rect x="81" y="2" width="15" height="4" rx="1" fill="#9cad9e"/>
+    <path d="M9 13 H60" stroke="#b4a16f" stroke-width="1.2"/>
+  </g>
+</svg>

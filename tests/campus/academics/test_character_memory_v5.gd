@@ -55,7 +55,7 @@ func _initialize() -> void:
 	check(float(social.academic_confidence)>=academic_before,"insults do not corrupt confidence in demonstrated academic ability")
 	var retrieved:=brain.character_context(chad,"alex","What was that repair project with my aunt?","mechanics")
 	check(str(retrieved.reported_facts).contains("shortwave radio"),"important old narrative is retrieved after sixty intervening turns")
-	check(retrieved.prior_turns.size()>4,"working context contains a coherent conversation rather than three recent turns")
+	check(retrieved.prior_turns.is_empty() and retrieved.earlier_turns.size()>4,"historical context retains recent and relevant exchanges without pretending they are ongoing")
 	check(brain.character_context(chad,"jordan",quote,"mechanics").reported_facts.is_empty(),"different speaker has no access to Alex's reported facts")
 	check(brain.character_context(Characters.teacher("brian"),"alex",quote,"mechanics").reported_facts.is_empty(),"different character has no access to another character's memories")
 

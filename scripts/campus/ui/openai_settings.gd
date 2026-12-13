@@ -9,6 +9,7 @@ const LocalInstaller=preload("res://scripts/campus/academics/KokoroInstallBridge
 const Comparison=preload("res://scripts/campus/ai/model_comparison.gd")
 const Pricing=preload("res://scripts/campus/ai/model_pricing.gd")
 const Evaluation=preload("res://scripts/campus/ai/openai_evaluation.gd")
+const AnimationLength=preload("res://scripts/campus/academics/animation_length_policy.gd")
 const PURPOSES:={"text":"Text","image":"Image analysis","image_generation":"Image generation","tts":"Speech output","stt":"Transcription"}
 const EFFORTS:=["","none","minimal","low","medium","high","xhigh","max"]
 const SCENARIOS:={"Teacher reply":[800,200],"Teaching explanation":[1800,500],"Lesson plan":[4000,1000],"Image analysis":[1400,260],"Custom":[1000,300]}
@@ -17,6 +18,22 @@ const METRIC_SCORE:=Color("8de4cc")
 const METRIC_TIME:=Color("8abef5")
 const METRIC_PRICE:=Color("f2bd88")
 const METRIC_REQUESTS:=Color("cbb1f3")
+
+# Keep the awaited transport on a client-owned node. The settings panel can
+# close or be replaced while discovery is pending without orphaning the
+# callee's coroutine. Its weak lifetime guard cancels only this request.
+class ModelCatalogRequest extends Node:
+	signal completed(result: Dictionary)
+	var client: Node
+	var receiver: WeakRef
+	func valid() -> bool:
+		var panel: Object=receiver.get_ref() if receiver!=null else null
+		return is_inside_tree() and is_instance_valid(client) and is_instance_valid(panel) and panel is Node and panel.is_inside_tree()
+	func run(candidate: String,refresh: bool) -> void:
+		if not valid():queue_free();return
+		var result: Dictionary=await client.list_models(candidate,refresh,valid)
+		if valid():completed.emit(result)
+		queue_free()
 
 var game: Node
 var show_notice: Callable
@@ -50,6 +67,7 @@ var account_only: CheckBox
 var detail_id:=""
 var pinned: Array[String]=[]
 var evaluation:=Evaluation.new()
+var local_installer: RefCounted
 var evaluation_status: Label
 var usage_name: LineEdit
 var actual_mode: OptionButton
@@ -69,6 +87,7 @@ var voice_notices: Dictionary={}
 var voice_studio: Window
 var account_models_known:=false
 var output: OptionButton
+var animation_length: OptionButton
 var effort: OptionButton
 var effort_row: HBoxContainer
 var accept: Button
@@ -107,6 +126,17 @@ func build(owner: Node, notice: Callable, done: Callable) -> void:
 	options.add_theme_constant_override("separation",8)
 	add_child(options)
 	options.visible=true
+	animation_length=OptionButton.new()
+	animation_length.name="LectureAnimationLength"
+	animation_length.size_flags_horizontal=SIZE_EXPAND_FILL
+	animation_length.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	animation_length.custom_minimum_size.y=34
+	for value in AnimationLength.MODES:
+		animation_length.add_item(str(AnimationLength.profile(value).label))
+		animation_length.set_item_metadata(animation_length.item_count-1,value)
+	animation_length.select(AnimationLength.MODES.find(AnimationLength.normalize(service.animation_length_mode)))
+	_row("Animation length per minisegment",options).add_child(animation_length)
+	_label("Choose an approximate length for generated explanations. Brief keeps each animation focused; longer modes allow more detail. Voice speed and the material affect the final duration.",13,T.MUTED,options,true)
 	model=_model_button("Text model","text")
 	effort=_openai_choice(options,"Thinking effort",[],null)
 	effort_row=effort.get_parent()
@@ -182,7 +212,7 @@ func _build_local_voice_settings() -> void:
 	_label("NPC voice engine (restart the game to apply)",15,T.INK,self,true)
 	var mode:=_openai_choice(self,"Speech provider",LocalSpeech.MODES.duplicate(),preferences.mode)
 	var threads:=_openai_choice(self,"Local CPU threads",[1,2,3,4],preferences.threads)
-	var installer=LocalInstaller.new()
+	if not is_instance_valid(local_installer):local_installer=LocalInstaller.new()
 	_label("Selecting Kokoro downloads the optional CPU-only runtime and models (~395 MB, plus extracted files) from their original publishers. No Python setup or administrator access is needed. Keep the game open until the check finishes; then restart to switch engines.",13,T.MUTED,self,true)
 	var install_status:=_label("",13,T.MUTED,self,true)
 	var progress_bar:=ProgressBar.new()
@@ -201,7 +231,7 @@ func _build_local_voice_settings() -> void:
 			status.text="Voice settings could not be saved."
 			return
 		if choice==LocalSpeech.MODES[1] and not LocalSpeech.assets_available():
-			installer.StartInstall()
+			if is_instance_valid(local_installer):local_installer.StartInstall()
 			status.text="Local voice choice saved. Restart only after installation succeeds."
 		else:
 			status.text="Saved. Restart to use the selected engine and CPU limit."
@@ -210,17 +240,18 @@ func _build_local_voice_settings() -> void:
 	# A timer belongs to the panel, but the actual installation belongs to the
 	# process. Closing or reopening settings does not restart or cancel it.
 	var refresh:=func():
-		var snapshot: Dictionary=installer.GetStatus()
+		if not is_instance_valid(local_installer):return
+		var snapshot: Dictionary=local_installer.GetStatus()
 		var running:=str(snapshot.state)=="running"
 		var available:=not running and LocalSpeech.assets_available()
 		var local_choice:=str(mode.get_selected_metadata())==LocalSpeech.MODES[1]
 		progress_bar.visible=running
 		progress_bar.value=int(snapshot.progress)
-		retry.visible=local_choice and not available and not running and installer.Supported()
+		retry.visible=local_choice and not available and not running and local_installer.Supported()
 		if running:install_status.text=str(snapshot.message)
 		elif available:
 			install_status.text=(str(snapshot.message)+" " if snapshot.state=="complete" else "Local Kokoro is installed. ")+"Restart to apply your saved voice settings."
-		elif not installer.Supported():install_status.text="Automatic installation is available on Windows x64 only."
+		elif not local_installer.Supported():install_status.text="Automatic installation is available on Windows x64 only."
 		elif snapshot.state=="error":install_status.text="Kokoro installation failed: "+str(snapshot.message)+" Retry to resume verified downloads."
 		else:install_status.text="Kokoro is not installed. Select Kokoro to download it."
 	mode.item_selected.connect(func(_index: int):
@@ -291,14 +322,24 @@ func _open_voice_studio() -> void:
 	voice_studio.popup_centered(voice_studio.size)
 
 func _load_models(candidate: String, refresh: bool) -> void:
-	if fetching_models:return
+	# A queued automatic refresh can outlive the settings panel's attachment.
+	# Do not create a client-owned request after its receiver has been removed.
+	if not is_inside_tree() or is_queued_for_deletion() or fetching_models:return
 	if candidate.is_empty():candidate=draft_key
 	fetching_models=true
 	connect_button.disabled=true
 	remove_key.disabled=true
 	_model_changed()
 	credential.text="Loading available models…"
-	var result: Dictionary=await service.list_models(candidate,refresh)
+	var request:=ModelCatalogRequest.new()
+	request.name="OpenAIModelDiscovery"
+	request.client=service
+	request.receiver=weakref(self)
+	service.add_child(request)
+	request.completed.connect(_models_loaded.bind(candidate),CONNECT_ONE_SHOT)
+	request.run.call_deferred(candidate,refresh)
+
+func _models_loaded(result: Dictionary,candidate: String) -> void:
 	if not is_inside_tree():return
 	fetching_models=false
 	connect_button.disabled=false
@@ -386,6 +427,7 @@ func _selected_model() -> String:
 
 func _read_draft() -> Dictionary:
 	return {"key":draft_key,"model":_selected_model(),"output":output.get_selected_metadata(),"effort":effort.get_selected_metadata(),
+		"animation_length_mode":animation_length.get_selected_metadata(),
 		"image_effort":image_effort.get_selected_metadata(),"mode":actual_mode.get_selected_metadata(),"image_mode":actual_image_mode.get_selected_metadata(),
 		"image_generation_options":{"size":image_size.get_selected_metadata(),"quality":image_quality.get_selected_metadata(),"output_format":"png"},
 		"usage_profile":usage_name.text,"modalities":chosen.duplicate(),"tts_enabled":tts_enabled.button_pressed,"stt_enabled":stt_enabled.button_pressed,"live_enabled":false}
@@ -454,7 +496,7 @@ func _build_picker() -> void:
 	category_filter.item_selected.connect(func(_index):_set_purpose(str(category_filter.get_selected_metadata())))
 	var effort_names:=EFFORTS.map(func(value: String):return Comparison.display_effort(value))
 	preview_effort=_filter(settings,"Preview Thinking Effort",effort_names,EFFORTS)
-	preview_effort.tooltip_text="For comparison only. The effort used for real requests is set in OpenAI Settings."
+	preview_effort.tooltip_text="Compare effort levels here. Select keeps the model's saved effort; Use with effort applies this explicit choice to actual requests."
 	preview_mode=_filter(settings,"Preview mode",["Standard","Pro"],["standard","pro"])
 	scenario=_filter(settings,"Workload",SCENARIOS.keys(),SCENARIOS.keys())
 	pricing_tier=_filter(settings,"Rate card",["Standard","Batch","Flex","Fast","Ultrafast","Background 2h","Background 8h"],["standard","batch","flex","fast","ultrafast","background_2h","background_8h"])
@@ -530,8 +572,13 @@ func _link(parent: Control,title: String,url: String) -> void:
 	link.uri=url
 	parent.add_child(link)
 
-func _choose_model(id: String) -> void:
+func _choose_model(id: String,use_preview_effort: bool=false) -> void:
 	if not Models.available_for(id,picker_purpose) or (account_models_known and id not in model_ids):return
+	if use_preview_effort:
+		var selected:=str(preview_effort.get_selected_metadata())
+		if picker_purpose not in ["text","image"] or selected.is_empty() or selected not in Models.efforts(id):return
+		var saved: Dictionary=model_efforts if picker_purpose=="text" else image_model_efforts
+		saved[id]=selected
 	chosen[picker_purpose]=id
 	picker.hide()
 	_model_changed()
@@ -701,6 +748,11 @@ func _build_model_row(row: Dictionary,maxima: Dictionary) -> void:
 	if life.status=="deprecated":_label("Replacement: "+str(life.get("replacement","")),12,T.ACCENT,split,true)
 	var apply:=_button(header,"Select","",_choose_model.bind(row.id))
 	apply.disabled=not Models.available_for(row.id,picker_purpose) or (account_models_known and row.id not in model_ids)
+	var selected_effort:=str(preview_effort.get_selected_metadata())
+	if picker_purpose in ["text","image"] and not selected_effort.is_empty() and selected_effort in Models.efforts(row.id):
+		var apply_effort:=_button(header,"Use with "+Comparison.display_effort(selected_effort),"",_choose_model.bind(row.id,true))
+		apply_effort.tooltip_text="Use this model and thinking effort for real requests after saving settings."
+		apply_effort.disabled=apply.disabled
 	var stats:=HBoxContainer.new()
 	stats.add_theme_constant_override("separation",9)
 	split.add_child(stats)
@@ -896,3 +948,11 @@ func _button(parent: Node, title: String, icon: String, action: Callable) -> But
 
 func _exit_tree() -> void:
 	evaluation.canceled=true
+
+func _notification(what: int) -> void:
+	if what!=NOTIFICATION_PREDELETE:return
+	# The polling timer and button callbacks belong to this panel. Native
+	# installer ownership ends with permanent destruction, not temporary
+	# tree removal. The static installation task continues independently.
+	if is_instance_valid(local_installer):local_installer.Release()
+	local_installer=null

@@ -1,0 +1,36 @@
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+
+ERROR: The pause event captures already audible samples between polling ticks.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:50)
+       [1] run (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:97)
+       [2] wait_ms (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:62)
+ERROR: Native completion must preserve the final fraction of the first audio part.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:50)
+       [1] run (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:103)
+ERROR: A TTS starvation interval neither moves the simulation nor reveals the next beat.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:50)
+       [1] run (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:106)
+       [2] wait_ms (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:62)
+ERROR: Simulation time equals the three actual clip durations, including every final sample.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:50)
+       [1] run (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:112)
+ERROR: The displayed stopwatch uses that same measured animation state.
+   at: push_error (core/variant/variant_utility.cpp:1024)
+   GDScript backtrace (most recent call first):
+       [0] check (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:50)
+       [1] run (res://tests/campus/academics/test_prepared_presentation_audio_clock.gd:113)
+PREPARED_PRESENTATION_AUDIO_CLOCK FAIL audio=0.75s animation=0.58319099654293 actual native playback, starvation, interruption and final boundaries

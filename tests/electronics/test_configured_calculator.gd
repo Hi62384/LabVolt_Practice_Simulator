@@ -171,7 +171,7 @@ func run() -> void:
 	var working: Dictionary=profile.data.duplicate(true)
 	var carried: Array=working.dorm.get_or_add("carry_items",[])
 	if id not in carried:
-		carried.erase(Transfer.Dorm.carried_calculator(working.dorm))
+		assert(carried.size()<6)
 		carried.append(id)
 	var taken:=Transfer.take(working,{"location":"hotbar","item":{"kind":"supply","id":id}},{})
 	assert(taken.ok and taken.parcel.calculator_options[id]==options)

@@ -118,6 +118,11 @@ func run() -> void:
 	faculty._speech_completed("timing",1,"timing_stream",stream,"ok")
 	var speech_timing: Dictionary=faculty.character_interaction.diagnostics[-1].timing
 	check(player.active.has("timing") and is_instance_valid(player.active.timing.player),"An actual AudioStreamPlayer3D starts the supplied stream")
+	check(not speech_timing.has("host_to_playback_started_ms"),"Scheduling AudioStreamPlayer3D must not report audible playback before the mixer advances.")
+	var playback_deadline:=Time.get_ticks_msec()+1000
+	while not speech_timing.has("host_to_playback_started_ms") and Time.get_ticks_msec()<playback_deadline:
+		await process_frame
+		speech_timing=faculty.character_interaction.diagnostics[-1].timing
 	check(speech_timing.has("host_to_audio_ready_ms") and speech_timing.has("host_to_playback_started_ms"),"Real stream delivery and playback signals update the matching event")
 	check(float(speech_timing.host_to_playback_started_ms)>=float(speech_timing.host_to_audio_ready_ms) and float(speech_timing.host_to_audio_ready_ms)>=110,"Audio readiness and local playback timings include preceding request work")
 	var original := speech_timing.duplicate(true)

@@ -68,7 +68,7 @@ func exercise(game: Node) -> bool:
 	game.campus.set_viewer_position(game.player.global_position)
 	LessonPlan.prepare_curriculum(school.presentation,school.activity)
 	if not check(LessonPlan.apply_local_curriculum(school.presentation,417),"The trusted curriculum fixture must validate."):return false
-	school.activity.lecture_curriculum="trusted_local"
+	school.activity.lecture_curriculum=str(school.presentation.curriculum_provenance)
 	school.activity.teaching=school.presentation
 	if not check(Completed.deliver(school.activity),"Every required fact must have a validated completed-delivery callback."):return false
 	school.activity.erase("teaching")
@@ -83,12 +83,14 @@ func exercise(game: Node) -> bool:
 	if not check(school.assessment_deadline<=0.,"The assessment clock must not start before a usable paper exists."):return false
 	if not check(school.activity.get("ai_status","")==RETRY_STATUS,"Preparation status must be retained while the assessment is pending."):return false
 	game.school_world.refresh()
-	if not check(RETRY_STATUS in game.school_world.timer_label.text,"The real pending HUD label must display the preparation status."):return false
+	var pending_status:=str(school.activity.get("assessment_status",""))
+	if not check(pending_status=="Preparing and checking the assessment…" and game.school_world.timer_label.text==pending_status and school.class_progress_label()==pending_status,"The real pending HUD must show the current assessment message exactly once."):return false
+	var guest_pending: Dictionary=school._public_state(2)
+	if not check(guest_pending.activity.get("assessment_status","")==pending_status and float(guest_pending.deadline)<=0.,"Guest snapshot must show the same pending status and no assessment deadline."):return false
 	metrics.pending_label=game.school_world.timer_label.text
 	metrics.pending_without_paper_or_deadline=true
 	var deadline:=Time.get_ticks_msec()+25000
 	while school.phase=="lesson" and Time.get_ticks_msec()<deadline:
-		school.activity.ai_status=RETRY_STATUS
 		school.advance(0.)
 		if school.phase=="assignment":break
 		await process_frame
@@ -100,7 +102,8 @@ func exercise(game: Node) -> bool:
 	if not check(school._formal_paper_exists(identity) and school.assessment_deadline>0.,"The timer must start only after paper distribution."):return false
 	if not check(is_equal_approx(school.remaining,1200.),"The newly distributed ordinary assessment must begin at 1,200 seconds."):return false
 	if not check(str(school.activity.get("ai_status","")).is_empty(),"The successful distribution must clear obsolete AI preparation status."):return false
-	if not check(str(school._public_state(2).activity.get("ai_status","")).is_empty(),"The normal guest snapshot projection must also clear obsolete status."):return false
+	var guest_ready: Dictionary=school._public_state(2)
+	if not check(str(guest_ready.activity.get("ai_status","")).is_empty() and str(guest_ready.activity.get("assessment_status","")).is_empty() and guest_ready.deadline==school.assessment_deadline,"The normal guest snapshot must clear both obsolete statuses and retain the deadline."):return false
 	var project: Dictionary=school._individual_project(identity)
 	if not check(project.get("engine","")==Authored.ENGINE and project.get("ai_authored_assessment",false),"The paper must contain actual authored questions."):return false
 	if not check(int(metrics.request_metrics.get("requests",0))>=2 and int(metrics.request_metrics.get("cache_hits",0))==0,"Fresh HTTP authoring and review must both execute."):return false
@@ -134,14 +137,15 @@ func teardown(game: Node) -> bool:
 	var client: Node=game.host_openai
 	game.front.in_game=false
 	for node: Node in [game.faculty,game.lecture_classes,game.school]:node.set_process(false)
-	game.faculty._clear_speech()
+	game.session.leave()
 	client.cancel_background_generation()
 	var deadline:=Time.get_ticks_msec()+10000
 	while (game.faculty.character_jobs>0 or not client.active_requests.is_empty() or client.busy or client.background_busy or client.speech_busy) and Time.get_ticks_msec()<deadline:
 		await process_frame
 	var drained: bool=game.faculty.character_jobs==0 and client.active_requests.is_empty() and not client.busy and not client.background_busy and not client.speech_busy
 	check(drained,"All active character/HTTP work must drain before Main teardown.")
+	await process_frame
+	await process_frame
 	game.queue_free()
-	await process_frame
-	await process_frame
+	for frame in 4:await process_frame
 	return drained

@@ -1,0 +1,71 @@
+name: Classic startup menu verification
+on:
+  push:
+    branches: [fix/restore-classic-startup-menu]
+    paths:
+      - 'scripts/front_menu.gd'
+      - 'scripts/campus/presentation/menu_flythrough/**'
+      - 'tests/menu_startup/**'
+      - '.github/workflows/startup-menu-regression.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: startup-menu-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  startup:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      GODOT_VERSION: 4.5.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Set up Godot Mono and build
+        shell: pwsh
+        run: |
+          $directory = "$env:RUNNER_TEMP/godot"
+          New-Item -ItemType Directory -Force $directory | Out-Null
+          $engine = "Godot_v$env:GODOT_VERSION-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$directory/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/$env:GODOT_VERSION-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive "$directory/engine.zip" -DestinationPath $directory
+          "GODOT=$directory/$engine/${engine}_console.exe" >> $env:GITHUB_ENV
+          "LABVOLT_TEST_NODE=$((Get-Command node.exe).Source)" >> $env:GITHUB_ENV
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+      - name: Import and verify parser
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/startup-import-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = "$env:RUNNER_TEMP/startup-import.log"
+          & $env:GODOT --headless --path . --import --log-file $log
+          if ($LASTEXITCODE -or !(Test-Path $log) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Godot import failed' }
+      - name: Verify classic presentation and real menu routes
+        shell: pwsh
+        run: |
+          npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0 @napi-rs/keyring@1.3.0
+          if ($LASTEXITCODE) { throw 'Wrangler install failed' }
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$env:RUNNER_TEMP/startup-menu" --timeout 180
+          if ($LASTEXITCODE) { throw 'Menu route regression failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: startup-menu-results
+          path: |
+            ${{ runner.temp }}/startup-import.log
+            ${{ runner.temp }}/startup-menu/*.log
+            ${{ runner.temp }}/startup-menu/result.json
+          if-no-files-found: ignore

@@ -17,6 +17,8 @@ public partial class TeacherVoiceActivity : RefCounted
     private long turnId;
     private bool speaking, explicitTurn;
     private bool natural, awaitingSilence;
+    // Explicit native ownership for GDScript services that survive until exit.
+    public void Release() => Dispose();
     public void ConfigureNatural() { natural = true; Reset(); }
     public void Reset()
     {

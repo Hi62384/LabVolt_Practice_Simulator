@@ -40,24 +40,36 @@ func _run() -> void:
         "Native MCU mounted PCB configures")
     if failures>0:quit(1);return
     var first: Dictionary=runtime.tick(.05)
-    check(runtime.native_host.active and runtime.native_host.fault.is_empty(),
+    check(first.get("ok",false) and runtime.native_host.active and runtime.native_host.fault.is_empty(),
         "Mounted PCB attaches to the host-owned native sidecar")
     if failures>0:
         runtime.close()
         quit(1)
         return
-    var active:=false
-    for frame in 250:
+    # Real elapsed time, not a frame-count assumption. The bridge has bounded
+    # independent startup/command deadlines; a slow cold worker is not a bad
+    # electrical circuit. Never retry or ignore an actual backend fault.
+    var high:=false
+    var low_after_high:=false
+    var started:=Time.get_ticks_msec()
+    var deadline:=started+25000
+    while Time.get_ticks_msec()<deadline:
         var result: Dictionary=runtime.tick(.0005)
         if not result.get("ok",false):
             check(false,"Native firmware runtime: "+str(result.get("error","")))
             break
         var state: Dictionary=runtime.station.firmware_states.get("board/pcb/uno",{})
-        if state.get("powered",false) and int(state.get("outputs",{}).get("D13",0))==1 and float(result.get("A",0))>2.5:
-            active=true
-            break
-        await create_timer(.01).timeout
-    check(active,"Actual Uno D13 output drives mounted PCB's external output above 2.5 V")
+        var outputs: Dictionary=state.get("outputs",{})
+        if state.get("powered",false) and outputs.has("D13"):
+            if int(outputs.D13)==1 and float(result.get("A",0))>2.5:high=true
+            if high and int(outputs.D13)==0 and absf(float(result.get("A",0)))<.5:
+                low_after_high=true
+                break
+        await create_timer(.005).timeout
+    print("Mounted firmware elapsed ms: ",Time.get_ticks_msec()-started,
+        " · high: ",high," · subsequent low: ",low_after_high)
+    check(high,"Actual Uno D13 output drives mounted PCB's external output above 2.5 V")
+    check(low_after_high,"Actual Uno D13 falling edge returns mounted PCB output below 0.5 V")
     # The real world's exit must stop the running firmware, not merely drop
     # its last RefCounted reference. Retain the runtime to verify closure.
     var world:=World.new()

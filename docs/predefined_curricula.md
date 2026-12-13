@@ -123,6 +123,18 @@ The runner was invoked with the Mono binary, an isolated logs directory, and tha
 
 ### Full formal-class recovery
 
+**Assessment policy update — December 3, 2026.** The run below is retained as
+historical evidence of the earlier manual assessment retry. Commit
+`9ac371dd8dbc0deea010450433b5621c2591b690` subsequently added preclass assessment
+candidates and bounded recovery to an explicitly labelled `validated_local`
+paper after provider exhaustion or unavailability. Current full-source
+failure-injection checks require that validated recovery, its actual delivered
+source fingerprint, objective coverage and normal assessment lifecycle; they
+do not represent the local paper as AI-authored. Normal successful-provider
+runs still require AI-authored papers. Failure to validate a usable local paper
+still fails preparation. The source-subset presentation retry remains a
+separate scenario.
+
 The final formal-route Main-scene ENet run passed with a host, a guest, and three NPC classmates. It used the actual formal-class scheduling route, which selected Bill for ETY155 week one. Rendering was headless; HTTP content and semantic judgments came from the local fixture, and TTS used its synthetic one-second tone.
 
 The host loaded the permanent four-segment, 18-requirement curriculum. Two deliberately failed initial segment-plan responses produced one validated local fallback; the remaining three segment plans passed their normal review path. Across the lecture, five segment-plan requests and three segment reviews were recorded. All **18 of 18 requirements** received actual completed presentation receipts. A student interruption and one classroom practice completed without losing coverage.

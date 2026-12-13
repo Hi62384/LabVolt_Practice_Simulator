@@ -1,6 +1,7 @@
 extends SceneTree
 ## Real assembly-window widget path, with an isolated source-game profile.
 const Model=preload("res://scripts/campus/facilities/circuit_studio/assembly_model.gd")
+const Precision=preload("res://scripts/campus/facilities/circuit_studio/precision_model.gd")
 const WindowScript=preload("res://scripts/campus/facilities/circuit_studio/assembly_window.gd")
 const Board=preload("res://scripts/breadboard_model.gd")
 const Custom=preload("res://scripts/custom_circuit.gd")
@@ -10,7 +11,7 @@ func _initialize() -> void:
 
 func _button(parent: Node,label: String) -> Button:
 	for node in parent.find_children("*","Button",true,false):
-		if node.text==label:return node
+		if node.text==label or str(node.name)=="Tool_"+label.to_lower():return node
 	return null
 
 func _choose(choice: OptionButton,value: Variant) -> bool:
@@ -35,35 +36,161 @@ func _run() -> void:
 		game.electronics.profile.data.blueprints={}
 	assert(game.electronics.profile.data.get("blueprints") is Dictionary,
 		"Test PCB library must be initialized before the editor manipulates it")
-	var window=WindowScript.new()
-	game.add_child(window)
-	window.open_station(game)
+	# Exercise the actual mounted station route, not an independently constructed editor.
+	assert(game.circuit_studio.mount_succeeded,"Invention workshop must mount in the real Main scene")
+	var station: Node=game.circuit_studio.room.station_anchors["assembly_table"]
+	assert(game.circuit_studio.interact(station),"Actual invention table must open its library")
+	var window=game.circuit_studio.room.adapter.builder_window
+	assert(is_instance_valid(window) and window is WindowScript and window.page=="library")
 	var old_profile: Dictionary=game.electronics.profile.data.duplicate(true)
+	# This is the same primary button the player clicks when creating an invention.
+	var create:=_button(window,"New invention")
+	assert(is_instance_valid(create) and create.theme_type_variation=="PrimaryButton")
+	assert(_button(window,"Precision build")==null,"Do not hide the replacement behind a second creation path")
+	create.pressed.emit()
+	assert(window.page=="precision" and window.draft.version==Precision.VERSION and is_instance_valid(window.precision_editor),"New invention must open the precision construction editor")
+	assert(window.find_child("EditorColumns",true,false)==null and window.find_child("PartPalette",true,false)==null,"Default action must not mount the old grid editor")
+	var editor=window.precision_editor
+	assert(editor.workspace=="build" and editor.workspace_buttons.has("wire") and editor.workspace_buttons.has("simulate") and is_instance_valid(editor.tree),"Default editor must expose the new workspaces and scene tree")
+	assert(is_instance_valid(_button(editor,"Snap")),"Default construction editor must expose the magnet toggle")
+	var viewport_id: int=editor.view.viewport.get_instance_id()
+	editor.workspace_buttons.wire.pressed.emit()
+	assert(editor.workspace=="wire" and editor.view.viewport.get_instance_id()==viewport_id)
+	editor.workspace_buttons.build.pressed.emit()
+	assert(editor.workspace=="build")
+	_button(window,"Save blueprint").pressed.emit()
+	var saved_precision_id: String=window.editing_id
+	assert(not saved_precision_id.is_empty() and game.electronics.profile.data.inventions[saved_precision_id].version==Precision.VERSION,"Default creation must save the precision format")
+	_button(window,"Library").pressed.emit()
+	assert(window.page=="library" and window.library_selection==saved_precision_id,"Saved new blueprint should be selected in the library")
+	_button(window,"Edit").pressed.emit()
+	assert(window.page=="precision" and window.draft.version==Precision.VERSION,"Reopening a new saved invention must still use precision")
+	_button(window,"Library").pressed.emit()
+	assert(window.page=="library")
+	_button(window,"Motor example").pressed.emit()
+	assert(window.page=="precision" and window.draft.version==Precision.VERSION and not window.draft.get("wires",[]).is_empty(),"Motor shortcut must open the wired precision example")
+	window._library()
+	game.electronics.profile.data=old_profile.duplicate(true)
+	window._library()
+	print("INVENTION_DEFAULT_PRECISION_ROUTE PASS")
 	# Two saved revisions can have the same title; distinguish them in
 	# the library, and keep all per-blueprint actions accessible at low widths.
 	game.electronics.profile.data.inventions={"inv:rev-one":Model.empty("Same name"),"inv:rev-two":Model.empty("Same name")}
 	game.electronics.profile.data.invention_copies={}
 	window._library()
-	var revision_labels: Array=window.find_children("*","Label",true,false).filter(
-		func(label):return label.text.begins_with("Same name"))
-	assert(revision_labels.size()==2 and revision_labels[0].text!=revision_labels[1].text,
+	# Inspect the actual library cards and their visible title/identity rows,
+	# rather than relying on a wildcard parent match through transient widgets.
+	var cards: Array=window.library_grid.get_children()
+	assert(cards.size()==2,"Every blueprint needs a thumbnail card (expected 2, found %d; query '%s'; profile contains %d)" % [cards.size(),window.library_query,window.profile.data.get("inventions",{}).size()])
+	var identities: Dictionary={}
+	for card in cards:
+		var blueprint_id: String=str(card.get_meta("blueprint_id",""))
+		var title: Label=card.find_child("BlueprintTitle",true,false)
+		var tag: Label=card.find_child("BlueprintIdentity",true,false)
+		assert(is_instance_valid(title) and title.text=="Same name","Card must retain the readable blueprint name")
+		assert(is_instance_valid(tag) and tag.visible and tag.tooltip_text==blueprint_id and not tag.text.is_empty(),
+			"Duplicate names need a separate visible identity")
+		assert(not identities.has(blueprint_id),"Duplicate blueprint card")
+		identities[blueprint_id]=tag.text
+	assert(identities.has("inv:rev-one") and identities.has("inv:rev-two") and identities["inv:rev-one"]!=identities["inv:rev-two"],
 		"Same-named saved revisions are indistinguishable in the library")
+	var collisions: Dictionary=WindowScript._blueprint_identity_tags({
+		"inv:a12345678":Model.empty("Long name"),
+		"inv:b12345678":Model.empty("LONG NAME"),
+		"inv:unique":Model.empty("Unique")
+	})
+	assert(collisions.size()==2 and collisions["inv:a12345678"]!=collisions["inv:b12345678"],
+		"Case-insensitive names and colliding short IDs must still have distinct tags")
 	assert(_button(window,"Remove blueprint").get_parent() is HFlowContainer,
 		"Blueprint buttons must wrap instead of being clipped on narrow windows")
 	game.electronics.profile.data.invention_copies={"inv:rev-one":100}
 	window._library()
 	var fabricate_buttons: Array=window.find_children("*","Button",true,false).filter(
 		func(button):return button.text=="Fabricate")
-	assert(fabricate_buttons.size()==2 and fabricate_buttons[0].disabled and not fabricate_buttons[1].disabled,
-		"Fabrication must be disabled only on designs already at the 100-copy limit")
+	assert(fabricate_buttons.size()==1 and fabricate_buttons[0].disabled,
+		"Selected blueprint at its copy limit must disable Fabricate")
+	var second_card: Node=null
+	for card in window.library_grid.get_children():
+		if card.get_meta("blueprint_id","")=="inv:rev-two":second_card=card
+	assert(is_instance_valid(second_card))
+	var choose:=_button(second_card,"Select")
+	assert(is_instance_valid(choose),"Each unselected card must have a working selection action")
+	choose.pressed.emit()
+	assert(window.library_selection=="inv:rev-two" and not _button(window,"Fabricate").disabled,
+		"Selecting a different same-named blueprint must refresh its own actions")
+	var detail_tag: Label=window.library_details.find_child("DetailsIdentity",true,false)
+	assert(is_instance_valid(detail_tag) and detail_tag.text==identities["inv:rev-two"],"Details must display the selected blueprint identity")
+	_button(window,"List").pressed.emit()
+	assert(window.library_grid.columns==1)
+	for card in window.library_grid.get_children():
+		var tag: Label=card.find_child("BlueprintIdentity",true,false)
+		assert(is_instance_valid(tag) and tag.text==identities[card.get_meta("blueprint_id")],"List view must preserve blueprint identity")
+	_button(window,"Grid").pressed.emit()
+	# Exercise real search signals, including empty and whitespace-only searches.
+	# Godot's contains("") does not match, so the default unfiltered library
+	# needs an explicit empty-query path.
+	var search: LineEdit=window.find_child("InventionSearch",true,false)
+	assert(is_instance_valid(search))
+	for query in ["  ","  SAME NAME  "]:
+		search.text=query
+		search.text_changed.emit(query)
+		assert(window.library_grid.get_child_count()==2,"Blank or case-insensitive search hid matching blueprints: "+query)
+	search.text="no matching invention"
+	search.text_changed.emit(search.text)
+	assert(window.library_grid.get_child_count()==0 and window.library_selection.is_empty(),"No-match search must clear the cards and selection")
+	assert(_button(window,"Fabricate")==null,"No-match search retained an action for a hidden blueprint")
+	search.text=""
+	search.text_changed.emit("")
+	assert(window.library_grid.get_child_count()==2 and not window.library_selection.is_empty(),"Clearing search must restore the full library")
+	# Verify partial pages, last-page selection, and resetting the page when
+	# a search narrows the results. Preserve the original fixture afterwards.
+	var two_designs: Dictionary=game.electronics.profile.data.inventions.duplicate(true)
+	for i in 5:
+		game.electronics.profile.data.inventions["inv:extra-"+str(i)]=Model.empty("Extra "+str(i))
+	window._library()
+	assert(window.library_grid.get_child_count()==6 and not window.library_next.disabled,"First page must contain six of seven blueprints")
+	window.library_next.pressed.emit()
+	assert(window.library_page==1 and window.library_grid.get_child_count()==1 and window.library_next.disabled,"Last page must contain the remaining blueprint")
+	search=window.find_child("InventionSearch",true,false)
+	search.text="extra 2"
+	search.text_changed.emit(search.text)
+	assert(window.library_page==0 and window.library_grid.get_child_count()==1 and window.library_selection=="inv:extra-2","Filtered results must reset pagination and select the actual match")
+	search.text=""
+	search.text_changed.emit("")
+	assert(window.library_grid.get_child_count()==6,"Clearing a filtered search must restore the first full page")
+	game.electronics.profile.data.inventions=two_designs
+	window._library()
+	assert(window.library_grid.get_child_count()==2,"Rebuilding the library must reflect its current profile")
+	# Existing grid inventions remain explicitly editable, with their original
+	# legacy runtime and ray-based face snapping intact.
+	var legacy_motor:=Model.empty("Legacy motor example")
+	legacy_motor.parts.append_array([
+		{"type":"battery","x":1,"y":0,"z":0,"control":"","ref":""},
+		{"type":"dc_motor","x":0,"y":1,"z":0,"control":"A","ref":""},
+		{"type":"wheel","x":1,"y":1,"z":0,"control":"","ref":""},
+		{"type":"switch","x":2,"y":0,"z":0,"control":"A","ref":""}
+	])
+	game.electronics.profile.data.inventions["inv:legacy-motor"]=legacy_motor
+	window._library()
+	window._select_blueprint("inv:legacy-motor")
+	assert(is_instance_valid(_button(window,"Edit legacy")),"Saved grid blueprints must have an explicit compatibility action")
+	_button(window,"Edit legacy").pressed.emit()
+	assert(window.page=="editor" and window.draft.parts.size()==5 and window._draft_error()=="")
+	var preview=window.current_preview
+	assert(preview._snap_from_ray(Vector3(-2,.14,0),Vector3.RIGHT,Vector3i(6,0,6))==Vector3i(-1,0,0))
+	window._library()
 	game.electronics.profile.data=old_profile.duplicate(true)
 	window._library()
-	# Creating a new invention starts with a frame at (0,0,0); the
-	# editor should offer a free position instead of a failing Add part.
+	# The retained legacy editor starts with a frame at (0,0,0); it
+	# should offer a free position instead of a failing Add part.
 	window.editing_id=""
 	window.draft=Model.empty("Fast assembly")
 	window.selected_part=-1
 	window._editor()
+	assert(window.find_child("EditorColumns",true,false)!=null and window.find_child("PartPalette",true,false)!=null,
+		"Editor must expose its three-column layout and visible parts palette")
+	assert(window.find_child("StudioHeader",true,false).is_ancestor_of(_button(window,"Test")),
+		"Primary Test action must remain in the fixed editor header")
 	assert(window.part_x.value!=0.0 or window.part_y.value!=0.0 or window.part_z.value!=0.0,
 		"New invention defaults Add part to the occupied starter-frame cell")
 	window._add_part()
@@ -74,6 +201,13 @@ func _run() -> void:
 	window._add_part()
 	assert(window.draft.parts.size()==3 and window.selected_part==-1,
 		"Adding successive parts requires unexpected manual deselection")
+	# Duplicate and undo use the same transaction history as other editor tools.
+	window.selected_part=1
+	window._editor()
+	_button(window,"Duplicate part").pressed.emit()
+	assert(window.draft.parts.size()==4)
+	window._history(window.undo_stack,window.redo_stack)
+	assert(window.draft.parts.size()==3)
 	# Check the same raycast normalization used by the interactive game.
 	var fake_invention:=StaticBody3D.new()
 	fake_invention.set_meta("role","invention")
@@ -388,6 +522,8 @@ func _run() -> void:
 	assert(game.electronics.profile.data.inventions["inv:child"]==child,"Fabricated parent's child blueprint changed in place")
 	assert(game.electronics.profile.data.inventions["inv:parent"].parts[1].ref=="inv:child","Fabricated parent was silently rewired to a new child")
 	assert(game.electronics.profile.data.inventions.size()==3,"A fresh revision should be saved")
+	assert(window.page=="library" and window.library_grid.get_child_count()==3,"Saving a revision must return to the unfiltered library")
+	assert(window.library_selection!="inv:child" and window.library_selection!="inv:parent" and game.electronics.profile.data.inventions.has(window.library_selection),"Saved revision must be selected rather than an older design")
 	window._discard_copies("inv:parent")
 	var copies_dialogs: Array=window.get_children().filter(func(node):return node is ConfirmationDialog and node.title.contains("Discard fabricated"))
 	assert(copies_dialogs.size()==1,"Discard copies must open exactly one confirmation")

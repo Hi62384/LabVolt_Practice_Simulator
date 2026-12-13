@@ -49,16 +49,35 @@ static func _drawing(entry: Dictionary) -> String:
 				for i in 3: art += _circle(39+i*9, 55, 4, ["f77a79","81e28c","72b6ff"][i])
 			return art
 		"V","portable_source":
-			return _rect(32, 23, 33, 10, METAL, 3) + _rect(22, 30, 53, 46, "31485d", 6) + _rect(27, 35, 43, 22, "be8148", 2) + '<path d="M35 46h10m-5 -5v10m14 -5h9" stroke="#fff1c6" stroke-width="3"/>'
+			var mode:=str(entry.get("source_mode","battery"))
+			var stripe: String={"battery":"be8148","battery_ac":"698cbb","battery_adjustable":"6eac8a","battery_generator":"b189c1","battery_generator_adjustable":"d38d55"}.get(mode,"be8148")
+			var mark: String={"battery":"+ −","battery_ac":"~","battery_adjustable":"↕","battery_generator":"∿","battery_generator_adjustable":"≋"}.get(mode,"+ −")
+			return _rect(32,23,33,10,METAL,3)+_rect(22,30,53,46,"31485d",6)+_rect(27,35,43,22,stripe,2)+'<text x="48" y="51" text-anchor="middle" font-size="16" fill="#fff1c6">%s</text>'%mark
+		"photodiode":
+			return _header(pins,74)+_rect(29,40,38,31,"9bbbc7",8)+_circle(48,40,19,"afd4df")+_circle(42,33,5,"f4ffff")
+		"photoresistor":
+			return _header(pins,74)+_circle(48,46,24,"d7bd84")+'<path d="M31 39l7 8-7 7 8 7m7-22 7 8-7 7 8 7m7-22 7 8-7 7 8 7" fill="none" stroke="#7a3d31" stroke-width="3"/>'
 		"C", "capacitor":
+			if entry.get("passive_family","")=="ceramic":return _header(pins,70)+_circle(48,43,24,"b58c50")+_rect(35,27,25,7,"d3ad79",3)
+			if entry.get("passive_family","")=="film":return _header(pins,70)+_rect(20,28,56,42,"bd7550",5)
 			return _header(pins, 70) + _rect(29, 30, 38, 39, "386276", 6) + _circle(48, 31, 16, "9aadb3") + _rect(35, 48, 4, 16, "6595a7", 2)
 		"polar_cap":
+			if entry.get("passive_family","")=="supercap":return _header(pins,75)+_rect(22,22,52,50,"294758",5)+_rect(60,24,8,46,"b7c5c4",2)
 			return _header(pins, 75) + _rect(28, 26, 40, 48, "294758", 7) + _rect(54, 27, 9, 44, "b7c5c4", 2) + '<ellipse cx="48" cy="26" rx="20" ry="8" fill="#b7c5c4"/><path d="M42 24l12 4m-8 3l4-10m6 23h5m-5 11h5" stroke="#647881" stroke-width="2"/>'
+		"variable_resistor":
+			return _header(pins,75)+_rect(18,38,60,35,"b79968",5)+_circle(48,38,18,"527183")+_rect(45,19,6,20,"c7d1d4",2)
 		"variable_cap":
 			var art := _header(pins, 76) + _rect(24, 67, 48, 9, "527183", 3)
 			for i in 5:
 				art += _rect(28 + i * 9, 34 + (i % 2) * 8, 4, 33, "c7d1d4", 2)
 			return art + _rect(18, 47, 59, 6, "8599a5", 2) + _rect(44, 17, 8, 31, "bc8e56", 2) + _circle(48, 17, 7, "e5bd81")
+		"signal_transformer":
+			var art := _rect(24,16,5,15,"c7d1d4",1)+_rect(67,16,5,15,"c7d1d4",1)+_rect(24,67,5,15,"c7d1d4",1)+_rect(67,67,5,15,"c7d1d4",1)
+			art += _rect(17,27,62,7,"8f9da1",2)+_rect(17,62,62,7,"8f9da1",2)+_rect(17,27,7,42,"8f9da1",2)+_rect(72,27,7,42,"8f9da1",2)
+			for side in 2:
+				for i in 6:
+					art += '<ellipse cx="%d" cy="%d" rx="4" ry="8" fill="none" stroke="#dc9553" stroke-width="3"/>' % [30+i*7,30+side*35]
+			return art
 		"L", "inductor", "variable_inductor":
 			var art := '<path d="M9 59H20L25 53M71 53l5 6h11" fill="none" stroke="#c7d1d4" stroke-width="4" stroke-linecap="round"/>'
 			for i in 7:

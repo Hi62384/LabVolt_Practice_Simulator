@@ -1,6 +1,7 @@
 """Loopback Responses API fixture; no real OpenAI credential is used."""
 
 import io
+import copy
 import json
 import math
 import os
@@ -15,6 +16,19 @@ from lecture_curriculum_fixture import prefetch_variants
 from lecture_fixture_content import authored_assessment, assessment_context_from_prompt, review_decisions, _term_question
 
 
+# Shared by the transport fixture and request-accounting runner. Keep older
+# recorded prompt contracts readable without rejecting the current authoring API.
+FRESH_PLAN_PREFIXES = (
+    "Teach every supplied requirement in order, prerequisites first, in the teacher's voice.",
+    "Author a fresh connected plan of all supplied requirements, prerequisites first.",
+    "Create the complete connected teaching plan for the supplied fixed curriculum portion.",
+)
+SEGMENT_REVIEW_PREFIXES = (
+    "Review each minisegment against trusted_material, resources, units and established prerequisites.",
+    "Check these proposed teaching minisegments",
+)
+
+
 class Handler(BaseHTTPRequestHandler):
     # The fixture records only fake request bodies, never authorization headers.
     # Native transport tests inspect these to verify the real HTTP envelope.
@@ -23,6 +37,13 @@ class Handler(BaseHTTPRequestHandler):
     request_limit = 256
     request_lock = threading.Lock()
     lecture_failures = {"segment_plan": 0, "assessment": 0}
+    # Populated only by the explicit full-Main fixture exporter. Unsupported
+    # requirements fail instead of receiving an unrelated generic illustration.
+    fresh_items = {}
+    fresh_activities = {}
+    fresh_requirements = {}
+    fresh_source_version = ""
+    fresh_generation_evidence = []
     CHARACTER_USAGE = {"input_tokens": 101, "output_tokens": 37,
                        "input_tokens_details": {"cached_tokens": 64},
                        "output_tokens_details": {"reasoning_tokens": 8}}
@@ -190,6 +211,43 @@ class Handler(BaseHTTPRequestHandler):
             return self._reply_stream({"status": "completed", "model": body["model"],
                 "output": [{"type": "message", "content": [{"type": "output_text", "text": "Café — complete response."}]}],
                 "usage": self.CHARACTER_USAGE}, delay=0.15)
+        animation_input = body.get("input", "")
+        animation_image = None
+        if isinstance(animation_input, list) and len(animation_input) == 1 and animation_input[0].get("role") == "user":
+            parts = animation_input[0].get("content", [])
+            if isinstance(parts, list) and parts:
+                animation_input = parts[0].get("text", "")
+                animation_image = parts[1] if len(parts) == 2 else None
+        if self.path == "/v1/responses" and str(animation_input).startswith("HTTP_FIXTURE_ANIMATION:"):
+            case = animation_input.split(":", 1)[1]
+            constrained = body.get("text", {}).get("format") == {"type": "json_object"}
+            expected_format = case not in ("plain", "fallback_plain", "ordinary")
+            if case == "reject_format" and constrained:
+                return self._reply(400, {"error": {"param": "text.format", "code": "unsupported_parameter"}})
+            if (body.get("store") is not False or body.get("reasoning") != {"effort": "low"}
+                    or body.get("stream") is not (case == "ordinary")
+                    or (case != "reject_format" and constrained != expected_format)
+                    or (constrained and "JSON" not in body.get("instructions", ""))):
+                return self._reply(400, {"error": {"message": "animation document envelope mismatch"}})
+            if case == "rendered" and (not animation_image or animation_image.get("type") != "input_image"
+                    or animation_image.get("detail") != "high"
+                    or not animation_image.get("image_url", "").startswith("data:image/jpeg;base64,")):
+                return self._reply(400, {"error": {"message": "missing rendered-review image"}})
+            if case == "refusal":
+                return self._reply(200, {"status": "completed", "usage": self.CHARACTER_USAGE,
+                    "output": [{"type": "message", "content": [{"type": "refusal", "refusal": "Fixture refusal."}]}]})
+            if case == "incomplete":
+                return self._text('{"construction":', "incomplete", usage=self.CHARACTER_USAGE,
+                                  incomplete_details={"reason": "max_output_tokens"})
+            if case == "malformed":
+                return self._reply(200, {"status": "completed", "output": None, "usage": self.CHARACTER_USAGE})
+            if case == "http_error":
+                return self._reply(400, {"error": {"param": "max_output_tokens", "code": "invalid_request_error"}})
+            if case == "server_error":
+                return self._reply(503, {"error": {"message": "private fixture details"}})
+            # Intentionally authored transport data, not live generated geometry.
+            return self._text(json.dumps({"title": "Unfamiliar instrument", "parts": ["body", "reed"],
+                "relationship": "reed is attached to body", "fixture": case}), usage=self.CHARACTER_USAGE)
         if self.path == "/v1/audio/speech":
             if body.get("model") != "gpt-4o-mini-tts" or body.get("response_format") != "wav":
                 return self._reply(400, {"error": {"message": "wrong speech request"}})
@@ -335,6 +393,48 @@ class Handler(BaseHTTPRequestHandler):
             return self._text(answer, usage=self.CHARACTER_USAGE)
         if self.path == "/v1/responses" and body.get("store") is False:
             request_input = body.get("input")
+            if isinstance(request_input, str) and request_input.startswith(FRESH_PLAN_PREFIXES):
+                context = json.loads(request_input[request_input.rfind("\n") + 1:])
+                requirements = context.get("requirements", [])
+                if self.fresh_source_version and context.get("source_version") != self.fresh_source_version:
+                    return self._reply(400, {"error": {"message": "Fresh fixture belongs to a different complete course source"}})
+                missing = [fact.get("id") for fact in requirements if fact.get("id") not in self.fresh_items]
+                if missing:
+                    return self._reply(400, {"error": {"message": "No explicit fresh presentation fixture for: " + ", ".join(missing)}})
+                for fact in requirements:
+                    original = self.fresh_requirements.get(fact["id"])
+                    if original is not None and any(fact.get(key) != original.get(key) for key in ("text", "title", "kind", "requires")):
+                        return self._reply(400, {"error": {"message": "Fresh fixture source differs from the actual requested requirement: " + fact["id"]}})
+                if not context.get("session", {}).get("session_id"):
+                    return self._reply(400, {"error": {"message": "Fresh fixture request omitted its session identity"}})
+                items = []
+                for fact in requirements:
+                    items.append(copy.deepcopy(self.fresh_items[fact["id"]]))
+                    for activity in self.fresh_activities.get(fact["id"], []):
+                        if activity["method"] in context.get("available_methods", []):
+                            items.append(copy.deepcopy(activity))
+                if any(item["method"] not in context.get("available_methods", []) for item in items):
+                    return self._reply(400, {"error": {"message": "Fixture method is unavailable in this actual stage"}})
+                # Both main segments may prepare concurrently. Fail only the
+                # quantities portion; preserve its first valid composition and
+                # let the independent nodes segment finish normally.
+                with self.request_lock:
+                    remaining = self.lecture_failures.get("segment_plan", 0)
+                    injected = remaining > 0 and any(":quantities:" in fact["id"] for fact in requirements)
+                    if injected:
+                        self.lecture_failures["segment_plan"] = remaining - 1
+                        for item in items:
+                            if remaining != 2 or not item["concept_ids"][0].endswith(":charge"):
+                                item.pop("slide", None)
+                    self.fresh_generation_evidence.append({
+                        "session_id": context["session"]["session_id"], "segment_id": context["segment_id"],
+                        "source_version": context["source_version"], "requirement_ids": [fact["id"] for fact in requirements],
+                        "portion": context.get("plan_part", {}), "injected_invalid_slides": injected,
+                        "returned_valid_ids": [item["concept_ids"][0] for item in items if "slide" in item],
+                    })
+                plan = {"version": 1, "session_id": context["session"]["session_id"],
+                        "segment_id": context["segment_id"], "source_version": context["source_version"], "minisegments": items}
+                return self._text(json.dumps(plan), usage=self.BACKGROUND_USAGE)
             if isinstance(request_input, str) and request_input.startswith("Create the COMPLETE ordered teaching plan"):
                 if self.lecture_failures.get("segment_plan", 0) > 0:
                     self.lecture_failures["segment_plan"] -= 1
@@ -384,7 +484,7 @@ class Handler(BaseHTTPRequestHandler):
                     authored = "{" + " " * max(0, 50000 - len(authored)) + authored[1:]
                     return self._text(authored, usage=self.BACKGROUND_USAGE, fixture_envelope_padding="x" * 280000)
                 return self._text(json.dumps(plan), usage=self.BACKGROUND_USAGE)
-            if isinstance(request_input, str) and request_input.startswith("Check these proposed teaching minisegments"):
+            if isinstance(request_input, str) and request_input.startswith(SEGMENT_REVIEW_PREFIXES):
                 items = json.loads(request_input[request_input.rfind("\n[") + 1:])
                 return self._text(json.dumps({"decisions": [{"id": item["id"], "valid": True,
                     "reason": "Explicitly mocked semantic review for transport testing."} for item in items]}), usage=self.BACKGROUND_USAGE)

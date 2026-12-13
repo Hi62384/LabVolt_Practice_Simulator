@@ -10,10 +10,11 @@ static func expand(model: Dictionary,id: String,n: Array,state: Dictionary,v: Di
 	if n.size()!=Catalog.pins(kind).size():return []
 	n=Catalog.logical_nodes(kind,n)
 	if kind=="quartz":
-		return [{"id":id+"/rm","kind":"R","a":n[0],"b":id+"/a","value":35000.},{"id":id+"/lm","kind":"L","a":id+"/a","b":id+"/b","value":8.},{"id":id+"/cm","kind":"C","a":id+"/b","b":n[1],"value":1.0/(pow(TAU*32768.,2)*8.)},{"id":id+"/c0","kind":"C","a":n[0],"b":n[1],"value":1.2e-12}]
+		var inductance:=float(model.get("motional_inductance",8.0));var frequency:=float(model.get("frequency",32768.0))
+		return [{"id":id+"/rm","kind":"R","a":n[0],"b":id+"/a","value":float(model.get("motional_resistance",35000.0))},{"id":id+"/lm","kind":"L","a":id+"/a","b":id+"/b","value":inductance},{"id":id+"/cm","kind":"C","a":id+"/b","b":n[1],"value":1.0/(pow(TAU*frequency,2)*inductance)},{"id":id+"/c0","kind":"C","a":n[0],"b":n[1],"value":float(model.get("shunt_capacitance",1.2e-12))}]
 	if kind in ["lm358","lm324"]:return opamp(kind,id,n,v)
 	var controls: Dictionary=runtime.get("__inputs",{}).get(id,state.get("io_input",{}))
-	var out: Array=[{"id":id,"kind":"io_device","model":kind,"nodes":n,"logical_pins":true,"control":controls,"columns":int(model.get("columns",16)),"rows":int(model.get("rows",2))}]
+	var out: Array=[{"id":id,"kind":"io_device","model":kind,"nodes":n,"logical_pins":true,"control":controls,"columns":int(model.get("columns",16)),"rows":int(model.get("rows",2)),"frequency":float(model.get("frequency",1000000.0)),"vmin":float(model.get("vmin",4.5 if kind in ["hd44780","ws2812"] else 2.3 if kind=="pca9685" else 2.7)),"vmax":float(model.get("vmax",5.5 if kind in ["hd44780","ws2812","pca9685","oscillator"] else 3.6))}]
 	var s: Dictionary=runtime.get(id,{})
 	var ground: String=n[0] if kind=="hd44780" else n[1]
 	var power: String=n[1] if kind=="hd44780" else n[0]
@@ -42,7 +43,7 @@ static func expand(model: Dictionary,id: String,n: Array,state: Dictionary,v: Di
 				if level==0 or int(regs[1])&4:r(out,id+"/pwm"+str(channel),n[11+channel],power if level else ground,50.)
 	elif kind=="ws2812" and s.get("powered",false):r(out,id+"/dout",n[3],power if s.get("dout",false) else ground,40.)
 	elif kind=="oscillator" and s.get("powered",false) and voltage(v,n[3],ground)>=0.7*voltage(v,power,ground):
-		r(out,id+"/clock",n[2],power if fposmod(float(s.get("time",0))*1000000.,1.)<.5 else ground,40.)
+		r(out,id+"/clock",n[2],power if fposmod(float(s.get("time",0))*float(model.get("frequency",1000000.0)),1.)<.5 else ground,float(model.get("driver_resistance",40.0)))
 	elif kind=="xpt2046" and s.get("powered",false):
 		if s.get("selected",false):r(out,id+"/dout",n[4],power if s.get("miso",false) else ground,100.)
 		if controls.get("pressed",false):r(out,id+"/irq",n[6],ground,100.)
@@ -58,8 +59,8 @@ static func tick(device: Dictionary,result: Dictionary,old: Dictionary,dt: float
 	var ground: String=n[0] if kind=="hd44780" else n[1]
 	var power: String=n[1] if kind=="hd44780" else n[0]
 	var supply:=voltage(v,power,ground)
-	var low:=4.5 if kind in ["hd44780","ws2812"] else 2.3 if kind=="pca9685" else 2.7
-	var high:=5.5 if kind in ["hd44780","ws2812","pca9685","oscillator"] else 3.6
+	var low:=float(device.get("vmin",4.5 if kind in ["hd44780","ws2812"] else 2.3 if kind=="pca9685" else 2.7))
+	var high:=float(device.get("vmax",5.5 if kind in ["hd44780","ws2812","pca9685","oscillator"] else 3.6))
 	if not is_finite(supply) or supply<low or supply>high:return {"powered":false,"time":float(old.get("time",0))+dt}
 	if (kind=="ssd1306" and voltage(v,n[4],ground)<0.3*supply) or (kind=="ili9341" and voltage(v,n[7],ground)<0.3*supply):return {"powered":true,"reset":true,"time":float(old.get("time",0))+dt}
 	# Shallow state copy; framebuffer tiles/arrays copy ONLY on writes, never every timestep.
@@ -98,7 +99,7 @@ static func tick(device: Dictionary,result: Dictionary,old: Dictionary,dt: float
 			I2C.tick(kind,s,float(p[2])>=0.7*supply,float(p[3])>=0.7*supply,address)
 		"ili9341","xpt2046":spi(kind,s,p,supply,device.get("control",{}))
 		"ws2812":pixels(s,float(p[2])>=0.7*supply)
-		"oscillator":s.undersampled=dt>0.00000025
+		"oscillator":s.undersampled=dt>.25/float(device.get("frequency",1000000.0))
 	return s
 
 static func pixels(s: Dictionary,high: bool) -> void:

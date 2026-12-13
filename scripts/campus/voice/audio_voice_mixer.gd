@@ -59,6 +59,12 @@ static func processor() -> RefCounted:
 	if script!=null and script.can_instantiate():_dsp=script.new()
 	return _dsp
 
+## Release the shared native service before Mono shuts down, not when a
+## conversation or speech stream pauses. Calls into it are synchronous.
+static func release_processor() -> void:
+	if is_instance_valid(_dsp):_dsp.Release()
+	_dsp=null
+
 static func configure_spatial(player: AudioStreamPlayer3D,delivery: Dictionary={}) -> void:
 	var projection:=str(delivery.get("projection",player.stream.get_meta("voice_projection","normal") if player.stream else "normal"))
 	player.attenuation_model=AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE

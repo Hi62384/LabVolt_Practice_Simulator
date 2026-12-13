@@ -6,6 +6,7 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="PDFtoImage" Version="5.4.0" />
     <Compile Include="scripts/electronics/**/*.cs" />
     <Compile Include="scripts/ui/paper_workspace/PaperStrokeCoverage.cs" />
     <Compile Include="scripts/campus/computers/*.cs" />

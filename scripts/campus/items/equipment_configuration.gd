@@ -24,6 +24,8 @@ const PHONE := "smartphone"
 const LAPTOP := "portable_laptop"
 const USB := "usb"
 const NOTEBOOK := "notebook"
+const NOTEBOOK_PAGE_TYPES := ["lined","grid","blank","dotted"]
+const HYBRID_DEFAULT_RULING := "lined"
 const BACKPACK := "backpack"
 const CALCULATOR := "calculator"
 const KIT := "kit"
@@ -90,7 +92,7 @@ const DEFINITIONS := {
 	NOTEBOOK: {
 		"hardware": {
 			"pages":{"label":"Pages","labels":["12","32","80"],"values":[12,32,80],"prices":[0,8,18]},
-			"ruling":{"label":"Paper ruling","labels":["Lined","Grid","Blank","Dotted"],"values":["lined","grid","blank","dotted"],"prices":[0,3,0,3]},
+			"ruling":{"label":"Paper type","labels":["Lined","Grid","Blank","Dotted","Hybrid"],"values":["lined","grid","blank","dotted","hybrid"],"prices":[0,3,0,3,3]},
 			"size":{"label":"Paper size","labels":["Letter","Compact"],"values":[Vector2(780,1100),Vector2(590,830)],"prices":[0,0]},
 			"orientation":{"label":"Orientation","labels":["Portrait","Landscape"],"values":[false,true],"prices":[0,0]},
 			"spacing":{"label":"Ruling spacing","labels":["Standard","Wide"],"values":[24,32],"prices":[0,0]},
@@ -351,6 +353,17 @@ static func value(kind: String, configuration: Dictionary, group: String, key: S
 	var index := _index(configuration.get(group, {}).get(key),options.values.size())
 	if index<0:return fallback
 	return options.values[index]
+
+## Notebook hardware is fixed at purchase; only Hybrid accepts per-page overrides.
+static func notebook_is_hybrid(paper: Dictionary) -> bool:
+	return bool(paper.get("notebook",false)) and value(NOTEBOOK,paper.get("notebook_configuration",{}),"hardware","ruling","blank")=="hybrid"
+
+static func notebook_page_ruling(paper: Dictionary, page: int) -> String:
+	var configured: String=value(NOTEBOOK,paper.get("notebook_configuration",{}),"hardware","ruling","blank")
+	if configured!="hybrid":return configured
+	var overrides: Dictionary=paper.get("page_rulings",{})
+	var chosen: Variant=overrides.get(str(page),HYBRID_DEFAULT_RULING)
+	return chosen if chosen is String and chosen in NOTEBOOK_PAGE_TYPES else HYBRID_DEFAULT_RULING
 
 static func _index(value: Variant, size: int) -> int:
 	if not (value is int or value is float) or not is_finite(value) or value<0 or value>=size or value!=floor(value):return -1

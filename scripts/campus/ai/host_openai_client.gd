@@ -23,6 +23,8 @@ const VoiceSession=preload("res://scripts/campus/ai/openai_voice_session.gd")
 const TranscriptionSession=preload("res://scripts/campus/ai/openai_transcription_session.gd")
 const TextStream=preload("res://scripts/campus/ai/openai_text_stream.gd")
 const VoiceDelivery=preload("res://scripts/campus/academics/character_voice_delivery.gd")
+const AnimationLength=preload("res://scripts/campus/academics/animation_length_policy.gd")
+const AnimationContract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
 const LANE_LIMITS:={"text":2,"moderation":3,"background":1,"speech":3,"transcription":2,"management":1,"image":1}
 const MAX_WAITERS:=32
 
@@ -38,6 +40,7 @@ var tts_enabled := false
 var live_model:="gpt-live-1.1"
 var live_enabled:=false
 var max_output_tokens := 384
+var animation_length_mode := AnimationLength.DEFAULT_MODE
 var reasoning_effort := ""
 var image_reasoning_effort := ""
 const Usage=preload("res://scripts/campus/ai/openai_usage.gd")
@@ -60,6 +63,8 @@ var _model_cache_key := ""
 var _model_cache: Array[String] = []
 var _test_base := ""
 var _dialogue_schema_unsupported: Dictionary={}
+var _lecture_json_unsupported: Dictionary={}
+var _animation_schema_unsupported: Dictionary={}
 var _verified_signature := ""
 var verification_error := ""
 var _lane_active: Dictionary={}
@@ -146,14 +151,15 @@ func configure(next_model: String, output_limit: int, next_effort: String, next_
 func test_connection() -> Dictionary:
 	return await _call(HTTPClient.METHOD_GET,"/models/"+model.uri_encode(),{},false)
 
-func list_models(key: String="", refresh:=false) -> Dictionary:
+func list_models(key: String="", refresh:=false, guard: Callable=Callable()) -> Dictionary:
 	key=key.strip_edges()
+	if _guard_cancelled(guard):return {"ok":false,"canceled":true,"error":"Model discovery was canceled.","retryable":false}
 	if not host_allowed():return {"ok":false,"error":"Only the host can use the OpenAI connection."}
 	if not key.is_empty() and not _valid_key(key):return {"ok":false,"error":"Enter a valid OpenAI API key."}
 	if key.is_empty():key=_credential()
 	var cache_key: String=(key+"\n"+_test_base).sha256_text()
 	if not refresh and cache_key==_model_cache_key:return {"ok":true,"models":_model_cache.duplicate()}
-	var result:=await _call(HTTPClient.METHOD_GET,"/models",{},false,{"key":key})
+	var result:=await _call(HTTPClient.METHOD_GET,"/models",{},false,{"key":key,"_valid":guard})
 	if result.get("ok",false):
 		_model_cache_key=cache_key
 		_model_cache.assign(result.models)
@@ -191,7 +197,11 @@ func accept_setup(draft: Dictionary, signature: String) -> Error:
 	var generation_options: Variant=draft.get("image_generation_options",image_generation_options)
 	if not generation_options is Dictionary:return ERR_INVALID_PARAMETER
 	if not next_generation.is_empty() and not Models.valid_image_generation_options(next_generation,generation_options):return ERR_INVALID_PARAMETER
+	var next_animation_length:=str(draft.get("animation_length_mode",animation_length_mode))
+	if next_animation_length not in AnimationLength.MODES:return ERR_INVALID_PARAMETER
 	var previous: Array=[image_model,stt_model,tts_model,stt_enabled,tts_enabled,image_generation_model,image_reasoning_effort,reasoning_mode,image_reasoning_mode,usage_profile,live_model,live_enabled,image_generation_options.duplicate()]
+	var previous_animation_length:=animation_length_mode
+	animation_length_mode=next_animation_length
 	reasoning_mode=selected_mode
 	image_reasoning_mode=selected_image_mode
 	usage_profile=_clean_profile(str(draft.get("usage_profile",usage_profile)))
@@ -213,6 +223,7 @@ func accept_setup(draft: Dictionary, signature: String) -> Error:
 		image_reasoning_effort=previous[6]
 		reasoning_mode=previous[7];image_reasoning_mode=previous[8];usage_profile=previous[9]
 		live_model=previous[10];live_enabled=previous[11]
+		animation_length_mode=previous_animation_length
 		return error
 	if not key.is_empty():set_session_key(key)
 	if signature==_connection_signature():
@@ -261,12 +272,47 @@ func respond(prompt: String,timeout := 180.0) -> Dictionary:
 		verification_error=""
 	return response
 
+# Browser chats have bounded multi-turn context and can generate small text
+# attachments. Keep the request subject to the existing host usage/budget path.
+func respond_browser_chat(prompt: String,jpeg: PackedByteArray=PackedByteArray()) -> Dictionary:
+	if prompt.strip_edges().is_empty() or prompt.length()>26000:return {"ok":false,"error":"The chat context is too large."}
+	var output:=clampi(max_output_tokens,2048,4096)
+	if jpeg.is_empty():return await _request_text(prompt,model,output,reasoning_effort,true,{},180.0)
+	if jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:return {"ok":false,"error":"Invalid image attachment."}
+	var choice:=image_model if not image_model.is_empty() else model
+	if not Models.available_for(choice,"image"):return {"ok":false,"error":"Choose an image-capable model in OpenAI Settings."}
+	var content: Array=[{"type":"input_text","text":prompt},{"type":"input_image","image_url":"data:image/jpeg;base64,"+Marshalls.raw_to_base64(jpeg),"detail":"low"}]
+	return await _request_text(content,choice,output,Models.normalize_effort(choice,image_reasoning_effort),true,{},180.0)
+
 func respond_class_plan(prompt: String,timeout: float) -> Dictionary:
 	if prompt.strip_edges().is_empty() or prompt.length()>32000:
 		return {"ok":false,"error":"Class plan context is too large."}
 	return await _request_text(prompt,model,clampi(max_output_tokens,800,1600),reasoning_effort,true,{},timeout)
 
 func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: int=7000,purpose: String="segment_plan",guard: Callable=Callable()) -> Dictionary:
+	return await _respond_teaching_document(prompt,timeout,output_limit,purpose,guard,false)
+
+## Animation World consumes complete declarative documents at every stage:
+## explanation, storyboard, scene/patch, and review. There is no useful
+## incremental output to display. Keep this policy separate from live classes.
+## Read-only capabilities for a host-owned, session-local recovery policy.
+## The provider response never selects a model, mode or reasoning effort.
+func animation_reasoning_profile(rendered: bool=false) -> Dictionary:
+	var choice:=image_model if rendered and not image_model.is_empty() else model
+	var configured:=image_reasoning_effort if rendered and not image_model.is_empty() else reasoning_effort
+	var mode:=image_reasoning_mode if rendered else reasoning_mode
+	if not _mode_allowed(choice,mode):mode="standard"
+	if Models.verified_family(choice).ends_with("-pro"):mode="pro"
+	var selected:=Models.normalize_effort(choice,configured)
+	var effective:=selected if not selected.is_empty() else str(Models.DEFAULT_EFFORT.get(Models.verified_family(choice),""))
+	return {"model":choice,"mode":mode,"configured_effort":selected,"effective_effort":effective,"supported_efforts":Models.efforts(choice).duplicate()}
+
+func respond_animation_content(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable,effort_override: String="") -> Dictionary:
+	if purpose not in ["teaching_content","segment_plan","segment_review"]:
+		return {"ok":false,"error":"Unsupported Animation World request purpose."}
+	return await _respond_teaching_document(prompt,timeout,output_limit,purpose,guard,true,effort_override)
+
+func _respond_teaching_document(prompt: String,timeout: float,output_limit: int,purpose: String,guard: Callable,animation_document: bool,effort_override: String="") -> Dictionary:
 	# Complete segment/assessment JSON needs a different budget from a
 	# one-line plan. This is teaching work, below active student conversations
 	# and above optional population generation in the shared request queue.
@@ -277,7 +323,14 @@ func respond_lecture_content(prompt: String,timeout: float=45.0,output_limit: in
 	if purpose in ["segment_plan","segment_review"] and prompt.length()>23000:
 		return {"ok":false,"error":"Segment planning exceeds its reserved context budget."}
 	var draft:={"origin":"background" if purpose in ["teaching_prefetch","prefetch_review","event_questions","event_review"] else "teaching","subsystem":"lectures","request_purpose":purpose,"_valid":guard}
-	return await _request_text(prompt,model,clampi(output_limit,800,10000),reasoning_effort,true,draft,clampf(timeout,5.0,90.0))
+	var effort:=reasoning_effort
+	if animation_document:
+		draft._animation_document=true
+		if not effort_override.is_empty():
+			var policy:=animation_reasoning_profile()
+			if policy.mode!="standard" or effort_override not in policy.supported_efforts:return {"ok":false,"code":"animation_reasoning_policy","error":"Unsupported per-request animation reasoning effort."}
+			effort=effort_override
+	return await _request_text(prompt,model,clampi(output_limit,800,10000),effort,true,draft,clampf(timeout,5.0,150.0 if purpose=="segment_plan" else 90.0))
 
 static func _text_response_limit(draft: Dictionary) -> int:
 	# Only host-owned lecture metadata selects a larger structured JSON budget.
@@ -288,11 +341,17 @@ static func _text_response_limit(draft: Dictionary) -> int:
 static func _is_segment_plan(draft: Dictionary) -> bool:
 	return draft.get("subsystem","")=="lectures" and draft.get("request_purpose","")=="segment_plan"
 
+static func _is_animation_document(draft: Dictionary) -> bool:
+	return bool(draft.get("_animation_document",false)) and draft.get("subsystem","")=="lectures" and draft.get("request_purpose","") in ["teaching_content","segment_plan","segment_review","segment_render_review"]
+
+static func _is_buffered_document(draft: Dictionary) -> bool:
+	return _is_segment_plan(draft) or _is_animation_document(draft)
+
 static func _transport_response_limit(path: String,speech: bool,draft: Dictionary) -> int:
 	if speech:return 8388608
 	if path=="/models":return 2097152
 	if path=="/images/generations":return MAX_IMAGE_RESPONSE_BYTES
-	if path in ["/responses","/chat/completions"] and _is_segment_plan(draft):return MAX_SEGMENT_PLAN_RESPONSE_BYTES
+	if path in ["/responses","/chat/completions"] and _is_buffered_document(draft):return MAX_SEGMENT_PLAN_RESPONSE_BYTES
 	return MAX_RESPONSE_BYTES
 
 func plan_visual(prompt: String) -> Dictionary:
@@ -357,6 +416,31 @@ static func conversational_effort(choice: String,selected: String) -> String:
 	for candidate: String in ["minimal","low","none"]:
 		if candidate in Models.efforts(choice):return candidate
 	return selected
+
+func supports_lecture_frames() -> bool:
+	var choice:=image_model if not image_model.is_empty() else model
+	return Models.available_for(choice,"image")
+
+func respond_lecture_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable) -> Dictionary:
+	return await _respond_review_frames(prompt,jpeg,timeout,output_limit,guard,false)
+
+func respond_animation_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable,effort_override: String="") -> Dictionary:
+	return await _respond_review_frames(prompt,jpeg,timeout,output_limit,guard,true,effort_override)
+
+func _respond_review_frames(prompt: String,jpeg: PackedByteArray,timeout: float,output_limit: int,guard: Callable,animation_document: bool,effort_override: String="") -> Dictionary:
+	if not supports_lecture_frames() or prompt.strip_edges().is_empty() or prompt.length()>23000 or jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:
+		return {"ok":false,"error":"Rendered lecture review exceeds its image or context budget, or no image-capable model is selected."}
+	var choice:=image_model if not image_model.is_empty() else model
+	var effort:=image_reasoning_effort if not image_model.is_empty() else reasoning_effort
+	var draft:={"origin":"teaching","subsystem":"lectures","request_purpose":"segment_render_review","_valid":guard}
+	if animation_document:
+		draft._animation_document=true
+		if not effort_override.is_empty():
+			var policy:=animation_reasoning_profile(true)
+			if policy.mode!="standard" or effort_override not in policy.supported_efforts:return {"ok":false,"code":"animation_reasoning_policy","error":"Unsupported per-request visual review reasoning effort."}
+			effort=effort_override
+	var content: Array=[{"type":"input_text","text":prompt},{"type":"input_image","image_url":"data:image/jpeg;base64,"+Marshalls.raw_to_base64(jpeg),"detail":"high"}]
+	return await _request_text(content,choice,clampi(output_limit,800,10000),Models.normalize_effort(choice,effort),true,draft,clampf(timeout,5.,90.))
 
 func respond_with_image(prompt: String,jpeg: PackedByteArray,draft: Dictionary={}) -> Dictionary:
 	if prompt.strip_edges().is_empty() or prompt.length()>MAX_INPUT_CHARS or jpeg.size()<4 or jpeg.size()>262144 or jpeg[0]!=255 or jpeg[1]!=216:return {"ok":false,"error":"The image or question is too large."}
@@ -611,11 +695,11 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 	if path=="/chat/completions":
 		var content: Variant=input
 		if input is Array:
-			content=[{"type":"text","text":input[0].text},{"type":"image_url","image_url":{"url":input[1].image_url,"detail":"low"}}]
+			content=[{"type":"text","text":input[0].text},{"type":"image_url","image_url":{"url":input[1].image_url,"detail":str(input[1].get("detail","low"))}}]
 		payload.messages=[{"role":"user","content":content}]
 		if not trusted_instructions.is_empty():payload.messages.push_front({"role":"system","content":trusted_instructions})
 		payload.max_completion_tokens=output
-		payload.stream=not _is_segment_plan(draft)
+		payload.stream=not _is_buffered_document(draft)
 		if payload.stream:payload.stream_options={"include_usage":true}
 	else:
 		payload.input=input if input is String else [{"role":"user","content":input}]
@@ -632,11 +716,22 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 		payload.max_output_tokens=output
 		payload.store=false
 		# Nothing may execute before the complete segment has passed validation.
-		payload.stream=not _is_segment_plan(draft)
+		payload.stream=not _is_buffered_document(draft)
 		if not effort.is_empty():payload.reasoning={"effort":effort}
 		if mode=="pro":payload.get_or_add("reasoning",{}).mode="pro"
 	var schema_enabled: bool=path=="/responses" and mode=="standard" and bool(draft.get("_dialogue_schema",false)) and Models.supports_dialogue_schema(choice) and not _dialogue_schema_unsupported.has(choice)
 	if schema_enabled:payload.text={"format":dialogue_format()}
+	# Lecture documents contain evolving declarative scene objects. JSON mode
+	# constrains syntax without replacing the independent geometry and curriculum
+	# validators with an overly narrow schema. Never apply it to ordinary chat.
+	var lecture_json_enabled: bool=path=="/responses" and mode=="standard" and (_is_segment_plan(draft) or _is_animation_document(draft)) and Models.supports_document_json(choice) and not _lecture_json_unsupported.has(choice)
+	var semantic_schema: bool=lecture_json_enabled and _is_animation_document(draft) and input is String and str(input).begins_with("Return ONE compact JSON animation plan") and Models.supports_dialogue_schema(choice) and not _animation_schema_unsupported.has(choice)
+	if lecture_json_enabled:
+		payload.text={"format":AnimationContract.response_format() if semantic_schema else {"type":"json_object"}}
+		# JSON mode requires an explicit JSON instruction even when a future
+		# caller supplies only a compact subject/recipe request. This is host
+		# policy; provider-generated data cannot change the request format.
+		payload.instructions="Return one complete JSON object following the requested document format. Do not wrap it in Markdown."
 	# Check the actual serialized wire envelope, including instruction escaping
 	# and the response schema. Context and instruction limits are not additive
 	# permission to send an unmeasured oversized provider request.
@@ -668,11 +763,16 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 			response.reduced_fields=wire_reduction.reduced_fields
 	# Only a specific pre-generation format rejection permits a compatibility
 	# retry. Never retry a billed completion, network failure, refusal or cancel.
-	if schema_enabled and response.get("code","")=="dialogue_schema_rejected" and epoch==_connection_epoch and not _guard_cancelled(_request_guard(draft)):
-		_dialogue_schema_unsupported[choice]=true
-		payload.erase("text")
+	if (schema_enabled or lecture_json_enabled) and response.get("code","")=="dialogue_schema_rejected" and epoch==_connection_epoch and not _guard_cancelled(_request_guard(draft)):
+		if semantic_schema:
+			_animation_schema_unsupported[choice]=true
+			payload.text={"format":{"type":"json_object"}}
+		else:
+			if lecture_json_enabled:_lecture_json_unsupported[choice]=true
+			else:_dialogue_schema_unsupported[choice]=true
+			payload.erase("text")
 		var fallback: Dictionary=draft.duplicate()
-		fallback.request_id=str(response.get("request_id",""))+"-plain"
+		fallback.request_id=str(response.get("request_id",""))+("-json" if semantic_schema else "-plain")
 		fallback.retry_count=int(draft.get("retry_count",0))+1
 		var first: Dictionary=response
 		response=await _call(HTTPClient.METHOD_POST,path,payload,needs_enabled,fallback,timeout,category)
@@ -847,7 +947,7 @@ func _release_lane(lane: String) -> void:
 func _queue_error(id: String) -> Dictionary:
 	var canceled:=_cancelled_requests.has(id)
 	_cancelled_requests.erase(id)
-	return {"ok":false,"error":"Request canceled." if canceled else "The AI request queue is full or timed out. Please try again.","canceled":canceled,"retryable":not canceled,"retry_after_ms":1000}
+	return {"ok":false,"error":"Request canceled." if canceled else "The AI request queue is full or reached its local deadline.","code":"request_cancelled" if canceled else "request_queue_timeout","canceled":canceled,"retryable":not canceled,"retry_after_ms":1000}
 
 func _stream_text_exchange(url: String,headers: PackedStringArray,payload: Dictionary,timeout: float,limit: int,id: String,draft: Dictionary) -> Dictionary:
 	var transport:=TextStream.new()
@@ -889,9 +989,21 @@ func _http_exchange(url: String,headers: PackedStringArray,method: HTTPClient.Me
 	_http_requests.erase(id);request.queue_free()
 	if _cancelled_requests.has(id) or epoch!=_connection_epoch or _guard_cancelled(guard):return {"ok":false,"error":"The request was canceled or the host connection changed.","canceled":true,"retryable":false}
 	if not completed.is_empty() and int(completed[0][0])==HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
-		return {"ok":false,"error":"The AI response exceeded its bounded transport size.","code":"response_size","retryable":false,"timing":{"response_limit_bytes":limit,"response_bytes":-1}}
+		var timing: Dictionary={"response_limit_bytes":limit,"response_bytes":-1}
+		# HTTPRequest may reject Content-Length before retaining any body.
+		# Preserve the declared size separately; it is not a measured receipt.
+		for header: String in completed[0][2]:
+			if header.to_lower().begins_with("content-length:"):
+				var declared:=header.substr(header.find(":")+1).strip_edges()
+				if declared.is_valid_int() and declared.to_int()>=0:timing.response_declared_bytes=declared.to_int()
+		return {"ok":false,"error":"The AI response exceeded its bounded transport size.","code":"response_size","retryable":false,"timing":timing}
 	if completed.is_empty() or int(completed[0][0])!=HTTPRequest.RESULT_SUCCESS:
-		return {"ok":false,"error":"OpenAI could not be reached or timed out.","code":"request_transport_timeout","retryable":true,"retry_after_ms":1000}
+		var transport_result:=int(completed[0][0]) if not completed.is_empty() else -1
+		var timed_out:=transport_result==HTTPRequest.RESULT_TIMEOUT
+		var connection_failed:=transport_result in [HTTPRequest.RESULT_CANT_CONNECT,HTTPRequest.RESULT_CANT_RESOLVE,HTTPRequest.RESULT_TLS_HANDSHAKE_ERROR]
+		var failure_code:="request_transport_timeout" if timed_out else "request_transport_connect" if connection_failed else "request_transport_failed"
+		var message:="OpenAI request reached its transport timeout." if timed_out else "Could not establish the OpenAI connection." if connection_failed else "OpenAI transport ended before a complete response."
+		return {"ok":false,"error":message,"code":failure_code,"retryable":true,"retry_after_ms":1000,"timing":{"http_result":transport_result}}
 	var retry_after:=1000
 	for header: String in completed[0][2]:
 		if header.to_lower().begins_with("retry-after:"):
@@ -941,6 +1053,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	response.timing=raw.get("timing",{}).duplicate()
 	response.timing.queue_ms=draft.queue_ms
 	response.timing.response_limit_bytes=limit
+	if _is_animation_document(draft):response.timing.transport_mode="sse" if bool(payload.get("stream",false)) else "buffered"
 	response.timing.text_limit_chars=_text_response_limit(draft)
 	response.timing.response_text_chars=int(response.get("response_text_chars",str(response.get("text",response.get("partial_text",""))).length()))
 	response.timing.output_token_limit=int(payload.get("max_output_tokens",payload.get("max_completion_tokens",0)))
@@ -949,6 +1062,7 @@ func _call(method: HTTPClient.Method,path: String,payload: Dictionary,needs_enab
 	if speech and path=="/chat/completions" and response.get("ok",false):
 		if not VoiceSession.transcript_matches(str(draft.get("expected_spoken_text","")),str(response.get("transcript",""))):
 			response.erase("stream");response.ok=false;response.error="Generated speech did not match the validated dialogue. No mismatched audio was played.";response.code="speech_transcript_mismatch";response.retryable=true
+			response.transcript_comparison=VoiceSession.Transcript.comparison(str(draft.get("expected_spoken_text","")),str(response.get("transcript","")))
 		else:response.transcript_verified=true;response.text=str(draft.expected_spoken_text)
 	if raw.ok:
 		response.status=int(raw.code)
@@ -988,14 +1102,19 @@ func _read_response(result: int,code: int,body: PackedByteArray,path: String,req
 	if code==401:return {"ok":false,"error":"OpenAI rejected the API key."}
 	if code==403:return {"ok":false,"error":"This API key cannot access the selected model."}
 	if code==404:return {"ok":false,"error":"The selected OpenAI model was not found."}
-	if code==429:return {"ok":false,"error":"OpenAI is rate limiting this key. Try again later."}
+	if code==429:
+		var rejected: Variant=JSON.parse_string(body.get_string_from_utf8())
+		var provider_code:=""
+		if rejected is Dictionary and rejected.get("error") is Dictionary:provider_code=str(rejected.error.get("code",""))
+		if provider_code in ["insufficient_quota","billing_hard_limit_reached"]:return {"ok":false,"code":"insufficient_quota","error":"The API account has insufficient quota or has reached its billing limit."}
+		return {"ok":false,"code":"rate_limit","error":"OpenAI is rate limiting this key. Try again later."}
 	if code>=500:return {"ok":false,"error":"OpenAI is temporarily unavailable."}
 	if code==400 and path=="/responses":
 		var failure: Variant=JSON.parse_string(body.get_string_from_utf8())
 		if failure is Dictionary and failure.get("error") is Dictionary:
 			var parameter:=str(failure.error.get("param",""))
 			if parameter=="text.format" or parameter.begins_with("text.format."):
-				return {"ok":false,"error":"The selected model rejected the dialogue output format.","code":"dialogue_schema_rejected"}
+				return {"ok":false,"error":"The selected model rejected the requested JSON output format.","code":"dialogue_schema_rejected"}
 	if code<200 or code>=300:return {"ok":false,"error":"OpenAI rejected the request (HTTP %d)."%code}
 	if path=="/audio/speech":
 		if body.size()<44 or body.slice(0,4).get_string_from_ascii()!="RIFF" or body.slice(8,12).get_string_from_ascii()!="WAVE":
@@ -1063,8 +1182,8 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 		if image.load_png_from_buffer(png)!=OK:return {"ok":false,"error":"OpenAI returned an unreadable image."}
 		return {"ok":true,"image":image}
 	if parsed.has("results"):
-		var results: Array=parsed.get("results",[])
-		return {"ok":true,"flagged":bool(results[0].get("flagged",false)),"categories":results[0].get("categories",{})} if not results.is_empty() and results[0] is Dictionary else {"ok":false,"error":"OpenAI returned no moderation result."}
+		var results: Variant=parsed.get("results",[])
+		return {"ok":true,"flagged":bool(results[0].get("flagged",false)),"categories":results[0].get("categories",{})} if results is Array and not results.is_empty() and results[0] is Dictionary else {"ok":false,"error":"OpenAI returned no moderation result."}
 	if path=="/chat/completions":
 		var choices: Variant=parsed.get("choices",[])
 		if not choices is Array or choices.is_empty() or not choices[0] is Dictionary:return {"ok":false,"error":"OpenAI returned no text."}
@@ -1073,6 +1192,10 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 			return {"ok":false,"error":"The response reached the output token limit.","code":"output_token_limit","partial_text":str(partial.get("content","")).left(16000) if partial is Dictionary else ""}
 		var message: Variant=choices[0].get("message",{})
 		if not message is Dictionary:return {"ok":false,"error":"OpenAI returned an unreadable completion."}
+		if not str(message.get("refusal","")).is_empty() and message.get("refusal")!=null:
+			return {"ok":false,"error":"The provider refused the response.","code":"response_refusal"}
+		if choices[0].get("finish_reason","") in ["content_filter","tool_calls","function_call"]:
+			return {"ok":false,"error":"OpenAI did not complete the text response.","code":"incomplete_response"}
 		if message.get("audio") is Dictionary:
 			var audio: Dictionary=message.audio
 			var encoded:=str(audio.get("data",""))
@@ -1083,23 +1206,57 @@ func _decode_body(path: String, parsed: Dictionary,text_limit: int=MAX_TEXT_RESP
 			if clip==null or clip.data.is_empty() or clip.get_length()>120.:return {"ok":false,"error":"The audio completion returned invalid or oversized audio."}
 			if clip.data.count(0)==clip.data.size():return {"ok":false,"error":"The audio completion returned silent audio.","code":"silent_audio","retryable":false}
 			return {"ok":true,"stream":clip,"transcript":str(audio.get("transcript",""))}
-		return _text_result(str(message.get("content","")),text_limit)
-	var parts: Array[String]=[]
-	for item in parsed.get("output",[]):
-		if not item is Dictionary or item.get("type","")!="message":continue
-		for content in item.get("content",[]):
-			if content is Dictionary and content.get("type","")=="output_text":parts.append(str(content.get("text","")))
+		if not message.get("content","") is String:return {"ok":false,"error":"OpenAI returned an unreadable completion.","code":"response_shape"}
+		return _text_result(message.get("content",""),text_limit)
+	# New reasoning models can return intermediate commentary messages alongside
+	# the final answer. Concatenating both can corrupt an otherwise valid JSON
+	# document. A legacy response with no phases keeps its previous behavior.
+	var final_parts: Array[String]=[]
+	var legacy_parts: Array[String]=[]
+	var final_messages:=0
+	var commentary_messages:=0
+	var legacy_refusal:=false
+	var final_refusal:=false
+	var output_items: Variant=parsed.get("output",[])
+	if not output_items is Array:return {"ok":false,"error":"OpenAI returned an unreadable output list.","code":"response_shape"}
+	for item in output_items:
+		if not item is Dictionary:return {"ok":false,"error":"OpenAI returned an unreadable output item.","code":"response_shape"}
+		if item.get("type","")!="message":continue
+		var message_content: Variant=item.get("content",[])
+		if not message_content is Array:return {"ok":false,"error":"OpenAI returned unreadable message content.","code":"response_shape"}
+		var phase:=str(item.get("phase",""))
+		if phase=="commentary":
+			commentary_messages+=1
+			continue
+		var is_final:=phase=="final_answer"
+		if is_final:final_messages+=1
+		for content in message_content:
+			if not content is Dictionary:return {"ok":false,"error":"OpenAI returned an unreadable message part.","code":"response_shape"}
+			if content.get("type","")=="refusal":
+				if is_final:final_refusal=true
+				else:legacy_refusal=true
+			elif content.get("type","")=="output_text":
+				if not content.get("text") is String:return {"ok":false,"error":"OpenAI returned unreadable text content.","code":"response_shape"}
+				if is_final:final_parts.append(content.text)
+				else:legacy_parts.append(content.text)
+	var parts: Array[String]=final_parts if final_messages>0 else legacy_parts
 	if parsed.get("status","")!="completed":
 		var incomplete: Variant=parsed.get("incomplete_details")
 		if incomplete is Dictionary and incomplete.get("reason","")=="max_output_tokens":
 			return {"ok":false,"error":"The response reached the output token limit. Raise the limit or lower thinking effort.","code":"output_token_limit","partial_text":"\n".join(parts).left(16000)}
 		return {"ok":false,"error":"OpenAI did not complete the response.","code":"incomplete_response"}
-	return _text_result("\n".join(parts),text_limit)
+	var refused:=final_refusal if final_messages>0 else legacy_refusal
+	if refused:
+		return {"ok":false,"error":"The provider refused the response.","code":"response_refusal"}
+	var result:=_text_result("\n".join(parts),text_limit)
+	result.final_message_count=final_messages
+	result.discarded_commentary_count=commentary_messages
+	return result
 
 func _text_result(value: String,text_limit: int=MAX_TEXT_RESPONSE_CHARS) -> Dictionary:
 	var answer:=value.strip_edges()
 	if answer.length()>clampi(text_limit,MAX_TEXT_RESPONSE_CHARS,int(LECTURE_RESPONSE_CHARS.segment_plan)):return {"ok":false,"error":"The response exceeds the bounded text budget. No partial response was accepted.","code":"response_text_size","response_text_chars":answer.length()}
-	return {"ok":true,"text":answer} if not answer.is_empty() else {"ok":false,"error":"OpenAI returned no text."}
+	return {"ok":true,"text":answer} if not answer.is_empty() else {"ok":false,"error":"OpenAI returned no text.","code":"response_empty_text"}
 
 func _mode_allowed(choice: String, mode: String) -> bool:
 	return mode=="standard" or (mode=="pro" and Models.has_pro_mode(choice))
@@ -1209,6 +1366,14 @@ func _credential() -> String:
 func spending_diagnostics() -> Dictionary:
 	return spending.diagnostics()
 
+func set_animation_length_mode(value: String) -> Error:
+	if not host_allowed() or value not in AnimationLength.MODES:return ERR_INVALID_PARAMETER
+	var previous:=animation_length_mode
+	animation_length_mode=value
+	var error:=_save()
+	if error!=OK:animation_length_mode=previous
+	return error
+
 func set_session_spending_limit(usd: float) -> Error:
 	if not host_allowed() or not is_finite(usd) or usd<0. or usd>1000.:return ERR_INVALID_PARAMETER
 	var previous: int=spending.limit_nano
@@ -1225,6 +1390,7 @@ func _load() -> void:
 	var saved_model := str(config.get_value("openai","model",DEFAULT_MODEL))
 	model=saved_model if Models.valid_id(saved_model) else DEFAULT_MODEL
 	max_output_tokens=clampi(int(config.get_value("openai","max_output_tokens",384)),16,32768)
+	animation_length_mode=AnimationLength.normalize(config.get_value("openai","animation_length_mode",AnimationLength.DEFAULT_MODE))
 	reasoning_effort=Models.normalize_effort(model,str(config.get_value("openai","reasoning_effort","")))
 	enabled=bool(config.get_value("openai","enabled",false))
 	image_model=str(config.get_value("openai","image_model",""))
@@ -1256,6 +1422,7 @@ func _save() -> Error:
 	var config := ConfigFile.new()
 	config.set_value("openai","model",model)
 	config.set_value("openai","max_output_tokens",max_output_tokens)
+	config.set_value("openai","animation_length_mode",animation_length_mode)
 	config.set_value("openai","reasoning_effort",reasoning_effort)
 	config.set_value("openai","enabled",enabled)
 	config.set_value("openai","image_model",image_model)

@@ -1,9 +1,10 @@
 # Integrated Invention Studio
 
-M208 is registered in the campus directory and mounted by `game.gd`. It has
-five physical workstations: assembly table, IC builder, PCB builder, prototype
-bench, and firmware console. The room is streamed with the campus and the mount
-checks its registry coordinates against `assets/campus/circuit_studio/room.json`.
+M102 is the Invention Workshop, with its original electronics workstations
+and the new assembly table and firmware console. All five circuit/invention
+stations share ShopRoom's existing interaction adapter. M210 is now a lecture
+classroom; its old internal room ID is retained for saved references. The mount
+checks its M102 registry coordinates against `assets/campus/circuit_studio/room.json`.
 
 The assembly table opens `assembly_window.gd`. Players can save designs of up
 to 32 direct parts and 64 expanded parts on a 0.3 m grid. The palette includes

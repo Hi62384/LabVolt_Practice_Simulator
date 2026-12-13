@@ -46,8 +46,10 @@ func run() -> void:
 	mode.item_selected.emit(1)
 	if not check(Provider.selected() and not bool(Provider.preferences().paid_fallback),"local choice or fallback policy not saved"):return
 	if not check(bridge.GetStatus().state=="running","selecting Kokoro did not start installation"):return
+	var first_installer: WeakRef=weakref(panel.local_installer)
 	panel.queue_free()
 	await process_frame
+	if not check(first_installer.get_ref()==null,"closed panel retained installer bridge"):return
 	panel=open_panel()
 	if not check((panel.find_children("*","OptionButton",true,false)[0] as OptionButton).selected==1,"local choice lost on reopen"):return
 	if not check(bridge.StartInstall(),"duplicate start should attach to current operation"):return
@@ -73,7 +75,13 @@ func run() -> void:
 	while bridge.GetStatus().state=="running" and Time.get_ticks_msec()<deadline:
 		await create_timer(.1,true,false,true).timeout
 	if not check(bridge.GetStatus().state=="complete" and FileAccess.get_modified_time(report)==timestamp,"already-installed runtime was not reused"):return
+	var reopened_installer: WeakRef=weakref(panel.local_installer)
 	panel.queue_free()
 	await process_frame
+	if not check(reopened_installer.get_ref()==null,"reopened panel retained installer bridge"):return
+	var bridge_ref: WeakRef=weakref(bridge)
+	bridge.Release()
+	bridge=null
+	if not check(bridge_ref.get_ref()==null,"test's independent bridge was not released"):return
 	print("KOKORO_GAME_INSTALL PASS")
 	quit()

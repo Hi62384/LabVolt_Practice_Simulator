@@ -1,0 +1,264 @@
+{
+  "engine": "Godot 4.5.1 Mono",
+  "dotnet": "8.0.428",
+  "platform": "Linux x86_64",
+  "precision_suites": 12,
+  "precision_assertions": 660,
+  "final_passed_suites": 17,
+  "final_failed_suites": 0,
+  "affected_existing_suites_rerun": 5,
+  "build_import": [
+    {
+      "check": "build-final",
+      "exit_code": 0,
+      "passed": true,
+      "script_errors": []
+    },
+    {
+      "check": "import-final",
+      "exit_code": 0,
+      "passed": true,
+      "script_errors": []
+    }
+  ],
+  "benchmarks": {
+    "precision_mechanics_test.log": [
+      "MECHANICAL_BENCHMARK parts=128 configure_ms=12.927 step_ms=0.10963 kernel=true",
+      "MECHANICAL_CALLER_BENCHMARK parts=128 step_feedback_snapshot_ms=0.484875"
+    ],
+    "precision_environment_performance_test.log": [
+      "PRECISION_ENVIRONMENT_CALLER_TIMING native={ \"falling_ms\": 4.06753333333333, \"settled_ms\": 3.40651666666667 } reference={ \"falling_ms\": 6.3708, \"settled_ms\": 3.39331666666667 } bodies=512 includes=advance+snapshot"
+    ],
+    "precision_world_test.log": [
+      "PRECISION_MOTION_BYTES full=272852 stationary=92 two_peer_broadcast_us=2323"
+    ]
+  },
+  "tests": [
+    {
+      "test": "tests/campus/circuit_studio/precision_model_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.64,
+      "marker": "PRECISION_MODEL PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_MODEL PASS 42"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_mechanics_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.02,
+      "marker": "PRECISION_MECHANICS_PASS",
+      "marker_found": true,
+      "results": [
+        "MECHANICAL_BENCHMARK parts=128 configure_ms=12.927 step_ms=0.10963 kernel=true",
+        "MECHANICAL_CALLER_BENCHMARK parts=128 step_feedback_snapshot_ms=0.484875",
+        "PRECISION_MECHANICS_PASS 129"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_electrical_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.48,
+      "marker": "PRECISION_ELECTRICAL_PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_ELECTRICAL_PASS 36"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_electrical_devices_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.06,
+      "marker": "PRECISION_ELECTRICAL_DEVICES_PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_ELECTRICAL_DEVICES_PASS 57"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_coupling_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 3.89,
+      "marker": "PRECISION_COUPLING_PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_COUPLING_WALL_MS 2716",
+        "PRECISION_COUPLING_PASS 105"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_environment_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.94,
+      "marker": "PRECISION_ENVIRONMENT_PASS",
+      "marker_found": true,
+      "results": [
+        "ROLLING_RESULT displacement=(-0.004095, 0.0, 0.127942) velocity=(-0.010217, 0.0, 0.255779) rpm=46.0636905811075",
+        "PRECISION_ENVIRONMENT_PASS 44"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_environment_ccd_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.19,
+      "marker": "PRECISION_ENVIRONMENT_CCD_PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_ENVIRONMENT_CCD_WALL_MS 40",
+        "PRECISION_ENVIRONMENT_CCD_PASS 48"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_environment_performance_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.11,
+      "marker": "PRECISION_ENVIRONMENT_PERFORMANCE_PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_ENVIRONMENT_PERFORMANCE_PASS 45"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_world_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.86,
+      "marker": "PRECISION_WORLD_PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_WORLD_PASS 81"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_workspaces_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 3.05,
+      "marker": "PRECISION_WORKSPACES PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_WORKSPACES PASS 36"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_ui_smoke_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.96,
+      "marker": "PRECISION_UI_SMOKE PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_UI_SMOKE PASS 15"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/precision_editor_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 3.23,
+      "marker": "PRECISION_EDITOR PASS",
+      "marker_found": true,
+      "results": [
+        "PRECISION_EDITOR PASS 22"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/invention_editor_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 18.88,
+      "marker": "INVENTION_EDITOR PASS",
+      "marker_found": true,
+      "results": [
+        "INVENTION_EDITOR PASS"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/assembly_flow_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.28,
+      "marker": "ASSEMBLY_FLOW_PASS",
+      "marker_found": true,
+      "results": [
+        "ASSEMBLY_FLOW_PASS"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/test_mounted_control_sync.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.65,
+      "marker": "MOUNTED_CONTROL_SYNC PASS",
+      "marker_found": true,
+      "results": [
+        "MOUNTED_CONTROL_SYNC PASS0"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/invention_network_load.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.58,
+      "marker": "INVENTION_NETWORK_LOAD PASS",
+      "marker_found": true,
+      "results": [
+        "INVENTION_NETWORK_LOAD PASS: 8 players, 48 inventions, 8 live PCBs, 475880 serialized bytes, initial sync 132.5 ms, 60 host ticks 306.3 ms, network bytes 3513210 initial / 43290 dynamic"
+      ],
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/audit_regression_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.66,
+      "marker": "AUDIT_CIRCUIT_REGRESSIONS PASS",
+      "marker_found": true,
+      "results": [
+        "AUDIT_CIRCUIT_REGRESSIONS PASS"
+      ],
+      "errors": [],
+      "failure": ""
+    }
+  ]
+}

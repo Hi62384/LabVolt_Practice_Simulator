@@ -11,18 +11,47 @@ var topology_key := []
 var topology := {}
 # Exact stamped matrices only; source voltages and transient history remain in RHS.
 var factor_cache: Array[Dictionary] = []
-var linear_kernel = _create_linear_kernel()
+var linear_kernel: RefCounted
 var last_native_matrix: Array = []
 var last_native_rhs := PackedFloat64Array()
 var last_native_solution := PackedFloat64Array()
 var use_csharp:=true
+const DEFAULT_PRIMITIVE_LIMIT:=96
+const PRECISION_PRIMITIVE_LIMIT:=384
+const MAX_UNKNOWNS:=384
+var primitive_limit:=DEFAULT_PRIMITIVE_LIMIT
+var reuse_exact_dc:=false
+var _flat_parts: Array=[]
+var _flat_wires: Array=[]
+var _flat_batteries: Array=[]
+var _flat_valid:=false
 
 static func _create_linear_kernel():
 	var kernel_script: Script = LinearKernel
 	return kernel_script.new() if kernel_script.can_instantiate() else null
 
+# Drop only native acceleration state, not circuit history. A later solve can
+# recreate the kernel and factor the matrix again. Idempotent even when a
+# coupled cache and the network_solver reference the same solver.
+func release_native() -> void:
+	if is_instance_valid(network_solver):network_solver.release_native()
+	if is_instance_valid(linear_kernel):linear_kernel.Release()
+	linear_kernel=null
+	last_native_matrix.clear()
+	last_native_rhs.clear()
+	last_native_solution.clear()
+
+func _notification(what: int) -> void:
+	# Backstop for short-lived, unowned solver instances. Do not call a method
+	# on this RefCounted during PREDELETE; its script may be detaching.
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(linear_kernel):
+		linear_kernel.Release()
+		linear_kernel=null
+
 func reset() -> void:
+	if is_instance_valid(network_solver):network_solver.release_native()
 	memory.clear();battery_discharge.clear();time=0;last={};network_solver=null;factor_cache.clear()
+	_flat_parts.clear();_flat_wires.clear();_flat_batteries.clear();_flat_valid=false
 	last_native_matrix.clear()
 	last_native_rhs.clear()
 	last_native_solution.clear()
@@ -61,7 +90,14 @@ static func _component_error(part: Dictionary) -> String:
 
 func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) -> Dictionary:
 	if not is_finite(dt) or dt<0.0:return {"ok":false,"error":"Circuit timestep must be finite and non-negative."}
-	if parts.size()>96:return {"ok":false,"error":"Circuit exceeds 96-device solver limit."}
+	var device_limit:=clampi(primitive_limit,DEFAULT_PRIMITIVE_LIMIT,PRECISION_PRIMITIVE_LIMIT)
+	if parts.size()>device_limit:return {"ok":false,"error":"Circuit exceeds %d-device solver limit."%device_limit}
+	# A DC netlist that is exactly unchanged can reuse its previous voltages
+	# and currents. Battery inventory still advances; any topology, rating,
+	# source, damage, switch or feedback change invalidates by equality.
+	if reuse_exact_dc and _flat_valid and dt>0.0 and not hold_transients and parts==_flat_parts and wires==_flat_wires and reuse_flat_solution(_flat_batteries,dt):
+		return last
+	_flat_valid=false
 	var devices := {};var nonlinear_parts: Array=[];var battery_parts: Array=[]
 	for part in parts:
 		if not part is Dictionary or not part.has("id") or not part.has("kind"):
@@ -76,6 +112,23 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 		if part.kind=="V" and float(part.get("capacity_ah",0.0))>0.0:battery_parts.append(part)
 	if dt==0.0 and hold_transients:
 		return preload("res://scripts/electronics_buses/held_state.gd").solve(self,parts,wires)
+	# Multi-winding inductance entries are reciprocal. Validate the matrix
+	# before stamping; diagonal dominance in normalized coordinates
+	# excludes nonphysical negative stored magnetic energy.
+	for part in parts:
+		if not part.has("mutuals"):continue
+		if part.kind!="L" or not part.mutuals is Dictionary or part.mutuals.size()>384:return {"ok":false,"error":"Invalid multi-winding inductance."}
+		var row_sum:=0.0
+		for other in part.mutuals:
+			var target: Dictionary=devices.get(other,{})
+			var coefficient: Variant=part.mutuals[other]
+			if not (coefficient is int or coefficient is float) or not is_finite(float(coefficient)) or other==part.id:return {"ok":false,"error":"Invalid mutual inductance coefficient."}
+			# A damaged/open winding can disappear from the expanded circuit.
+			if target.is_empty() or target.kind!="L":continue
+			var reciprocal: Variant=target.get("mutuals",{}).get(part.id,null)
+			if not (reciprocal is int or reciprocal is float) or not is_finite(float(reciprocal)) or absf(float(reciprocal)-float(coefficient))>maxf(1e-15,absf(float(coefficient))*1e-8):return {"ok":false,"error":"Mutual inductance must be reciprocal."}
+			row_sum+=absf(float(coefficient))/sqrt(maxf(1e-18,float(part.value)*float(target.value)))
+		if row_sum>=.999:return {"ok":false,"error":"Mutual inductance exceeds passive energy budget."}
 	var layout := _layout(parts,wires,dt>0.0)
 	if layout.has("error"): return {"ok":false,"error":layout.error}
 	var net: Dictionary=layout.net
@@ -89,6 +142,7 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 		if islands[str(part.high)] != islands[str(part.b)]:
 			return {"ok":false,"error":"Controlled source %s has a floating upper supply rail." % part.id}
 	var count: int=layout.idx.size()+branches.size()
+	if count>MAX_UNKNOWNS:return {"ok":false,"error":"Circuit exceeds %d matrix unknowns; split the active electrical network."%MAX_UNKNOWNS}
 	var modes := {};var diode_on := {}
 	var tried_regions: Array = []
 	var solution := PackedFloat64Array()
@@ -153,13 +207,22 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 						add(matrix,k,a,1);add(matrix,k,b,-1)
 						if p.kind=="L":
 							var z := value/dt if dt>0 else .001
-							matrix[k][k]=-z-float(p.get("resistance",0))
+							var winding := float(p.get("resistance",0))
+							# Zero inductance is a wire with the same numerical floor as a zero-ohm resistor.
+							if value==0.0:winding=maxf(winding,.001)
+							matrix[k][k]=-z-winding
 							rhs[k]=-z*float(memory.get(id,0)) if dt>0 else 0
 							var coupled := str(p.get("coupled",""))
 							if dt>0 and branches.has(coupled):
 								var coupling := float(p.get("mutual",0))/dt
 								add(matrix,k,int(branches[coupled]),-coupling)
 								rhs[k]-=coupling*float(memory.get(coupled,0))
+							if dt>0 and p.has("mutuals"):
+								for other in p.mutuals:
+									if not branches.has(other) or devices[other].kind!="L":continue
+									var mutual_value:=float(p.mutuals[other])/dt
+									add(matrix,k,int(branches[other]),-mutual_value)
+									rhs[k]-=mutual_value*float(memory.get(other,0))
 						else:
 							var remaining := _battery_remaining(p)
 							var emf := value
@@ -218,7 +281,9 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 		match str(p.kind):
 			"R":i=v/maxf(float(p.value),.001)
 			"C":
-				if dt>0:i=float(p.value)/dt*(v-float(memory.get(id,0)));memory[id]=v
+				if dt>0:
+					if float(p.value)==0.0:memory.erase(id)
+					else:i=float(p.value)/dt*(v-float(memory.get(id,0)));memory[id]=v
 			"D","LED":i=(v-float(p.get("vf",.65)))/float(p.get("ron",2)) if diode_on.get(id,false) else v*1e-10
 			"F":
 				var control: Dictionary=devices[str(p.control)]
@@ -227,7 +292,9 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 			"I":i=float(p.value)
 			"V","L","supply","current_source","E","T":
 				i=solution[branches[id]]
-				if p.kind=="L" and dt>0:memory[id]=i
+				if p.kind=="L" and dt>0:
+					if float(p.value)==0.0:memory.erase(id)
+					else:memory[id]=i
 				if p.kind=="T":
 					# The stamped branch enters a and leaves b on the secondary.
 					# The primary current enters cp and leaves cn.
@@ -244,6 +311,8 @@ func solve(parts: Array, wires: Array = [], dt := 0.0,hold_transients := false) 
 		states[part.id]="DEPLETED" if remaining==0.0 else "BATTERY"
 	if dt>0:time+=dt
 	last={"ok":true,"v":voltages,"i":currents,"winding_currents":winding_currents,"drop":drops,"mode":states,"charge":charge,"islands":islands.duplicate(),"time":time}
+	if reuse_exact_dc and dt>0.0 and parts.all(func(p):return p.kind not in ["C","L"]):
+		_flat_parts=parts.duplicate(true);_flat_wires=wires.duplicate(true);_flat_batteries=battery_parts.duplicate(true);_flat_valid=true
 	return last
 
 # A 0 F capacitor, 0 A ideal source or zero-gain current output is
@@ -294,9 +363,11 @@ func _layout(parts: Array, wires: Array, transient: bool) -> Dictionary:
 			groups[root(groups,net[str(p.cp)])]=root(groups,net[str(p.cn)])
 	var refs := {}
 	for n in groups:refs[root(groups,n)]=n
+	var reference_nodes: Dictionary={}
+	for n in refs.values():reference_nodes[n]=true
 	var idx := {}
 	for n in groups:
-		if n not in refs.values():idx[n]=idx.size()
+		if not reference_nodes.has(n):idx[n]=idx.size()
 	var branches := {}
 	for p in parts:
 		if p.kind in ["V","L","supply","current_source","E","T"]:branches[str(p.id)]=idx.size()+branches.size()
@@ -352,7 +423,15 @@ static func current(rhs: PackedFloat64Array,a: int,b: int,i: float) -> void:
 	if a>=0:rhs[a]-=i
 	if b>=0:rhs[b]+=i
 func _solve_cached(matrix: Array, rhs: PackedFloat64Array) -> Dictionary:
-	if not use_csharp or linear_kernel == null:return _solve_cached_gd(matrix,rhs)
+	if not use_csharp:return _solve_cached_gd(matrix,rhs)
+	# Empty benches, AC bridges and reference-only solvers need no native
+	# object. Allocate on the first actual numerical solve.
+	if not is_instance_valid(linear_kernel):
+		linear_kernel=_create_linear_kernel()
+		last_native_matrix.clear()
+		last_native_rhs.clear()
+		last_native_solution.clear()
+	if not is_instance_valid(linear_kernel):return _solve_cached_gd(matrix,rhs)
 	var result: Dictionary
 	if not last_native_matrix.is_empty() and last_native_matrix == matrix:
 		if not last_native_solution.is_empty() and last_native_rhs == rhs:

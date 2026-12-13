@@ -9,7 +9,6 @@ const MAX_SOURCES := 128
 const CACHE_PATH := "user://lecture_assessments_v2.json"
 const Quantity=preload("res://scripts/campus/courses/quantity.gd")
 const Diagrams=preload("res://scripts/campus/academics/assessment_diagram.gd")
-static var _numeric: RefCounted
 static var _cache: Dictionary={}
 static var _cache_loaded:=false
 
@@ -343,18 +342,25 @@ static func validate_question(draft: Dictionary,ctx: Dictionary) -> Dictionary:
 	var result:=validate({"version":VERSION,"questions":[draft]},ctx,false)
 	return result if result.has("error") else result.questions[0]
 
+static func _numerical_worker() -> RefCounted:
+	var script: Script=load("res://scripts/campus/academics/AssessmentNumerics.cs")
+	return script.new() if script!=null and script.can_instantiate() else null
+
 static func solve(task: Dictionary) -> Dictionary:
-	if _numeric==null:
-		var script: Script=load("res://scripts/campus/academics/AssessmentNumerics.cs")
-		if script==null or not script.can_instantiate():return {"ok":false,"error":"The numerical assessment validator is unavailable."}
-		_numeric=script.new()
-	return _numeric.call("Solve",task)
+	# This stateless solver is used for authoring and grading, not per-frame
+	# work. Keep the C# calculation and release its native wrapper promptly.
+	var worker:=_numerical_worker()
+	if worker==null:return {"ok":false,"error":"The numerical assessment validator is unavailable."}
+	var result: Dictionary=worker.call("Solve",task)
+	worker.Release()
+	return result
 
 static func evaluate_scalar(expression: String,angle_unit: String="radians") -> float:
-	if _numeric==null:
-		var initialized:=solve({"operation":"evaluate","parameters":{"expression":expression,"angle_unit":angle_unit}})
-		return float(initialized.get("answer",NAN))
-	return float(_numeric.call("EvaluateScalar",expression,angle_unit))
+	var worker:=_numerical_worker()
+	if worker==null:return NAN
+	var result:=float(worker.call("EvaluateScalar",expression,angle_unit))
+	worker.Release()
+	return result
 
 static func _index(value: Variant,length: int) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value)==floorf(float(value)) and int(value)>=0 and int(value)<length

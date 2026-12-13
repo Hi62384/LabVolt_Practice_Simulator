@@ -1,0 +1,10 @@
+/workspace/scratch/4583e44c3386/LabVolt/launcher/KokoroInstaller.cs(154,43): warning SYSLIB0014: 'WebRequest.Create(string)' is obsolete: 'WebRequest, HttpWebRequest, ServicePoint, and WebClient are obsolete. Use HttpClient instead.' (https://aka.ms/dotnet-warnings/SYSLIB0014) [/workspace/scratch/4583e44c3386/LabVolt/CollegeSimulator.csproj]
+  CollegeSimulator -> /workspace/scratch/4583e44c3386/LabVolt/.godot/mono/temp/bin/Debug/CollegeSimulator.dll
+
+Build succeeded.
+
+/workspace/scratch/4583e44c3386/LabVolt/launcher/KokoroInstaller.cs(154,43): warning SYSLIB0014: 'WebRequest.Create(string)' is obsolete: 'WebRequest, HttpWebRequest, ServicePoint, and WebClient are obsolete. Use HttpClient instead.' (https://aka.ms/dotnet-warnings/SYSLIB0014) [/workspace/scratch/4583e44c3386/LabVolt/CollegeSimulator.csproj]
+    1 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:03.72

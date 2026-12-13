@@ -48,4 +48,7 @@ func run() -> void:
 		var index:=AudioServer.get_bus_index(bus_name)
 		assert(index>=0 and AudioServer.get_bus_effect_count(index)==2)
 	print("VOICE_AUDIO_DSP PASS (native PCM conversion, speech RMS, dynamics, peak headroom, routing); 1s full GDScript/C# caller us=",full_call_us," warm mixer caller us=",warm_caller_us," native processing us=",normal.elapsed_us)
+	dsp=null
+	Mixer.release_processor()
+	assert(Mixer._dsp==null,"The shared DSP remained live after explicit release.")
 	quit()

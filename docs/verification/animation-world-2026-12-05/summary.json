@@ -1,0 +1,137 @@
+{
+  "date": "2026-12-05",
+  "branch": "codex/animation-world-debug",
+  "base_commit": "10808ddf365c002f40dcc474bf40fca72df3b3a0",
+  "engine": "Godot 4.5.1 Mono",
+  "runtime": ".NET 8",
+  "environment": "Linux; native compatibility renderer on software OpenGL",
+  "animation_world_assertions": 142,
+  "existing_planner_assertions": 193,
+  "tests": [
+    {
+      "test": "generation",
+      "passed": true,
+      "log": "generation.log",
+      "pass_output": [
+        "ANIMATION_WORLD_GENERATION PASS checks=55"
+      ],
+      "assertions": 55
+    },
+    {
+      "test": "playback",
+      "passed": true,
+      "log": "playback.log",
+      "pass_output": [
+        "ANIMATION_WORLD_PLAYBACK PASS checks=38"
+      ],
+      "assertions": 38
+    },
+    {
+      "test": "ui-lifecycle",
+      "passed": true,
+      "log": "ui-lifecycle.log",
+      "pass_output": [
+        "ANIMATION_WORLD_UI PASS checks=49"
+      ],
+      "assertions": 49
+    },
+    {
+      "test": "lecture-generation",
+      "passed": true,
+      "log": "lecture-generation.log",
+      "pass_output": [
+        "FRESH_PRESENTATION_GENERATION PASS (159 checks; mocked provider, no live AI claim)"
+      ],
+      "assertions": 159
+    },
+    {
+      "test": "semantic-flexibility",
+      "passed": true,
+      "log": "semantic-flexibility.log",
+      "pass_output": [
+        "GENERATED_SEMANTIC_FLEXIBILITY PASS checks=34 live_ai=false"
+      ],
+      "assertions": 34
+    },
+    {
+      "test": "host-openai",
+      "passed": true,
+      "log": "host-openai.log",
+      "pass_output": [
+        "HOST_OPENAI PASS"
+      ]
+    },
+    {
+      "test": "native-ui",
+      "passed": true,
+      "log": "native-ui.log",
+      "pass_output": [
+        "ANIMATION_WORLD_UI PASS checks=52"
+      ],
+      "assertions": 52
+    },
+    {
+      "test": "menu-routes",
+      "passed": true,
+      "log": "menu-routes.log",
+      "pass_output": [
+        "MENU_ROUTES PASS"
+      ]
+    }
+  ],
+  "menu": {
+    "singleplayer": true,
+    "host_game": true,
+    "animation_world_entry_setup_back": true,
+    "actual_local_relay": true,
+    "unexpected_errors": []
+  },
+  "known_environment_errors": [
+    "ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension",
+    "ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.",
+    "ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'."
+  ],
+  "lifecycle": {
+    "delayed_model_discovery_close_iterations": 3,
+    "scoped_generation_cancellation": true,
+    "verbose_orphan_and_objectdb_checks": "passed"
+  },
+  "visual_review": {
+    "native_captures_inspected": true,
+    "window_sizes": [
+      [
+        1280,
+        720
+      ],
+      [
+        960,
+        600
+      ]
+    ],
+    "submit_stop_kept_visible": true,
+    "long_subtitles_bounded": true,
+    "report_selection_stable": true
+  },
+  "limitations": [
+    "Model responses are authored fixtures, not live AI quality evidence.",
+    "Speech uses synthetic PCM through the production HTTP/audio pipeline; real synthesized voice and Kokoro output quality were not tested.",
+    "Windows connection was unavailable; Windows-only CEF integration was not exercised."
+  ],
+  "tested_source_sha256": {
+    "scripts/front_menu.gd": "120e2c8fbdf7b0268f9e92b38325f9b5d2925b0e6eeb3fae366e9fa2fd973a7a",
+    "scenes/AnimationWorld.tscn": "36354860fa77528af520baa88ea315144ee0769d7632b63a6eb9629a75668538",
+    "scripts/campus/ui/animation_world.gd": "215be7c37b1a15822fa493fc20134c2e6c53a4d94f69bca0c78d69ce30221a2e",
+    "scripts/campus/ui/openai_settings.gd": "bdca96f4df9b59bf829d67d5a55777d4d55f9911ec6e8d5ecb2d283ccf209521",
+    "scripts/campus/ai/host_openai_client.gd": "4feb4c748dae4cfcc16a17d24108c30bf6055593437713e4597e65162c507488",
+    "scripts/campus/academics/animation_world_generation.gd": "726a13173aea531e8adc410b78ed7b048a39f553ed0205a06e57550d172862c3",
+    "scripts/campus/academics/animation_world_generation_job.gd": "107a835f53d97eacefd5e9f0c372163ce6713a7e5c2948251f81feaf78acdb5b",
+    "scripts/campus/academics/animation_world_playback.gd": "ef77ce24acc1b000a1c06a8ed4de6e38a5c62a38f18d48b02970763f3662ecfc",
+    "scripts/campus/academics/segment_minisegment_plan.gd": "0d1cd3fe588bf7c8511beab56c5faae8412519ed731dca371d62a2fe166e0dcc",
+    "tests/animation_world/test_generation.gd": "fe93d7e1964d40157168b181583ad50058574dc6573e1e7c0f285dc62c82cbb5",
+    "tests/animation_world/test_playback.gd": "19e023f7e35f679f351b1bca0810be3e098bbe915e86729fd14b46e86299c690",
+    "tests/animation_world/test_ui.gd": "40a78b5f3e70f9aedd5e41edf89434ff526e3a8da2d8b5bfbe2a9d65271c3b03",
+    "tests/animation_world/fixture_server.py": "a8d97f8a164e12b38dbb1242f04968c67a3d310e1d6de43af8023de78d62b088",
+    "tests/animation_world/run_tests.py": "fe787450d2c72e97cfc8a74d4e5d7ee7896269d0f4d84bf74163f21c49b9698f",
+    "tests/menu_startup/test_menu_routes.gd": "3e5d07cb71480dbd9ed12c4fc2594042aaabceb1101c53952e72b47ab448a579"
+  }
+}

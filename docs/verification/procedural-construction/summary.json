@@ -1,0 +1,657 @@
+{
+  "schema_version": 1,
+  "evidence_kind": "Local production-engine, deterministic fixture and real loopback HTTP verification during feature development",
+  "source_scope": {
+    "branch": "dev/procedural-animation-openai",
+    "base_commit": "cd111921faff43403e54de1998e676f416730e0c",
+    "review_start_commit": "3cb6bcb",
+    "exact_final_commit_verified": false,
+    "note": "Broad targeted suites ran during development; affected admission, curriculum, reference and native layout cases were rerun against the frozen final source. Exact final publication commit is assigned afterward. This is not whole-repository or live-provider coverage.",
+    "frozen_visual_layout_sha256": "db3c61f64451f67fb6ea74a51f2bcd5ad16684d1b87552388a769c0eea715df2",
+    "final_admission_tests_same_validator": true
+  },
+  "runtime": {
+    "godot": "4.5.1-stable Mono",
+    "dotnet_sdk": "8.0.428",
+    "relay_wrangler": "4.50.0",
+    "os": "Linux x86_64",
+    "native_renderer": "Mesa llvmpipe OpenGL compatibility on isolated dummy Xorg"
+  },
+  "build": {
+    "status": "passed",
+    "errors": 0,
+    "existing_warnings": [
+      {
+        "code": "SYSLIB0014",
+        "file": "launcher/KokoroInstaller.cs",
+        "description": "Existing obsolete WebRequest usage"
+      }
+    ]
+  },
+  "import": {
+    "status": "passed",
+    "unexpected_script_or_compile_errors": 0,
+    "final_after_source_freeze": true,
+    "known_linux_cef_error_patterns": 3
+  },
+  "menu_startup": {
+    "status": "passed",
+    "test": "tests/menu_startup/test_menu_routes.gd",
+    "routes": [
+      "Singleplayer Play",
+      "Host Game Play",
+      "View Courses",
+      "Character Customizer",
+      "Settings and Back"
+    ],
+    "relay": "Actual repository Worker and DurableObject running locally",
+    "isolated_user_data": true,
+    "headless": true,
+    "game_seconds": 22.448,
+    "unexpected_errors": [],
+    "final_after_source_freeze": true,
+    "total_seconds": 25.671
+  },
+  "core_regressions": {
+    "passed": 13,
+    "total": 13,
+    "tests": [
+      {
+        "test": "tests/procedural_animation/test_animation.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 2.96,
+        "pass_markers": [
+          "PROCEDURAL_ANIMATION_ENGINE_AND_BOARD PASS"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_models.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 1.15,
+        "pass_markers": [
+          "MODEL_COMPILER PASS checks=126 failures=[]"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_engine_correctness.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 0.74,
+        "pass_markers": [
+          "ENGINE_CORRECTNESS PASS checks=293 failures=[]"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_semantic_composition.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 1.09,
+        "pass_markers": [
+          "SEMANTIC_COMPOSITION PASS checks=124"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_geometry_v2.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 0.82,
+        "pass_markers": [
+          "GEOMETRY_V2 PASS checks=3067 failures=[]"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_spatial_v2.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 0.73,
+        "pass_markers": [
+          "SPATIAL_V2 PASS checks=51 failures=[]"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_visual_regressions.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 1.19,
+        "pass_markers": [
+          "VISUAL_REGRESSION PASS fixtures=26 checks=244 failures=[]"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_presentation_layout.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 1.38,
+        "pass_markers": [
+          "PRESENTATION_LAYOUT PASS checks=19"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_presentation_evidence.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 1.46,
+        "pass_markers": [
+          "PRESENTATION_EVIDENCE PASS checks=32 measured_us=86611 failures=[]"
+        ]
+      },
+      {
+        "test": "tests/procedural_animation/test_measured_motion.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 0.73,
+        "pass_markers": [
+          "MEASURED_PROCEDURAL_MOTION PASS checks=72"
+        ]
+      },
+      {
+        "test": "tests/animation_world/test_choreography.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 2.12,
+        "pass_markers": [
+          "ANIMATION_CHOREOGRAPHY PASS checks=14"
+        ]
+      },
+      {
+        "test": "tests/animation_world/test_semantic_validation.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 3.05,
+        "pass_markers": [
+          "ANIMATION_SEMANTIC_VALIDATION PASS checks=85"
+        ]
+      },
+      {
+        "test": "tests/animation_world/test_narration.gd",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 0.35,
+        "pass_markers": [
+          "ANIMATION_WORLD_NARRATION PASS checks=22"
+        ]
+      }
+    ]
+  },
+  "reference_packages": {
+    "harness": "tests/procedural_animation/test_reference_packages.gd",
+    "status": "passed",
+    "supplied_packages": 15,
+    "procedural_scenes": 20,
+    "objects": 1447,
+    "narration_beats": 140,
+    "headless_checks": 1630,
+    "native_checks": 1638,
+    "native_frames": 64,
+    "captured_scenes": 8,
+    "capture_subjects": [
+      "Bee pollination",
+      "Phasors and vector addition",
+      "Pop-up toaster",
+      "Retractable tape measure",
+      "Social greeting"
+    ],
+    "source_packages_modified": false,
+    "provider_calls": 0,
+    "assertions": [
+      "Production manifest/hash import",
+      "Every source scene retained",
+      "Exact raw-scene construction passthrough",
+      "Canonical normalization idempotence",
+      "Identical source and normalized playback samples",
+      "Finite state at critical times",
+      "Deterministic backward seek",
+      "Actual narration-beat playback"
+    ],
+    "default_repository_fixtures": {
+      "packages": 2,
+      "scenes": 2,
+      "objects": 80,
+      "checks": 182,
+      "status": "passed"
+    },
+    "semantic_approval": false,
+    "final_frozen_source_headless_rerun": true
+  },
+  "animation_world": {
+    "passed": 8,
+    "total": 8,
+    "tests": [
+      {
+        "test": "transport",
+        "status": "passed",
+        "exit_code": 0,
+        "pass_markers": [
+          "ANIMATION_WORLD_TRANSPORT PASS checks=61"
+        ]
+      },
+      {
+        "test": "generation",
+        "status": "passed",
+        "exit_code": 0,
+        "pass_markers": [
+          "ANIMATION_WORLD_GENERATION PASS checks=157"
+        ],
+        "final_frozen_validator_rerun": true,
+        "unexpected_errors": []
+      },
+      {
+        "test": "construction_generation",
+        "status": "passed",
+        "exit_code": 0,
+        "pass_markers": [
+          "ANIMATION_WORLD_CONSTRUCTION_GENERATION PASS checks=84 live_ai=false"
+        ],
+        "checks": 84,
+        "scope": "Authoring normalization, scoped structural repair, semantic-preservation guards, host receipts, rejected tampering and one-shot review through authored loopback responses.",
+        "construction_metrics": {
+          "source_bytes": 1125,
+          "expanded_bytes": 3961,
+          "authored_parts": 10,
+          "expanded_objects": 33,
+          "recipes": 1,
+          "actions": 1,
+          "prompt_chars": 12863
+        },
+        "final_frozen_validator_rerun": true,
+        "unexpected_errors": []
+      },
+      {
+        "test": "length",
+        "status": "passed",
+        "exit_code": 0,
+        "pass_markers": [
+          "ANIMATION_WORLD_LENGTH PASS checks=62"
+        ]
+      },
+      {
+        "test": "playback",
+        "status": "passed",
+        "exit_code": 0,
+        "pass_markers": [
+          "ANIMATION_WORLD_PLAYBACK PASS checks=68"
+        ]
+      },
+      {
+        "test": "imported_speech_sync",
+        "status": "passed",
+        "exit_code": 0,
+        "pass_markers": [
+          "ANIMATION_WORLD_IMPORTED_SPEECH_SYNC PASS checks=77"
+        ]
+      },
+      {
+        "test": "ui",
+        "status": "passed",
+        "exit_code": 0,
+        "pass_markers": [
+          "ANIMATION_WORLD_UI PASS checks=212"
+        ]
+      },
+      {
+        "test": "reliability",
+        "status": "passed",
+        "exit_code": 0,
+        "pass_markers": [
+          "ANIMATION_WORLD_RELIABILITY PASS checks=204"
+        ],
+        "verified_after_construction_repair_guard_change": true,
+        "final_frozen_validator_rerun": true,
+        "unexpected_errors": []
+      }
+    ]
+  },
+  "native_animation_world_ui": {
+    "status": "passed",
+    "checks": 226,
+    "test": "tests/animation_world/test_ui.gd",
+    "unexpected_errors": [],
+    "visual_inspection": [
+      "Setup",
+      "Generated preview",
+      "Imported animation"
+    ]
+  },
+  "shared_presentations": {
+    "passed": 9,
+    "total": 9,
+    "tests": [
+      {
+        "test": "test_fresh_presentation_generation",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 3.166,
+        "pass_markers": [
+          "FRESH_PRESENTATION_GENERATION PASS (178 checks; mocked provider, no live AI claim)"
+        ]
+      },
+      {
+        "test": "test_segment_minisegment_plan",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 4.917,
+        "pass_markers": [
+          "SEGMENT_MINISEGMENT_PLAN PASS"
+        ]
+      },
+      {
+        "test": "test_curriculum_generation_contract",
+        "status": "passed_after_prompt_compaction",
+        "exit_code": 0,
+        "elapsed_seconds": 24.747,
+        "checks": 57638,
+        "scope": {
+          "generation_entry_probes": 189,
+          "portions": 315,
+          "requirements": 802,
+          "stages": 189,
+          "teacher_prompt_variants": 2026,
+          "transition_compactions": 900,
+          "weeks": 50
+        },
+        "maxima": {
+          "encoded_chars": 22000,
+          "facts_per_stage": 10,
+          "input_token_upper_bound": 23327,
+          "output_tokens": 10000,
+          "portions_per_stage": 3,
+          "prompt_chars": 21684,
+          "wire_chars": 22247
+        },
+        "encoded_prompt_limit": 22000,
+        "all_repair_variants_passed": true,
+        "source_resource_prerequisite_retention_verified": true,
+        "full_construction_schema_retention": "One combined assertion for every teacher/portion checks normal and repair prompts retain inline recipe, repeat ID and action grammar under budget compaction.",
+        "grammar_includes_explicit_repeat_array_shapes": true,
+        "explicit_action_defaults_preserved": true,
+        "final_frozen_prompt_rerun": true
+      },
+      {
+        "test": "test_generated_semantic_flexibility",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 1.089,
+        "pass_markers": [
+          "GENERATED_SEMANTIC_FLEXIBILITY PASS checks=34 live_ai=false"
+        ]
+      },
+      {
+        "test": "test_educational_slide",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 2.676,
+        "pass_markers": [
+          "EDUCATIONAL_SLIDE PASS"
+        ]
+      },
+      {
+        "test": "test_generated_presentation_fixtures",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 2.853,
+        "pass_markers": [
+          "GENERATED_PRESENTATION_FIXTURES PASS (137 checks, 9 test-authored compositions)"
+        ]
+      },
+      {
+        "test": "test_interactive_presentation_quality",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 1.364,
+        "pass_markers": [
+          "INTERACTIVE_PRESENTATION_QUALITY PASS (445 checks, 12 initial curriculum fixtures)"
+        ]
+      },
+      {
+        "test": "test_presentation_speech_contract",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 5.93,
+        "pass_markers": [
+          "PRESENTATION_SPEECH_CONTRACT PASS checks=70 parts=8 chars=2063 audio=0.64"
+        ]
+      },
+      {
+        "test": "test_presentation_speech_callers",
+        "status": "passed",
+        "exit_code": 0,
+        "elapsed_seconds": 3.792,
+        "pass_markers": [
+          "PRESENTATION_SPEECH_CALLERS PASS checks=16 priority3 question hold, exact continuous provider input, visual cues, cache identity and native PCM"
+        ]
+      }
+    ]
+  },
+  "lecture_http": {
+    "passed": 4,
+    "total": 4,
+    "tests": [
+      {
+        "test": "test_lecture_response_limits",
+        "status": "passed",
+        "exit_code": 0
+      },
+      {
+        "test": "test_semantic_context_budget",
+        "status": "passed",
+        "exit_code": 0
+      },
+      {
+        "test": "test_speech_transcript",
+        "status": "passed",
+        "exit_code": 0
+      },
+      {
+        "test": "test_assessment_provider_contract",
+        "status": "passed",
+        "exit_code": 0
+      }
+    ]
+  },
+  "regression_history": [
+    {
+      "issue": "Standalone prompt growth dropped reusable-scene context",
+      "initial_status": "failed",
+      "initial_assertion_failures": 2,
+      "resolution_status": "resolved",
+      "fix": "Compact standalone guidance and capability selection without raising limits or deleting source facts",
+      "verification": "Animation World generation:157 checks passed",
+      "wire_evidence": {
+        "before_input_chars": 20911,
+        "before_reusable_scenes": 0,
+        "before_previous_narration_retained": false,
+        "after_input_chars": 18632,
+        "after_reusable_scenes": 1,
+        "after_previous_narration_retained": true
+      }
+    },
+    {
+      "issue": "Large storyboard metadata prevented composition requests",
+      "initial_status": "failed",
+      "initial_assertion_failures": 2,
+      "resolution_status": "resolved",
+      "fix": "Compact standalone guidance and capability selection",
+      "verification": "Animation World length:62 checks passed"
+    },
+    {
+      "issue": "Generated classroom prompt growth exceeded the encoded request budget",
+      "initial_status": "failed",
+      "resolution_status": "resolved",
+      "verification": "Final frozen-prompt curriculum contract: 57,638 checks passed across 2,026 teacher prompt variants, 189 stages and 802 requirements; every normal and repair variant retained the construction grammar and all required source content.",
+      "initial_checks": 56027,
+      "initial_teacher_prompt_variants": 2026,
+      "initial_largest_repair_encoded_chars": 23408,
+      "encoded_prompt_limit": 22000,
+      "fix": "Condense repeated prose in construction grammar and compact presentation guidance; preserve capability grammar, facts, source resources, prerequisites and request limits.",
+      "final_max_encoded_chars": 22000
+    },
+    {
+      "issue": "Reference harness initially compared pre-normalized RMS shared graphs byte-for-byte with normalized graphs",
+      "initial_status": "failed",
+      "initial_assertion_failures": 1,
+      "resolution_status": "resolved_test_assumption",
+      "fix": "Assert exact construction passthrough plus normalization idempotence and identical sampled playback; preserve supplied source",
+      "verification": "All15 packages:1630 headless assertions passed"
+    },
+    {
+      "issue": "Broad recipe parameter repair could alter a valid motion parameter",
+      "initial_status": "reproduced",
+      "resolution_status": "resolved",
+      "reproduction": "A recipe exceeding the 12-parameter limit could remove an unused parameter and also change valid amplitude from 20 to 0. Source scope and compiler accepted the result, disabling the declared motion.",
+      "fix_scope": "Preserve unaffected valid recipe parameter defaults when a container or size diagnostic is repaired.",
+      "fix": "Preserve valid recipe defaults. Permit only necessary unused excess deletions; scan nested recipes and overrides conservatively. Diagnose style fields individually.",
+      "verification": "Construction generation 84 checks passed. Independent exact reproducer now returns scope_accepted:false while compile_accepted:true, confirming the guard adds semantic preservation beyond grammar validation."
+    },
+    {
+      "issue": "Line and path ink could cross labels without a layout error",
+      "scope": "Preexisting validator blind spot surfaced by the new authored visual fixtures.",
+      "initial_status": "reproduced",
+      "initial_assertion_failures": 13,
+      "initial_checks": 46,
+      "resolution_status": "resolved",
+      "verification": "Final line-label tests pass 71 headless and 106 native assertions with 5 captured frames. Existing presentation layout 19, presentation evidence 32, all 15 references 1,630, native semantic composition 142 and authored examples 338 also pass.",
+      "followup_findings": [
+        "True basis-label/grid overlap was fixed with opaque label backgrounds in the test-authored mathematics fixture.",
+        "Source-polarity padding was a false positive; using actual glyph regions fixed the diagnostic without hiding or moving circuit connections.",
+        "Dense short stroke segments now aggregate their overlap per geometry object, preventing per-segment threshold misses."
+      ],
+      "initial_stricter_native_fixture_assertion_failures": 2
+    }
+  ],
+  "setup_history": [
+    {
+      "issue": "Initial Godot editor import lacked the SDK directory in PATH",
+      "resolution": "Added installed SDK directory to PATH and reran import successfully"
+    },
+    {
+      "issue": "One test process could not resolve a construction dependency during concurrent initial import",
+      "resolution": "Clean rerun passed ENGINE_CORRECTNESS293 in0.74 seconds; no product defect inferred"
+    }
+  ],
+  "known_environment_limits": [
+    "The existing CEF extension is Windows-only; its three exact Linux extension-loader errors are separated from unexpected test errors.",
+    "Native captures used a software renderer; these are not production GPU frame-rate measurements.",
+    "Menu route smoke was headless; the separate Animation World UI used the native renderer."
+  ],
+  "not_established": [
+    "Live OpenAI model quality or latency",
+    "Real synthesized voice quality or listening-based synchronization",
+    "Universal subject correctness",
+    "Historical or scientific accuracy of imported references",
+    "Unmeasured production GPU performance"
+  ],
+  "privacy": {
+    "credentials_included": false,
+    "provider_request_bodies_included": false,
+    "absolute_workspace_paths_included": false,
+    "supplied_zip_contents_included": false
+  },
+  "native_procedural_authoring": {
+    "test": "tests/procedural_animation/test_procedural_authoring_rendering.gd",
+    "status": "passed",
+    "final_frozen_validator_rerun": true,
+    "checks": 338,
+    "saved_evidence_checks_before_final_save_assertion": 337,
+    "elapsed_seconds": 20.3,
+    "provider_calls": 0,
+    "authorship": "Test-authored fixtures, not model-generated content. The original instrument is explicitly hypothetical.",
+    "frames": 24,
+    "viewport_sizes": [
+      [
+        960,
+        520
+      ],
+      [
+        1280,
+        720
+      ]
+    ],
+    "all_numerical_reports_passed": true,
+    "all_layout_reports_passed": true,
+    "cases": [
+      {
+        "name": "instrument",
+        "authored_compact_json_bytes": 3297,
+        "expanded_construction_json_bytes": 8548,
+        "canonical_compiled_json_bytes": 9465,
+        "authored_parts": 19,
+        "inline_recipes": 1,
+        "compiled_actions": 2,
+        "expanded_construction_objects": 63,
+        "canonical_objects": 68,
+        "frames": 8,
+        "layout_samples": 45,
+        "compile_timing_ms": {
+          "compact_cold_median_ms": 63.499,
+          "explicit_cold_median_ms": 5.6,
+          "compact_warm_median_ms": 48.045,
+          "explicit_warm_median_ms": 8.479
+        },
+        "cold_samples_per_representation": 3,
+        "warm_samples_per_representation": 7
+      },
+      {
+        "name": "mathematics",
+        "authored_compact_json_bytes": 2937,
+        "expanded_construction_json_bytes": 6822,
+        "canonical_compiled_json_bytes": 7332,
+        "authored_parts": 15,
+        "inline_recipes": 1,
+        "compiled_actions": 0,
+        "expanded_construction_objects": 41,
+        "canonical_objects": 45,
+        "frames": 8,
+        "layout_samples": 17,
+        "compile_timing_ms": {
+          "compact_cold_median_ms": 52.105,
+          "explicit_cold_median_ms": 5.811,
+          "compact_warm_median_ms": 45.277,
+          "explicit_warm_median_ms": 5.634
+        },
+        "cold_samples_per_representation": 3,
+        "warm_samples_per_representation": 7
+      },
+      {
+        "name": "circuit",
+        "authored_compact_json_bytes": 4344,
+        "expanded_construction_json_bytes": 6934,
+        "canonical_compiled_json_bytes": 7601,
+        "authored_parts": 17,
+        "inline_recipes": 1,
+        "compiled_actions": 0,
+        "expanded_construction_objects": 32,
+        "canonical_objects": 37,
+        "frames": 8,
+        "layout_samples": 17,
+        "compile_timing_ms": {
+          "compact_cold_median_ms": 49.898,
+          "explicit_cold_median_ms": 4.906,
+          "compact_warm_median_ms": 33.402,
+          "explicit_warm_median_ms": 5.423
+        },
+        "cold_samples_per_representation": 3,
+        "warm_samples_per_representation": 7
+      }
+    ],
+    "benchmark_scope": "full Document.compile only, excluding process startup and file/JSON parsing; fresh process=first call, warm=same process repeated calls; no persistent construction cache or provider calls",
+    "interpretation": "Construction adds compile work while reducing authored JSON and repeated geometry. These are local full-compiler timings, not model latency, token billing, playback frame rate or a proof of arbitrary scientific correctness.",
+    "independent_visual_review": "Final native overview inspected: connected instrument parts, readable basis labels, transformed grid/area, and intact circuit terminals with coordinated current/graph state."
+  },
+  "line_label_layout": {
+    "test": "tests/procedural_animation/test_line_label_layout.gd",
+    "headless_checks": 71,
+    "native_checks": 106,
+    "native_frames": 5,
+    "status": "passed",
+    "final_frozen_validator_rerun": true,
+    "affected_regressions": {
+      "presentation_layout_checks": 19,
+      "presentation_evidence_checks": 32,
+      "all_supplied_reference_checks": 1630,
+      "default_reference_checks": 182,
+      "native_semantic_composition_checks": 142
+    }
+  }
+}

@@ -7,6 +7,9 @@ using Godot;
 public partial class MicrophoneCaptureProcessor : RefCounted
 {
     private readonly MicrophoneCaptureCore core = new();
+    // GDScript cannot call GodotObject.Dispose directly. The capture owner
+    // releases this native wrapper before Mono's shutdown finalizer sweep.
+    public void Release() => Dispose();
     public void Reset() => core.Reset();
     public Godot.Collections.Dictionary Process(Vector2[] frames, double inputRate, float sensitivity, bool noiseGate) => core.Process(frames, inputRate, sensitivity, noiseGate);
     public byte[] FlushPcm() => core.FlushPcm();

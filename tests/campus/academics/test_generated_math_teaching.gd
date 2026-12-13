@@ -130,6 +130,21 @@ func run() -> void:
 	var sum_text:=text_of(example(sum_source,"Equal-frequency sine and cosine resultant"))
 	check("R = √(a² + b²) = √2" in sum_text and "φ = π/4 rad" in sum_text and "Period = 2π; shift = −π/4" in sum_text and sum_text.ends_with("√2 sin(π/4) = 1"), "Resultant derivation calculates actual amplitude, quadrant, radian phase, period and source check")
 	check(Examples.steps(sum_source.replace("sin t + cos t", "2 sin t + cos t")).is_empty(), "Changed coefficients cannot reuse the equal-coefficient derivation")
+	var radical_source:="Solve sqrt(x+42)=x over the reals. Check the unsquared equation and reject extraneous roots."
+	var radical_text:=text_of(example(radical_source,"Generated radical equation"))
+	check("x² − x − 42 = 0" in radical_text and "x = 7 or -6" in radical_text and "√(-6 + 42) = 6 ≠ -6" in radical_text and radical_text.ends_with("x = 7"),"Radical equation derives both candidates and checks the unsquared equation before rejecting the extraneous root")
+	check(text_of(example(radical_source.replace("42","12"),"Alternate radical equation")).ends_with("x = 4"),"Changed source offset must produce its own solution")
+	check(Examples.radical_parameters(radical_source.replace("42","1000001")).is_empty(),"Oversized radical offset is rejected")
+	check(Examples.radical_parameters(radical_source.replace("sqrt(x+42)","sqrt(2*x+42)")).is_empty(),"A different radical equation cannot inherit the original derivation")
+	var frequency_source:="Construct the frequency distribution for generated observations [8, 8, 6, 6, 6, 6, 8, 6, 7, 8, 7, 5, 7, 5, 6, 7]. The value column lists the distinct readings; enter each occurrence count."
+	var frequency_values:=Examples.frequency_parameters(frequency_source)
+	check(frequency_values.get("rows",[])==[[5,2],[6,6],[7,4],[8,4]] and frequency_values.get("count",0)==16,"Frequency table counts the supplied unsorted observations exactly, including repeated values")
+	var frequency_text:=text_of(example(frequency_source,"Generated frequency table"))
+	check("f(5) = 2" in frequency_text and "f(6) = 6" in frequency_text and "2 + 6 + 4 + 4 = 16" in frequency_text,"Frequency reasoning displays every count and checks it against the original sample size")
+	var alternate_frequency:="Construct the frequency distribution for generated observations [-2, 4, -2, 4, 4]."
+	check(Examples.frequency_parameters(alternate_frequency).get("rows",[])==[[-2,2],[4,3]],"Frequency counts preserve signed readings and respond to different observations")
+	check(Examples.frequency_parameters("Construct the frequency distribution for generated observations [1, \"2\"].").is_empty(),"String observations cannot masquerade as numeric readings")
+	check(Examples.frequency_parameters("Construct the frequency distribution for generated observations [1, 2, 3, 4, 5, 6, 7].").is_empty(),"A distribution exceeding the readable diagram bound is rejected")
 	check(Examples.steps("Do an unspecified example.").is_empty(), "Unsupported wording does not fabricate working")
 	check(Examples.closing_summary("Do an unspecified example.").is_empty(), "Unsupported source must not acquire a fabricated final waveform summary")
 	print("GENERATED_MATH_TEACHING ", "PASS" if failures.is_empty() else "FAIL", " checks=", checked, " failures=", failures.size())

@@ -81,18 +81,74 @@ func _run() -> void:
 	school.mode="Freeplay"
 	school.phase="freeplay"
 
+	# Only the host remains connected after the reconnect check. Explicitly
+	# choose zero NPC classmates rather than relying on automatic attendance.
+	session.roster.erase(3)
+	session.poses.erase(3)
 	var classes=game.lecture_classes
-	game.faculty.current["dc_lab"]="mr_phillips"
-	var error: String=classes._start("dc_lab",{"kind":"lab","course_id":"ETY155","week":1,"difficulty":0})
+	const Plan=preload("res://scripts/campus/academics/class_lesson_plan.gd")
+	var room: String="dc_lab"
+	game.faculty.current[room]="mr_phillips"
+	var desk: Vector3=classes.signs[room].desk
+	game.player.global_position=desk
+	var error: String=classes._start(room,{"kind":"lab","course_id":"ETY155","week":1,"difficulty":0,"npc_student_count":0})
 	assert(error.is_empty(),error)
-	var activity: Dictionary=classes.classes["dc_lab"]
-	activity.phase="lesson"
+	var activity: Dictionary=classes.classes[room]
+	assert(activity.students.is_empty() and activity.classmates.is_empty(),"Fixture must have zero enrolled learners")
+	assert(classes.human_present(room),"The unsigned host observer must be in the room")
+	assert(Plan.coverage_driven(activity,activity.teaching),"Ordinary lab must use the current coverage-driven lifecycle")
+	# Let the real arrival transition establish its timers and waiting state.
 	activity.ai_teaching=true
-	activity.ai_waiting=true
 	activity.deadline=classes._now()-1.0
-	# Empty enrollment does not need a model response. The deadline must
-	# advance into assessment rather than extend itself forever.
+	classes._advance()
+	assert(activity.phase=="lesson" and activity.ai_waiting,"AI lab did not enter lesson preparation")
+	var archive_before: Dictionary=school.archive.duplicate(true)
+	# With no human present, expiry may not advance or grade a lesson.
+	activity.deadline=classes._now()-1.0
+	var deadline: float=activity.deadline
+	game.player.global_position=Vector3(9000,9000,9000)
 	classes._process(.25)
-	assert(activity.phase=="assignment","AI-taught class remained stuck in the lesson phase")
+	assert(classes.lecture_paused(room) and activity.phase=="lesson" and activity.deadline==deadline,"Unattended lab must freeze even after the old deadline")
+	game.player.global_position=desk
+	classes.update_unattended()
+	assert(not classes.lecture_paused(room),"Returning observer must resume the same class")
+	# Prepare the real trusted lab curriculum through the faculty's normal
+	# readiness gate. No external model or wall-clock wait is needed.
+	assert(game.faculty._curriculum_ready(room,activity,activity.teaching,false),"Trusted lab curriculum failed validation")
+	assert(not activity.ai_waiting and activity.has("lecture_curriculum"))
+	classes.classroom_events.enabled=false # Isolate the lesson/assessment lifecycle from optional events.
+	activity.deadline=classes._now()-1.0
+	classes._advance()
+	assert(activity.phase=="lesson","An expired timer must not bypass undelivered course material")
+	# Replay deterministic, grounded completion receipts at the same boundary
+	# used by the faculty after narration. Verify each real segment advances;
+	# never fake the final phase, skip coverage, or call _begin_assignment.
+	var stages: Array=activity.teaching.stages
+	assert(not stages.is_empty())
+	var serial:=0
+	for index in stages.size():
+		assert(int(activity.get("lecture_segment",0))==index)
+		var stage: Dictionary=stages[index]
+		var steps: Array=stage.steps
+		var ids: Array=stage.get("required_fact_ids",[])
+		assert(not steps.is_empty() and steps.size()==ids.size(),"Invalid lab coverage source")
+		for offset in steps.size():
+			serial+=1
+			var action: Dictionary={"type":"explain","offset":offset,"count":steps.size(),"fact":steps[offset],"expected_fact_id":str(ids[offset]),"curriculum_fact":true,"supplementary":stage.get("supplementary",false)}
+			var receipt: Dictionary=Plan.grounded_delivery(stage,action,str(action.fact))
+			assert(receipt.validated,"Trusted lab explanation failed grounding")
+			action.delivery_validated=receipt.validated
+			action.covered_fact_ids=receipt.fact_ids
+			activity.lecture_delivery_pending={"serial":serial,"segment":index,"action":action}
+			assert(Plan.finish_delivery(activity,serial,false),"Completed lab delivery was rejected")
+		classes._advance()
+		if index<stages.size()-1:
+			assert(activity.phase=="lesson" and int(activity.lecture_segment)==index+1,"Completed lab segment did not advance")
+	assert(Plan.completed_presentation(activity.teaching,activity).coverage_complete,"Lab coverage is incomplete")
+	assert(activity.phase=="assignment","Completed AI lab with no learners remained stuck in lesson")
+	assert(not activity.ai_waiting and not activity.has("assessment_plan_state"),"An empty enrollment must not wait for AI assessment authoring")
+	assert(school.archive==archive_before and school.papers.is_empty(),"An unsigned observer must not receive an assessment or official mark")
+	classes._advance()
+	assert(not classes.classes.has(room),"An empty completed class did not release its room")
 	print("AUDIT_CLASS_LIFECYCLE PASS")
 	quit()

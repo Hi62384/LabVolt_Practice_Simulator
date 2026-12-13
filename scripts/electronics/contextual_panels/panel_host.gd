@@ -20,6 +20,7 @@ func configure(source: Control, data: Dictionary, callbacks: Dictionary) -> void
 	analyzer=_make("analyzer_panel.gd")
 	if workspace.maker:
 		picker.show()
+		picker.wire_color_changed.connect(func(color: Color):workspace.canvas.wire_color=color)
 		picker.source_changed.connect(workspace._choose_mode.bind("select"))
 		workspace.placing_changed.connect(picker.set_placing)
 		workspace.design_changed.connect(func(_candidate):picker.set_board(workspace.canvas.board))
@@ -28,8 +29,15 @@ func configure(source: Control, data: Dictionary, callbacks: Dictionary) -> void
 		bench=_make("bench_connections.gd")
 		status=_make("status_help.gd")
 		status.show()
-	picker.configure(context.get("profile",{}),context.get("catalog",{}),context.get("limits",{}),bool(context.get("creative",false)))
+	picker.configure(context.get("profile",{}),context.get("catalog",{}),context.get("limits",{}),bool(context.get("creative",false)),bool(context.get("kit_only",false)))
 	picker.chosen.connect(func(type_id: String, instance_id: String):
+		if type_id!="wire" and bool(context.get("creative",false)) and workspace.maker and not workspace.canvas.inventory_catalog.has(type_id):
+			var resolved: Dictionary=preload("res://scripts/electronics/component_values/values.gd").resolve(type_id,preload("res://scripts/electronics_catalog.gd").all())
+			if not resolved.ok:
+				workspace.notify(str(resolved.get("error","Invalid component")))
+				return
+			workspace.canvas.inventory_catalog[type_id]=resolved.entry
+			context.catalog[type_id]=resolved.entry
 		workspace.choose_component(type_id,instance_id)
 		if instance_id!="" and actions.get("record_instance",Callable()).is_valid():actions.record_instance.call(type_id,instance_id))
 	inspector.action_requested.connect(_inspector_action)
@@ -90,10 +98,22 @@ func _selection_changed(ids: Array) -> void:
 		analyzer.close_panel()
 		picker.visible = ids.size() != 1
 	if ids.size()!=1:inspector.bind_selection({});return
+	if str(ids[0]).begins_with("wire:"):
+		var index:=str(ids[0]).trim_prefix("wire:").to_int()
+		var wires: Array=workspace.canvas.board.get("wires",[])
+		if index>=0 and index<wires.size():
+			var wire: Array=wires[index]
+			var key: String=preload("res://scripts/breadboard_model.gd").wire_key(wire)
+			var color:=Color.from_string(str(workspace.canvas.board.get("wire_colors",{}).get(key,"e3ab5c")),Color("e3ab5c"))
+			inspector.bind_wire(index,wire,color);return
+		inspector.bind_selection({});return
 	for part in workspace.canvas.board.get("parts",[]):
 		if str(part.get("id",""))==str(ids[0]):
 			var definition: Dictionary=context.get("catalog",{}).get(str(part.get("type","")),{})
-			inspector.bind_selection(part,definition,actions.get("validate_property",Callable()),workspace.maker and workspace.canvas.physical_kit)
+			if definition.is_empty():definition=preload("res://scripts/electronics_catalog.gd").simulation_entry(str(part.type))
+			var state: Dictionary=part.duplicate()
+			state.merge(workspace.canvas.board.get("controls",{}).get("board/"+str(part.id),{}),true)
+			inspector.bind_selection(state,definition,actions.get("validate_property",Callable()),workspace.maker and workspace.canvas.physical_kit, actions.get("apply_passive_configuration",Callable()).is_valid())
 			return
 	inspector.bind_selection({})
 
@@ -105,7 +125,29 @@ func _inspector_action(op: String, payload: Dictionary) -> void:
 		"remove":workspace.canvas.delete_selected();inspector.bind_selection({})
 		"copy":workspace.canvas.copy_selected()
 		"code":workspace.canvas.code_requested.emit(str(payload.get("id","")))
-		"clear_selection":workspace.canvas.selected.clear();workspace.canvas.refresh_selection()
+		"clear_selection":workspace.canvas.selected.clear();workspace.canvas.selected_wire=-1;workspace.canvas.refresh_selection()
+		"wire_color":
+			if workspace.canvas.read_only:return
+			var index:=int(payload.get("index",-1))
+			var wires: Array=workspace.canvas.board.get("wires",[])
+			if index<0 or index>=wires.size():return
+			workspace.canvas.commit()
+			if not workspace.canvas.board.has("wire_colors"):workspace.canvas.board.wire_colors={}
+			var key: String=preload("res://scripts/breadboard_model.gd").wire_key(wires[index])
+			var color: Color=payload.color
+			workspace.canvas.board.wire_colors[key]=color.to_html(false)
+			workspace.canvas.design_changed.emit(workspace.canvas.board);workspace.canvas.queue_redraw()
+		"passive_value":
+			if workspace.canvas.read_only:return
+			for part in workspace.canvas.board.get("parts",[]):
+				if str(part.id)!=str(payload.id):continue
+				var input_type := preload("res://scripts/breadboard_model.gd").manual_input_type(str(part.type))
+				workspace.canvas._apply_manual_input("board/"+str(part.id),input_type,{"passive_value":payload.raw})
+				break
+		"passive_config":
+			if actions.get("apply_passive_configuration",Callable()).is_valid():
+				var result: Dictionary=actions.apply_passive_configuration.call(payload)
+				if not result.get("ok",false):set_status("invalid",str(result.get("error","Invalid adjustment range")))
 		"property":
 			if actions.get("apply_property",Callable()).is_valid():
 				var result: Dictionary=actions.apply_property.call(payload)
@@ -117,3 +159,10 @@ func set_status(code: String, detail: String) -> void:
 
 func refresh_measurement() -> void:
 	if is_instance_valid(analyzer):analyzer.refresh_reading()
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(inspector) or not inspector.visible or inspector.passive_model.is_empty():return
+	for part in workspace.canvas.board.get("parts",[]):
+		if str(part.id)==str(inspector.selected.get("id","")):
+			inspector.refresh_passive(part,workspace.canvas.board.get("controls",{}).get("board/"+str(part.id),{}))
+			break

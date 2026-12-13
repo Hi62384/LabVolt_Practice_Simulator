@@ -1,0 +1,189 @@
+extends SceneTree
+const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const Player=preload("res://scripts/procedural_animation/playback.gd")
+const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
+const Layout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
+const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
+var checks:=0
+var failures: Array[String]=[]
+var captures: Array=[]
+func _initialize() -> void:call_deferred("run")
+func check(value: bool,message: String) -> void:
+	checks+=1
+	if not value:failures.append(message);push_error(message)
+
+func build(shape: String,beats: Array,material: String="wood") -> Dictionary:
+	var source: Dictionary={"title":"Illustrative "+shape.replace("_"," "),"director":{"panels":[{"id":"model","tool":"assembly","options":{"parts":[{"id":"subject","shape":shape,"material":material}],"view":"auto"}}]},"beats":beats}
+	var original:=JSON.stringify(source)
+	var result:=Semantic.compile(source)
+	check(result.get("ok",false),shape+" compiles from one named asset: "+str(result.get("error","")))
+	check(JSON.stringify(source)==original,"Original "+shape+" plan remains immutable")
+	if not result.get("ok",false):return {}
+	check(result.receipt.layout_check.ok,shape+" sampled layout: "+JSON.stringify(result.receipt.layout_check.issues))
+	var player:=Player.new()
+	check(player.load_scene(result.slide.elements[0].scene),shape+" loads through canonical renderer")
+	if not player.compiled.spatial_scenes.has("d1_native"):return {}
+	captures.append({"name":shape,"built":result})
+	return {"player":player,"built":result}
+
+func test_asset(shape: String,part: String,minimum: int) -> void:
+	var result:=build(shape,[{"say":"Observe the whole illustrated subject and its connected structure.","focus":["model/subject"],"intent":"introduce"},{"say":"Inspect the named "+part.replace("_"," ")+" within the same illustration.","focus":["model/subject."+part],"intent":"inspect"}])
+	if result.is_empty():return
+	var player: RefCounted=result.player
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	check(native.order.size()>=minimum and native.order.size()<=48,shape+" expands to bounded recognizable component geometry")
+	var identity: Dictionary=result.built.receipt.identities.get("model/subject."+part,{})
+	check(identity.has("spatial_part"),shape+" exposes actual named native mesh "+part)
+	if not identity.has("spatial_part"):return
+	player.seek(6.)
+	var projected:=Layout.projected(player,"d1_native")
+	var evidence:=Layout.focus_evidence(projected,identity.spatial_part)
+	check(evidence.status=="visible_bounds",shape+" actual selected component is framed: "+str(evidence))
+	var selected: Dictionary=native.indexed[identity.spatial_part]
+	check(selected.has("focus_windows") and Spec.focus_intensity(selected,4.45)>.5 and Spec.focus_intensity(selected,6.)==0.,shape+" uses one bounded named-part emphasis rather than persistent blinking")
+	var rows: Array=result.built.receipt.native_views.model
+	check(rows.size()>=2 and float(rows[-1].size)<float(rows[0].size),shape+" has a context-aware inspection view")
+	# Neither camera changes nor native highlight paint alters physical pose.
+	player.seek(4.05)
+	var physical:=Spec.world_states(native,player.inputs,player.clock)
+	player.seek(4.65)
+	check(physical==Spec.world_states(native,player.inputs,player.clock),"Presentation emphasis and camera do not manufacture physical motion")
+
+func test_joint() -> void:
+	var result:=build("lever",[{"say":"The rigid lever rocks about its stationary fulcrum.","focus":["model/subject.pivot"],"intent":"continuous","actions":[{"op":"oscillate","target":"model/subject.pivot","axis":"z","by":18,"cycles":2,"sustain":true}]},{"say":"The load and handle move together with the beam.","focus":["model/subject"],"intent":"continuous"},{"say":"The lever has returned to its initial resting position.","focus":["model/subject"],"intent":"result"}],"metal")
+	if result.is_empty():return
+	var player: RefCounted=result.player
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var ids: Dictionary=result.built.receipt.identities
+	var pivot: String=ids["model/subject.pivot"].spatial_part
+	var load_id: String=ids["model/subject.load"].spatial_part
+	var fulcrum: String=ids["model/subject.fulcrum"].spatial_part
+	player.seek(0.)
+	var base: Dictionary=Spec.world_states(native,player.inputs,player.clock)
+	var original: Transform3D=base[load_id].transform
+	var initial_distance: float=original.origin.distance_to(base[pivot].transform.origin)
+	var moved: Array=[]
+	for at in [1.,2.,3.,4.5,5.5,6.5,7.5]:
+		player.seek(float(at))
+		var state:=Spec.world_states(native,player.inputs,player.clock)
+		check(state[fulcrum].transform.is_equal_approx(base[fulcrum].transform),"Fulcrum stays fixed")
+		check(absf(state[load_id].transform.origin.distance_to(state[pivot].transform.origin)-initial_distance)<.0001,"Rigid load remains attached during sustained motion")
+		moved.append(state[load_id].transform.origin.distance_to(original.origin))
+	check(float(moved.slice(0,3).max())>.04 and float(moved.slice(3).max())>.04,"Authored cycle continues into the second spoken cue")
+	player.seek(9.)
+	check(Spec.world_states(native,player.inputs,player.clock)[load_id].transform.is_equal_approx(original),"Mechanism returns to rest")
+	player.seek(5.5);var earlier:=Spec.world_states(native,player.inputs,player.clock)
+	player.seek(9.);player.seek(5.5)
+	check(earlier==Spec.world_states(native,player.inputs,player.clock),"Cycle is deterministic on arbitrary seeks")
+	check(result.built.receipt.director_quality.ok,"Sustained joint motion passes actual progression audit: "+JSON.stringify(result.built.receipt.director_quality.issues))
+
+func test_door() -> void:
+	var result:=build("hinged_door",[{"say":"The door opens around its fixed vertical hinge.","focus":["model/subject.hinge"],"intent":"process","actions":[{"op":"hinge","target":"model/subject.hinge","axis":"y","by":80}]},{"say":"The door closes around that same physical hinge.","focus":["model/subject.hinge"],"intent":"process","actions":[{"op":"hinge","target":"model/subject.hinge","axis":"y","by":-80}]}])
+	if result.is_empty():return
+	var player: RefCounted=result.player
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var ids: Dictionary=result.built.receipt.identities
+	var hinge: String=ids["model/subject.hinge"].spatial_part
+	var knob: String=ids["model/subject.knob"].spatial_part
+	player.seek(0.);var start:=Spec.world_states(native,player.inputs,player.clock)
+	player.seek(3.9);var opened:=Spec.world_states(native,player.inputs,player.clock)
+	check(start[hinge].transform.origin.is_equal_approx(opened[hinge].transform.origin),"Door rotates about a stationary hinge")
+	check(start[knob].transform.origin.distance_to(opened[knob].transform.origin)>.25,"Door handle moves with the real door")
+	player.seek(7.9);var closed:=Spec.world_states(native,player.inputs,player.clock)
+	check(start[knob].transform.origin.is_equal_approx(closed[knob].transform.origin),"Door restores its original attached pose")
+
+func test_composed_attachment() -> void:
+	var source: Dictionary={"title":"A marker carried by a moving hand","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"auto","parts":[{"id":"marker","shape":"sphere","size":[.22,.22,.22],"attach":"person.right_hand","side":"below","material":"metal"},{"id":"person","shape":"human"}]}}]},"beats":[{"say":"The hand lifts the attached marker through the same motion.","focus":["model/person","model/marker"],"intent":"process","actions":[{"op":"rotate","target":"model/person.right_arm","axis":"z","by":65}]},{"say":"The arm returns while the marker remains attached.","focus":["model/person","model/marker"],"intent":"process","actions":[{"op":"rotate","target":"model/person.right_arm","axis":"z","by":-65}]}]}
+	var original:=JSON.stringify(source)
+	var result:=Semantic.compile(source)
+	check(result.get("ok",false),"Forward reference attaches a new prop to an actual reusable hand: "+str(result.get("error","")))
+	check(JSON.stringify(source)==original,"Attachment compilation preserves the author plan")
+	if not result.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(result.slide.elements[0].scene),"Composed moving prop loads")
+	if not player.compiled.spatial_scenes.has("d1_native"):return
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var ids: Dictionary=result.receipt.identities
+	var hand: String=ids["model/person.right_hand"].spatial_part
+	var marker: String=ids["model/marker"].spatial_part
+	check(native.indexed[marker].parent==hand,"Prop uses real animated mesh parent, not a duplicated animation")
+	player.seek(0.)
+	var first:=Spec.world_states(native,player.inputs,player.clock)
+	var relative: Transform3D=first[hand].transform.affine_inverse()*first[marker].transform
+	player.seek(3.8)
+	var moved:=Spec.world_states(native,player.inputs,player.clock)
+	check(first[marker].transform.origin.distance_to(moved[marker].transform.origin)>.1,"Attached prop travels when hand moves")
+	check((moved[hand].transform.affine_inverse()*moved[marker].transform).is_equal_approx(relative),"Hand and prop retain the exact relative pose")
+	player.seek(7.9)
+	check(Spec.world_states(native,player.inputs,player.clock)[marker].transform.is_equal_approx(first[marker].transform),"Reversed arm motion restores prop pose")
+	check(result.receipt.layout_check.ok,"Composed attachment stays within readable native views")
+	captures.append({"name":"composed_attachment","built":result})
+	var broken: Dictionary=source.duplicate(true)
+	broken.director.panels[0].options.parts[0].attach="person.nonexistent"
+	var rejected:=Semantic.compile(broken)
+	check(not rejected.get("ok",false),"Unknown joint cannot create an invented attachment")
+	var scope:=preload("res://scripts/procedural_animation/semantic_repair.gd").compiler_scope(broken,str(rejected.get("field","")),str(rejected.get("error","")))
+	check(scope.any(func(row):return row.target=={"section":"part","id":"model/marker","field":"attach"}),"Attachment failure scopes repair to its exact authored field")
+
+func test_named_joint_contract() -> void:
+	var spatial:=preload("res://scripts/procedural_animation/semantic_spatial.gd")
+	var options: Dictionary={"view":"isometric","parts":[{"id":"door","shape":"hinged_door","size":[1.6,2.5,.42]},{"id":"indicator","shape":"sphere","size":[.12,.12,.12],"attach":"door.hinge","side":"center"}]}
+	var made: Dictionary=spatial.compile(options,"model",[],4.)
+	check(made.get("ok",false),"Explicit reusable dimensions equal the valid default; center joint attachment compiles: "+str(made.get("error","")))
+	if made.get("ok",false):
+		var anchor: String=made.aliases["model/door.hinge"]
+		var child: String=made.aliases["model/indicator"]
+		var node: Dictionary={}
+		for entry: Dictionary in made.geometry.nodes:
+			if entry.id==child:node=entry;break
+		check(node.get("parent")==anchor and Vector3(float(node.position[0]),float(node.position[1]),float(node.position[2])).is_zero_approx(),"Named joint creates the actual parent frame at its center")
+	var invalid: Dictionary=options.duplicate(true)
+	invalid.parts[1].side="above"
+	check(not spatial.compile(invalid,"model",[],4.).get("ok",false),"Offset attachment to a dimensionless joint is rejected rather than guessed")
+
+func test_reciprocating_motion() -> void:
+	var result:=build("bottle",[{"say":"The bottle slides back and forth along one straight axis.","focus":["model/subject"],"intent":"continuous","actions":[{"op":"reciprocate","target":"model/subject","axis":"x","distance":.5,"cycles":1}]},{"say":"The bottle ends at its initial position.","focus":["model/subject"],"intent":"result"}])
+	if result.is_empty():return
+	var player: RefCounted=result.player
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var id: String=result.built.receipt.identities["model/subject"].spatial_part
+	player.seek(0.)
+	var start: Transform3D=Spec.world_states(native,player.inputs,player.clock)[id].transform
+	player.seek(.92)
+	var right: Transform3D=Spec.world_states(native,player.inputs,player.clock)[id].transform
+	player.seek(2.76)
+	var left: Transform3D=Spec.world_states(native,player.inputs,player.clock)[id].transform
+	check(is_equal_approx(right.origin.x-start.origin.x,.5) and is_equal_approx(left.origin.x-start.origin.x,-.5),"Reciprocating action moves both ways by the declared amplitude")
+	player.seek(3.95)
+	check(Spec.world_states(native,player.inputs,player.clock)[id].transform.is_equal_approx(start),"Reciprocation ends at rest without a jump")
+	check(result.built.receipt.director_quality.ok,"Reciprocation is counted as real world movement")
+
+func native_frames() -> void:
+	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
+	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+	if path.is_empty():return
+	for case in captures:
+		var built: Dictionary=case.built
+		var player:=Player.new()
+		if not player.load_scene(built.slide.elements[0].scene):continue
+		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		root.add_child(viewport)
+		var canvas:=Canvas.new();canvas.size=Vector2(960,520);canvas.show_progress=false;viewport.add_child(canvas)
+		for i in built.slide.beats.size():
+			var window: Array=built.slide.beats[i].animation_windows.visual
+			player.seek(lerpf(float(window[0]),float(window[1]),.5));player.playing=false
+			canvas.show_checkpoint("generalist",player.snapshot())
+			for frame in 3:await process_frame
+			await RenderingServer.frame_post_draw
+			var image:=viewport.get_texture().get_image()
+			check(not image.is_empty(),"Native generalist frame exists")
+			if not image.is_empty():check(image.save_png(path.path_join("generalist_%s_%02d.png"%[case.name,i+1]))==OK,"Native capture saved")
+		viewport.queue_free();await process_frame
+
+func run() -> void:
+	create_timer(120.).timeout.connect(func():quit(1))
+	test_asset("cell","nucleus",10);test_asset("tree","trunk",10);test_asset("arch_bridge","arch",8)
+	test_joint();test_door();test_composed_attachment();test_named_joint_contract();test_reciprocating_motion()
+	await native_frames()
+	print("DIRECTOR_GENERALIST "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks)+" failures="+JSON.stringify(failures))
+	quit(0 if failures.is_empty() else 1)

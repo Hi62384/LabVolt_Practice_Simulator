@@ -13,14 +13,32 @@ static func catalog(board: Dictionary) -> Dictionary:
 	var entries := preload("res://scripts/electronics/component_values/values.gd").augment(Custom.catalog(board.get("definitions",{})),board.get("parts",[]).map(func(part):return str(part.get("type",""))))
 	if Debug.contains(board):entries.merge(Debug.entries())
 	return entries
+# Validation and rendering only need models that are actually on the board.
+static func used_catalog(board: Dictionary) -> Dictionary:
+	var entries := {}
+	var definitions: Dictionary=board.get("definitions",{})
+	var debug := Debug.entries()
+	for part in board.get("parts",[]):
+		if not part is Dictionary:continue
+		var type := str(part.get("type",""))
+		if entries.has(type):continue
+		var entry: Dictionary
+		if debug.has(type):entry=debug[type]
+		elif type.begins_with("ic:"):entry=Custom.catalog_entry(definitions.get(type))
+		else:entry=Catalog.simulation_entry(type)
+		if not entry.is_empty():entries[type]=entry
+	return entries
+
 static func pins(part: Dictionary) -> Array:return part.get("pins",[part.get("a",""),part.get("b","")])
 static func manual_input_type(type: String) -> String:
 	if type=="button_nc":return "button"
-	if type in ["button","toggle","pot10k","variable_cap","variable_inductor","photodiode","solar_panel"]:return type
+	if type in ["button","toggle","pot10k","variable_resistor","variable_cap","variable_inductor","photodiode","photoresistor","solar_panel"]:return type
 	if type in Sources.CONTROLS:return type
 	if type.begins_with("cv1:"):
 		var entry := Catalog.simulation_entry(type)
 		if entry.get("kind","")=="pot":return "pot10k"
+		if entry.get("kind","") in ["variable_resistor","variable_cap","variable_inductor"]:return str(entry.kind)
+		if entry.get("kind","") in ["photodiode","photoresistor","solar_panel"]:return str(entry.kind)
 		var mode := str(entry.get("source_mode",""))
 		if mode in Sources.CONTROLS:return mode
 	return ""
@@ -51,7 +69,55 @@ static func wire_key(wire: Array) -> String:
 	var b := str(wire[1])
 	return a+"|"+b if a<b else b+"|"+a
 
+# Existing saved circuits may predate exclusive physical hole occupancy.
+# Never add another collision, but keep old circuits usable and repairable.
+static func hole_counts(board: Dictionary, lab_leads: Dictionary = {}) -> Dictionary:
+	var counts := {}
+	for part in board.get("parts",[]):
+		for pin in pins(part):counts[pin]=int(counts.get(pin,0))+1
+	for wire in board.get("wires",[]):
+		for pin in wire:counts[pin]=int(counts.get(pin,0))+1
+	for lead in lab_leads.values():
+		var hole:=str(lead.get("hole",""))
+		if not hole.is_empty():counts[hole]=int(counts.get(hole,0))+1
+	return counts
+
+static func placement_error(previous: Dictionary, candidate: Dictionary, lab_leads: Dictionary = {}) -> String:
+	var before:=hole_counts(previous,lab_leads)
+	var after:=hole_counts(candidate,lab_leads)
+	for hole in after:
+		if int(after[hole])>maxi(1,int(before.get(hole,0))):return "Hole "+str(hole)+" is occupied. Use another hole on the same electrical node."
+	return ""
+
+# Route points are visual bends, never terminals. Store them in canonical
+# endpoint order so reversing an equivalent jumper preserves its appearance.
+static func wire_bends(board: Dictionary, wire: Array) -> Array:
+	var bends: Array=board.get("wire_routes",{}).get(wire_key(wire),[]).duplicate()
+	if str(wire[0])>str(wire[1]):bends.reverse()
+	return bends
+
+static func set_wire_bends(board: Dictionary, wire: Array, bends: Array) -> void:
+	var routes: Dictionary=board.get("wire_routes",{})
+	var key:=wire_key(wire)
+	if bends.is_empty():routes.erase(key)
+	else:
+		var stored:=bends.duplicate()
+		if str(wire[0])>str(wire[1]):stored.reverse()
+		routes[key]=stored
+	if not routes.is_empty():board.wire_routes=routes
+	else:board.erase("wire_routes")
+
+static func erase_wire_style(board: Dictionary, wire: Array) -> void:
+	var key:=wire_key(wire)
+	for field in ["wire_routes","wire_colors"]:
+		if board.has(field):board[field].erase(key)
+
 static func validate(board: Dictionary,available: Dictionary={},unlimited := false) -> String:
+	# Precision terminal graphs are constructed only after invention-authority
+	# validation. A bench upload cannot opt into that internal adapter or inject
+	# unvalidated electromechanical companion sources.
+	for private_field in ["precision_network","precision_components","precision_feedback","precision_hook_resistors"]:
+		if board.has(private_field):return "Precision networks require the invention authority"
 	if int(board.get("rows",0)) not in [10,20,30,40,50,60]:return "Board size must be between 10 and 60 rows."
 	if not board.get("expanded",false) is bool:return "Invalid board expansion"
 	if not board.get("parts") is Array or not board.get("wires") is Array:return "Invalid board data"
@@ -75,7 +141,7 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 		if not program is Dictionary or not program.get("run",true) is bool:return "Invalid device program"
 		if not preload("res://scripts/inventory_authority/firmware_schema.gd").part(program):return "Invalid device source or compiled image"
 		if not preload("res://scripts/firmware_runtime.gd").compile(str(program.get("firmware",""))).ok:return "Invalid embedded firmware"
-	var catalog := catalog(board);var ids := {};var counts := {};var holes := {};var expanded_count := 0
+	var catalog := used_catalog(board);var ids := {};var counts := {};var holes := {};var expanded_count := 0
 	for p in board.parts:
 		if not p is Dictionary:return "Invalid component"
 		if not p.get("a") is String or not p.get("b") is String or not valid_hole(board,str(p.a)) or not valid_hole(board,str(p.b)):
@@ -85,6 +151,7 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 		if p.has("surface_rotation") and (not (p.surface_rotation is int or p.surface_rotation is float) or not is_finite(float(p.surface_rotation))):return "Invalid surface rotation"
 		var type := str(p.get("type",""));var id := str(p.get("id",""))
 		if not catalog.has(type) or id=="" or ids.has(id):return "Unknown or duplicate component"
+		if preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(catalog[type]) and p.has("setting") and not preload("res://scripts/electronics/component_values/adjustable_passive.gd").valid_setting(p.setting):return "Invalid adjustable component setting"
 		if type=="lv_mcu":
 			var compiled := preload("res://scripts/firmware_runtime.gd").compile(str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)))
 			if not compiled.ok:return "Firmware line %d: %s"%[compiled.line,compiled.error]
@@ -165,6 +232,14 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 		if not wire is Array or wire.size()!=2:return "Invalid jumper"
 		for hole in wire:
 			if not valid_hole(board,str(hole)):return "Jumper outside board"
+	var routes: Variant=board.get("wire_routes",{})
+	if not routes is Dictionary or routes.size()>96:return "Invalid jumper routes"
+	var keys: Dictionary={}
+	for wire in board.wires:keys[wire_key(wire)]=true
+	for key in routes:
+		if not keys.has(key) or not routes[key] is Array or routes[key].size()>16:return "Invalid jumper route"
+		for bend in routes[key]:
+			if not bend is String or not valid_hole(board,bend):return "Jumper bend outside board"
 	var colors: Variant = board.get("wire_colors",{})
 	if not colors is Dictionary or colors.size()>96:return "Invalid wire colors"
 	for key in colors:
@@ -176,6 +251,8 @@ static func validate(board: Dictionary,available: Dictionary={},unlimited := fal
 	if io_error!="":return io_error
 	return ""
 static func expand(board: Dictionary,prefix := "board/",voltages: Dictionary={},runtime: Dictionary={}) -> Dictionary:
+	if board.get("precision_network",false):
+		return preload("res://scripts/campus/facilities/circuit_studio/precision_electrical.gd").expand_board(board,prefix,voltages,runtime)
 	runtime=runtime.duplicate();runtime["__resistors"]=preload("res://scripts/physical_resistors.gd").parameters(board);runtime["__inputs"]=board.get("controls",{}).duplicate(true);runtime["__inputs"].merge(io_inputs(board),true);runtime["__programs"]=board.get("programs",{})
 	var parts: Array=[];var wires: Array=[];var override_catalog: Dictionary={}
 	for p in board.parts:
@@ -201,6 +278,7 @@ static func _external_wires(board: Dictionary,prefix: String) -> Array:
 		for i in pins(board.parts[0]).size():wires.append(["X%d"%(i+1),prefix+node(str(pins(board.parts[0])[i]),int(board.rows))])
 	return wires
 static func wires_only(board: Dictionary,prefix := "board/") -> Array:
+	if board.get("precision_network",false):return expand(board,prefix).wires
 	# Nested packages and routed PCBs retain their original full expansion.
 	for part in board.parts:
 		if str(part.type).begins_with("ic:"):return expand(board,prefix).wires
@@ -212,11 +290,22 @@ static func blueprint(board: Dictionary,title: String) -> Dictionary:
 	var bp := {"name":title.left(40),"revision":1,"parts":[],"wires":[],"pins":[]}
 	bp.programs={}
 	bp.io_controls={}
+	# Nested adjustable values belong to this package instance, not its child library definitions.
+	var passive_controls := {}
+	for device in devices(board):
+		var relative := str(device.id).trim_prefix("board/")
+		if "/" not in relative:continue
+		var model := Catalog.simulation_entry(str(device.part.type))
+		if not preload("res://scripts/electronics/component_values/adjustable_passive.gd").supports(model):continue
+		var state: Dictionary=device.part.duplicate()
+		state.merge(board.get("controls",{}).get(device.id,{}),true)
+		passive_controls[relative]=preload("res://scripts/electronics/component_values/adjustable_passive.gd").setting(model,preload("res://scripts/electronics/component_values/adjustable_passive.gd").value(model,state))
+	if not passive_controls.is_empty():bp.passive_controls=passive_controls
 	for key in board.get("io_controls",{}):bp.io_controls[str(key).trim_prefix("board/")]=board.io_controls[key].duplicate(true)
 	for key in board.get("programs",{}):bp.programs[str(key).trim_prefix("board/")]=board.programs[key].duplicate(true)
 	for p in board.parts:
 		if str(p.type).begins_with("ic:"):bp.parts.append({"id":p.id,"type":p.type,"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
-		else:bp.parts.append({"id":p.id,"type":p.type,"a":node(p.a,int(board.rows)),"b":node(p.b,int(board.rows)),"pressed":p.get("pressed",false),"setting":p.get("setting",.5),"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
+		else:bp.parts.append({"id":p.id,"type":p.type,"a":node(p.a,int(board.rows)),"b":node(p.b,int(board.rows)),"pressed":p.get("pressed",false),"setting":board.get("controls",{}).get("board/"+str(p.id),{}).get("setting",p.get("setting",preload("res://scripts/electronics/component_values/adjustable_passive.gd").default_setting(Catalog.simulation_entry(str(p.type))))),"firmware":str(p.get("firmware",preload("res://scripts/firmware_runtime.gd").TEMPLATE)) if p.type=="lv_mcu" else "","run":p.get("run",true),"nodes":pins(p).map(func(h):return node(h,int(board.rows)))})
 		for key in ["io_input","surface_rotation","source_voltage","source_frequency","source_wave"]:
 			if p.has(key):bp.parts[-1][key]=p[key]
 		for field in ["code_files","native_sources","native_firmware"]:
@@ -243,13 +332,24 @@ static func devices(board: Dictionary) -> Array:
 	var result: Array=[]
 	collect_devices(board.get("parts",[]),board.get("definitions",{}),"board/",result,0)
 	return result
-static func collect_devices(parts: Array,definitions: Dictionary,prefix: String,result: Array,depth: int) -> void:
+static func collect_devices(parts: Array,definitions: Dictionary,prefix: String,result: Array,depth: int,defaults: Dictionary={}) -> void:
 	if depth>8:return
 	for part in parts:
 		var id := prefix+str(part.id)
 		if str(part.type).begins_with("ic:"):
-			if definitions.has(part.type):collect_devices(definitions[part.type].parts,definitions,id+"/",result,depth+1)
-		else:result.append({"id":id,"part":part})
+			if not definitions.has(part.type):continue
+			var definition: Dictionary=definitions[part.type]
+			var nested := defaults.duplicate()
+			for key in definition.get("passive_controls",{}):
+				var full := id+"/"+str(key)
+				if not nested.has(full):nested[full]=definition.passive_controls[key]
+			collect_devices(definition.parts,definitions,id+"/",result,depth+1,nested)
+		else:
+			var effective: Dictionary=part
+			if defaults.has(id):
+				effective=part.duplicate()
+				effective.setting=defaults[id]
+			result.append({"id":id,"part":effective})
 
 static func standalone(id: String,definitions: Dictionary) -> Dictionary:
 	if not Custom.is_pcb(id,definitions) or Custom.validate(id,definitions)!="":return {}

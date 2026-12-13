@@ -94,7 +94,7 @@ static func storage_used(d: Dictionary) -> int:
 static func receive_purchase(d: Dictionary, kind: String, id: String, hotbar_limit: int) -> String:
 	var carried: Array = d.get("carry_items",[]).duplicate()
 	var key := id if kind=="supply" else kind+":"+id
-	var compatible := key not in carried and (not is_calculator(id) or carried_calculator(d).is_empty())
+	var compatible := key not in carried
 	var destination := ""
 	var bag_id := Backpacks.equipped(d)
 	if compatible and carried.size()+d.get("carried_components",[]).size()<hotbar_limit:
@@ -120,7 +120,6 @@ static func move_world_supply(profile: Dictionary, item: String, into_hotbar: bo
 	var counts := supply_counts(d)
 	var carried: Array=d.get("carry_items",[]).duplicate()
 	if into_hotbar:
-		if is_calculator(item) and not carried_calculator(d).is_empty():return fail("Store your current calculator first")
 		if item in carried:return fail("Store the copy in your hotbar first")
 		if carried.size()+d.get("carried_components",[]).size()>=6:return fail("No free hotbar slot")
 		if item.contains(":") and counts.has(item):return fail("This copy is already inventoried")
@@ -240,12 +239,9 @@ static func valid(d: Variant,stock: Dictionary,registry: Dictionary) -> bool:
 		if quote.is_empty() or Equipment.value(Equipment.CALCULATOR,quote.configuration,"hardware","model","")!=Keypad.model_for(calculator):return false
 	if not carry is Array or carry.size()>6:return false
 	var carry_seen := {}
-	var calculator_count := 0
 	for item in carry:
 		if not item is String or (item not in counts_by_supply and not item.begins_with("kit:") and not item.begins_with("bag:") and not item.begins_with("usb:") and not item.begins_with("laptop:") and not item.begins_with("phone:")) or carry_seen.has(item):return false
-		if is_calculator(item):calculator_count+=1
 		carry_seen[item]=true
-	if calculator_count>1:return false
 	var worn: Variant=d.get("worn_supplies",{})
 	if not worn is Dictionary or worn.size()>1:return false
 	if not worn.is_empty() and (worn.get("head")!="lab_goggles" or int(counts_by_supply.get("lab_goggles",0))<1+(1 if carry_seen.has("lab_goggles") else 0)):
@@ -468,7 +464,6 @@ static func apply_intent(profile: Dictionary,owner: String,intent: Dictionary,de
 					return fail("Unpack this phone from its backpack first")
 				if d.supply_counts.has(item) and cabinet_supply_count(d, item) == 0:
 					return fail("No copies of this item are in the cabinet")
-				if is_calculator(item) and not carried_calculator(d).is_empty():return fail("Store your current calculator first")
 				if carried.has(item) or carried.size()+d.get("carried_components",[]).size()>=6:return fail("No free hotbar slot")
 				carried.append(item)
 			elif not carried.has(item):

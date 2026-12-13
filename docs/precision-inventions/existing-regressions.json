@@ -1,0 +1,630 @@
+{
+  "engine": "Godot 4.5.1 Mono",
+  "runtime": ".NET 8.0.428",
+  "platform": "Linux x86_64",
+  "passed": 62,
+  "total": 62,
+  "known_environment_only_errors": "Windows-only gdcef extension unavailable on Linux; exactly its three loader lines excluded, other engine errors fail the checks.",
+  "tests": [
+    {
+      "test": "tests/campus/academics/test_audit_class_lifecycle.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 16.86,
+      "marker": "AUDIT_CLASS_LIFECYCLE PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/assembly_flow_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.38,
+      "marker": "ASSEMBLY_FLOW_PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/audit_regression_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.76,
+      "marker": "AUDIT_CIRCUIT_REGRESSIONS PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/invention_editor_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 18.23,
+      "marker": "INVENTION_EDITOR PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/invention_network_load.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.73,
+      "marker": "INVENTION_NETWORK_LOAD PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/invention_pcb_preview_input_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.5,
+      "marker": "INVENTION_PCB_PREVIEW_INPUT PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/mounted_pcb_transient_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.57,
+      "marker": "MOUNTED_PCB_TRANSIENT PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/pcb_drive_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.74,
+      "marker": "CHAINED_HINGE_PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/pcb_panel_input_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.65,
+      "marker": "PCB_PANEL_INPUT PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/source_contract_test.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.36,
+      "marker": "CIRCUIT_STUDIO_SOURCE_CONTRACT_OK",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/test_mounted_control_sync.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.67,
+      "marker": "MOUNTED_CONTROL_SYNC PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/campus/circuit_studio/test_mounted_native_firmware.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.95,
+      "marker": "MOUNTED_NATIVE_FIRMWARE PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_ac_bridge.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.3,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_ac_netlist_cache.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.53,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_ac_passive.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.18,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_additional_electronics_regressions.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.11,
+      "marker": "ADDITIONAL_ELECTRONICS_REGRESSIONS PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_adjustable_passives.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.65,
+      "marker": "ADJUSTABLE_PASSIVES PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_audit_fixes_20261122.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.68,
+      "marker": "ELECTRONICS_AUDIT_FIXES PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_bjt.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.53,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_board_state_replacement.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.99,
+      "marker": "BOARD_STATE_REPLACEMENT PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_builder_wire_click_through.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.81,
+      "marker": "BUILDER_WIRE_CLICK_THROUGH PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_catalogue_audit.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.1,
+      "marker": "CATALOGUE_AUDIT PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_component_guide_in_builder.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.4,
+      "marker": "COMPONENT_GUIDE_IN_BUILDER PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_coupling.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.18,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_current_source.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.09,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_current_source_scheduler.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 16.92,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_custom.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.55,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_dc.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.47,
+      "marker": "DC FAILURES: 0",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_designer.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 17.85,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_devices.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.63,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_dgs_components.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.53,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_editor.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 18.14,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_firmware.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.65,
+      "marker": "FIRMWARE FAILURES: 0",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_ic_surface.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.39,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_inputs.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.09,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_integrated.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.28,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_invention_analog_ui_regression.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.28,
+      "marker": "INVENTION_ANALOG_UI PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_io_input_guard.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.34,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_linear_ac_board.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.65,
+      "marker": "LINEAR AC BOARD PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_meter_modes.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.09,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_mna_csharp_kernel.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.02,
+      "marker": "MNA_CSHARP_KERNEL PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_normally_closed_button.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.23,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_opamp.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.53,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_passive_catalog.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.74,
+      "marker": "PASSIVE_CATALOG PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_pcb.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.28,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_pcb_coupling.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.56,
+      "marker": "PCB COUPLING PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_physical_resistors.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.93,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_public_device_state.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.04,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_recursive_surface.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.2,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_shift_register.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.44,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_simulation_catalog_cache.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.63,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_solver_battery.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.35,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_solver_blocks.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.45,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_speaker.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.18,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_standalone.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 16.41,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_stateful.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 2.11,
+      "marker": "STATEFUL FAILURES: 0",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_transformer_transient.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.45,
+      "marker": "PASS: transformer branch currents",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_wire_only_mapping.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.37,
+      "marker": "",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/electronics/test_workshop_discrete_values.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.01,
+      "marker": "WORKSHOP_DISCRETE_VALUES PASS",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/workers/editor/test_editor_ui.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 16.55,
+      "marker": "EDITOR UI: ",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/workers/io/test_io.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 1.0,
+      "marker": "IO CHECKS: ",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    },
+    {
+      "test": "tests/workers/models/test_models.gd",
+      "passed": true,
+      "exit_code": 0,
+      "seconds": 0.53,
+      "marker": "MODELS: ",
+      "marker_found": true,
+      "errors": [],
+      "failure": ""
+    }
+  ]
+}

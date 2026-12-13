@@ -1,0 +1,91 @@
+WorkerThreadPool: 9 threads, 2 max low-priority.
+ERROR: No GDExtension library found for current OS and architecture (linux.x86_64) in configuration file: res://cef_artifacts/gdcef.gdextension
+   at: parse_gdextension_file (core/extension/gdextension_library_loader.cpp:360)
+ERROR: GDExtension dynamic library not found: 'res://cef_artifacts/gdcef.gdextension'.
+   at: open_library (core/extension/gdextension.cpp:738)
+ERROR: Error loading extension: 'res://cef_artifacts/gdcef.gdextension'.
+   at: load_extensions (core/extension/gdextension_manager.cpp:321)
+Godot Engine v4.5.1.stable.mono.official.f62fdbde1 - https://godotengine.org
+TextServer: Added interface "Dummy"
+TextServer: Added interface "ICU / HarfBuzz / Graphite (Built-in)"
+Unrecognized output string "misc2" in mapping:
+030000000d0f0000ab01000011010000,Horipad Steam,a:b0,b:b1,back:b10,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b12,leftshoulder:b6,leftstick:b13,lefttrigger:a5,leftx:a0,lefty:a1,misc2:b2,paddle1:b19,paddle2:b18,paddle3:b15,paddle4:b5,rightshoulder:b7,rightstick:b14,righttrigger:a4,rightx:a2,righty:a3,start:b11,x:b3,y:b4,platform:Linux,
+Unrecognized output string "misc2" in mapping:
+050000000d0f00009601000091000000,Horipad Steam,a:b0,b:b1,back:b10,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b12,leftshoulder:b6,leftstick:b13,lefttrigger:a5,leftx:a0,lefty:a1,misc2:b2,paddle1:b19,paddle2:b18,paddle3:b15,paddle4:b5,rightshoulder:b7,rightstick:b14,righttrigger:a4,rightx:a2,righty:a3,start:b11,x:b3,y:b4,platform:Linux,
+Unrecognized output string "misc2" in mapping:
+030000007e0500006920000011010000,Nintendo Switch 2 Pro Controller,a:b0,b:b1,back:b14,dpdown:b8,dpleft:b10,dpright:b9,dpup:b11,guide:b16,leftshoulder:b12,leftstick:b15,lefttrigger:b13,leftx:a0,lefty:a1~,misc1:b17,misc2:b20,paddle1:b18,paddle2:b19,rightshoulder:b4,rightstick:b7,righttrigger:b5,rightx:a2,righty:a3~,start:b6,x:b2,y:b3,platform:Linux,
+SDL: Init OK!
+Xshape 1.1 detected.
+Xinerama 1.1 detected.
+Xrandr 1.6 detected.
+Xrender 0.11 detected.
+Xinput 2.2 detected.
+XInput: Refreshing devices.
+XInput: No touch devices found.
+Detecting GPUs, set DRI_PRIME in the environment to override GPU detection logic.
+Only one GPU found, using default.
+WARNING: Could not set V-Sync mode, as changing V-Sync mode is not supported by the graphics driver.
+     at: set_use_vsync (platform/linuxbsd/x11/gl_manager_x11.cpp:364)
+XcursorGetTheme could not get cursor theme
+Failed loading custom cursor: crossed_circle
+DBus 1.16.2 detected.
+Using "default" pen tablet driver...
+Shader 'CanvasSdfShaderGLES3' SHA256: e1fc4015d45db07fce0346b99c312728ab006030520ec796da1461e1428345c5
+Shader 'SkeletonShaderGLES3' SHA256: e42116215ed2a92dea7085176e3b3f1089edcb71a3405ab67073ce8e77114587
+Shader 'ParticlesShaderGLES3' SHA256: ffb4401639aafac71f9f113685cb6db157587dac2f1a352495327188f37419b2
+Shader 'ParticlesCopyShaderGLES3' SHA256: 9899e9a2ef961a3d8b457619edf04eca325601701531cee383193a6c83ec1a13
+Shader 'CopyShaderGLES3' SHA256: e360dbabe48fbad4409fd02e3794a652b8c7d7778b2d408785702371b1c962c6
+Shader 'CubemapFilterShaderGLES3' SHA256: 017276394727d66a84d83b8b9d67287226d828c938b0adde3d2f699f78cf1582
+Shader 'GlowShaderGLES3' SHA256: 427cfd9bd0cc4045ecaa4bc4f23055a2a40660411d8e1663897a7c2cd3c80665
+Shader 'PostShaderGLES3' SHA256: 0261dc65bbd27a029b2da5e7f7b8b8f8e1b18d769a1049417d13ba3b3fa5cc3d
+Shader 'FeedShaderGLES3' SHA256: 9c5f15371d9ed62661ff3bb3ecc28f82cb15be9a4be89518b1f6fd8d372fbe4b
+Shader 'CanvasShaderGLES3' SHA256: 16f1396f2f5ac39d277138cd33a6d284e2d97309f2a547816c220d0ef0318826
+Shader 'CanvasOcclusionShaderGLES3' SHA256: 6baa8caaecef40c331cf27f156879d8ca7d8bf94ec84f8168903490f61264d2d
+Shader 'SceneShaderGLES3' SHA256: cc1df85a236166126db52e732c2d59d95485d75dd7ce98df220e8ebd8097e64c
+Shader 'SkyShaderGLES3' SHA256: dd03f40774447dd974bac0f4298cabe361d3eca0ce055c4641fa2920d99b3356
+OpenGL API 4.5 (Core Profile) Mesa 25.0.7-2+deb13u1 - Compatibility - Using Device: Mesa - llvmpipe (LLVM 19.1.7, 256 bits)
+
+TextServer: Primary interface set to: "ICU / HarfBuzz / Graphite (Built-in)".
+.NET: Initializing module...
+Found hostfxr: <scratch>/toolchain/dotnet/host/fxr/8.0.21/libhostfxr.so
+.NET: hostfxr initialized
+.NET: GodotPlugins initialized
+Loading resource: res://default_bus_layout.tres
+CORE API HASH: 2580361198
+EDITOR API HASH: 114773189
+Loading resource: res://tests/animation_world/test_ui.gd
+Loading resource: res://scenes/AnimationWorld.tscn
+Loading resource: res://scripts/campus/ui/animation_world.gd
+Loading resource: res://scripts/campus/academics/KokoroInstallBridge.cs
+Loading resource: res://scripts/campus/computers/MicrophoneCaptureProcessor.cs
+SceneTreeFTI: traversal method DEFAULT
+Loading resource: res://scripts/campus/voice/microphone_capture.gd
+Loading resource: res://scripts/campus/computers/TeacherVoiceActivity.cs
+Loaded system CA certificates
+Loading resource: res://assets/ui/design_system/icons/settings.svg
+Loading resource: res://.godot/imported/settings.svg-ae7f38759ac464538339b215f75bbc85.ctex
+Loading resource: res://assets/ui/design_system/icons/back.svg
+Loading resource: res://.godot/imported/back.svg-1f593f72323ed77953c3ee12ed2d14e9.ctex
+Loading resource: res://assets/ui/design_system/icons/check.svg
+Loading resource: res://.godot/imported/check.svg-e56818e45241663626a6dc6be871b19e.ctex
+Loading resource: res://assets/ui/design_system/icons/play.svg
+Loading resource: res://.godot/imported/play.svg-f8575095ba82fe12471d192da304f46e.ctex
+Loading resource: res://assets/ui/design_system/icons/close.svg
+Loading resource: res://.godot/imported/close.svg-d6f73dc4f7ea9e4bce3b32c390a0e791.ctex
+Loading resource: res://assets/ui/design_system/icons/network.svg
+Loading resource: res://.godot/imported/network.svg-0d29db1488ce3288d5a6670fa06b5910.ctex
+Loading resource: res://assets/ui/design_system/icons/component.svg
+Loading resource: res://.godot/imported/component.svg-09b6735a5018a3a346fa20a8416a86bb.ctex
+Loading resource: res://assets/ui/design_system/icons/course.svg
+Loading resource: res://.godot/imported/course.svg-68bbccb216676d2b655f0a0aaeba09a7.ctex
+Loading resource: res://assets/ui/design_system/icons/refresh.svg
+Loading resource: res://.godot/imported/refresh.svg-cb04a5a592305bddf855364d98853585.ctex
+Loading resource: res://assets/ui/design_system/icons/inventory.svg
+Loading resource: res://.godot/imported/inventory.svg-4e42101c8cbb5daf09fb3c3bca8c844d.ctex
+Loading resource: res://scripts/campus/computers/VoiceAudioDsp.cs
+ANIMATION_WORLD_UI PASS checks=52
+Unloading: Disposing tracked instances...
+Unloading: Finished disposing tracked instances.
+XR: Clearing primary interface
+XR: Removed interface "Native mobile"
+XR: Removed interface "OpenXR"

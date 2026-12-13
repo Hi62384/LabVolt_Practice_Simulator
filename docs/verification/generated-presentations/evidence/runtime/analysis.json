@@ -1,0 +1,31 @@
+{
+  "passed": true,
+  "source_revision": "c5b039d4085289a0377cc0a95dacd898cd3ecdb0",
+  "source_files_hashed": 1784,
+  "source_changed_during_run": [],
+  "window_count": 17,
+  "frame_samples": 1352,
+  "sampled_seconds": 99.628247,
+  "pcm_blocks": 4981,
+  "window_context_probes": 33,
+  "window_context_average_ms": 3.726939393939394,
+  "cleanup_first_to_last": {
+    "objects_delta": 655,
+    "static_bytes_delta": 15346992,
+    "nodes_min": 29870,
+    "nodes_max": 29870,
+    "resources_min": 1127,
+    "resources_max": 1127,
+    "orphans_max": 0,
+    "retained_sessions_max": 6
+  },
+  "limitations": [
+    "One sequential final-source run; no performance improvement or regression claim against a baseline.",
+    "Mesa llvmpipe software rendering with four worker threads; no target-PC GPU claim.",
+    "Existing benchmark deliberately holds automatic lesson progression; animation is its controlled sine scene, not live generated lecture delivery.",
+    "Native Dummy audio driver and synthetic PCM/captions; no live AI, external TTS, microphone hardware, or audible end-to-end latency evidence.",
+    "Only the root viewport render CPU monitor is sampled; it omits other viewport render costs and frame setup. Monitors and nested subsystem timing must not be summed.",
+    "Short windows contain 56 to104 frames; tail quantiles often describe one frame.",
+    "Stable node/resource counts and zero orphan nodes do not establish absence of all memory leaks; object growth remains unexplained."
+  ]
+}

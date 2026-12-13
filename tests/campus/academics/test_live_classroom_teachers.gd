@@ -2,6 +2,35 @@ extends SceneTree
 ## Check real faculty movement and local Piper playback in every lecture room.
 const Route = preload("res://scripts/campus/academics/classroom_teacher_route.gd")
 const LocalPiperProvider = preload("res://tests/campus/academics/local_piper_provider.gd")
+const Plans=preload("res://scripts/campus/academics/segment_minisegment_plan.gd")
+const Slides=preload("res://scripts/campus/academics/educational_slide.gd")
+const Profiles=preload("res://scripts/campus/academics/class_character_profile.gd")
+const FullFixtures=preload("res://tests/campus/academics/full_dynamic_lecture_fixtures.gd")
+
+# This separate content fixture serves source-specific plans only for the
+# smoke test. The Piper provider remains speech-only and unverified for AI.
+# Generation, structural validation, review admission and playback are real
+# production paths; the supplied content and semantic judgments are test data.
+class PreparedContentFixture extends Node:
+	var items: Dictionary={}
+	var source_version: String
+	var segment_id: String
+	var session_id: String
+	func respond_lecture_content(prompt: String,_timeout: float,_tokens: int,purpose: String,guard: Callable) -> Dictionary:
+		if not guard.is_valid() or not guard.call():return {"ok":false,"cancelled":true}
+		var context: Variant=JSON.parse_string(prompt.substr(prompt.rfind("\n")+1))
+		if purpose=="segment_review" and context is Array:
+			var decisions: Array=[]
+			for item: Dictionary in context:decisions.append({"id":item.id,"valid":true,"reason":"Explicit offline classroom playback fixture review."})
+			return {"ok":true,"text":JSON.stringify({"decisions":decisions})}
+		if purpose!="segment_plan" or not context is Dictionary or context.get("source_version","")!=source_version or context.get("segment_id","")!=segment_id or context.get("session",{}).get("session_id","")!=session_id:
+			return {"ok":false,"error":"Unexpected classroom playback fixture request."}
+		var entries: Array=[]
+		for fact: Dictionary in context.get("requirements",[]):
+			var item: Dictionary=items.get(str(fact.id),{})
+			if item.is_empty() or item.method not in context.get("available_methods",[]):return {"ok":false,"error":"Missing supported source-specific fixture composition."}
+			entries.append(item.duplicate(true))
+		return {"ok":true,"text":JSON.stringify({"minisegments":entries})}
 const ROOM_COURSES := {
 	"elm253_lecture":"ELM253", "ety155_lecture":"ETY155",
 	"lecture_north_west":"MTH147", "lecture_north_east":"DGS266",
@@ -155,7 +184,48 @@ func check_board_contact(game: Node,classes: Node,faculty: Node,equation: bool) 
 	print("CLASSROOM_EQUATION_CONTACT PASS" if equation else "CLASSROOM_BOARD_APPROACH PASS")
 	return true
 
+func _prepare_smoke_segment(game: Node,classes: Node,faculty: Node,room: String,activity: Dictionary) -> bool:
+	if not faculty._curriculum_ready(room,activity,activity.teaching,false):
+		push_error("Could not load the smoke fixture curriculum: "+str(activity.get("curriculum_error","")))
+		return false
+	var stage:=Plans.preparation_stage(activity.teaching,0)
+	stage.has_board=true
+	stage.participant_count=1
+	var content:=PreparedContentFixture.new()
+	content.source_version=str(stage.source_fingerprint)
+	content.segment_id=str(stage.id)
+	content.session_id=Plans.Generation.ensure_session(activity,str(activity.id)+":"+str(activity.get("_lecture_generation",0)),content.source_version)
+	var teacher:=str(activity.teacher)
+	# Use the existing explicitly authored full-class fixture document helpers
+	# for the actual first segment's facts, not a fabricated generic slide.
+	for fact: Dictionary in stage.trusted_facts:
+		var item: Dictionary={"id":"smoke_"+str(content.items.size()),"method":"consult_notes" if teacher=="mr_bro" else "detailed_explanation","purpose":"Explain "+str(fact.title)+" from the selected course material.","concept_ids":[str(fact.id)],"depends_on":[],"narration":str(fact.text),"teacher_id":teacher}
+		if fact.get("kind","")=="example" and teacher!="mr_bro":item.method="work_example"
+		var legacy:=Slides.build(stage,item,Plans._diagram_for(fact))
+		if not legacy.get("ok",false):
+			push_error("Classroom smoke source document failed: "+str(legacy.get("errors",[])))
+			content.free()
+			return false
+		item.slide=FullFixtures._fixture_spec(FullFixtures._direct_spec(legacy.get("source_spec",{})),fact)
+		item.narration=FullFixtures._narration(item.slide)
+		content.items[str(fact.id)]=item
+	stage.generated_presentation=true
+	stage.presentation_session_id=content.session_id
+	root.add_child(content)
+	var result:=await Plans.generate_fresh(content,stage,activity,Profiles.teacher(teacher),"steady",func():return is_same(classes.classes.get(room,{}),activity))
+	content.queue_free()
+	if not result.get("ok",false):
+		push_error("Classroom smoke preparation failed: "+str(result.get("errors",result.get("error",""))))
+		return false
+	Plans.install(activity,stage,result.plan)
+	if not result.plan.get("presentation_ready",false):
+		push_error("Classroom smoke plan failed final presentation validation: "+str(result.plan.get("presentation_errors",[])))
+		return false
+	return true
+
 func check_rooms(game: Node, classes: Node, faculty: Node) -> bool:
+	game.session.roster[1]={"name":"Classroom playback fixture"}
+	if not game.school.identities.has(1):game.school._identify(1,game.school.local_identity)
 	for room in ROOM_COURSES:
 		game.campus.request_room(room)
 		var center: Vector3 = game.campus.registry.vector(game.campus.registry.get_room(room).center)
@@ -171,30 +241,75 @@ func check_rooms(game: Node, classes: Node, faculty: Node) -> bool:
 		var activity: Dictionary = classes.classes[room]
 		activity.phase = "lesson"
 		activity.deadline = classes._now() + classes.LessonSeconds
+		var attendance: String=classes._sign(1,room)
+		if not attendance.is_empty():
+			push_error("Could not enroll classroom playback observer: "+attendance)
+			return false
 		classes._publish()
 		faculty._sync_lectures()
 		var teacher: Node3D = faculty.lecture_models.get(room)
 		if not is_instance_valid(teacher) or not Route.clear_step(game,teacher.global_position,teacher.global_position):
 			push_error("%s has no teacher on a clear classroom floor" % room)
 			return false
-		var start: Vector3 = teacher.global_position
+		# Ordinary teachers spawn near the signup desk, often already outside
+		# the slide. A correct director need not move an unobstructing teacher.
+		# Exercise that no-op and a separate obstructed starting condition;
+		# never accept audio alone or count the fixture placement as walking.
+		var surface: Node3D=faculty._lecture_stroke_board(room) as Node3D
+		if not is_instance_valid(surface):
+			push_error(room+" has no teaching surface")
+			return false
+		var half_width: float=float(surface.writing_size.x)*.5
+		var safe_x:=half_width+.18
+		var original: Vector3=teacher.global_position
+		var already_clear:=absf(surface.to_local(original).x)>=safe_x
+		if already_clear:
+			if not faculty._stand_beside_slide(room,str(activity.teacher),"smoke-already-clear") or faculty.classroom_routes.has(room):
+				push_error(room+" tried to relocate a teacher already beside the slide")
+				return false
+		# Establish a collision-checked initial pose in front of the board,
+		# before delivery starts. All later movement must come from the normal
+		# Faculty route director and the actual Main-scene physics.
+		var toward:=surface.global_basis.z.normalized()
+		if toward.dot(center-surface.global_position)<0.:toward=-toward
+		var start:=Vector3.INF
+		for distance in [.95,1.25,1.65,2.1,2.5]:
+			var candidate:=surface.global_position+toward*float(distance)
+			candidate.y=original.y
+			if game.campus.registry.room_contains(room,candidate) and absf(surface.to_local(candidate).x)<half_width-.4 and Route.clear_step(game,candidate,candidate):
+				start=candidate
+				break
+		if not start.is_finite():
+			push_error(room+" has no clear floor position in front of the teaching surface for the motion fixture")
+			return false
+		faculty.set_process(false)
+		teacher.global_position=start
+		if not await _prepare_smoke_segment(game,classes,faculty,room,activity):
+			faculty.set_process(true)
+			return false
+		faculty.set_process(true)
 		faculty._direct_lectures()
 		var saw_playback := false
 		var moved := false
+		var cleared_slide := false
+		var saw_slide_route := false
 		var end := Time.get_ticks_msec()+14000
-		while Time.get_ticks_msec() < end and not(saw_playback and moved):
+		while Time.get_ticks_msec() < end and not(saw_playback and moved and cleared_slide and saw_slide_route):
 			await process_frame
 			var current: Vector3 = teacher.global_position
 			if not game.campus.registry.room_contains(room,current) or absf(current.y-start.y)>.02:
 				push_error("%s teacher left the classroom floor" % room)
 				return false
 			moved = moved or current.distance_to(start)>.25
+			cleared_slide=absf(surface.to_local(current).x)>=safe_x
+			saw_slide_route=saw_slide_route or str(faculty.classroom_route_seen.get(room,"")).begins_with("lecture:slide-side:")
 			var voice: Dictionary = faculty.speech_player.active.get(room,{})
 			var player := voice.get("player") as AudioStreamPlayer3D
 			if is_instance_valid(player) and player.stream is AudioStreamWAV and player.stream.data.size()>20000:
-				saw_playback = player.get_parent()==teacher
-		if not saw_playback or not moved:
-			push_error("%s did not move and play a real voice (motion %s, audio %s)" % [room,moved,saw_playback])
+				saw_playback = saw_playback or player.get_parent()==teacher
+		print("LIVE_CLASSROOM_ROUTE ",JSON.stringify({"room":room,"teacher":str(activity.teacher),"original_spawn":original,"original_already_clear":already_clear,"fixture_start":start,"finish":teacher.global_position,"moved":moved,"cleared_slide":cleared_slide,"slide_route":saw_slide_route,"audio":saw_playback}))
+		if not saw_playback or not moved or not cleared_slide or not saw_slide_route:
+			push_error("%s did not walk clear of the slide and play a real voice (motion %s, clearance %s, slide route %s, audio %s): %s" % [room,moved,cleared_slide,saw_slide_route,saw_playback,str(activity.get("ai_status",""))])
 			return false
 		classes.classes.erase(room)
 		classes._publish()

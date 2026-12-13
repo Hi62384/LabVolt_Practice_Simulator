@@ -1,0 +1,2888 @@
+{
+  "provenance": {
+    "archive": "Animation_World_Debug_2026-12-06_22-38-03_646735695.zip",
+    "source": "Original user debug export; metadata and credentials excluded",
+    "build": {
+      "engine_version": "4.5.1-stable (official)",
+      "game_version": "",
+      "git_commit": "464c3c1e222088c4192a70ebbf885b0e242d1cd2"
+    },
+    "request": "Explain how a derivative measures a curve’s instantaneous slope. Animate two points closing together on a parabola as their secant line pivots into a tangent; show the changing rise/run and narrate how the slope approaches the derivative.",
+    "settings": {
+      "animation_length_mode": "standard",
+      "reasoning_effort": "",
+      "reasoning_mode": "standard",
+      "text_model": "gpt-6-luna",
+      "tts_enabled": true,
+      "tts_model": "gpt-realtime-2.1-mini",
+      "voice_speed": 0.8500000000000001
+    },
+    "approval_at_export": "unvalidated"
+  },
+  "responses": [
+    {
+      "index": 1,
+      "purpose": "teaching_content",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\n  \"title\": \"From Secant Slope to Derivative\",\n  \"narration\": \"On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B. Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2. The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.\",\n  \"visual_complexity\": \"simple\",\n  \"learning_plan\": {\n    \"learning_objective\": \"Show how shrinking rise and run make secant slopes approach a curve’s derivative at a point.\",\n    \"requested_concepts\": [\n      \"secant line\",\n      \"rise over run\",\n      \"derivative\",\n      \"tangent line\"\n    ],\n    \"shared_model\": {\n      \"assumptions\": \"Illustrative graph of y=x²; B approaches A from the right, and the derivative exists at A.\",\n      \"quantities\": \"Point coordinates, vertical rise, horizontal run, secant slope, limiting slope\",\n      \"units\": \"Dimensionless mathematical coordinates; plotted values are exact examples, not physical measurements.\",\n      \"coordinate_convention\": \"x increases rightward; y increases upward; A=(1,1), initial B=(2,4).\"\n    },\n    \"shared_visuals\": \"One coordinate graph with labeled axes and the parabola y=x². Keep A=(1,1) fixed and show B initially at (2,4). Draw the rise-and-run triangle and secant through A and B; update its leg lengths and slope readout as B approaches A from the right. Show slopes approaching 2, then the limiting tangent at A with a derivative readout of 2. Keep labels readable and highlight the object being described.\",\n    \"scenes\": [\n      {\n        \"narration\": \"On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B. Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2. The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.\",\n        \"goal\": \"Trace how the changing secant slope approaches the derivative at A.\",\n        \"objectives\": [\n          \"Identify the secant as the line through A and B.\",\n          \"Relate its slope to vertical rise divided by horizontal run.\",\n          \"Show secant slopes approaching 2 as B approaches A.\",\n          \"Connect the limiting slope to the derivative and tangent at A.\"\n        ],\n        \"required_relationships\": [\n          \"The secant passes through A and B on the parabola.\",\n          \"The rise-and-run triangle shrinks as B approaches A.\",\n          \"The secant slope approaches 2, the tangent slope at A.\"\n        ],\n        \"dependencies\": [],\n        \"intent\": \"continuous\"\n      }\n    ]\n  }\n}"
+    },
+    {
+      "index": 2,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"minisegments\":[{\"method\":\"brief_explanation\",\"purpose\":\"Show how secant slopes approach the derivative at A on the parabola y = x².\",\"concept_ids\":[\"animation_world_text\"],\"slide\":{\"title\":\"From Secant to Tangent\",\"layout\":\"diagram_focus\",\"elements\":[{\"id\":\"anim\",\"kind\":\"animation\",\"stage\":0,\"scene\":{\"version\":2,\"title\":\"Secant slope approaches the derivative\",\"duration\":60,\"loop\":false,\"derived\":{\"h\":{\"expression\":\"exp(-t/8)\",\"unit\":\"\",\"meaning\":\"horizontal coordinate difference from A to B\",\"min\":0,\"max\":1},\"bx\":{\"expression\":\"360+180*h\",\"unit\":\"px\",\"meaning\":\"screen x-coordinate of B\",\"min\":360,\"max\":540},\"by\":{\"expression\":\"450-38*pow(1+h,2)\",\"unit\":\"px\",\"meaning\":\"screen y-coordinate of B\",\"min\":260,\"max\":412},\"runpx\":{\"expression\":\"180*h\",\"unit\":\"px\",\"meaning\":\"horizontal run from A to B\",\"min\":0,\"max\":180},\"risepx\":{\"expression\":\"38*(2*h+h*h)\",\"unit\":\"px\",\"meaning\":\"vertical rise from A to B\",\"min\":0,\"max\":114},\"secant\":{\"expression\":\"2+h\",\"unit\":\"\",\"meaning\":\"slope of the secant through A and B\",\"min\":2,\"max\":3}},\"objects\":[{\"id\":\"xaxis\",\"type\":\"arrow\",\"x\":180,\"y\":450,\"width\":560,\"height\":0,\"stroke\":3,\"color\":\"b6d8e5\"},{\"id\":\"yaxis\",\"type\":\"arrow\",\"x\":180,\"y\":450,\"width\":0,\"height\":-350,\"stroke\":3,\"color\":\"b6d8e5\"},{\"id\":\"xlabel\",\"type\":\"text\",\"x\":746,\"y\":460,\"text\":\"x\",\"font\":24,\"color\":\"eaf7ff\"},{\"id\":\"ylabel\",\"type\":\"text\",\"x\":160,\"y\":96,\"text\":\"y\",\"font\":24,\"color\":\"eaf7ff\"},{\"id\":\"curve\",\"type\":\"path\",\"trajectory\":{\"x\":\"180+180*u\",\"y\":\"450-38*u*u\",\"from\":0,\"to\":3,\"samples\":64},\"stroke\":5,\"color\":\"54d6c9\"},{\"id\":\"curve_label\",\"type\":\"text\",\"x\":625,\"y\":192,\"text\":\"y = x²\",\"font\":24,\"color\":\"54d6c9\"},{\"id\":\"A\",\"type\":\"circle\",\"x\":360,\"y\":412,\"radius\":8,\"fill\":\"57c7ff\",\"stroke\":2,\"color\":\"eaf7ff\"},{\"id\":\"Alabel\",\"type\":\"text\",\"x\":328,\"y\":438,\"text\":\"A (1,1)\",\"font\":22,\"color\":\"57c7ff\"},{\"id\":\"B\",\"type\":\"circle\",\"x\":540,\"y\":298,\"radius\":8,\"fill\":\"ff7c91\",\"stroke\":2,\"color\":\"eaf7ff\",\"bindings\":{\"x\":\"bx\",\"y\":\"by\"}},{\"id\":\"Blabel\",\"type\":\"text\",\"x\":552,\"y\":286,\"text\":\"B (2,4)\",\"font\":22,\"color\":\"ff9aaa\",\"bindings\":{\"x\":\"bx+12\",\"y\":\"by-12\"}},{\"id\":\"secant_line\",\"type\":\"line\",\"x\":360,\"y\":412,\"width\":180,\"height\":-114,\"stroke\":4,\"color\":\"ffb454\",\"bindings\":{\"width\":\"runpx\",\"height\":\"-risepx\"}},{\"id\":\"run_leg\",\"type\":\"line\",\"x\":360,\"y\":412,\"width\":180,\"height\":0,\"stroke\":3,\"color\":\"ffd166\",\"bindings\":{\"width\":\"runpx\"}},{\"id\":\"rise_leg\",\"type\":\"line\",\"x\":540,\"y\":412,\"width\":0,\"height\":-114,\"stroke\":3,\"color\":\"ffd166\",\"bindings\":{\"x\":\"360+runpx\",\"height\":\"-risepx\"}},{\"id\":\"run_label\",\"type\":\"text\",\"x\":430,\"y\":438,\"text\":\"run: horizontal change\",\"font\":20,\"color\":\"ffd166\"},{\"id\":\"rise_label\",\"type\":\"text\",\"x\":548,\"y\":348,\"text\":\"rise: vertical change\",\"font\":20,\"color\":\"ffd166\"},{\"id\":\"slope_readout\",\"type\":\"value\",\"x\":610,\"y\":128,\"value\":{\"value\":3,\"unit\":\"\",\"precision\":2,\"text\":\"Secant slope\"},\"font\":24,\"color\":\"ffb454\",\"bindings\":{\"value\":\"secant\"}},{\"id\":\"tangent_line\",\"type\":\"line\",\"x\":270,\"y\":450,\"width\":180,\"height\":-76,\"stroke\":4,\"color\":\"a78bfa\",\"start\":50},{\"id\":\"tangent_label\",\"type\":\"text\",\"x\":462,\"y\":364,\"text\":\"Tangent at A\",\"font\":22,\"color\":\"a78bfa\",\"start\":50},{\"id\":\"derivative_readout\",\"type\":\"value\",\"x\":610,\"y\":190,\"value\":{\"value\":2,\"unit\":\"\",\"precision\":0,\"text\":\"Derivative at A\"},\"font\":24,\"color\":\"a78bfa\",\"start\":50}]}}],\"beats\":[{\"id\":\"b1\",\"narration\":\"On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B.\",\"stage\":0,\"focus_ids\":[\"anim.curve\",\"anim.A\",\"anim.B\",\"anim.secant_line\"],\"reveal_ids\":[\"anim\"],\"animation_windows\":{\"anim\":[0,0]},\"intent\":\"introduce\"},{\"id\":\"b2\",\"narration\":\"Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2.\",\"stage\":0,\"focus_ids\":[\"anim.run_leg\",\"anim.rise_leg\",\"anim.secant_line\",\"anim.slope_readout\"],\"reveal_ids\":[],\"animation_windows\":{\"anim\":[0,50]},\"intent\":\"process\"},{\"id\":\"b3\",\"narration\":\"The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.\",\"stage\":0,\"focus_ids\":[\"anim.tangent_line\",\"anim.derivative_readout\",\"anim.A\",\"anim.slope_readout\"],\"reveal_ids\":[],\"animation_windows\":{\"anim\":[50,60]},\"intent\":\"result\",\"observation_reason\":\"Hold on the limiting tangent at A and the derivative readout of 2.\"}]}}]}"
+    },
+    {
+      "index": 3,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"animation_world_patch\":[{\"op\":\"update_object\",\"element\":\"anim\",\"id\":\"slope_readout\",\"set\":{\"value\":3.0}}]}"
+    },
+    {
+      "index": 4,
+      "purpose": "segment_plan",
+      "configured_reasoning_effort": "",
+      "requested_reasoning_effort": "",
+      "observed_reasoning_effort": "medium",
+      "response_text": "{\"animation_world_patch\":[{\"op\":\"update_object\",\"element\":\"anim\",\"id\":\"derivative_readout\",\"set\":{\"value\":2}}]}"
+    }
+  ],
+  "candidates": [
+    {
+      "id": "candidate_6539288d76d9fd600a74",
+      "kind": "provider_draft",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Show how secant slopes approach the derivative at A on the parabola y = x².",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "anim.curve",
+                "anim.A",
+                "anim.B",
+                "anim.secant_line"
+              ],
+              "id": "b1",
+              "intent": "introduce",
+              "narration": "On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B.",
+              "reveal_ids": [
+                "anim"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  50.0
+                ]
+              },
+              "focus_ids": [
+                "anim.run_leg",
+                "anim.rise_leg",
+                "anim.secant_line",
+                "anim.slope_readout"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  50.0,
+                  60.0
+                ]
+              },
+              "focus_ids": [
+                "anim.tangent_line",
+                "anim.derivative_readout",
+                "anim.A",
+                "anim.slope_readout"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.",
+              "observation_reason": "Hold on the limiting tangent at A and the derivative readout of 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "anim",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "bx": {
+                    "expression": "360+180*h",
+                    "max": 540.0,
+                    "meaning": "screen x-coordinate of B",
+                    "min": 360.0,
+                    "unit": "px"
+                  },
+                  "by": {
+                    "expression": "450-38*pow(1+h,2)",
+                    "max": 412.0,
+                    "meaning": "screen y-coordinate of B",
+                    "min": 260.0,
+                    "unit": "px"
+                  },
+                  "h": {
+                    "expression": "exp(-t/8)",
+                    "max": 1.0,
+                    "meaning": "horizontal coordinate difference from A to B",
+                    "min": 0.0,
+                    "unit": ""
+                  },
+                  "risepx": {
+                    "expression": "38*(2*h+h*h)",
+                    "max": 114.0,
+                    "meaning": "vertical rise from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "runpx": {
+                    "expression": "180*h",
+                    "max": 180.0,
+                    "meaning": "horizontal run from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "secant": {
+                    "expression": "2+h",
+                    "max": 3.0,
+                    "meaning": "slope of the secant through A and B",
+                    "min": 2.0,
+                    "unit": ""
+                  }
+                },
+                "duration": 60.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "b6d8e5",
+                    "height": 0.0,
+                    "id": "xaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 560.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "b6d8e5",
+                    "height": -350.0,
+                    "id": "yaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 0.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "xlabel",
+                    "text": "x",
+                    "type": "text",
+                    "x": 746.0,
+                    "y": 460.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "ylabel",
+                    "text": "y",
+                    "type": "text",
+                    "x": 160.0,
+                    "y": 96.0
+                  },
+                  {
+                    "color": "54d6c9",
+                    "id": "curve",
+                    "stroke": 5.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 64.0,
+                      "to": 3.0,
+                      "x": "180+180*u",
+                      "y": "450-38*u*u"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "color": "54d6c9",
+                    "font": 24.0,
+                    "id": "curve_label",
+                    "text": "y = x²",
+                    "type": "text",
+                    "x": 625.0,
+                    "y": 192.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "fill": "57c7ff",
+                    "id": "A",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "57c7ff",
+                    "font": 22.0,
+                    "id": "Alabel",
+                    "text": "A (1,1)",
+                    "type": "text",
+                    "x": 328.0,
+                    "y": 438.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx",
+                      "y": "by"
+                    },
+                    "color": "eaf7ff",
+                    "fill": "ff7c91",
+                    "id": "B",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 540.0,
+                    "y": 298.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx+12",
+                      "y": "by-12"
+                    },
+                    "color": "ff9aaa",
+                    "font": 22.0,
+                    "id": "Blabel",
+                    "text": "B (2,4)",
+                    "type": "text",
+                    "x": 552.0,
+                    "y": 286.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "width": "runpx"
+                    },
+                    "color": "ffb454",
+                    "height": -114.0,
+                    "id": "secant_line",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "runpx"
+                    },
+                    "color": "ffd166",
+                    "height": 0.0,
+                    "id": "run_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "x": "360+runpx"
+                    },
+                    "color": "ffd166",
+                    "height": -114.0,
+                    "id": "rise_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "x": 540.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "run_label",
+                    "text": "run: horizontal change",
+                    "type": "text",
+                    "x": 430.0,
+                    "y": 438.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "rise_label",
+                    "text": "rise: vertical change",
+                    "type": "text",
+                    "x": 548.0,
+                    "y": 348.0
+                  },
+                  {
+                    "bindings": {
+                      "value": "secant"
+                    },
+                    "color": "ffb454",
+                    "font": 24.0,
+                    "id": "slope_readout",
+                    "type": "value",
+                    "value": {
+                      "precision": 2.0,
+                      "text": "Secant slope",
+                      "unit": "",
+                      "value": 3.0
+                    },
+                    "x": 610.0,
+                    "y": 128.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "height": -76.0,
+                    "id": "tangent_line",
+                    "start": 50.0,
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 270.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 22.0,
+                    "id": "tangent_label",
+                    "start": 50.0,
+                    "text": "Tangent at A",
+                    "type": "text",
+                    "x": 462.0,
+                    "y": 364.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 24.0,
+                    "id": "derivative_readout",
+                    "start": 50.0,
+                    "type": "value",
+                    "value": {
+                      "precision": 0.0,
+                      "text": "Derivative at A",
+                      "unit": "",
+                      "value": 2.0
+                    },
+                    "x": 610.0,
+                    "y": 190.0
+                  }
+                ],
+                "title": "Secant slope approaches the derivative",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "From Secant to Tangent"
+        }
+      }
+    },
+    {
+      "id": "candidate_a33506df737e20184b03",
+      "kind": "locally_repaired",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "method": "brief_explanation",
+        "purpose": "Show how secant slopes approach the derivative at A on the parabola y = x².",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "anim.curve",
+                "anim.A",
+                "anim.B",
+                "anim.secant_line"
+              ],
+              "id": "b1",
+              "intent": "introduce",
+              "narration": "On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B.",
+              "reveal_ids": [
+                "anim"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  50.0
+                ]
+              },
+              "focus_ids": [
+                "anim.run_leg",
+                "anim.rise_leg",
+                "anim.secant_line",
+                "anim.slope_readout"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  50.0,
+                  60.0
+                ]
+              },
+              "focus_ids": [
+                "anim.tangent_line",
+                "anim.derivative_readout",
+                "anim.A",
+                "anim.slope_readout"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.",
+              "observation_reason": "Hold on the limiting tangent at A and the derivative readout of 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "anim",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "bx": {
+                    "expression": "360+180*h",
+                    "max": 540.0,
+                    "meaning": "screen x-coordinate of B",
+                    "min": 360.0,
+                    "unit": "px"
+                  },
+                  "by": {
+                    "expression": "450-38*pow(1+h,2)",
+                    "max": 412.0,
+                    "meaning": "screen y-coordinate of B",
+                    "min": 260.0,
+                    "unit": "px"
+                  },
+                  "h": {
+                    "expression": "exp(-t/8)",
+                    "max": 1.0,
+                    "meaning": "horizontal coordinate difference from A to B",
+                    "min": 0.0,
+                    "unit": ""
+                  },
+                  "risepx": {
+                    "expression": "38*(2*h+h*h)",
+                    "max": 114.0,
+                    "meaning": "vertical rise from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "runpx": {
+                    "expression": "180*h",
+                    "max": 180.0,
+                    "meaning": "horizontal run from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "secant": {
+                    "expression": "2+h",
+                    "max": 3.0,
+                    "meaning": "slope of the secant through A and B",
+                    "min": 2.0,
+                    "unit": ""
+                  }
+                },
+                "duration": 60.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "b6d8e5",
+                    "height": 0.0,
+                    "id": "xaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 560.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "b6d8e5",
+                    "height": -350.0,
+                    "id": "yaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 0.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "xlabel",
+                    "text": "x",
+                    "type": "text",
+                    "x": 746.0,
+                    "y": 460.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "ylabel",
+                    "text": "y",
+                    "type": "text",
+                    "x": 160.0,
+                    "y": 96.0
+                  },
+                  {
+                    "color": "54d6c9",
+                    "id": "curve",
+                    "stroke": 5.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 64.0,
+                      "to": 3.0,
+                      "x": "180+180*u",
+                      "y": "450-38*u*u"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "color": "54d6c9",
+                    "font": 24.0,
+                    "id": "curve_label",
+                    "text": "y = x²",
+                    "type": "text",
+                    "x": 625.0,
+                    "y": 192.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "fill": "57c7ff",
+                    "id": "A",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "57c7ff",
+                    "font": 22.0,
+                    "id": "Alabel",
+                    "text": "A (1,1)",
+                    "type": "text",
+                    "x": 328.0,
+                    "y": 438.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx",
+                      "y": "by"
+                    },
+                    "color": "eaf7ff",
+                    "fill": "ff7c91",
+                    "id": "B",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 540.0,
+                    "y": 298.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx+12",
+                      "y": "by-12"
+                    },
+                    "color": "ff9aaa",
+                    "font": 22.0,
+                    "id": "Blabel",
+                    "text": "B (2,4)",
+                    "type": "text",
+                    "x": 552.0,
+                    "y": 286.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "width": "runpx"
+                    },
+                    "color": "ffb454",
+                    "height": -114.0,
+                    "id": "secant_line",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "runpx"
+                    },
+                    "color": "ffd166",
+                    "height": 0.0,
+                    "id": "run_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "x": "360+runpx"
+                    },
+                    "color": "ffd166",
+                    "height": -114.0,
+                    "id": "rise_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "x": 540.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "run_label",
+                    "text": "run: horizontal change",
+                    "type": "text",
+                    "width": 223.0,
+                    "x": 430.0,
+                    "y": 438.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "rise_label",
+                    "text": "rise: vertical change",
+                    "type": "text",
+                    "width": 197.0,
+                    "x": 548.0,
+                    "y": 348.0
+                  },
+                  {
+                    "bindings": {
+                      "value": "secant"
+                    },
+                    "color": "ffb454",
+                    "font": 24.0,
+                    "id": "slope_readout",
+                    "type": "value",
+                    "value": {
+                      "precision": 2.0,
+                      "text": "Secant slope",
+                      "unit": "",
+                      "value": 3.0
+                    },
+                    "x": 610.0,
+                    "y": 128.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "height": -76.0,
+                    "id": "tangent_line",
+                    "start": 50.0,
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 270.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 22.0,
+                    "id": "tangent_label",
+                    "start": 50.0,
+                    "text": "Tangent at A",
+                    "type": "text",
+                    "width": 138.0,
+                    "x": 462.0,
+                    "y": 364.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 24.0,
+                    "id": "derivative_readout",
+                    "start": 50.0,
+                    "type": "value",
+                    "value": {
+                      "precision": 0.0,
+                      "text": "Derivative at A",
+                      "unit": "",
+                      "value": 2.0
+                    },
+                    "x": 610.0,
+                    "y": 190.0
+                  }
+                ],
+                "title": "Secant slope approaches the derivative",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "From Secant to Tangent"
+        }
+      }
+    },
+    {
+      "id": "candidate_7e3e67ed2e42ff4cd521",
+      "kind": "rejected_structure",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Show how secant slopes approach the derivative at A on the parabola y = x².",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "anim.curve",
+                "anim.A",
+                "anim.B",
+                "anim.secant_line"
+              ],
+              "id": "b1",
+              "intent": "introduce",
+              "narration": "On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B.",
+              "reveal_ids": [
+                "anim"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  50.0
+                ]
+              },
+              "focus_ids": [
+                "anim.run_leg",
+                "anim.rise_leg",
+                "anim.secant_line",
+                "anim.slope_readout"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  50.0,
+                  60.0
+                ]
+              },
+              "focus_ids": [
+                "anim.tangent_line",
+                "anim.derivative_readout",
+                "anim.A",
+                "anim.slope_readout"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.",
+              "observation_reason": "Hold on the limiting tangent at A and the derivative readout of 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "anim",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "bx": {
+                    "expression": "360+180*h",
+                    "max": 540.0,
+                    "meaning": "screen x-coordinate of B",
+                    "min": 360.0,
+                    "unit": "px"
+                  },
+                  "by": {
+                    "expression": "450-38*pow(1+h,2)",
+                    "max": 412.0,
+                    "meaning": "screen y-coordinate of B",
+                    "min": 260.0,
+                    "unit": "px"
+                  },
+                  "h": {
+                    "expression": "exp(-t/8)",
+                    "max": 1.0,
+                    "meaning": "horizontal coordinate difference from A to B",
+                    "min": 0.0,
+                    "unit": ""
+                  },
+                  "risepx": {
+                    "expression": "38*(2*h+h*h)",
+                    "max": 114.0,
+                    "meaning": "vertical rise from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "runpx": {
+                    "expression": "180*h",
+                    "max": 180.0,
+                    "meaning": "horizontal run from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "secant": {
+                    "expression": "2+h",
+                    "max": 3.0,
+                    "meaning": "slope of the secant through A and B",
+                    "min": 2.0,
+                    "unit": ""
+                  }
+                },
+                "duration": 60.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "b6d8e5",
+                    "height": 0.0,
+                    "id": "xaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 560.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "b6d8e5",
+                    "height": -350.0,
+                    "id": "yaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 0.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "xlabel",
+                    "text": "x",
+                    "type": "text",
+                    "x": 746.0,
+                    "y": 460.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "ylabel",
+                    "text": "y",
+                    "type": "text",
+                    "x": 160.0,
+                    "y": 96.0
+                  },
+                  {
+                    "color": "54d6c9",
+                    "id": "curve",
+                    "stroke": 5.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 64.0,
+                      "to": 3.0,
+                      "x": "180+180*u",
+                      "y": "450-38*u*u"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "color": "54d6c9",
+                    "font": 24.0,
+                    "id": "curve_label",
+                    "text": "y = x²",
+                    "type": "text",
+                    "x": 625.0,
+                    "y": 192.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "fill": "57c7ff",
+                    "id": "A",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "57c7ff",
+                    "font": 22.0,
+                    "id": "Alabel",
+                    "text": "A (1,1)",
+                    "type": "text",
+                    "x": 328.0,
+                    "y": 438.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx",
+                      "y": "by"
+                    },
+                    "color": "eaf7ff",
+                    "fill": "ff7c91",
+                    "id": "B",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 540.0,
+                    "y": 298.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx+12",
+                      "y": "by-12"
+                    },
+                    "color": "ff9aaa",
+                    "font": 22.0,
+                    "id": "Blabel",
+                    "text": "B (2,4)",
+                    "type": "text",
+                    "x": 552.0,
+                    "y": 286.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "width": "runpx"
+                    },
+                    "color": "ffb454",
+                    "height": -114.0,
+                    "id": "secant_line",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "runpx"
+                    },
+                    "color": "ffd166",
+                    "height": 0.0,
+                    "id": "run_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "x": "360+runpx"
+                    },
+                    "color": "ffd166",
+                    "height": -114.0,
+                    "id": "rise_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "x": 540.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "run_label",
+                    "text": "run: horizontal change",
+                    "type": "text",
+                    "width": 223.0,
+                    "x": 430.0,
+                    "y": 438.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "rise_label",
+                    "text": "rise: vertical change",
+                    "type": "text",
+                    "width": 197.0,
+                    "x": 548.0,
+                    "y": 348.0
+                  },
+                  {
+                    "bindings": {
+                      "value": "secant"
+                    },
+                    "color": "ffb454",
+                    "font": 24.0,
+                    "id": "slope_readout",
+                    "type": "value",
+                    "value": {
+                      "precision": 2.0,
+                      "text": "Secant slope",
+                      "unit": "",
+                      "value": 3.0
+                    },
+                    "x": 610.0,
+                    "y": 128.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "height": -76.0,
+                    "id": "tangent_line",
+                    "start": 50.0,
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 270.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 22.0,
+                    "id": "tangent_label",
+                    "start": 50.0,
+                    "text": "Tangent at A",
+                    "type": "text",
+                    "width": 138.0,
+                    "x": 462.0,
+                    "y": 364.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 24.0,
+                    "id": "derivative_readout",
+                    "start": 50.0,
+                    "type": "value",
+                    "value": {
+                      "precision": 0.0,
+                      "text": "Derivative at A",
+                      "unit": "",
+                      "value": 2.0
+                    },
+                    "x": 610.0,
+                    "y": 190.0
+                  }
+                ],
+                "title": "Secant slope approaches the derivative",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "From Secant to Tangent"
+        }
+      }
+    },
+    {
+      "id": "candidate_1c04f984f4a3d6b5ec18",
+      "kind": "applied_patch",
+      "request_index": 3,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Show how secant slopes approach the derivative at A on the parabola y = x².",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "anim.curve",
+                "anim.A",
+                "anim.B",
+                "anim.secant_line"
+              ],
+              "id": "b1",
+              "intent": "introduce",
+              "narration": "On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B.",
+              "reveal_ids": [
+                "anim"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  50.0
+                ]
+              },
+              "focus_ids": [
+                "anim.run_leg",
+                "anim.rise_leg",
+                "anim.secant_line",
+                "anim.slope_readout"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  50.0,
+                  60.0
+                ]
+              },
+              "focus_ids": [
+                "anim.tangent_line",
+                "anim.derivative_readout",
+                "anim.A",
+                "anim.slope_readout"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.",
+              "observation_reason": "Hold on the limiting tangent at A and the derivative readout of 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "anim",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "bx": {
+                    "expression": "360+180*h",
+                    "max": 540.0,
+                    "meaning": "screen x-coordinate of B",
+                    "min": 360.0,
+                    "unit": "px"
+                  },
+                  "by": {
+                    "expression": "450-38*pow(1+h,2)",
+                    "max": 412.0,
+                    "meaning": "screen y-coordinate of B",
+                    "min": 260.0,
+                    "unit": "px"
+                  },
+                  "h": {
+                    "expression": "exp(-t/8)",
+                    "max": 1.0,
+                    "meaning": "horizontal coordinate difference from A to B",
+                    "min": 0.0,
+                    "unit": ""
+                  },
+                  "risepx": {
+                    "expression": "38*(2*h+h*h)",
+                    "max": 114.0,
+                    "meaning": "vertical rise from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "runpx": {
+                    "expression": "180*h",
+                    "max": 180.0,
+                    "meaning": "horizontal run from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "secant": {
+                    "expression": "2+h",
+                    "max": 3.0,
+                    "meaning": "slope of the secant through A and B",
+                    "min": 2.0,
+                    "unit": ""
+                  }
+                },
+                "duration": 60.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "b6d8e5",
+                    "height": 0.0,
+                    "id": "xaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 560.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "b6d8e5",
+                    "height": -350.0,
+                    "id": "yaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 0.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "xlabel",
+                    "text": "x",
+                    "type": "text",
+                    "x": 746.0,
+                    "y": 460.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "ylabel",
+                    "text": "y",
+                    "type": "text",
+                    "x": 160.0,
+                    "y": 96.0
+                  },
+                  {
+                    "color": "54d6c9",
+                    "id": "curve",
+                    "stroke": 5.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 64.0,
+                      "to": 3.0,
+                      "x": "180+180*u",
+                      "y": "450-38*u*u"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "color": "54d6c9",
+                    "font": 24.0,
+                    "id": "curve_label",
+                    "text": "y = x²",
+                    "type": "text",
+                    "x": 625.0,
+                    "y": 192.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "fill": "57c7ff",
+                    "id": "A",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "57c7ff",
+                    "font": 22.0,
+                    "id": "Alabel",
+                    "text": "A (1,1)",
+                    "type": "text",
+                    "x": 328.0,
+                    "y": 438.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx",
+                      "y": "by"
+                    },
+                    "color": "eaf7ff",
+                    "fill": "ff7c91",
+                    "id": "B",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 540.0,
+                    "y": 298.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx+12",
+                      "y": "by-12"
+                    },
+                    "color": "ff9aaa",
+                    "font": 22.0,
+                    "id": "Blabel",
+                    "text": "B (2,4)",
+                    "type": "text",
+                    "x": 552.0,
+                    "y": 286.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "width": "runpx"
+                    },
+                    "color": "ffb454",
+                    "height": -114.0,
+                    "id": "secant_line",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "runpx"
+                    },
+                    "color": "ffd166",
+                    "height": 0.0,
+                    "id": "run_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "x": "360+runpx"
+                    },
+                    "color": "ffd166",
+                    "height": -114.0,
+                    "id": "rise_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "x": 540.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "run_label",
+                    "text": "run: horizontal change",
+                    "type": "text",
+                    "width": 223.0,
+                    "x": 430.0,
+                    "y": 438.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "rise_label",
+                    "text": "rise: vertical change",
+                    "type": "text",
+                    "width": 197.0,
+                    "x": 548.0,
+                    "y": 348.0
+                  },
+                  {
+                    "bindings": {
+                      "value": "secant"
+                    },
+                    "color": "ffb454",
+                    "font": 24.0,
+                    "id": "slope_readout",
+                    "type": "value",
+                    "value": 3.0,
+                    "x": 610.0,
+                    "y": 128.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "height": -76.0,
+                    "id": "tangent_line",
+                    "start": 50.0,
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 270.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 22.0,
+                    "id": "tangent_label",
+                    "start": 50.0,
+                    "text": "Tangent at A",
+                    "type": "text",
+                    "width": 138.0,
+                    "x": 462.0,
+                    "y": 364.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 24.0,
+                    "id": "derivative_readout",
+                    "start": 50.0,
+                    "type": "value",
+                    "value": {
+                      "precision": 0.0,
+                      "text": "Derivative at A",
+                      "unit": "",
+                      "value": 2.0
+                    },
+                    "x": 610.0,
+                    "y": 190.0
+                  }
+                ],
+                "title": "Secant slope approaches the derivative",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "From Secant to Tangent"
+        }
+      }
+    },
+    {
+      "id": "candidate_e77c70180a7f1cb2db29",
+      "kind": "applied_patch",
+      "request_index": 4,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Show how secant slopes approach the derivative at A on the parabola y = x².",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "anim.curve",
+                "anim.A",
+                "anim.B",
+                "anim.secant_line"
+              ],
+              "id": "b1",
+              "intent": "introduce",
+              "narration": "On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B.",
+              "reveal_ids": [
+                "anim"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  50.0
+                ]
+              },
+              "focus_ids": [
+                "anim.run_leg",
+                "anim.rise_leg",
+                "anim.secant_line",
+                "anim.slope_readout"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  50.0,
+                  60.0
+                ]
+              },
+              "focus_ids": [
+                "anim.tangent_line",
+                "anim.derivative_readout",
+                "anim.A",
+                "anim.slope_readout"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.",
+              "observation_reason": "Hold on the limiting tangent at A and the derivative readout of 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "anim",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "bx": {
+                    "expression": "360+180*h",
+                    "max": 540.0,
+                    "meaning": "screen x-coordinate of B",
+                    "min": 360.0,
+                    "unit": "px"
+                  },
+                  "by": {
+                    "expression": "450-38*pow(1+h,2)",
+                    "max": 412.0,
+                    "meaning": "screen y-coordinate of B",
+                    "min": 260.0,
+                    "unit": "px"
+                  },
+                  "h": {
+                    "expression": "exp(-t/8)",
+                    "max": 1.0,
+                    "meaning": "horizontal coordinate difference from A to B",
+                    "min": 0.0,
+                    "unit": ""
+                  },
+                  "risepx": {
+                    "expression": "38*(2*h+h*h)",
+                    "max": 114.0,
+                    "meaning": "vertical rise from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "runpx": {
+                    "expression": "180*h",
+                    "max": 180.0,
+                    "meaning": "horizontal run from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "secant": {
+                    "expression": "2+h",
+                    "max": 3.0,
+                    "meaning": "slope of the secant through A and B",
+                    "min": 2.0,
+                    "unit": ""
+                  }
+                },
+                "duration": 60.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "b6d8e5",
+                    "height": 0.0,
+                    "id": "xaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 560.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "b6d8e5",
+                    "height": -350.0,
+                    "id": "yaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 0.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "xlabel",
+                    "text": "x",
+                    "type": "text",
+                    "x": 746.0,
+                    "y": 460.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "ylabel",
+                    "text": "y",
+                    "type": "text",
+                    "x": 160.0,
+                    "y": 96.0
+                  },
+                  {
+                    "color": "54d6c9",
+                    "id": "curve",
+                    "stroke": 5.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 64.0,
+                      "to": 3.0,
+                      "x": "180+180*u",
+                      "y": "450-38*u*u"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "color": "54d6c9",
+                    "font": 24.0,
+                    "id": "curve_label",
+                    "text": "y = x²",
+                    "type": "text",
+                    "x": 625.0,
+                    "y": 192.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "fill": "57c7ff",
+                    "id": "A",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "57c7ff",
+                    "font": 22.0,
+                    "id": "Alabel",
+                    "text": "A (1,1)",
+                    "type": "text",
+                    "x": 328.0,
+                    "y": 438.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx",
+                      "y": "by"
+                    },
+                    "color": "eaf7ff",
+                    "fill": "ff7c91",
+                    "id": "B",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 540.0,
+                    "y": 298.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx+12",
+                      "y": "by-12"
+                    },
+                    "color": "ff9aaa",
+                    "font": 22.0,
+                    "id": "Blabel",
+                    "text": "B (2,4)",
+                    "type": "text",
+                    "x": 552.0,
+                    "y": 286.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "width": "runpx"
+                    },
+                    "color": "ffb454",
+                    "height": -114.0,
+                    "id": "secant_line",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "runpx"
+                    },
+                    "color": "ffd166",
+                    "height": 0.0,
+                    "id": "run_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "x": "360+runpx"
+                    },
+                    "color": "ffd166",
+                    "height": -114.0,
+                    "id": "rise_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "x": 540.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "run_label",
+                    "text": "run: horizontal change",
+                    "type": "text",
+                    "width": 223.0,
+                    "x": 430.0,
+                    "y": 438.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "rise_label",
+                    "text": "rise: vertical change",
+                    "type": "text",
+                    "width": 197.0,
+                    "x": 548.0,
+                    "y": 348.0
+                  },
+                  {
+                    "bindings": {
+                      "value": "secant"
+                    },
+                    "color": "ffb454",
+                    "font": 24.0,
+                    "id": "slope_readout",
+                    "type": "value",
+                    "value": 3.0,
+                    "x": 610.0,
+                    "y": 128.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "height": -76.0,
+                    "id": "tangent_line",
+                    "start": 50.0,
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 270.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 22.0,
+                    "id": "tangent_label",
+                    "start": 50.0,
+                    "text": "Tangent at A",
+                    "type": "text",
+                    "width": 138.0,
+                    "x": 462.0,
+                    "y": 364.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 24.0,
+                    "id": "derivative_readout",
+                    "start": 50.0,
+                    "type": "value",
+                    "value": 2.0,
+                    "x": 610.0,
+                    "y": 190.0
+                  }
+                ],
+                "title": "Secant slope approaches the derivative",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "From Secant to Tangent"
+        }
+      }
+    },
+    {
+      "id": "candidate_ecdd26121513740f3c9c",
+      "kind": "locally_repaired",
+      "request_index": 4,
+      "scene_id": "scene_1",
+      "source": {
+        "concept_ids": [
+          "animation_world_text"
+        ],
+        "depends_on": [],
+        "method": "brief_explanation",
+        "purpose": "Show how secant slopes approach the derivative at A on the parabola y = x².",
+        "slide": {
+          "beats": [
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "anim.curve",
+                "anim.A",
+                "anim.B",
+                "anim.secant_line"
+              ],
+              "id": "b1",
+              "intent": "introduce",
+              "narration": "On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B.",
+              "reveal_ids": [
+                "anim"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  50.0
+                ]
+              },
+              "focus_ids": [
+                "anim.run_leg",
+                "anim.rise_leg",
+                "anim.secant_line",
+                "anim.slope_readout"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  50.0,
+                  60.0
+                ]
+              },
+              "focus_ids": [
+                "anim.tangent_line",
+                "anim.derivative_readout",
+                "anim.A",
+                "anim.slope_readout"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.",
+              "observation_reason": "Hold on the limiting tangent at A and the derivative readout of 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "anim",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "bx": {
+                    "expression": "360+180*h",
+                    "max": 540.0,
+                    "meaning": "screen x-coordinate of B",
+                    "min": 360.0,
+                    "unit": "px"
+                  },
+                  "by": {
+                    "expression": "450-38*pow(1+h,2)",
+                    "max": 412.0,
+                    "meaning": "screen y-coordinate of B",
+                    "min": 260.0,
+                    "unit": "px"
+                  },
+                  "h": {
+                    "expression": "exp(-t/8)",
+                    "max": 1.0,
+                    "meaning": "horizontal coordinate difference from A to B",
+                    "min": 0.0,
+                    "unit": ""
+                  },
+                  "risepx": {
+                    "expression": "38*(2*h+h*h)",
+                    "max": 114.0,
+                    "meaning": "vertical rise from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "runpx": {
+                    "expression": "180*h",
+                    "max": 180.0,
+                    "meaning": "horizontal run from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "secant": {
+                    "expression": "2+h",
+                    "max": 3.0,
+                    "meaning": "slope of the secant through A and B",
+                    "min": 2.0,
+                    "unit": ""
+                  }
+                },
+                "duration": 60.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "b6d8e5",
+                    "height": 0.0,
+                    "id": "xaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 560.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "b6d8e5",
+                    "height": -350.0,
+                    "id": "yaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 0.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "xlabel",
+                    "text": "x",
+                    "type": "text",
+                    "x": 746.0,
+                    "y": 460.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "ylabel",
+                    "text": "y",
+                    "type": "text",
+                    "x": 160.0,
+                    "y": 106.0
+                  },
+                  {
+                    "color": "54d6c9",
+                    "id": "curve",
+                    "stroke": 5.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 64.0,
+                      "to": 3.0,
+                      "x": "180+180*u",
+                      "y": "450-38*u*u"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "color": "54d6c9",
+                    "font": 24.0,
+                    "id": "curve_label",
+                    "text": "y = x²",
+                    "type": "text",
+                    "x": 625.0,
+                    "y": 192.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "fill": "57c7ff",
+                    "id": "A",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "57c7ff",
+                    "font": 22.0,
+                    "id": "Alabel",
+                    "text": "A (1,1)",
+                    "type": "text",
+                    "x": 328.0,
+                    "y": 438.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx",
+                      "y": "by"
+                    },
+                    "color": "eaf7ff",
+                    "fill": "ff7c91",
+                    "id": "B",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 540.0,
+                    "y": 298.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx+12",
+                      "y": "by-12"
+                    },
+                    "color": "ff9aaa",
+                    "font": 22.0,
+                    "id": "Blabel",
+                    "text": "B (2,4)",
+                    "type": "text",
+                    "x": 552.0,
+                    "y": 286.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "width": "runpx"
+                    },
+                    "color": "ffb454",
+                    "height": -114.0,
+                    "id": "secant_line",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "runpx"
+                    },
+                    "color": "ffd166",
+                    "height": 0.0,
+                    "id": "run_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "x": "360+runpx"
+                    },
+                    "color": "ffd166",
+                    "height": -114.0,
+                    "id": "rise_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "x": 540.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "run_label",
+                    "text": "run: horizontal change",
+                    "type": "text",
+                    "width": 223.0,
+                    "x": 430.0,
+                    "y": 438.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "rise_label",
+                    "text": "rise: vertical change",
+                    "type": "text",
+                    "width": 197.0,
+                    "x": 548.0,
+                    "y": 348.0
+                  },
+                  {
+                    "bindings": {
+                      "value": "secant"
+                    },
+                    "color": "ffb454",
+                    "font": 24.0,
+                    "id": "slope_readout",
+                    "type": "value",
+                    "value": 3.0,
+                    "x": 610.0,
+                    "y": 128.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "height": -76.0,
+                    "id": "tangent_line",
+                    "start": 50.0,
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 270.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 22.0,
+                    "id": "tangent_label",
+                    "start": 50.0,
+                    "text": "Tangent at A",
+                    "type": "text",
+                    "width": 138.0,
+                    "x": 462.0,
+                    "y": 364.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 24.0,
+                    "id": "derivative_readout",
+                    "start": 50.0,
+                    "type": "value",
+                    "value": 2.0,
+                    "x": 610.0,
+                    "y": 190.0
+                  }
+                ],
+                "title": "Secant slope approaches the derivative",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "title": "From Secant to Tangent"
+        }
+      }
+    }
+  ],
+  "validation": [
+    {
+      "at_ms": 589663,
+      "candidate_id": "candidate_7e3e67ed2e42ff4cd521",
+      "errors": [
+        "p1_a1_m1: Presentation: Animation anim: Object slope_readout.value needs a finite numeric value; stroke is width, color is ink."
+      ],
+      "issues": [
+        {
+          "actual": {
+            "value": {
+              "precision": 2.0,
+              "text": "Secant slope",
+              "unit": "",
+              "value": 3.0
+            }
+          },
+          "code": "numeric_property_type",
+          "element_id": "anim",
+          "expected": "p1_a1_m1: Presentation: Animation anim: Object slope_readout.value needs a finite numeric value; stroke is width, color is ink. Set value to a finite JSON number. Preserve all unrelated properties and valid color.",
+          "object_id": "slope_readout",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "value"
+          ],
+          "property": "value",
+          "scene_id": "scene_1",
+          "severity": "error"
+        }
+      ],
+      "ok": false,
+      "phase": "structure",
+      "request_index": 2,
+      "scene_id": "scene_1"
+    },
+    {
+      "at_ms": 592517,
+      "candidate_id": "candidate_1c04f984f4a3d6b5ec18",
+      "errors": [
+        "p1_a2_m1: Presentation: Animation anim: Object derivative_readout.value needs a finite numeric value; stroke is width, color is ink."
+      ],
+      "issues": [
+        {
+          "actual": {
+            "value": {
+              "precision": 0.0,
+              "text": "Derivative at A",
+              "unit": "",
+              "value": 2.0
+            }
+          },
+          "code": "numeric_property_type",
+          "element_id": "anim",
+          "expected": "p1_a2_m1: Presentation: Animation anim: Object derivative_readout.value needs a finite numeric value; stroke is width, color is ink. Set value to a finite JSON number. Preserve all unrelated properties and valid color.",
+          "object_id": "derivative_readout",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "value"
+          ],
+          "property": "value",
+          "scene_id": "scene_1",
+          "severity": "error"
+        }
+      ],
+      "ok": false,
+      "phase": "structure",
+      "request_index": 3,
+      "scene_id": "scene_1"
+    },
+    {
+      "at_ms": 594854,
+      "candidate_id": "candidate_ecdd26121513740f3c9c",
+      "errors": [
+        "anim: labels intersect in sampled animation frames: Blabel / rise_label, curve_label / derivative_readout. Use separate positions or nonoverlapping reveal times."
+      ],
+      "issues": [
+        {
+          "actual": {},
+          "code": "curve_representation",
+          "element_id": "anim",
+          "expected": "anim: labels intersect in sampled animation frames: Blabel / rise_label, curve_label / derivative_readout. Use separate positions or nonoverlapping reveal times.",
+          "object_id": "curve_label",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "curve",
+            "curve_mode",
+            "points",
+            "curve_points"
+          ],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        },
+        {
+          "actual": {},
+          "code": "curve_representation",
+          "element_id": "anim",
+          "expected": "anim: labels intersect in sampled animation frames: Blabel / rise_label, curve_label / derivative_readout. Use separate positions or nonoverlapping reveal times.",
+          "object_id": "Blabel",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "curve",
+            "curve_mode",
+            "points",
+            "curve_points"
+          ],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        },
+        {
+          "actual": {},
+          "code": "curve_representation",
+          "element_id": "anim",
+          "expected": "anim: labels intersect in sampled animation frames: Blabel / rise_label, curve_label / derivative_readout. Use separate positions or nonoverlapping reveal times.",
+          "object_id": "rise_label",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "curve",
+            "curve_mode",
+            "points",
+            "curve_points"
+          ],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        },
+        {
+          "actual": {},
+          "code": "curve_representation",
+          "element_id": "anim",
+          "expected": "anim: labels intersect in sampled animation frames: Blabel / rise_label, curve_label / derivative_readout. Use separate positions or nonoverlapping reveal times.",
+          "object_id": "derivative_readout",
+          "permitted_operations": [
+            "update_object",
+            "replace_object"
+          ],
+          "permitted_properties": [
+            "curve",
+            "curve_mode",
+            "points",
+            "curve_points"
+          ],
+          "property": "",
+          "scene_id": "scene_1",
+          "severity": "error"
+        }
+      ],
+      "ok": false,
+      "phase": "structure",
+      "request_index": 4,
+      "scene_id": "scene_1"
+    }
+  ],
+  "repairs": [
+    {
+      "accepted": true,
+      "changes": [
+        "anim.run_label: expanded text width using the actual font metrics.",
+        "anim.rise_label: expanded text width using the actual font metrics.",
+        "anim.tangent_label: expanded text width using the actual font metrics."
+      ],
+      "id": "local_2",
+      "kind": "deterministic",
+      "request_index": 2,
+      "scene_id": "scene_1",
+      "validation": "complete scene recompiled; full presentation validation follows"
+    },
+    {
+      "accepted": true,
+      "base_candidate_id": "candidate_7e3e67ed2e42ff4cd521",
+      "candidate_id": "candidate_1c04f984f4a3d6b5ec18",
+      "changed_fields": [
+        "anim.slope_readout.value"
+      ],
+      "error": "",
+      "id": "repair_3",
+      "operations": [
+        {
+          "element": "anim",
+          "id": "slope_readout",
+          "op": "update_object",
+          "set": {
+            "value": 3.0
+          }
+        }
+      ],
+      "request_index": 3,
+      "scene_id": "scene_1"
+    },
+    {
+      "accepted": true,
+      "base_candidate_id": "candidate_1c04f984f4a3d6b5ec18",
+      "candidate_id": "candidate_e77c70180a7f1cb2db29",
+      "changed_fields": [
+        "anim.derivative_readout.value"
+      ],
+      "error": "",
+      "id": "repair_4",
+      "operations": [
+        {
+          "element": "anim",
+          "id": "derivative_readout",
+          "op": "update_object",
+          "set": {
+            "value": 2.0
+          }
+        }
+      ],
+      "request_index": 4,
+      "scene_id": "scene_1"
+    },
+    {
+      "accepted": true,
+      "changes": [
+        "anim.ylabel: padded static label inside readable canvas."
+      ],
+      "id": "local_4",
+      "kind": "deterministic",
+      "request_index": 4,
+      "scene_id": "scene_1",
+      "validation": "complete scene recompiled; full presentation validation follows"
+    }
+  ],
+  "replay": {
+    "selected": "actual_playback",
+    "schema_version": 1,
+    "approval_at_export": "unvalidated",
+    "source_files": [
+      "animation.json",
+      "timeline.json"
+    ],
+    "sanitization": "Only source session_id omitted; scene objects, authored beats, narration and recorded timing retained. No source repairs applied.",
+    "scenes": [
+      {
+        "id": "scene_1",
+        "index": 0,
+        "narration": "On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B. Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2. The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.",
+        "status": "structurally_invalid",
+        "source_redacted": false,
+        "source": {
+          "beats": [
+            {
+              "animation_commands": [
+                {
+                  "command": {
+                    "op": "play"
+                  },
+                  "target": "anim"
+                }
+              ],
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  0.0
+                ]
+              },
+              "focus_ids": [
+                "anim.curve",
+                "anim.A",
+                "anim.B",
+                "anim.secant_line"
+              ],
+              "id": "b1",
+              "intent": "introduce",
+              "narration": "On the illustrated parabola y equals x squared, fix A at (1,1) and place B at (2,4). The secant line is the straight line through A and B.",
+              "reveal_ids": [
+                "anim"
+              ],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  0.0,
+                  50.0
+                ]
+              },
+              "focus_ids": [
+                "anim.run_leg",
+                "anim.rise_leg",
+                "anim.secant_line",
+                "anim.slope_readout"
+              ],
+              "id": "b2",
+              "intent": "process",
+              "narration": "Its slope is rise divided by run: vertical change over horizontal change. As B moves toward A, the rise-and-run triangle shrinks and the secant pivots; its slope changes from 3 toward 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            },
+            {
+              "animation_windows": {
+                "anim": [
+                  50.0,
+                  60.0
+                ]
+              },
+              "focus_ids": [
+                "anim.tangent_line",
+                "anim.derivative_readout",
+                "anim.A",
+                "anim.slope_readout"
+              ],
+              "id": "b3",
+              "intent": "result",
+              "narration": "The derivative at A is the limit of these secant slopes, and equals the slope of the tangent line, the line in the curve’s limiting direction at A. These exact plotted values illustrate a mathematical limit, not physical measurements.",
+              "observation_reason": "Hold on the limiting tangent at A and the derivative readout of 2.",
+              "reveal_ids": [],
+              "stage": 0.0
+            }
+          ],
+          "elements": [
+            {
+              "id": "anim",
+              "kind": "animation",
+              "scene": {
+                "derived": {
+                  "bx": {
+                    "expression": "360+180*h",
+                    "max": 540.0,
+                    "meaning": "screen x-coordinate of B",
+                    "min": 360.0,
+                    "unit": "px"
+                  },
+                  "by": {
+                    "expression": "450-38*pow(1+h,2)",
+                    "max": 412.0,
+                    "meaning": "screen y-coordinate of B",
+                    "min": 260.0,
+                    "unit": "px"
+                  },
+                  "h": {
+                    "expression": "exp(-t/8)",
+                    "max": 1.0,
+                    "meaning": "horizontal coordinate difference from A to B",
+                    "min": 0.0,
+                    "unit": ""
+                  },
+                  "risepx": {
+                    "expression": "38*(2*h+h*h)",
+                    "max": 114.0,
+                    "meaning": "vertical rise from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "runpx": {
+                    "expression": "180*h",
+                    "max": 180.0,
+                    "meaning": "horizontal run from A to B",
+                    "min": 0.0,
+                    "unit": "px"
+                  },
+                  "secant": {
+                    "expression": "2+h",
+                    "max": 3.0,
+                    "meaning": "slope of the secant through A and B",
+                    "min": 2.0,
+                    "unit": ""
+                  }
+                },
+                "duration": 60.0,
+                "loop": false,
+                "objects": [
+                  {
+                    "color": "b6d8e5",
+                    "height": 0.0,
+                    "id": "xaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 560.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "b6d8e5",
+                    "height": -350.0,
+                    "id": "yaxis",
+                    "stroke": 3.0,
+                    "type": "arrow",
+                    "width": 0.0,
+                    "x": 180.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "xlabel",
+                    "text": "x",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 746.0,
+                    "y": 460.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "font": 24.0,
+                    "id": "ylabel",
+                    "text": "y",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 160.0,
+                    "y": 106.0
+                  },
+                  {
+                    "color": "54d6c9",
+                    "id": "curve",
+                    "stroke": 5.0,
+                    "trajectory": {
+                      "from": 0.0,
+                      "samples": 64.0,
+                      "to": 3.0,
+                      "x": "180+180*u",
+                      "y": "450-38*u*u"
+                    },
+                    "type": "path"
+                  },
+                  {
+                    "color": "54d6c9",
+                    "font": 24.0,
+                    "id": "curve_label",
+                    "text": "y = x²",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 625.0,
+                    "y": 192.0
+                  },
+                  {
+                    "color": "eaf7ff",
+                    "fill": "57c7ff",
+                    "id": "A",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "57c7ff",
+                    "font": 22.0,
+                    "id": "Alabel",
+                    "text": "A (1,1)",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 328.0,
+                    "y": 438.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx",
+                      "y": "by"
+                    },
+                    "color": "eaf7ff",
+                    "fill": "ff7c91",
+                    "id": "B",
+                    "radius": 8.0,
+                    "stroke": 2.0,
+                    "type": "circle",
+                    "x": 540.0,
+                    "y": 298.0
+                  },
+                  {
+                    "bindings": {
+                      "x": "bx+12",
+                      "y": "by-12"
+                    },
+                    "color": "ff9aaa",
+                    "font": 22.0,
+                    "id": "Blabel",
+                    "text": "B (2,4)",
+                    "type": "text",
+                    "width": 120.0,
+                    "x": 552.0,
+                    "y": 286.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "width": "runpx"
+                    },
+                    "color": "ffb454",
+                    "height": -114.0,
+                    "id": "secant_line",
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "width": "runpx"
+                    },
+                    "color": "ffd166",
+                    "height": 0.0,
+                    "id": "run_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 360.0,
+                    "y": 412.0
+                  },
+                  {
+                    "bindings": {
+                      "height": "-risepx",
+                      "x": "360+runpx"
+                    },
+                    "color": "ffd166",
+                    "height": -114.0,
+                    "id": "rise_leg",
+                    "stroke": 3.0,
+                    "type": "line",
+                    "width": 0.0,
+                    "x": 540.0,
+                    "y": 412.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "run_label",
+                    "text": "run: horizontal change",
+                    "type": "text",
+                    "width": 223.0,
+                    "x": 430.0,
+                    "y": 438.0
+                  },
+                  {
+                    "color": "ffd166",
+                    "font": 20.0,
+                    "id": "rise_label",
+                    "text": "rise: vertical change",
+                    "type": "text",
+                    "width": 197.0,
+                    "x": 548.0,
+                    "y": 348.0
+                  },
+                  {
+                    "bindings": {
+                      "value": "secant"
+                    },
+                    "color": "ffb454",
+                    "font": 24.0,
+                    "id": "slope_readout",
+                    "type": "value",
+                    "value": 3.0,
+                    "x": 610.0,
+                    "y": 128.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "height": -76.0,
+                    "id": "tangent_line",
+                    "start": 50.0,
+                    "stroke": 4.0,
+                    "type": "line",
+                    "width": 180.0,
+                    "x": 270.0,
+                    "y": 450.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 22.0,
+                    "id": "tangent_label",
+                    "start": 50.0,
+                    "text": "Tangent at A",
+                    "type": "text",
+                    "width": 138.0,
+                    "x": 462.0,
+                    "y": 391.0
+                  },
+                  {
+                    "color": "a78bfa",
+                    "font": 24.0,
+                    "id": "derivative_readout",
+                    "start": 50.0,
+                    "type": "value",
+                    "value": 2.0,
+                    "x": 610.0,
+                    "y": 190.0
+                  }
+                ],
+                "title": "Secant slope approaches the derivative",
+                "version": 2.0
+              },
+              "stage": 0.0
+            }
+          ],
+          "layout": "diagram_focus",
+          "prepared_direct": true,
+          "title": "From Secant to Tangent"
+        },
+        "sanitized_source_sha256": "91b301bd14153e92538db4d3e6b37b2c83f4c4756c9cc154ad59d9d3bcc95f7b"
+      }
+    ],
+    "timeline": {
+      "actual_displayed_seconds": 29.347262999999813,
+      "audio_included": false,
+      "clock": "neutral_audio_timeline_seconds",
+      "duration": 41.599999999999994,
+      "parts": [
+        {
+          "duration": 7.5,
+          "hold": 0.0,
+          "part": 0,
+          "segment": 0,
+          "start": 0.0
+        },
+        {
+          "duration": 2.85,
+          "hold": 0.0,
+          "part": 1,
+          "segment": 0,
+          "start": 7.5
+        },
+        {
+          "duration": 6.7,
+          "hold": 0.0,
+          "part": 2,
+          "segment": 0,
+          "start": 10.35
+        },
+        {
+          "duration": 9.3,
+          "hold": 0.0,
+          "part": 3,
+          "segment": 0,
+          "start": 17.05
+        },
+        {
+          "duration": 9.95,
+          "hold": 0.0,
+          "part": 4,
+          "segment": 0,
+          "start": 26.35
+        },
+        {
+          "duration": 5.3,
+          "hold": 0.0,
+          "part": 5,
+          "segment": 0,
+          "start": 36.3
+        }
+      ],
+      "playback_rate": 0.8500000000000001,
+      "position_at_export": 38.09705249006273,
+      "schema_version": 1,
+      "segments": [
+        {
+          "beat_durations": [
+            10.35,
+            16.0,
+            15.25
+          ],
+          "duration": 41.599999999999994,
+          "part_beats": [
+            0,
+            0,
+            1,
+            1,
+            2,
+            2
+          ],
+          "part_durations": [
+            7.5,
+            2.85,
+            6.7,
+            9.3,
+            9.95,
+            5.3
+          ],
+          "part_pauses_ms": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          "scene_id": "scene_1",
+          "timing_source": "measured_prepared_audio"
+        }
+      ],
+      "simulation_clock": "active_neutral_narration_seconds_excluding_inspection_holds",
+      "state_at_export": "paused"
+    }
+  }
+}

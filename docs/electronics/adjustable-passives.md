@@ -1,0 +1,7 @@
+# Adjustable passive components
+
+Purchases use the existing host-validated cv1 component identities. Minimum, maximum, step and initial are in base units in the resolved catalogue; SI prefixes are accepted at entry. The instance's existing normalized setting is saved separately. Old variable capacitor and inductor identifiers keep their previous ranges and midpoint; their historical 5% adjustment increments are retained by default.
+
+The transient solver uses the existing backward-Euler companion models. A nonzero capacitance change keeps the previously stored capacitor voltage; a nonzero inductance change keeps the previously stored current. The adjustment therefore exchanges energy with the external mechanism (the model is not a mechanically energy-conserving variable capacitor or movable-core model). A zero capacitance is an open branch; a zero inductance uses its winding resistance or a 1 mΩ numerical floor. Zero resistance uses the solver's existing 1 mΩ minimum. On a committed transient step with zero capacitance/inductance the corresponding stored state is cleared, rather than resetting unrelated device memory. In zero-time held-state mode a zero capacitance is omitted and a zero inductance is treated as resistance.
+
+New E12 catalogue ratings are nominal educational specifications; model limitations (ideal values, no thermal breakdown, winding saturation, or capacitor aging) are stated on the component cards. These are not hardware purchase specifications.

@@ -71,6 +71,7 @@ func build(owner_game: Node) -> void:
 	ui=preload("res://scripts/dc_ui.gd").new();add_child(ui);ui.build(self)
 	game.session.restarted.connect(func():
 		native_host.close();native_transfer.uploads.clear();native_transfer.began.clear();io_pending.clear();io_guard.leases.clear()
+		_release_solver_resources()
 		ac_bridges.clear()
 		for state in game.session.labs:ac_bridges.append(preload("res://scripts/ac_supply_bridge.gd").new(state))
 		benches.clear();states.clear();input_holders.clear();held_input.clear();peer_fields.clear();external_links.clear();pending_endpoints.clear()
@@ -643,6 +644,7 @@ func _accept_checked(peer: int,index: int,action: Dictionary) -> void:
 		var error: String = model.fit_external_ports(action.design, station.board.ports, attached_ports)
 		if error.is_empty():
 			error=model.validate(action.design,profile.get("kits",{}).get(kit_id,{}).get("items",{}),false)
+		if error.is_empty():error=model.placement_error(station.board,action.design,leads)
 		if error.is_empty():
 			for lead in leads.values():
 				for part in action.design.parts:
@@ -1296,8 +1298,7 @@ func _place_kit_lead(peer: int,index: int,port: String,hole: String) -> String:
 	var leads := _kit_connected_leads(index,station.wires,external_links,station.lead_colors,board.ports)
 	for existing in leads:
 		if existing!=port and leads[existing].hole==hole:return "That hole already has a lab lead."
-	for part in board.parts:
-		if hole in model.pins(part):return "That hole already has a component pin."
+	if model.hole_counts(board).has(hole):return "That hole already has a component pin or jumper endpoint."
 	if port in ["pending","pending_ac"]:
 		var native := _native_held_lead(peer) if port=="pending_ac" else {}
 		var ac := _loose_ac_lead(peer) if not native.is_empty() else {}
@@ -1440,7 +1441,7 @@ func capture_nonvolatile(peer: int,index: int) -> String:
 	if not multiplayer.is_server() or index<0 or index>=benches.size():return ""
 	var station=benches[index]
 	if station.board.is_empty() or not is_instance_valid(game.electronics_trade):return ""
-	var selected := {}
+	var selected := preload("res://scripts/inventory_authority/component_persistence.gd").passive_states(station.board)
 	for device in preload("res://scripts/breadboard_model.gd").expand(station.board,"board/",station.result.get("v",{}),station.firmware_states).parts:
 		if device.get("kind")=="stateful" and device.get("model")=="worker:eeprom25" and station.firmware_states.has(device.id):selected[device.id]=station.firmware_states[device.id]
 	if selected.is_empty():return ""
@@ -1639,8 +1640,14 @@ func upload_native(index: int,id: String,program: Dictionary,sources: Dictionary
 		sequence+=1
 	request(index,{"op":"native_finish","id":id,"board_epoch":epoch})
 
+func _release_solver_resources() -> void:
+	for bench in benches:bench.release_native()
+	for bridge in ac_bridges:
+		if is_instance_valid(bridge.solver):bridge.solver.release_native()
+
 func _exit_tree() -> void:
 	native_host.close()
+	_release_solver_resources()
 
 func equipment_capabilities(index: int) -> Dictionary:
 	if index<0 or index>=benches.size():return {}
