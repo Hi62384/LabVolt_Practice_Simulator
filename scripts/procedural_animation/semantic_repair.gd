@@ -9,6 +9,7 @@ const Recipes=preload("res://scripts/procedural_animation/semantic_recipe_liftin
 const Blueprints=preload("res://scripts/procedural_animation/semantic_blueprints.gd")
 const ModelNames=preload("res://scripts/procedural_animation/semantic_model_names.gd")
 const FluxStates=preload("res://scripts/procedural_animation/semantic_flux_states.gd")
+const VisualStory=preload("res://scripts/procedural_animation/semantic_visual_story.gd")
 const MAX_PATCH_FIELDS:=8
 const OBJECT_FIELDS=Contract.OBJECT_FIELDS
 const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","color","taper","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","pivot","skin","petals","wings","offset","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]
@@ -187,6 +188,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 	result=Blueprints.normalize(result,changes)
 	Contract.normalize_director_actions(result,changes)
 	Contract.normalize_comparable_graphs(result,changes)
+	VisualStory.normalize(result,changes)
 	return {"source":result,"changes":changes}
 
 static func _find(source: Dictionary,section: String,id: String) -> Dictionary:

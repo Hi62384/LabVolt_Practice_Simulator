@@ -24,7 +24,7 @@ static func prompt(request: String) -> String:
 	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
 	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?,color?:hex,bindings?:{channel:expression}}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth,taper?),spring,tube,particles,lathe(profile),extrusion(outline,taper?),vector,mesh,surface,human,flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Named joints: attach:'person.right_hand', side:'below' or center with explicit size. Qualified panel/part targets: rotate/hinge(axis,by),move/slide(direction:above/below/left/right/front/behind,distance),wave,flap,show/hide. Graph {quantity OR traces:[{quantity,label},...],argument,range:[min,max],x_label,y_label} uses shared model and one common scale; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
-	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. measure_between and reverse_probes support symbolic polarity or stated numeric voltage; never fabricate a meter value. "
+	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. measure_between and reverse_probes show polarity or stated voltage. For ideal circuit drawings use diagram:true; bend_wire,stretch_wire,move_load(direction,distance),trace_node,compare_nodes transform the same connected diagram. "
 	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current","dc-to-ac","dc to ac","ac-to-dc","ac to dc"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
@@ -360,6 +360,39 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 				continue
 			if op not in recipe.operations and op not in ["connect","transfer_energy"]:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+". Supported: "+", ".join(Contract.operations_for(str(panels[name].tool),panels[name].options))+".")
 			match op:
+				"bend_wire","stretch_wire","move_load","trace_node","compare_nodes":
+					if not recipe.get("diagram",false):return _fail("beats[%d].actions"%i,"Use diagram:true for connected drawing transformations.")
+					var done:=at+3.5*pace
+					var top: String=roles.top_wire
+					var bottom: String=roles.bottom_wire
+					if op in ["bend_wire","stretch_wire"]:
+						var wire: String=bottom if op=="stretch_wire" else top
+						if target.ends_with("/bottom_wire"):wire=bottom
+						elif target.ends_with("/top_wire"):wire=top
+						var current:=_channel_at(index[wire],"height",at)
+						var next:=(-48. if op=="bend_wire" else -80.) if wire==top else (48. if op=="bend_wire" else 80.)
+						if is_equal_approx(current,next):next*=.65
+						_animate(index[wire],"height",at,done,next)
+						_animate(index[recipe.wire_traces[wire]],"height",at,done,next)
+					elif op=="move_load":
+						var direction: String=str(action.get("direction","left"))
+						if direction not in ["left","right","above","below","up","down"] or not _number(action.get("distance",1.),.1,3.):return _fail("beats[%d].actions"%i,"Move load uses a bounded drawing displacement.")
+						var axis: String="x" if direction in ["left","right"] else "y"
+						var part: Dictionary=index[roles.load]
+						var delta: float=42.*float(action.get("distance",1.))*(-1. if direction in ["left","above","up"] else 1.)
+						var next:=clampf(_channel_at(part,axis,at)+delta,450. if axis=="x" else 158.,715. if axis=="x" else 203.)
+						_animate(part,axis,at,done,next)
+					else:
+						# Trace actual equipotential edges, not labels or a
+						# second copied circuit with different connectivity.
+						var traces: Array=[roles.node_a,roles.node_b] if op=="compare_nodes" else [roles.node_b if target.ends_with("/node_b") else roles.node_a]
+						for j in traces.size():
+							var trace: String=traces[j]
+							var start:=at+float(j)*.8*pace
+							_show(index,trace,start,true)
+							_set_channel(index[trace],"progress",start,0.)
+							_animate(index[trace],"progress",start,done,1.)
+							_show(index,trace+"0",start,true);_show(index,trace+"1",done,true)
 				"connect":
 					if motion_state.has(name+"_connected"):continue
 					motion_state[name+"_connected"]=true
@@ -367,7 +400,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 						if index.has(id):
 							_set_channel(index[id],"progress",at,0.)
 							_animate(index[id],"progress",at,at+1.35*pace,1.)
-					_show(index,str(roles.get("flow","")),at+1.35*pace,true)
+					_show(index,str(roles.get("flow","")),at+1.35*pace,not recipe.get("diagram",false))
 				"increase_resistance":
 					var parameter: String=str(recipe.get("resistance_parameter",""))
 					if parameter.is_empty() or not recipe.get("display_resistance_only",false):return _fail("beats[%d].actions"%i,"Use a declared resistance sweep for a numerical circuit.")
@@ -895,7 +928,7 @@ static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,ind
 ## persist alongside them without allocating a second demonstration.
 static func _action_schedule(actions: Array,begin: float) -> Array:
 	var result: Array=[]
-	var operations:=["set_mode","operate","sweep","increase_resistance","connect","reveal_interior","measure_between","reverse_probes"]
+	var operations:=["set_mode","operate","sweep","increase_resistance","connect","reveal_interior","measure_between","reverse_probes","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"]
 	var transitions:=0
 	for action in actions:
 		if action is Dictionary and action.get("op") in operations:transitions+=1

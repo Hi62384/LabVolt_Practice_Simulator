@@ -607,6 +607,22 @@ func set_motion_history(value: Variant) -> bool:
 func path_geometry(id: String,include_presentation: bool=true) -> Dictionary:
 	var item: Dictionary=objects[id]
 	var source: String=item.get("route",id)
+	if objects[source].has("connection_chain"):
+		var cache_key:=source if include_presentation else source+":model"
+		if _connection_cache.has(cache_key):return _connection_cache[cache_key]
+		var chain: Dictionary=objects[source]
+		var inverse: Transform2D=(object_pose(chain,include_presentation).transform as Transform2D).affine_inverse()
+		var points:=PackedVector2Array()
+		for entry in chain.connection_chain:
+			var wire: Dictionary=objects[entry.id]
+			var transform: Transform2D=inverse*(object_pose(wire,include_presentation).transform as Transform2D)
+			var route_points: PackedVector2Array=path_geometry(entry.id,include_presentation).points.duplicate()
+			if entry.get("reverse",false):route_points.reverse()
+			for point in route_points:
+				var local_point: Vector2=transform*point
+				if points.is_empty() or points[-1].distance_squared_to(local_point)>.000001:points.append(local_point)
+		_connection_cache[cache_key]=MotionMath.compile_points(points,true)
+		return _connection_cache[cache_key]
 	if objects[source].has("connection"):
 		var cache_key:=source if include_presentation else source+":model"
 		if _connection_cache.has(cache_key):return _connection_cache[cache_key]
@@ -615,6 +631,16 @@ func path_geometry(id: String,include_presentation: bool=true) -> Dictionary:
 		var own: Transform2D=object_pose(target,include_presentation).transform
 		var first:=socket_world(str(connection.from.object),str(connection.from.socket),include_presentation)
 		var last:=socket_world(str(connection.to.object),str(connection.to.socket),include_presentation)
+		if connection.get("route","straight")=="offset":
+			var inverse:=own.affine_inverse()
+			var a: Vector2=inverse*first
+			var b: Vector2=inverse*last
+			var normal: Vector2=(b-a).normalized().orthogonal()*clampf(property(target,"height",0.),-180.,180.)
+			var points:=PackedVector2Array()
+			for point: Vector2 in [a,a.lerp(b,.27),a.lerp(b,.27)+normal,a.lerp(b,.73)+normal,a.lerp(b,.73),b]:
+				if points.is_empty() or points[-1].distance_squared_to(point)>.000001:points.append(point)
+			_connection_cache[cache_key]=MotionMath.compile_points(points,false)
+			return _connection_cache[cache_key]
 		var world:=PackedVector2Array([first])
 		var bend:=Vector2(last.x,first.y) if connection.get("route","straight")=="horizontal_first" else Vector2(first.x,last.y)
 		if connection.get("route","straight")!="straight" and bend.distance_squared_to(first)>.000001 and bend.distance_squared_to(last)>.000001:world.append(bend)

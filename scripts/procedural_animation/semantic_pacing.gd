@@ -9,7 +9,7 @@ const SPLIT_WORDS:=18
 const MIN_CLAUSE_WORDS:=5
 const MAX_CLAUSE_CHARACTERS:=115
 const STOP_WORDS:=["a","an","the","this","that","these","those","is","are","be","to","of","on","in","at","and","or","for","from","with","by","as","it","its","their","we","you","our","can","then","now","one","two","show","look","view","illustrative"]
-const OP_WORDS:={"reveal_interior":["inside","interior","cutaway","atom","structure"],"demonstrate_flow":["flow","move","drift","current","circulate"],"measure_between":["voltage","measure","difference","probe","volt"],"reverse_probes":["reverse","swap","exchange","opposite","negative"],"transfer_energy":["energy","transfer","joule","heat","convert"],"show_waveform":["wave","graph","sine","sinusoidal","plot"],"draw":["draw","trace","line","plot"],"rotate":["rotate","turn","rotation"],"hinge":["open","close","hinge"],"move":["move","travel","slide"],"flow":["flow","current","move"],"stop_flow":["stop","stops","cease","cutoff","abandon","seal"],"stop_spin":["stop","rest","halts"],"sweep":["increase","decrease","change","vary"]}
+const OP_WORDS:={"reveal_interior":["inside","interior","cutaway","atom","structure"],"demonstrate_flow":["flow","move","drift","current","circulate"],"measure_between":["voltage","measure","difference","probe","volt"],"reverse_probes":["reverse","swap","exchange","reversing","swapping"],"transfer_energy":["energy","transfer","joule","heat","convert"],"show_waveform":["wave","graph","sine","sinusoidal","plot"],"draw":["draw","trace","line","plot"],"rotate":["rotate","turn","rotation"],"hinge":["open","close","hinge"],"move":["move","travel","slide"],"flow":["flow","current","move"],"stop_flow":["stop","stops","cease","cutoff","abandon","seal"],"stop_spin":["stop","rest","halts"],"sweep":["increase","decrease","change","vary"]}
 
 static func _words(value: String) -> PackedStringArray:
 	return RegEx.create_from_string("\\s+").sub(value," ",true).strip_edges().split(" ",false)
@@ -120,6 +120,39 @@ static func _panel_conflict(action: Dictionary,other: Dictionary,catalog: Dictio
 	if target.is_empty() or previous.is_empty() or not catalog.has(target) or not catalog.has(previous) or target==previous:return false
 	return not _mechanism_plot([target,previous],catalog)
 
+## Literal spoken cue matching uses whole words, preserving the source
+## narration. This is a local alignment hint, not an invented timestamp.
+static func _cue_word(word: String) -> String:
+	return word.to_lower().strip_edges().lstrip("(\"'“‘[").rstrip(".,;:!?)\"'”’]")
+
+static func cue_span(narration: String,cue: Variant) -> Dictionary:
+	if not cue is String or cue.strip_edges().is_empty() or cue.length()>120:return {}
+	var words:=_words(narration)
+	var wanted:=_words(cue)
+	if wanted.is_empty() or wanted.size()>16 or wanted.size()>words.size():return {}
+	var matches: Array=[]
+	for start in range(words.size()-wanted.size()+1):
+		var equal:=true
+		for j in wanted.size():
+			if _cue_word(words[start+j])!=_cue_word(wanted[j]):equal=false;break
+		if equal:matches.append(start)
+	if matches.size()!=1:return {}
+	return {"start":matches[0],"end":int(matches[0])+wanted.size()}
+
+static func _cue_parts(narration: String,parts: Array,spans: Array) -> Array:
+	if spans.is_empty():return parts
+	var words:=_words(narration)
+	var cuts: Array=[0,words.size()]
+	for part in parts:
+		var at: int=part.start
+		if not spans.any(func(span):return at>int(span.start) and at<int(span.end)) and at not in cuts:cuts.append(at)
+	for span in spans:
+		if int(span.start) not in cuts:cuts.append(int(span.start))
+	cuts.sort()
+	var result: Array=[]
+	for i in range(cuts.size()-1):result.append({"text":" ".join(words.slice(int(cuts[i]),int(cuts[i+1]))),"start":cuts[i],"end":cuts[i+1]})
+	return result
+
 static func _action_slot(action: Dictionary,parts: Array,catalog: Dictionary,start: int=0) -> int:
 	var keywords: Array=OP_WORDS.get(str(action.get("op","")),[])
 	var target_words:=_keywords(str(action.get("target",action.get("quantity",""))),catalog)
@@ -129,7 +162,9 @@ static func _action_slot(action: Dictionary,parts: Array,catalog: Dictionary,sta
 	var score:=-1
 	for i in range(start,parts.size()):
 		var tokens:=_tokens(parts[i].text)
-		var rank:=_score(tokens,keywords)*3+_score(tokens,target_words)*4
+		var verb_score:=_score(tokens,keywords)
+		var rank:=verb_score*3+_score(tokens,target_words)*4
+		if action.get("op")=="reverse_probes" and verb_score>0:rank+=100
 		if rank>score:best=i;score=rank
 	return best
 
@@ -239,6 +274,7 @@ static func expand(source: Dictionary) -> Dictionary:
 	var segments: Array=[]
 	var authored_focuses: Array=[]
 	var displaced_cues: Array=[]
+	var aligned_cues: Array=[]
 	var catalog:=_catalog(source)
 	var director: bool=source.get("director") is Dictionary and not source.director.is_empty()
 	for unit in _spoken_units(source):
@@ -249,6 +285,13 @@ static func expand(source: Dictionary) -> Dictionary:
 			authored_focuses.append({"source_index":original_index,"expanded_index":expanded.size(),"focus":beats[original_index].get("focus",[]).duplicate(true)})
 		var rich:=_rich_panels(focus,catalog,director)
 		var parts:=clauses(str(original.say),rich.size()>1)
+		var spans: Array=[]
+		for action in original.get("actions",[]):
+			if not action is Dictionary or not action.has("cue"):continue
+			var span:=cue_span(str(original.say),action.cue)
+			if span.is_empty():return {"ok":false,"field":"beats[%d].actions"%index,"error":"Every action cue must be a unique exact spoken phrase in its beat."}
+			spans.append(span)
+		parts=_cue_parts(str(original.say),parts,spans)
 		# An explicit raw renderer scene owns its timeline. Repartition its
 		# presentation windows below; never regenerate or stretch its tracks.
 		var scheduled: Array=[]
@@ -257,8 +300,13 @@ static func expand(source: Dictionary) -> Dictionary:
 		for action in original.get("actions",[]):
 			if not action is Dictionary:scheduled[0].append(action);continue
 			var optional: bool=director and action.get("op") in ["show","highlight","label"]
+			var literal: Dictionary=cue_span(str(original.say),action.cue) if action.has("cue") else {}
 			var slot:=_action_slot(action,parts,catalog,0 if optional else last_action)
-			if director:
+			if not literal.is_empty():
+				for j in parts.size():
+					if int(parts[j].start)==int(literal.start):slot=j;break
+				if director and scheduled[slot].any(func(other):return other is Dictionary and _panel_conflict(action,other,catalog)):return {"ok":false,"field":"beats[%d].actions"%index,"error":"Conflicting detailed panels share one exact spoken cue; use successive cues."}
+			if director and literal.is_empty():
 				var preferred:=slot
 				while slot<parts.size() and scheduled[slot].any(func(other):return other is Dictionary and _panel_conflict(action,other,catalog)):slot+=1
 				if slot>=parts.size() and optional:
@@ -281,8 +329,12 @@ static func expand(source: Dictionary) -> Dictionary:
 					displaced_cues.append({"source_index":index,"action":action,"reason":"redundant_attention_cue"})
 					continue
 				if slot>=parts.size():return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: Use successive clauses for operations on separate detailed panels."%index}
-			scheduled[slot].append(action.duplicate(true))
-			if not optional:last_action=slot
+			var command: Dictionary=action.duplicate(true)
+			if not literal.is_empty():
+				aligned_cues.append({"source_index":index,"compiled_index":expanded.size()+slot,"operation":command.get("op",""),"cue":command.cue,"word_start":literal.start})
+				command.erase("cue")
+			scheduled[slot].append(command)
+			if not optional:last_action=maxi(last_action,slot)
 		var labels:=_stage_annotations(original.get("annotations",[]),parts,catalog)
 		for ordinal in parts.size():
 			var part: Dictionary=parts[ordinal]
@@ -307,7 +359,7 @@ static func expand(source: Dictionary) -> Dictionary:
 			segments.append({"source_index":index,"source_indices":unit.indices.duplicate(),"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason})
 	if expanded.size()>MAX_COMPILED_BEATS:return {"ok":false,"field":"beats","error":"beats: Narration exceeds forty bounded visual clauses; split the lesson into shorter scenes."}
 	output.beats=expanded
-	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"displaced_cues":displaced_cues,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
+	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"displaced_cues":displaced_cues,"aligned_action_cues":aligned_cues,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
 
 static func remap_failure(failure: Dictionary,receipt: Dictionary) -> Dictionary:
 	if failure.get("ok",false):return failure

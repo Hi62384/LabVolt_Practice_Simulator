@@ -123,7 +123,7 @@ static func particle_structure(root: String,opt: Dictionary) -> Dictionary:
 ## carrier route passes through both device terminals; probes switch polarity
 ## without rotating the instrument. Quantities are supplied by the author.
 static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=false) -> Dictionary:
-	if not _known(opt,["voltage","current","resistance","energy","charge","qualitative","label","flow_rate","load"]) or opt.get("load","resistor") not in ["resistor","led","motor"] or not opt.get("qualitative",false) is bool or not _number(opt.get("flow_rate",.22),.03,2.):return _fail("Circuit needs supported load and bounded flow rate.")
+	if not _known(opt,["voltage","current","resistance","energy","charge","qualitative","label","flow_rate","load","diagram"]) or opt.get("load","resistor") not in ["resistor","led","motor"] or not opt.get("qualitative",false) is bool or not _number(opt.get("flow_rate",.22),.03,2.):return _fail("Circuit needs supported load and bounded flow rate.")
 	var qualitative: bool=opt.get("qualitative",false)
 	if not qualitative and not _quantity(opt.get("voltage")):return _fail("Circuit voltage must be a stated number or declared quantity; use qualitative:true for a conceptual circuit.")
 	for field in ["voltage","current","resistance","energy","charge"]:
@@ -135,6 +135,8 @@ static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=fa
 		if absf(float(opt.voltage)-float(opt.current)*float(opt.resistance))>maxf(.0001,absf(float(opt.voltage))*.0001):return _fail("Stated voltage, current and resistance must agree with V = I × R.")
 	if opt.has("voltage") and opt.has("energy") and opt.has("charge") and [opt.voltage,opt.energy,opt.charge].all(func(v):return v is float or v is int):
 		if absf(float(opt.voltage)-float(opt.energy)/float(opt.charge))>maxf(.0001,absf(float(opt.voltage))*.0001):return _fail("Stated energy per charge must agree with the voltage.")
+	if not opt.get("diagram",false) is bool:return _fail("Circuit diagram option must be boolean.")
+	if opt.get("diagram",false):return series_diagram(root,opt)
 	var voltage:=str(opt.get("voltage",1.))
 	var title: String=str(opt.get("label","Closed circuit"))
 	if not _short(title,42):return _fail("Use a short circuit label.")
@@ -260,6 +262,38 @@ static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=fa
 	if not generated_parameters.is_empty():operations.append("increase_resistance")
 	if has_probes:operations.append_array(["measure_between","reverse_probes"])
 	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"probes":probe_group if has_probes else "","forward":forward if has_probes else "","reverse":reverse if has_probes else "","reading":reading if has_probes else "","energy":energy_group,"state":state_group,"units":units_group,"relative_resistance":relative_resistance,"relative_flow":relative_flow},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"relative_bar_width":246.,"cue_visibility":[state_group,units_group],"cue_reveals":[root+"_voltage_unit",root+"_current_unit",root+"_resistance_unit"],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case",root+"_battery_label"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group,root+"_load_label"],"resistance":[load_body,state_group,root+"_resistance_unit"]+([relative_resistance] if qualitative else []),"flow":[flow],"current":[flow,state_group,root+"_current_unit"]+([relative_flow] if qualitative else []),"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case",root+"_voltage_unit"],"units":[units_group],"quantities":[units_group],"volt":[units_group,root+"_voltage_unit"],"ampere":[units_group,root+"_current_unit"],"amp":[units_group,root+"_current_unit"],"ohm":[units_group,root+"_resistance_unit"],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
+
+## Composable ideal-circuit view. Components retain identity and both
+## terminal connections; every wire and tracer is evaluated from live sockets.
+## Geometric dimensions are illustrative drawing coordinates, not resistance.
+static func series_diagram(root: String,opt: Dictionary) -> Dictionary:
+	var circuit:=root+"_circuit"
+	var source:=root+"_battery"
+	var load:=root+"_load"
+	var top:=root+"_w1"
+	var bottom:=root+"_w2"
+	var route_id:=root+"_loop"
+	var flow:=root+"_flow"
+	var trace_a:=root+"_node_a"
+	var trace_b:=root+"_node_b"
+	var objects: Array=[group(circuit,root)]
+	objects.append({"id":source,"type":"component","symbol":"battery","parent":circuit,"x":215.,"y":183.,"width":126.,"height":56.,"rotation":90.,"pivot":[63.,28.],"color":GOLD,"stroke":5.,"layer":8,"polarity":1.})
+	objects.append({"id":load,"type":"component","symbol":opt.get("load","resistor"),"parent":circuit,"x":620.,"y":183.,"width":126.,"height":56.,"rotation":90.,"pivot":[63.,28.],"color":INK,"stroke":5.,"layer":8})
+	for row in [[top,trace_a,"terminal_a",CYAN],[bottom,trace_b,"terminal_b",BLUE]]:
+		var connection: Dictionary={"from":{"object":source,"socket":row[2]},"to":{"object":load,"socket":row[2]},"route":"offset"}
+		objects.append({"id":row[0],"type":"path","parent":circuit,"connection":connection,"height":0.,"color":"a6c9d8","stroke":5.,"layer":2})
+		objects.append({"id":row[1],"type":"path","parent":circuit,"connection":connection.duplicate(true),"height":0.,"color":row[3],"stroke":9.,"alpha":0.,"layer":3})
+		for j in 2:
+			var marker:=disc(str(row[1])+str(j),circuit,0.,0.,7.,row[3],row[3],10)
+			marker.alpha=0.
+			marker.anchor={"to":source if j==0 else load,"socket":row[2],"side":"center"}
+			objects.append(marker)
+	objects.append({"id":route_id,"type":"path","parent":circuit,"connection_chain":[{"id":top},{"id":bottom,"reverse":true}],"closed":true,"color":"00000000","stroke":1.,"layer":1})
+	objects.append(particles(flow,root,route_id,12,float(opt.get("flow_rate",.22)),"packet",CYAN))
+	objects[-1].alpha=0.
+	var title:=label(root+"_title",root,str(opt.get("label","Circuit connections")),42,43,32)
+	objects.append(title)
+	return {"ok":true,"objects":objects,"main":source,"roles":{"circuit":circuit,"source":source,"battery":source,"load":load,"resistor":load,"wire":top,"top_wire":top,"bottom_wire":bottom,"flow":flow,"node":trace_a,"node_a":trace_a,"node_b":trace_b},"features":["connected_source","connected_load","dynamic_connected_geometry","node_trace","closed_route"],"operations":["demonstrate_flow","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"],"topology":{"closed":true,"components":[source,load],"connections":[top,bottom]},"diagram":true,"wire_traces":{top:trace_a,bottom:trace_b},"cues":{"source":[source],"battery":[source],"resistor":[load],"load":[load],"wire":[top,bottom],"node":[top,bottom],"connection":[top,bottom],"terminal":[source,load]}}
 
 ## A measurement section is driven by the actual particle crossing detector.
 ## Each explicit rate is one fixed experiment; changing experiment means
