@@ -34,7 +34,11 @@ var calculator_choices: Array = []
 const LOGICAL := Vector2(1440,720)
 const SIZES := {"paper":Vector2(302,446),"notebook":Vector2(350,510),"pencil_case":Vector2(310,260),"calculator":Vector2(330,560),"browser":Vector2(660,490),"document":Vector2(302,446),"breadboard":Vector2(800,390)}
 const NAMES := ["Paper","Notebook","Pencil case","Calculator","Browser viewport"]
+const SharedAuthority=preload("res://scripts/campus/study/study_desk_share.gd")
 var model := Store.new()
+var shared_mode:=false
+var shared_editable:=true
+var shared_save:=Callable()
 var desk_area: Control
 var canvas: Control
 var expanded: PanelContainer
@@ -275,10 +279,12 @@ func build_toolbar(parent: Control,storage_parent: Control=null) -> void:
 	_refresh_backlog()
 
 func _browse_document() -> void:
+	if shared_mode or not shared_editable:
+		status.text="Import files on your personal desk.";return
 	if import_job.is_empty():import_dialog.popup_centered_ratio(.75)
 
 func _begin_document(path: String) -> void:
-	if not opened or not import_job.is_empty():return
+	if not opened or shared_mode or not shared_editable or not import_job.is_empty():return
 	var uid:=Crypto.new().generate_random_bytes(16).hex_encode()
 	import_worker=PrintRenderer.new()
 	var profile: String="study-"+model.identity
@@ -314,7 +320,7 @@ func _poll_document() -> void:
 func _calculator_menu(menu: PopupMenu) -> void:
 	menu.clear()
 	calculator_choices=[{"model":"calculator_basic","name":"Basic calculator"},{"model":"calculator","name":"Scientific calculator"},{"model":"calculator_financial","name":"Financial calculator"}]
-	if is_instance_valid(game) and is_instance_valid(game.hotbar):
+	if not shared_mode and is_instance_valid(game) and is_instance_valid(game.hotbar):
 		for choice in game.hotbar.calculator_slots():
 			calculator_choices.append({"id":str(choice.id),"model":Supplies.Keypad.model_for(choice.id),"name":"Hotbar %d · %s"%[int(choice.slot)+1,Supplies.supply_title(choice.id)]})
 	for i in calculator_choices.size():menu.add_item(str(calculator_choices[i].name),i)
@@ -324,14 +330,25 @@ func _spawn_calculator_choice(i: int) -> void:
 	var choice: Dictionary=calculator_choices[i]
 	var initial: Dictionary={"model":str(choice.model)}
 	if choice.has("id"):
+		if shared_mode:return
 		if not is_instance_valid(game) or not game.hotbar.calculator_slots().any(func(c):return str(c.id)==str(choice.id)):return
 		initial.configuration=Supplies.supply_configuration(game.electronics.profile.data.get("dorm",{}),choice.id).duplicate(true)
 		initial.source_id=str(choice.id)
 	spawn_item("calculator","lined",1,initial)
 
-func open(owner_identity: String) -> void:
+func open(owner_identity: String,shared_items: Variant=null,editable: bool=true,save_callback: Callable=Callable()) -> void:
 	if opened:close()
-	if model.identity!=owner_identity or model.identity.is_empty():
+	var was_shared:=shared_mode
+	shared_mode=shared_items is Array
+	shared_editable=editable if shared_mode else true
+	shared_save=save_callback if shared_mode else Callable()
+	if was_shared or shared_mode:model=Store.new()
+	if shared_mode:
+		model.identity=owner_identity
+		model.items=shared_items.duplicate(true)
+		tray_images.clear()
+		dirty=false
+	elif model.identity!=owner_identity or model.identity.is_empty():
 		model.open(owner_identity)
 		tray_images.clear()
 		dirty=false
@@ -370,7 +387,10 @@ func close() -> void:
 	set_process(false)
 
 func spawn_item(kind: String,ruling := "lined",pages := 16,initial_state: Dictionary={}) -> Dictionary:
-	if not opened:return {}
+	if not opened or not shared_editable:return {}
+	if shared_mode and kind not in SharedAuthority.PUBLIC_KINDS:
+		status.text="Imported documents and browsing stay on your personal desk."
+		return {}
 	var item := model.spawn(kind,ruling,pages)
 	if item.is_empty():
 		status.text="Desk or storage is full."
@@ -392,6 +412,7 @@ func spawn_item(kind: String,ruling := "lined",pages := 16,initial_state: Dictio
 	return item
 
 func store_item(id: String) -> bool:
+	if not shared_editable:return false
 	if not cards.has(id):return false
 	if expanded_id==id:close_expanded()
 	_flush_card(id,true)
@@ -406,6 +427,7 @@ func store_item(id: String) -> bool:
 	return true
 
 func restore_item(id: String) -> bool:
+	if not shared_editable:return false
 	if not model.restore(id):return false
 	if not focus_id.is_empty():_toggle_focus(focus_id)
 	_mount(model.find(id))
@@ -416,6 +438,7 @@ func restore_item(id: String) -> bool:
 	return true
 
 func delete_item(id: String) -> bool:
+	if not shared_editable:return false
 	if expanded_id==id:close_expanded()
 	if not model.remove(id):return false
 	tray_images.erase(id)
@@ -427,6 +450,7 @@ func delete_item(id: String) -> bool:
 	return true
 
 func rename_item(id: String,value: String) -> bool:
+	if not shared_editable:return false
 	var item := model.find(id)
 	var clean := value.strip_edges().left(80)
 	if item.is_empty() or clean.is_empty():return false
@@ -479,7 +503,9 @@ func _refresh_backlog() -> void:
 		hint.text="Storage tray · drag objects here"
 		hint.add_theme_color_override("font_color",Color("44382c"))
 		backlog_rows.add_child(hint)
-	spawn_button.disabled=model.items.size()>=Store.MAX_ITEMS or model.active_count()>=Store.MAX_ACTIVE
+	spawn_button.disabled=not shared_editable or model.items.size()>=Store.MAX_ITEMS or model.active_count()>=Store.MAX_ACTIVE
+	for child in backlog_rows.get_children():
+		if child is Button:child.disabled=not shared_editable
 
 func _icon_button(parent: Node, icon_name: String, hint: String, action: Callable) -> Button:
 	var b:=Button.new()
@@ -577,6 +603,7 @@ func _layout_header(id: String) -> void:
 	bar.position=Vector2(x-bounds.position.x,y-bounds.position.y)/object_factor
 
 func _resize_item(event: InputEvent,id: String) -> void:
+	if not shared_editable:return
 	if not cards.has(id):return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if event.pressed:
@@ -597,6 +624,7 @@ func _resize_motion() -> void:
 	dirty=true
 
 func _toggle_focus(id: String) -> void:
+	if not shared_editable:return
 	if not cards.has(id):return
 	if expanded_id==id:
 		close_expanded()
@@ -720,6 +748,7 @@ func close_expanded() -> bool:
 	return true
 
 func _drag(event: InputEvent,id: String,title: Control) -> void:
+	if not shared_editable:return
 	if not cards.has(id):return
 	var card: Dictionary=cards[id]
 	var shell: Control=card.shell
@@ -745,6 +774,8 @@ func _drag(event: InputEvent,id: String,title: Control) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not opened or not is_visible_in_tree():return
+	if not shared_editable and event is InputEventMouseButton and event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT] and desk_area.get_global_rect().has_point(event.position):
+		get_viewport().set_input_as_handled();return
 	if is_instance_valid(expanded):
 		if not is_instance_valid(expanded_view):return
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_MIDDLE:
@@ -830,6 +861,7 @@ func _unmount(id: String) -> void:
 	var card: Dictionary=cards.get(id,{})
 	if card.is_empty():return
 	if card.has("browser"):card.browser.close_session()
+	if card.has("board"):card.board.release_io_capture()
 	if card.has("station"):card.station.release_native()
 	var shell: Control=card.shell
 	canvas.remove_child(shell)
@@ -895,6 +927,7 @@ func _load_page(card: Dictionary) -> void:
 	_update_expanded_page()
 
 func turn_page(id: String,delta: int) -> bool:
+	if not shared_editable:return false
 	if not cards.has(id):return false
 	var card: Dictionary=cards[id]
 	if not card.has("page"):return false
@@ -905,6 +938,7 @@ func turn_page(id: String,delta: int) -> bool:
 	return true
 
 func _delete_page(id: String) -> void:
+	if not shared_editable:return
 	if not cards.has(id):return
 	_flush_card(id,true)
 	if model.delete_page(id):
@@ -964,6 +998,9 @@ func _open_board_editor(id: String) -> void:
 	column.add_child(maker)
 	var catalog:=BoardModel.catalog(card.board.board)
 	catalog.merge(BoardModel.Debug.entries())
+	if shared_mode:
+		for key in catalog.keys():
+			if str(key).begins_with("native_") or str(key).begins_with("ic:") or key=="lv_mcu":catalog.erase(key)
 	var projects:=preload("res://scripts/electronics/circuit_workspace/projects.gd").new()
 	maker.add_child(projects)
 	maker.configure_maker(card.board.board,{"close":close_expanded,"save":projects.save_project,"new":projects.new_project,"open":projects.open_projects},catalog,{},true)
@@ -988,6 +1025,9 @@ func _open_board_editor(id: String) -> void:
 	card.editor=maker
 	maker.design_changed.connect(func(design):
 		var issue:=BoardModel.validate(design,{},true)
+		if shared_mode and issue.is_empty():
+			var proposed: Dictionary=card.item.duplicate(true);proposed.state.board=design
+			if not SharedAuthority.valid_items([proposed]):issue="This circuit contains private or unsupported shared-mode content."
 		if not issue.is_empty():
 			maker.canvas.board=card.item.state.get("board",BoardModel.empty()).duplicate(true)
 			maker.canvas.queue_redraw()
@@ -1205,7 +1245,7 @@ func select_tool(value: String) -> void:
 
 func _refresh_tools() -> void:
 	if not is_instance_valid(tool_bar):return
-	var available := _has_case()
+	var available := shared_editable and _has_case()
 	if not available:tool="answer"
 	tool_bar.visible=available
 	for value in tool_buttons:tool_buttons[value].set_pressed_no_signal(value==tool)
@@ -1239,10 +1279,30 @@ func _flush_all(finish: bool) -> void:
 
 func _save() -> void:
 	if not dirty:return
+	if shared_mode:
+		if not shared_editable:return
+		if not SharedAuthority.valid_items(model.items):
+			status.text="Shared desk limit or unsupported content. Personal desk supports private files and custom programs.";return
+		if shared_save.is_valid() and bool(shared_save.call(model.items.duplicate(true))):
+			dirty=false;status.text="Shared desk · update sent"
+		return
 	if model.save():
 		dirty=false
 		status.text="Saved locally"
 	else:status.text="Save failed — desk retained in memory"
+
+func install_shared_snapshot(items: Array,editable: bool) -> void:
+	if not opened or not shared_mode:return
+	close_expanded()
+	for id in cards.keys():_unmount(id)
+	model.items=items.duplicate(true)
+	tray_images.clear()
+	shared_editable=editable
+	dirty=false;drag_id="";resize_id="";tray_drag="";tool="answer"
+	for item in model.items:
+		if not item.stored:_mount(item)
+	_refresh_tools();_refresh_backlog()
+	status.text="Shared desk · editing" if editable else "Shared desk · viewing"
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and opened:
@@ -1256,7 +1316,7 @@ func _process(delta: float) -> void:
 	# so several boards cannot each consume a full frame.
 	var boards: Array=[]
 	for id in cards:
-		if cards[id].has("board") and (expanded_id.is_empty() or expanded_id==id):boards.append(id)
+		if shared_editable and cards[id].has("board") and (expanded_id.is_empty() or expanded_id==id):boards.append(id)
 	if not boards.is_empty():
 		var remaining:=160 if not expanded_id.is_empty() else 80
 		var deadline:=Time.get_ticks_usec()+5500
@@ -1267,7 +1327,7 @@ func _process(delta: float) -> void:
 		board_cursor=(board_cursor+1)%boards.size()
 	var hover_id: String=""
 	var mouse:=get_global_mouse_position()
-	if expanded_id.is_empty() and desk_area.get_global_rect().has_point(mouse):
+	if shared_editable and expanded_id.is_empty() and desk_area.get_global_rect().has_point(mouse):
 		var children:=canvas.get_children()
 		children.reverse()
 		for child in children:
@@ -1283,7 +1343,7 @@ func _process(delta: float) -> void:
 		_layout_header(id)
 		var header: Control=card.header
 		var bar: Control=card.bar
-		var hovered: bool=not is_instance_valid(expanded) and (hover_id==id or drag_id==id or resize_id==id)
+		var hovered: bool=shared_editable and not is_instance_valid(expanded) and (hover_id==id or drag_id==id or resize_id==id)
 		bar.modulate.a=1.0 if hovered else 0.0
 		for child in header.get_children():
 			if child is Control:child.mouse_filter=Control.MOUSE_FILTER_STOP if hovered else Control.MOUSE_FILTER_IGNORE

@@ -52,6 +52,7 @@ jobs:
               ("study-context", "tests/campus/academics/test_study_context.gd", "STUDY_CONTEXT PASS"),
               ("calculator-skin", "tests/electronics/test_calculator_shared_skin.gd", "CALCULATOR_SHARED_SKIN PASS"),
               ("desk-store", "tests/campus/academics/test_study_desk_store.gd", "STUDY_DESK_STORE PASS"),
+              ("desk-share", "tests/campus/academics/test_study_desk_share.gd", "STUDY_DESK_SHARE PASS"),
               ("mechanics", "tests/campus/circuit_studio/precision_mechanics_test.gd", "PRECISION_MECHANICS_PASS"),
               ("solid-material", "tests/campus/circuit_studio/precision_solid_material_test.gd", "PRECISION_SOLID_MATERIAL_PASS"),
               ("magnetic-material", "tests/campus/circuit_studio/precision_magnetic_material_test.gd", "PRECISION_MAGNETIC_MATERIAL_PASS"),

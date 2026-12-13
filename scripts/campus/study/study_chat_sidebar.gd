@@ -59,6 +59,7 @@ func close_chat() -> void:
 	hide()
 
 func _availability(enabled: bool) -> void:
+	enabled=enabled and not workspace.shared_mode
 	toggle.visible=enabled and not collapsed
 	all_pages.visible=enabled and not collapsed
 	if not enabled:toggle.set_pressed_no_signal(false)
@@ -73,9 +74,9 @@ func _collapse() -> void:
 	collapsed=not collapsed
 	collapse.text="‹" if collapsed else "›"
 	for node in [notice,scroll,entry]:node.visible=not collapsed
-	all_pages.visible=not collapsed and game.study_assistant.available
+	all_pages.visible=not collapsed and game.study_assistant.available and not workspace.shared_mode
 	cancel.visible=not collapsed and game.study_assistant.active_request!=0
-	toggle.visible=not collapsed and game.study_assistant.available
+	toggle.visible=not collapsed and game.study_assistant.available and not workspace.shared_mode
 	_apply_width()
 
 func _input(event: InputEvent) -> void:
@@ -91,7 +92,7 @@ func _send(value: String) -> void:
 	entry.clear()
 	if message.is_empty():return
 	if message.to_lower().begins_with("@ai"):
-		if game.study_assistant.opt_in:game.study_assistant.ask(message.substr(3).strip_edges())
+		if not workspace.shared_mode and game.study_assistant.opt_in:game.study_assistant.ask(message.substr(3).strip_edges())
 		else:_line("System","Enable AI before sharing desk content.")
 	else:game.session.chat(message)
 
