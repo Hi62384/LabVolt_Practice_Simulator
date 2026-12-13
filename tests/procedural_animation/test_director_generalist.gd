@@ -317,7 +317,42 @@ func test_hidden_motion_not_credit() -> void:
 	check(not quality.ok and quality.issues.any(func(issue):return issue.code=="missing_physical_motion"),"Motion of invisible geometry cannot satisfy a physical-motion claim")
 	check(quality.beats[0].changing_objects==0 and quality.beats[0].moving_intervals==0,"Static intervals report only visible physical changes")
 
+func test_native_callouts() -> void:
+	var source: Dictionary={"title":"A measured moving component","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"front","parts":[{"id":"block","shape":"box","size":[1.,.6,.5],"material":"metal","offset":[0,0,0]}]}}]},"model":{"parameters":{"distance":[1,0,2]},"derived":{"travel":{"expression":"distance","unit":"m"}}},"beats":[{"say":"The block begins at its measured travel position.","focus":["model/block"],"intent":"inspect","annotations":[{"target":"model/block","text":"Travel","quantity":"travel","unit":"m"}]},{"say":"The same block moves while the travel measurement changes.","focus":["model/block"],"intent":"process","actions":[{"op":"move","target":"model/block","direction":"right","distance":.5},{"op":"sweep","quantity":"distance","to":2},{"op":"label","target":"model/block","text":"Moving block"}]},{"say":"The motion ends and the previous annotation disappears.","focus":["model/block"],"intent":"result"}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Native authored callouts compile with their shared readout model: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Native callouts load through the ordinary scene document")
+	if not player.compiled.spatial_scenes.has("d1_native"):return
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	check(native.spec.get("callouts",[]).size()==2 and built.receipt.lifecycle.get("native_callout_windows",[]).size()==2,"Only the two authored temporary captions are compiled")
+	var font: Font=ThemeDB.fallback_font
+	player.seek(1.)
+	var first:=Layout.callout_layout(player,"d1_native",font)
+	check(first.issues.is_empty() and first.entries.size()==1 and first.entries[0].text=="Travel · 1 m","The first caption displays the declared model quantity and unit")
+	if first.entries.is_empty():return
+	check((first.entries[0].shelf as Rect2).encloses(first.entries[0].rect),"Readable text fits its reserved shelf")
+	player.seek(4.5)
+	var second:=Layout.callout_layout(player,"d1_native",font)
+	check(second.issues.is_empty() and second.entries.size()==1 and second.entries[0].text=="Moving block","The next cue replaces the first annotation")
+	if second.entries.is_empty():return
+	player.seek(7.6)
+	var moved:=Layout.callout_layout(player,"d1_native",font)
+	check(moved.issues.is_empty() and moved.entries.size()==1 and (moved.entries[0].anchor as Vector2).distance_to(second.entries[0].anchor)>5.,"The callout leader follows the actual moving geometry")
+	var Ink=preload("res://scripts/procedural_animation/visual_layout.gd")
+	var sample:=Ink.sample(player,Transform2D.IDENTITY,Rect2(0,76,960,427))
+	check(sample.labels.any(func(row):return row.kind=="native_callout" and row.text=="Moving block"),"The renderer's exact annotation is included in layout evidence")
+	check(Ink.sample_issues(sample,18.).is_empty(),"Native callout fits the actual artwork without overlapping text")
+	player.seek(9.)
+	check(Layout.callout_layout(player,"d1_native",font).entries.is_empty(),"Expired callouts are absent, including after arbitrary seeks")
+	var invalid:=source.duplicate(true)
+	invalid.beats[0].annotations[0].quantity="invented"
+	check(not Semantic.compile(invalid).get("ok",false),"An undeclared native numerical readout is rejected")
+	captures.append({"name":"native_callouts","built":built})
+
 func run() -> void:
+	test_native_callouts()
 	test_native_route_follower()
 	test_hidden_motion_not_credit()
 	test_long_sustained_cadence()

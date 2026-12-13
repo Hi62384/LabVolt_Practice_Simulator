@@ -289,7 +289,7 @@ static func follow_transform(node: Dictionary,compiled: Dictionary,inputs: Array
 	return Transform3D(base_basis,point)
 
 static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Dictionary:
-	if not raw is Dictionary or not known(raw,["nodes","camera","background"]):return failure("Invalid spatial region fields.")
+	if not raw is Dictionary or not known(raw,["nodes","camera","background","callouts"]):return failure("Invalid spatial region fields.")
 	if not color_valid(raw.get("background","0b2030")):return failure("Invalid spatial background.")
 	var nodes: Variant=raw.get("nodes")
 	if not nodes is Array or nodes.is_empty() or nodes.size()>48:return failure("Spatial region requires 1–48 nodes.")
@@ -430,6 +430,16 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		indexed[node.id]=node
 	for id in camera.get("frame_ids",[]):
 		if not indexed.has(id):return failure("Camera frame_ids contains unknown node: "+str(id))
+	var callouts: Variant=raw.get("callouts",[])
+	if not callouts is Array or callouts.size()>120:return failure("Native callouts need at most 120 ordered cue windows.")
+	var previous_callout_end:=-1.
+	for callout in callouts:
+		if not callout is Dictionary or not known(callout,["target","text","quantity","unit","start","end"]) or not callout.get("target") is String or (not callout.target.is_empty() and not indexed.has(callout.target)) or not callout.get("text") is String or callout.text.strip_edges().is_empty() or callout.text.length()>64 or "\n" in callout.text or "\r" in callout.text:return failure("Native callout needs short text and an existing part or empty panel target.")
+		if not number(callout.get("start"),0.,duration) or not number(callout.get("end"),0.,duration) or float(callout.end)<=float(callout.start) or float(callout.start)<previous_callout_end-.000001:return failure("Native callout windows must be nonoverlapping and within the scene.")
+		if not callout.get("unit","") is String or str(callout.get("unit","")).length()>16 or "\n" in str(callout.get("unit","")):return failure("Native callout unit must be a short string.")
+		if callout.has("quantity") and (not callout.quantity is String or not names.has(callout.quantity)):return failure("Native callout requires an exact declared model quantity.")
+		previous_callout_end=float(callout.end)
+	if not callouts.is_empty() and (camera.get("projection","orthographic")!="orthographic" or camera.has("frame_ids")):return failure("Native callout framing requires an explicit orthographic camera.")
 	var arranged:=order_nodes(nodes,indexed)
 	if not arranged.ok:return arranged
 	var compiled: Dictionary={"ok":true,"spec":raw,"order":arranged.order,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"paths":paths,"triangles":triangles,"motion":motion,"repeat_instances":expanded.instances}

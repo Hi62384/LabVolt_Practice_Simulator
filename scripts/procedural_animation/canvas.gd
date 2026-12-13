@@ -7,6 +7,7 @@ const PresentationLayout=preload("res://scripts/procedural_animation/presentatio
 const GraphGeometry=preload("res://scripts/procedural_animation/graph_geometry.gd")
 const AnnotationGeometry=preload("res://scripts/procedural_animation/annotation_geometry.gd")
 const SpatialView=preload("res://scripts/procedural_animation/spatial_view.gd")
+const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const MotionMath=preload("res://scripts/procedural_animation/motion_math.gd")
 const INK:=Color("e2edf4")
 const ACCENT:=Color("46dfc1")
@@ -395,6 +396,7 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 	match str(item.type):
 		"spatial":
 			if spatial_views.has(item.id):surface.draw_texture_rect(spatial_views[item.id].get_texture(),Rect2(Vector2.ZERO,dims),false,Color(1.,1.,1.,alpha))
+			_draw_native_callouts(item,alpha)
 		"rectangle":
 			var box:=Rect2(Vector2.ZERO,dims)
 			if fill.a>0.:
@@ -481,6 +483,21 @@ func _draw_object(item: Dictionary,alpha: float) -> void:
 ## Text is laid out with actual font metrics. A narrow authored width must
 ## never clip a significant digit or unit; the validation bounds expose the
 ## complete readout so a crowded layout can be repaired explicitly.
+func _draw_native_callouts(item: Dictionary,alpha: float) -> void:
+	var layout:=SpatialLayout.callout_layout(player,item.id,font)
+	for entry: Dictionary in layout.entries:
+		var shelf: Rect2=entry.shelf
+		var ink:=Color(SpatialLayout.CALLOUT_INK);ink.a*=alpha
+		var accent:=Color("ffc671");accent.a*=alpha
+		if (entry.anchor as Vector2).is_finite():
+			var anchor: Vector2=entry.anchor
+			var endpoint:=Vector2(clampf(anchor.x,10.,shelf.size.x-10.),shelf.position.y-3.)
+			surface.draw_line(anchor,endpoint,accent,1.6,true)
+			surface.draw_circle(anchor,3.2,accent)
+		surface.draw_rect(shelf,Color(.043,.125,.188,alpha))
+		surface.draw_line(shelf.position+Vector2(10.,0.),Vector2(shelf.end.x-10.,shelf.position.y),Color(.20,.35,.41,alpha),1.,true)
+		for row: Dictionary in entry.lines:surface.draw_string(font,row.baseline,row.text,HORIZONTAL_ALIGNMENT_LEFT,-1.,int(entry.font),ink)
+
 func _draw_label(caption: String,baseline: Vector2,font_size: int,ink: Color,item: Dictionary,alpha: float) -> void:
 	var padding:=float(item.get("label_padding",4.))
 	if item.has("label_background"):

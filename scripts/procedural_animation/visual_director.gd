@@ -10,6 +10,7 @@ const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
 const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
+const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const TOOLS=Contract.DIRECTOR_TOOLS
 const BEAT_SECONDS:=4.
 const MAX_PANELS:=4
@@ -31,7 +32,7 @@ static func prompt(request: String) -> String:
 	if ["wave","sound","light","vibration","longitudinal","transverse","seismic","acoust","ripple"].any(func(word):return word in text):result+="wave {mode:transverse/longitudinal,cycles_per_second:0.15..1,wavelength_fraction:0.5..2 of displayed span,amplitude_fraction:0.04..0.2 of span for transverse or 0.05..0.4 of particle spacing for longitudinal,label?}; shows real local oscillation and traveling phase with a highlighted tracer. Use continuous intent, no actions. "
 	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
-	result+="Native beats: shot:front/side/top/isometric, view:closeup. relative_size with inside/attach/beside; joint hierarchies: group,attach,offset:[x,y,z],pivot:[x,y,z]. spin(axis,rate:deg/sec,sustain:true); oscillate(axis,by,cycles:1..4,sustain:true),reciprocate(axis,distance,cycles,sustain:true) repeat at the same cadence in continuous cues. flap(by,sustain:true). Curves: path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; 3D points; matching morph_path_spec and deform(to:0..1) update tube and tracers. flow(target:tube,rate:cycles/sec,sustain:true) builds tracers. follow(target:independent part,path:qualified tube,to:0..1,from?,orient?:true) moves its assembly along that route from the start. "
+	result+="Native beats: shot:front/side/top/isometric, view:closeup. relative_size with inside/attach/beside; joint hierarchies: group,attach,offset:[x,y,z],pivot:[x,y,z]. spin(axis,rate:deg/sec,sustain:true); oscillate(axis,by,cycles:1..4,sustain:true),reciprocate(axis,distance,cycles,sustain:true) repeat at the same cadence in continuous cues. flap(by,sustain:true). Curves: path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; 3D points; matching morph_path_spec and deform(to:0..1) update tube and tracers. flow(target:tube,rate:cycles/sec,sustain:true) builds tracers. follow(target:independent part,path:qualified tube,to:0..1,from?,orient?:true) moves its assembly along that route from the start. label(target:panel/part,text:short caption) creates a temporary part callout. "
 	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Named joints lever.pivot, hinged_door.hinge; hinge(axis,by) and sustained cycles keep attached parts together even with independent motion. "
 	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
 	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
@@ -178,6 +179,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			for name in shown:paired[name]=true
 	var model: Variant=source.get("model",{})
 	if not model is Dictionary or not _known(model,["parameters","derived","simulation"]):return _fail("model","Use declared shared quantities.")
+	var annotation_errors:=Annotations.preflight(beats,model)
+	if not annotation_errors.is_empty():
+		var first_error: Dictionary=annotation_errors[0]
+		return _fail(first_error.field,first_error.message).merged({"issues":annotation_errors},true)
 	var scene: Dictionary={"version":2,"title":source.title,"duration":duration,"loop":false,"objects":[]}
 	for key in model:scene[key]=model[key].duplicate(true) if model[key] is Dictionary else model[key]
 	var index: Dictionary={};var recipes: Dictionary={};var records: Dictionary={};var expected: Array=[];var detail: Array=[]
@@ -569,6 +574,9 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 	var rms_receipts:=_rms_choreography(beats,recipes,active,index)
 	cue_receipts.append_array(rms_receipts)
 	var lifecycle:=_label_lifecycle(beats,recipes,panels,active,index,cue_receipts)
+	var native_labels:=_native_callouts(beats,recipes,active,index,records)
+	if not native_labels.ok:return native_labels
+	if not native_labels.windows.is_empty():lifecycle.native_callout_windows=native_labels.windows
 	_stage_experiment_math(beats,recipes,panels,active,index,cue_receipts)
 	_compact_tracks(scene.objects)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("director","Expanded illustration exceeds the native scene budget. Use fewer panels or less repeated detail.")
@@ -627,6 +635,48 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 ## rejects progress-driven particles as measurement sources.
 ## Highlight the actual named native drawable, without changing its
 ## geometry, pose, scientific color identity or physical-motion evidence.
+## Lower actual authored captions into bounded, cue-owned native
+## callouts. A short new part-name inspection can also introduce its exact
+## declared name; no scientific values or new physical identities are invented.
+static func _native_callouts(beats: Array,recipes: Dictionary,active: Array,index: Dictionary,records: Dictionary) -> Dictionary:
+	var windows: Array=[]
+	for name in recipes:
+		var recipe: Dictionary=recipes[name]
+		if not recipe.has("native"):continue
+		var callouts: Array=[]
+		var prior: Array=[]
+		for i in beats.size():
+			if name not in active[i]:prior=[];continue
+			var beat: Dictionary=beats[i]
+			var labels: Array=[]
+			for action in beat.get("actions",[]):
+				if action is Dictionary and action.get("op")=="label" and str(action.get("target","")).get_slice("/",0)==name:
+					labels.append({"target":action.target,"text":action.get("text","")})
+			for annotation in beat.get("annotations",[]):
+				if annotation is Dictionary and str(annotation.get("target","")).get_slice("/",0)==name:labels.append(annotation.duplicate(true))
+			var selected: Array=beat.get("focus",[]).filter(func(focus):return records.get(focus,{}).get("body_id")==recipe.main and records.get(focus,{}).has("spatial_part"))
+			if labels.is_empty() and beat.get("intent") in ["name_parts","inspect"] and selected.size()==1 and selected[0] not in prior:
+				var phrase: String=str(selected[0]).get_slice("/",1).get_slice(".",str(selected[0]).get_slice("/",1).get_slice_count(".")-1).replace("_"," ").strip_edges()
+				if phrase.length()>=3 and phrase.length()<=32 and phrase.to_lower() in str(beat.say).to_lower():labels.append({"target":selected[0],"text":phrase.capitalize()})
+			prior=selected
+			var unique: Array=[]
+			for label in labels:
+				if label not in unique:unique.append(label)
+			if unique.size()>3:return _fail("beats[%d].annotations"%i,"Use up to three short native callouts in one spoken clause.")
+			for j in unique.size():
+				var label: Dictionary=unique[j]
+				var target: Dictionary=records.get(label.get("target",""),{})
+				if target.get("body_id")!=recipe.main or not _known(label,["target","text","quantity","unit"]) or not label.get("text") is String or label.text.strip_edges().is_empty() or label.text.length()>64 or "\n" in label.text:return _fail("beats[%d].annotations"%i,"Native callout needs an existing part and short readable text.")
+				var begin:=float(i)*BEAT_SECONDS+float(j)*BEAT_SECONDS/float(unique.size())
+				var finish:=float(i)*BEAT_SECONDS+float(j+1)*BEAT_SECONDS/float(unique.size())
+				var row: Dictionary={"target":target.get("spatial_part",""),"text":label.text,"start":begin,"end":finish}
+				for field in ["quantity","unit"]:
+					if label.has(field):row[field]=label[field]
+				callouts.append(row)
+				windows.append({"panel":name,"part":label.target,"start":begin,"end":finish,"text":label.text})
+		if not callouts.is_empty():index[recipe.main].spatial.callouts=callouts
+	return {"ok":true,"windows":windows}
+
 static func _native_focus_windows(item: Dictionary,native: Dictionary,beats: Array,records: Dictionary,active: Array,panel: String) -> void:
 	var prior: Array=[]
 	for i in beats.size():
@@ -1009,6 +1059,9 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 				if not layout_seen.has(key):layout_seen[key]=true;layout_issues.append(issue)
 			var snapshot: Dictionary={}
 			var count:=0;var annotations:=0;var appearance: Array=[]
+			for label in layout.labels:
+				if label.kind=="native_callout":
+					annotations+=1;appearance.append([label.id,label.text])
 			for item: Dictionary in player.ordered:
 				if not player.visible_at_time(item) or float(player.object_pose(item).alpha)<.15:continue
 				if item.type in ["group","camera"]:continue
