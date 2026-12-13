@@ -446,11 +446,17 @@ static func compile(raw: Variant) -> Dictionary:
 	if not measurements is Array or measurements.size()>12:return _fail("Invalid measurement count.")
 	var measure_programs: Dictionary={}
 	for measure in measurements:
-		if not measure is Dictionary or not _known(measure,["id","type","source","at","start","end","direction","weight","unit","expression","target"]):return _fail("Unknown measurement fields.")
+		if not measure is Dictionary or not _known(measure,["id","type","source","at","start","end","direction","weight","unit","expression","target","windows"]):return _fail("Unknown measurement fields.")
 		if not _id(measure.get("id")) or measure.id in names or measure.id in Formula.FUNCTIONS:return _fail("Invalid measurement identity.")
 		if measure.get("type") not in ["elapsed","crossings","derived","distance","angle"]:return _fail("Unknown measurement type.")
 		if not _text(measure.get("unit",""),16):return _fail("Invalid measurement unit.")
 		if not _number(measure.get("start",0.),0.,raw.duration) or not _number(measure.get("end",raw.duration),float(measure.get("start",0.)),raw.duration):return _fail("Invalid measurement interval.")
+		if measure.has("windows"):
+			if measure.type not in ["elapsed","crossings"] or not measure.windows is Array or measure.windows.is_empty() or measure.windows.size()>40:return _fail("Measurement windows require elapsed or crossing measurements and at most 40 intervals.")
+			var last: float=float(measure.get("start",0.))
+			for window in measure.windows:
+				if not window is Array or window.size()!=2 or not _number(window[0],last,float(measure.get("end",raw.duration))) or not _number(window[1],float(window[0]),float(measure.get("end",raw.duration))) or float(window[1])<=float(window[0]):return _fail("Measurement windows must be ordered, disjoint, nonempty intervals inside the measurement.")
+				last=float(window[1])
 		if measure.type=="derived":
 			var program:=Formula.compile(measure.get("expression"),names)
 			if program==null:return _formula_error(raw,str(measure.id),"expression",measure.get("expression"),names)

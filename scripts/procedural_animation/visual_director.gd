@@ -215,7 +215,22 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			var definitions: Dictionary=scene.get_or_add("derived",{})
 			if definitions.has(quantity) or scene.get("parameters",{}).has(quantity):return _fail("director."+str(name),"Generated model name conflicts with a declared shared quantity: "+str(quantity))
 			definitions[quantity]=made.derived[quantity]
-		if made.has("measurements"):scene.get_or_add("measurements",[]).append_array(made.measurements)
+		if made.has("measurements"):
+			if panels[name].tool=="flux_meter" and panels[name].options.get("continuous",false):
+				var windows: Array=[]
+				for i in active.size():
+					if name not in active[i]:continue
+					var begin:=float(i)*BEAT_SECONDS
+					var finish:=begin+BEAT_SECONDS
+					if not windows.is_empty() and is_equal_approx(float(windows[-1][1]),begin):windows[-1][1]=finish
+					else:windows.append([begin,finish])
+				var measured_duration:=0.
+				for window in windows:measured_duration+=float(window[1])-float(window[0])
+				for measurement in made.measurements:
+					if measurement.type in ["crossings","elapsed"]:measurement.windows=windows.duplicate(true)
+				index[root+"_timerbar"].bindings.width="210*clampf("+root+"_time/"+str(maxf(.001,measured_duration))+",0,1)"
+				made.features.append("visible_experiment_clock")
+			scene.get_or_add("measurements",[]).append_array(made.measurements)
 		if made.has("expected"):expected.append(made.expected)
 		made.root=root;recipes[name]=made;records[name]={"id":root,"body_id":made.main}
 		for alias in made.get("aliases",{}):records[alias]={"id":root,"body_id":made.main,"spatial_part":made.aliases[alias]}
@@ -554,6 +569,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 	var rms_receipts:=_rms_choreography(beats,recipes,active,index)
 	cue_receipts.append_array(rms_receipts)
 	var lifecycle:=_label_lifecycle(beats,recipes,panels,active,index,cue_receipts)
+	_stage_experiment_math(beats,recipes,panels,active,index,cue_receipts)
 	_compact_tracks(scene.objects)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("director","Expanded illustration exceeds the native scene budget. Use fewer panels or less repeated detail.")
 	var normalized:=Document.normalize_authoring_scene(scene)
@@ -916,6 +932,44 @@ static func _label_lifecycle(beats: Array,recipes: Dictionary,panels: Dictionary
 					scheduled.append({"id":id,"start":start,"end":finish})
 					opened=-1
 	return {"suppressed_notes":suppressed,"temporary_label_windows":scheduled,"policy":"Cue-owned labels fade out; scientific units and actual measurements remain."}
+
+## Reveal the physical measurement before its mathematical result. The
+## three existing live readouts retain the original measured quantities;
+## only presentation timing changes, never the crossing detector.
+static func _stage_experiment_math(beats: Array,recipes: Dictionary,panels: Dictionary,active: Array,index: Dictionary,cues: Array) -> void:
+	for name in recipes:
+		if panels[name].tool!="flux_meter":continue
+		var root: String=recipes[name].root
+		var started:=-1
+		for i in active.size():
+			if name in active[i]:started=i;break
+		if started<0:continue
+		var start:=float(started)*BEAT_SECONDS
+		for row in [["card0","q_label","q_value"],["card1","t_label","t_value","timerbar"],["card2","avg_label","avg_value"]]:
+			var ordinal: int=0 if row[0]=="card0" else (1 if row[0]=="card1" else 2)
+			var reveal:=start+.35+float(ordinal)*.75
+			for suffix in row:
+				var item: Dictionary=index[root+"_"+str(suffix)]
+				item.alpha=0.
+				item.get("tracks",{}).erase("alpha")
+				_track(item,"alpha",0.,0.)
+				_track(item,"alpha",reveal,0.);_track(item,"alpha",reveal+.25,1.)
+			cues.append({"beat":started+1,"panel":name,"cue_names":[["count_crossings","measure_elapsed","divide_amount_by_time"][ordinal]],"object_ids":[root+"_"+row[0]],"label_ids":[],"at":reveal,"physical_motion_credit":false})
+		# The formula is drawn on the spoken mathematical cue, rather than
+		# repeatedly flashing the same static equation at each beat.
+		var relation: Dictionary=index[root+"_relation"]
+		var shown:=false
+		for i in range(started,beats.size()):
+			if name not in active[i]:continue
+			var words: String=str(beats[i].get("say","")).to_lower()
+			if not ["calculat","divid","average","ratio","per second","per unit"].any(func(word):return word in words):continue
+			if shown:continue
+			shown=true
+			var at:=maxf(start+2.25,float(i)*BEAT_SECONDS+.3)
+			relation.alpha=0.;relation.get("tracks",{}).erase("alpha")
+			_track(relation,"alpha",0.,0.);_track(relation,"alpha",at,0.);_track(relation,"alpha",at+.35,1.)
+			_set_channel(relation,"progress",at,0.);_animate(relation,"progress",at,at+.85,1.)
+			cues.append({"beat":i+1,"panel":name,"cue_names":["derive_rate"],"object_ids":[root+"_q_value",root+"_t_value",root+"_avg_value"],"label_ids":[root+"_relation"],"at":at,"physical_motion_credit":false})
 
 static func _compact_tracks(objects: Array) -> void:
 	for item in objects:

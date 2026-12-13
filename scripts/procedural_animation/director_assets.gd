@@ -211,9 +211,14 @@ static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=fa
 		objects.append(label(root+"_energy_relation",energy_group,"V = E / Q",559,169,33,CYAN))
 		objects.append(label(root+"_energy_units",energy_group,"1 V = 1 J / C",551,224,27,INK))
 		objects.append(label(root+"_energy_caption",energy_group,"Energy transferred",551,265,27,GOLD))
-	# Short emitted paths come from the load, so energy transfer is a
-	# visible process rather than only a fraction card or another pulse.
+	# Heat is spatially tied to the load. The emerging warm halo and
+	# moving energy marks use one bounded illustrative transfer cycle.
+	# They are not a calibrated temperature measurement.
 	var heat_group:=root+"_heat";objects.append(group(heat_group,energy_group))
+	if opt.get("load","resistor")=="resistor":
+		var halo:=oval(root+"_heat_field",heat_group,455,160,104,132,"e9a24a24","ffc67144",1)
+		halo.bindings={"alpha":"0.25+0.2*sin(t*3.0)*sin(t*3.0)","width":"104+12*sin(t*2.0)*sin(t*2.0)","height":"132+12*sin(t*2.0)*sin(t*2.0)"}
+		objects.append(halo)
 	for j in 3:
 		var heat_id:=root+"_heat"+str(j)
 		var x:=391.+float(j)*37.
