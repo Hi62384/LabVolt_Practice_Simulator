@@ -186,10 +186,10 @@ func run() -> void:
 	assert(keypad.get_child(63).text=="Convert" and not keypad.get_child(64).visible)
 	await process_frame
 	assert(absf(keypad.get_child(63).size.x-2.0*keypad.get_child(69).size.x-keypad.gap.x)<=2.0)
-	assert(keypad.get_child(options.keypad.find("9")).get_theme_stylebox("normal").bg_color.is_equal_approx(Color("39596c") * Color(key_material.color)))
+	assert(keypad.get_child(options.keypad.find("9")).get_meta("configured_key_color").is_equal_approx(Color("39596c") * Color(key_material.color)))
 	for symbol in options.key_colors:
 		var cap: Button=keypad.get_child(options.keypad.find(symbol))
-		assert(cap.get_theme_stylebox("normal").bg_color.is_equal_approx(Color(options.key_colors[symbol])*Color(key_material.color)))
+		assert(Color(cap.get_meta("configured_key_color")).is_equal_approx(Color(options.key_colors[symbol])*Color(key_material.color)))
 	calculator.press("sin")
 	calculator.press("3")
 	calculator.press("0")

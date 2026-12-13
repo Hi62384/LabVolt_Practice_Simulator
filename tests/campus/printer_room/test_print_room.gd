@@ -92,6 +92,7 @@ func run() -> void:
 	for printer in room.printers:
 		check(printer.get_meta("role")=="campus_printer" and printer.get_child_count()>10,"detailed interactable model")
 		check(Store.near_station(registry,printer.global_position),"model/authority positions agree")
+	await _capture_native(campus,room)
 	# Render a real multi-page PDF with a different orientation on its second page.
 	var pdf_uid := "a".repeat(32)
 	var pdf_path := output_root+"/multipage.pdf";write(pdf_path,make_pdf())
@@ -146,3 +147,26 @@ func run() -> void:
 	print("PRINTER_TESTS checks=",checks," failures=",failures.size())
 	await process_frame
 	quit(0 if failures.is_empty() else 1)
+
+func _capture_native(campus: Node3D,room: Node3D) -> void:
+	var output:=OS.get_environment("COLLECTED_VISUAL_DIR")
+	if output.is_empty() or DisplayServer.get_name()=="headless":return
+	DirAccess.make_dir_recursive_absolute(output)
+	var camera:=Camera3D.new()
+	campus.add_child(camera)
+	camera.global_position=room.global_position+Vector3(1.5,2.2,2.8)
+	camera.look_at(room.global_position+Vector3(-5.6,1.15,0),Vector3.UP)
+	camera.fov=76.0
+	var environment:=Environment.new()
+	environment.background_mode=Environment.BG_COLOR
+	environment.background_color=Color("b8ccd8")
+	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color=Color.WHITE
+	environment.ambient_light_energy=.8
+	camera.environment=environment
+	camera.make_current()
+	for frame in 4:await process_frame
+	await RenderingServer.frame_post_draw
+	var image:=root.get_texture().get_image()
+	check(image!=null and not image.is_empty() and image.save_png(output.path_join("printer-room.png"))==OK,"Native printer-room screenshot")
+	camera.queue_free()

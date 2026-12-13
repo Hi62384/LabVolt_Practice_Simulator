@@ -436,7 +436,7 @@ func _calculator_selected(index: int) -> void:
 	if not _calculator_policy_allows(paper):return
 	if not game.hotbar.calculator_slots().any(func(choice):return str(choice.id)==id):return
 	selected_calculator_id=id
-	_mount_paper_calculator(id,true)
+	_mount_paper_calculator(id)
 
 func _build_reader() -> void:
 	_clear()

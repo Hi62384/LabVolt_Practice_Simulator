@@ -48,7 +48,7 @@ func display_snapshot(authority_confirmed: bool) -> Dictionary:
 		return _failure("Authority required")
 	return {
 		"ok": true,
-		"funds_text": "Unlimited" if unlimited_purchases else "",
+		"funds_text": "",
 		"unlimited_purchases": unlimited_purchases,
 		"earnings_suppressed": suppress_earnings,
 	}

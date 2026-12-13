@@ -18,6 +18,9 @@ func run():
 	book.strokes["0"]=[{"points":[Vector2(.1,.2),Vector2(.5,.7)],"color":"263743","width":3.0}]
 	if not check(store.turn_page(book.id,1) and store.set_page_ruling(book.id,"dotted") and store.page_ruling(book)=="dotted","hybrid per-page ruling"):return
 	if not check(store.turn_page(book.id,-1) and store.page_ruling(book)=="lined" and book.strokes["0"].size()==1,"independent notebook pages"):return
+	if not check(store.turn_page(paper.id,1) and paper.page_count==2 and paper.page==1,"paper creates its next page"):return
+	paper.annotations["1"]=[{"text":"next page"}]
+	if not check(store.turn_page(paper.id,-1) and store.delete_page(paper.id) and paper.annotations["0"][0].text=="next page","delete page retains and reindexes following pages"):return
 	calculator.state={"text":"2+3","answer":5.0}
 	browser.state={"urls":["https://example.com/"],"active":0}
 	if not check(store.store(book.id) and store.store(browser.id) and store.active_count()==3,"backlog transitions"):return

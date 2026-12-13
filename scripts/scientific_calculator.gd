@@ -4,6 +4,12 @@ const Supplies = preload("res://scripts/campus/dorms/authority/persistent_dorm.g
 const Finance = preload("res://scripts/financial_calculator.gd")
 const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
 const KeyGrid = preload("res://scripts/campus/items/calculator_key_grid.gd")
+const CalculatorAppearance = preload("res://scripts/campus/items/calculator_skin.gd")
+var baked_skin: Dictionary={}
+var skin_lcd: PanelContainer
+var skin_preview: Button
+var skin_keys: Dictionary={}
+var appearance_popup: PopupPanel
 const MathEngine=preload("res://scripts/campus/computers/CalculatorMath.cs")
 const Equation=preload("res://scripts/campus/items/calculator_equation_view.gd")
 const EquationEditor=preload("res://scripts/ui/paper_workspace/equations/editor.gd")
@@ -57,8 +63,12 @@ func _ready() -> void:
 	custom_minimum_size.x=260 if basic else 280
 	var shell := StyleBoxFlat.new();shell.bg_color=Color("15171a") if basic else Color("39473c") if financial else Color("29333e")
 	if not equipment_options.is_empty():
-		shell.bg_color=Color(Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","shell","29333e")).darkened(.28)
-	if campus_style:
+		shell.bg_color=Color(Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","shell","29333e"))
+	if not equipment_options.is_empty():
+		shell.bg_color=CalculatorAppearance.segment_color(equipment_options,"case",shell.bg_color)
+		CalculatorAppearance.decorate_flat(shell,equipment_options,"case")
+		shell.border_color=CalculatorAppearance.segment_color(equipment_options,"trim",shell.border_color)
+	if campus_style and equipment_options.is_empty():
 		shell.bg_color=Color("062738")
 		shell.border_color=Color("1c5669")
 		shell.set_border_width_all(1)
@@ -67,6 +77,11 @@ func _ready() -> void:
 	var header := HBoxContainer.new();body.add_child(header)
 	var brand := Label.new();brand.text=Supplies.TOOLS.get(model,"Scientific calculator");brand.add_theme_font_size_override("font_size",16);header.add_child(brand)
 	brand.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	if not equipment_options.is_empty() and equipment_options.has("decoration"):
+		skin_preview=Button.new();skin_preview.text="Appearance";skin_preview.disabled=true
+		skin_preview.tooltip_text="View the exact front and back of this calculator"
+		skin_preview.pressed.connect(_show_appearance)
+		header.add_child(skin_preview)
 	if show_close:
 		var close := preload("res://scripts/ui/design_system/widgets.gd").action("Close","close",func():close_requested.emit())
 		header.add_child(close)
@@ -77,7 +92,12 @@ func _ready() -> void:
 		lcd.custom_minimum_size.y=72.0*display_scale * (2.0 if not graph_modes.is_empty() else 1.0)
 	elif not graph_modes.is_empty():
 		lcd.custom_minimum_size.y = 144.0
-	if campus_style:
+	skin_lcd=lcd
+	if not equipment_options.is_empty():
+		lcd_style.bg_color=CalculatorAppearance.segment_color(equipment_options,"display",lcd_style.bg_color)
+		CalculatorAppearance.decorate_flat(lcd_style,equipment_options,"display")
+		lcd_style.border_color=CalculatorAppearance.segment_color(equipment_options,"trim",lcd_style.border_color)
+	if campus_style and equipment_options.is_empty():
 		lcd_style.set_corner_radius_all(10)
 		lcd_style.border_color=Color("358598")
 		lcd_style.set_border_width_all(1)
@@ -147,6 +167,7 @@ func _ready() -> void:
 		keys.append_array(["Equality","x","y","z","i","∠","Convert","∫","d/dx","Factor",Equipment.Keypad.GRAPH_MODE])
 	var spatial:=configured and int(equipment_options.get("version",1))>=Equipment.DESIGN_VERSION
 	if configured and not spatial:keys=Equipment.Keypad.with_required(keys)
+	if spatial:grid.columns=Equipment.Keypad.design_columns(keys)
 	keys=Equipment.Keypad.display_slots(keys,grid.columns,spatial)
 	keys=keys.slice(0,Equipment.Keypad.occupied_rows(keys,grid.columns)*grid.columns)
 	var round_keys: bool=Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","key_style",false)
@@ -164,7 +185,7 @@ func _ready() -> void:
 			var blank:=Panel.new()
 			blank.visible=not Equipment.Keypad.continuation(keys,index,grid.columns)
 			var recess:=StyleBoxFlat.new()
-			recess.bg_color=Color("172d38")
+			recess.bg_color=Color.TRANSPARENT
 			recess.set_corner_radius_all(5)
 			blank.add_theme_stylebox_override("panel",recess)
 			grid.add_child(blank)
@@ -191,18 +212,49 @@ func _ready() -> void:
 		if financial and Finance.ARGUMENTS.has(key):button.tooltip_text=Finance.ARGUMENTS[key]
 		var style := StyleBoxFlat.new()
 		style.bg_color = Equipment.calculator_key_color(key, equipment_options, key_colors.get(key, ""))
-		if campus_style:
+		if not equipment_options.is_empty():CalculatorAppearance.decorate_flat(style,equipment_options,"keys")
+		elif campus_style:
 			style.border_color=style.bg_color.lightened(.14)
 			style.set_border_width_all(1)
 		style.set_corner_radius_all(20 if round_keys else 6);button.add_theme_stylebox_override("normal",style);var hover: StyleBoxFlat=style.duplicate();hover.bg_color=hover.bg_color.lightened(.15);button.add_theme_stylebox_override("hover",hover);button.add_theme_stylebox_override("pressed",hover)
 		var ink := Equipment.Keypad.key_ink(style.bg_color)
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 			button.add_theme_color_override(state, ink)
+		button.set_meta("configured_key_color",style.bg_color)
+		skin_keys[key]=button
 		button.pressed.connect(func():_schedule(press.bind(key)));grid.add_child(button)
 	if is_instance_valid(graph_workspace):
 		var bounds_bar: HBoxContainer = graph_workspace.build_bound_controls()
 		body.add_child(bounds_bar)
 		body.move_child(bounds_bar, grid.get_index())
+	if not equipment_options.is_empty():CalculatorAppearance.request(self,model,equipment_options)
+
+func apply_baked_skin(appearance: Dictionary) -> void:
+	baked_skin=appearance
+	if appearance.has("shell"):add_theme_stylebox_override("panel",CalculatorAppearance.style(appearance.shell,get_theme_stylebox("panel")))
+	if appearance.has("display") and is_instance_valid(skin_lcd):skin_lcd.add_theme_stylebox_override("panel",CalculatorAppearance.style(appearance.display,skin_lcd.get_theme_stylebox("panel")))
+	for key in skin_keys:
+		if not appearance.get("keys",{}).has(key):continue
+		var button: Button=skin_keys[key]
+		var base:=button.get_theme_stylebox("normal")
+		var texture: Texture2D=appearance.keys[key]
+		button.add_theme_stylebox_override("normal",CalculatorAppearance.style(texture,base))
+		button.add_theme_stylebox_override("hover",CalculatorAppearance.style(texture,base,Color(1.12,1.12,1.12)))
+		button.add_theme_stylebox_override("pressed",CalculatorAppearance.style(texture,base,Color(.77,.77,.77)))
+	if is_instance_valid(skin_preview):skin_preview.disabled=not appearance.has("rear")
+
+func _show_appearance() -> void:
+	if baked_skin.is_empty():return
+	if not is_instance_valid(appearance_popup):
+		appearance_popup=PopupPanel.new();add_child(appearance_popup)
+		var row:=HBoxContainer.new();appearance_popup.add_child(row)
+		for side in ["front","rear"]:
+			if not baked_skin.has(side):continue
+			var column:=VBoxContainer.new();row.add_child(column)
+			var label:=Label.new();label.text=side.capitalize();label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;column.add_child(label)
+			var image:=TextureRect.new();image.texture=baked_skin[side];image.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;image.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			image.custom_minimum_size=Vector2(210,360);column.add_child(image)
+	appearance_popup.popup_centered()
 
 func _schedule(action: Callable) -> void:
 	if not is_instance_valid(performance) or performance.quality==performance.MAX:

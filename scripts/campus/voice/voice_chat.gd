@@ -54,7 +54,8 @@ func _process(delta: float) -> void:
  var focus:=get_viewport().gui_get_focus_owner()
  var prefs: Dictionary=game.client_preferences.values if game.get("client_preferences")!=null else {}
  var mode:=str(prefs.get("microphone_mode","push_to_talk"))
- var permitted: bool=game.front.in_game and get_window().has_focus() and (game.player.enabled or on_call) and not game.player.chat_typing and not (focus is LineEdit or focus is TextEdit) and not game.front.screen.visible and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or on_call)
+ var study_open: bool=is_instance_valid(game.get("study_assistant")) and game.study_assistant.local_open()
+ var permitted: bool=game.front.in_game and get_window().has_focus() and (game.player.enabled or on_call or study_open) and not game.player.chat_typing and not (focus is LineEdit or focus is TextEdit) and not game.front.screen.visible and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or on_call or study_open)
  # Device lifetime is independent of the held key. Idle PCM is discarded;
  # only live recording/test consumers authorize packet delivery.
  var ready: bool=game.front.in_game and not bool(prefs.get("microphone_muted",false)) and mode!="muted"
@@ -65,7 +66,7 @@ func _process(delta: float) -> void:
   # Claim the verified settings stream before releasing its transitional
   # lease. Never close/reopen the physical device between these two screens.
   microphone.subscribe("settings_handoff",false)
- var active: bool=permitted and not bool(prefs.get("microphone_muted",false)) and mode!="muted" and (mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice")))
+ var active: bool=permitted and not bool(prefs.get("microphone_muted",false)) and mode!="muted" and (Input.is_physical_key_pressed(KEY_V) if study_open else (mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice"))))
  if active!=talking:
   if talking and not active and permitted and mode=="push_to_talk" and not bool(prefs.get("microphone_muted",false)):
    if not microphone.consumers.has("npc_conversation"):microphone.drain_pending()
@@ -140,6 +141,7 @@ func _on_microphone_packet(packet: PackedByteArray, activity: Dictionary) -> voi
  packet_activity=activity
  if packet.size()!=int(SAMPLE_RATE*PACKET_SECONDS)*2:return
  if not talking:return
+ if is_instance_valid(game.get("study_assistant")):game.study_assistant.accept_local_pcm(packet,activity)
  var prefs: Dictionary=game.client_preferences.values if game.get("client_preferences")!=null else {}
  if bool(prefs.get("microphone_muted",false)):return
  # Do not replay seconds of old voice after a stalled frame. The NPC/STT

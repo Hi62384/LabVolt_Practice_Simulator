@@ -508,12 +508,12 @@ func _transaction_snapshot(peer: int, id: String) -> Dictionary:
 		result.bundle_receipt = receipt.duplicate(true)
 	return result
 
-func award(peer: int,id: String,grade: float,difficulty: int,lesson: bool) -> Dictionary:
+func award(peer: int,id: String,grade: float,difficulty: int,lesson: bool,topic_factor: float=1.0) -> Dictionary:
 	# Only called by the host's grading code; deliberately absent from client dispatch.
 	if creative or account(peer).is_empty():return failure("Reward unavailable")
 	if not receipt_history.verify(state).ok:return failure("Receipt history unavailable; reward blocked")
 	var p=Profile.new();p.data=account(peer).profile.duplicate(true)
-	var earned: int=p.reward(id,grade,difficulty,lesson)
+	var earned: int=p.reward(id,grade,difficulty,lesson,topic_factor)
 	var next := state.duplicate(true);next.accounts[bindings[peer]].profile=p.data;next.accounts[bindings[peer]].revision+=1
 	if not persist(next):return failure("Host reward save failed")
 	var result := snapshot(peer);result.earned=earned;return result

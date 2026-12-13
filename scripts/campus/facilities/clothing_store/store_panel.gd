@@ -197,7 +197,7 @@ func _state_changed(state: Dictionary) -> void:
 	var purchase: Dictionary = state.purchase
 	price_label.text = "Owned" if purchase.status=="owned" else str(purchase.get("message","")) if purchase.status=="locked" else "$%d" % int(purchase.get("price",0))
 	price_label.visible = not definition.is_empty()
-	balance_label.text = "Funds: unlimited (playtest)" if state.unlimited else "Balance: $%d" % int(state.balance)
+	balance_label.text = "Balance: $%d" % int(state.balance)
 	message_label.text = str(state.message) if not str(state.message).is_empty() else str(purchase.get("message", ""))
 	buy_button.disabled = purchase.get("status") not in ["available", "owned"] or state.pending
 	buy_button.text = "Processing…" if state.pending else ("Equip" if purchase.status == "owned" else ("Buy · $%d" % int(purchase.get("price",0)) if purchase.status=="available" else str(purchase.get("message","Select an item"))))

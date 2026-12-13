@@ -1925,9 +1925,12 @@ func _lesson_reward(paper: Dictionary) -> void:
 func _apply_reward(record: Dictionary) -> void:
 	if not is_instance_valid(game.electronics) or record.profile!=local_identity:return
 	var difficulty := int(record.get("difficulty",0));var lesson := bool(record.get("lesson",false))
-	var maximum := (10 if lesson else 60)*(clampi(difficulty,0,2)+1)
-	var earned: int=game.electronics.profile.reward(str(record.id),float(record.score),difficulty,lesson)
-	if earned>0:game.ui.log_message("%.1f%% · earned $%d of $%d%s"%[record.score,earned,maximum," · practice does not affect your average" if lesson else ""])
+	var Rewards=preload("res://scripts/economy/lecture_rewards.gd")
+	if not Rewards.eligible(record):return
+	var factor: float=Rewards.topic_factor(str(record.get("course_id","")),int(record.get("week",0)))
+	var maximum: int=Rewards.amount(100.0,difficulty,factor,false)
+	var earned: int=game.electronics.profile.reward(str(record.id),float(record.score),difficulty,lesson,factor)
+	if earned>0:game.ui.log_message("%.1f%% · earned $%d of $%d · topic ×%.2f · difficulty ×%d"%[record.score,earned,maximum,factor,clampi(difficulty,0,4)+1])
 
 func _holding_kit(peer: int) -> bool:
 	if is_instance_valid(game.dc_lab) and game.dc_lab.held_board(peer)>=0:return true

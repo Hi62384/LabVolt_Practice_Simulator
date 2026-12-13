@@ -1,7 +1,7 @@
 extends RefCounted
 ## Personal study workspace, deliberately independent of graded documents and inventory.
 const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
-const KINDS := ["paper", "notebook", "pencil_case", "calculator", "browser"]
+const KINDS := ["paper", "notebook", "pencil_case", "calculator", "browser","document","breadboard"]
 const MAX_ACTIVE := 16
 const MAX_ITEMS := 96
 const MAX_PAGES := 100
@@ -89,10 +89,25 @@ func set_page_ruling(id: String, ruling: String) -> bool:
 
 func turn_page(id: String, delta: int) -> bool:
 	var item := find(id)
-	if item.is_empty() or item.kind != "notebook":return false
+	if item.is_empty() or item.kind not in ["paper","notebook","document"]:return false
+	if item.kind!="document" and delta>0 and item.page==item.page_count-1 and item.page_count<MAX_PAGES:item.page_count+=1
 	var next := clampi(int(item.page)+delta,0,int(item.page_count)-1)
 	if next == item.page:return false
 	item.page = next
+	return true
+
+func delete_page(id: String) -> bool:
+	var item:=find(id)
+	if item.is_empty() or item.kind not in ["paper","notebook"]:return false
+	var removed:=int(item.page)
+	for field in ["page_rulings","strokes","annotations"]:
+		var shifted: Dictionary={}
+		for key in item[field]:
+			var index:=int(key)
+			if index!=removed:shifted[str(index-1 if index>removed else index)]=item[field][key]
+		item[field]=shifted
+	item.page_count=maxi(1,int(item.page_count)-1)
+	item.page=mini(removed,int(item.page_count)-1)
 	return true
 
 static func valid(candidate: Variant) -> bool:
@@ -110,8 +125,10 @@ static func valid(candidate: Variant) -> bool:
 		if not item.position is Vector2 or not item.position.is_finite() or item.position != item.position.clamp(Vector2.ZERO,Vector2.ONE):return false
 		if item.ruling not in Equipment.NOTEBOOK_PAGE_TYPES and not (item.kind=="notebook" and item.ruling=="hybrid"):return false
 		if not item.page_count is int or item.page_count not in range(1,MAX_PAGES+1) or not item.page is int or item.page not in range(item.page_count):return false
-		if item.kind!="notebook" and item.page_count!=1:return false
+		if item.kind not in ["paper","notebook","document"] and item.page_count!=1:return false
 		if not item.state is Dictionary:return false
+		if item.kind=="document" and not preload("res://scripts/campus/items/printed_document_store.gd").valid_uid(str(item.state.get("document_uid",""))):return false
+		if item.kind=="breadboard" and item.state.has("board") and (not item.state.board is Dictionary or not preload("res://scripts/breadboard_model.gd").validate(item.state.board,{},true).is_empty()):return false
 		for key in ["page_rulings","strokes","annotations"]:
 			if not item[key] is Dictionary:return false
 			for page in item[key]:

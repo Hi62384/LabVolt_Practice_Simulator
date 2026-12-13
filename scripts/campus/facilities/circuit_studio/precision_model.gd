@@ -567,6 +567,7 @@ static func unanchored(design: Dictionary) -> Array:
 	var visited: Dictionary={design.parts[0].id:true}
 	var adjacent: Dictionary={}
 	var links: Array=design.attachments.duplicate()
+	links.append_array(Mechanics.guide_links(design.parts))
 	for edge in design.get("joints",[]):
 		if edge.kind in ["shaft","fixed","rotor","hinge","belt","chain","rope","rope_guide","spring","damper","fluid","fuel_feed","turbine_out","slider","crank"]:links.append(edge)
 	for edge in Mechanics.physical_connections(design.parts,design.get("joints",[])):

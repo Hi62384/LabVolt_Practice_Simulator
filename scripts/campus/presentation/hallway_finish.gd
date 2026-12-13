@@ -118,7 +118,7 @@ static func _add_fixtures(world: Node3D) -> void:
 	material.emission_energy_multiplier = 1.32
 	for floor in [0, 1]:
 		var first := -10 if floor == 0 else -2
-		for z in range(first, 68, 5):
+		for z in range(first, int(world.registry.data.corridor.upper_z_max) if floor==1 else 68, 5):
 			if floor == 0 and z >= 50: continue
 			var fixture := Node3D.new()
 			var x := 14.5 if floor==1 and z>=50 and z<62 else 13.0
