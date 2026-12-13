@@ -235,12 +235,15 @@ static func _mesh(row: Dictionary) -> Dictionary:
 			if raw.has("points") and raw.has("path_spec"):return fail(row.field,"Choose points or a procedural path, not both.")
 			var path: Variant=Spec.procedural_path(raw.path_spec) if raw.has("path_spec") else raw.get("points")
 			if not Spec.path_valid(path):return fail(row.field+".path_spec","Tube/particles need 2–64 points or line/arc/spline/polyline path_spec.")
-			node.path=path.duplicate(true);node.radius=raw.get("radius",.08);node.size=[1.,1.,1.]
+			if raw.has("path_spec"):node.path_spec=raw.path_spec.duplicate(true)
+			else:node.path=path.duplicate(true)
+			node.radius=raw.get("radius",.08);node.size=[1.,1.,1.]
 			if raw.has("morph_path") or raw.has("morph_path_spec"):
 				if raw.has("morph_path") and raw.has("morph_path_spec"):return fail(row.field,"Choose a single morph destination.")
 				var target: Variant=Spec.procedural_path(raw.morph_path_spec) if raw.has("morph_path_spec") else raw.morph_path
 				if not Spec.path_valid(target) or target.size()!=path.size():return fail(row.field+".morph_path","Morph destination must have the same sampled point count.")
-				node.morph_path=target.duplicate(true)
+				if raw.has("morph_path_spec"):node.morph_path_spec=raw.morph_path_spec.duplicate(true)
+				else:node.morph_path=target.duplicate(true)
 			if raw.shape=="particles":node.count=raw.get("count",8)
 		"lathe":
 			var profile: Variant=raw.get("profile")
@@ -444,8 +447,9 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 			var raw_part: Dictionary=records[name].raw
 			if not Spec.number(raw_part.get("flow_count",8),1.,16.) or int(raw_part.get("flow_count",8))!=float(raw_part.get("flow_count",8)) or not Spec.number(raw_part.get("flow_radius",.045),.005,.4):return fail(owner,"Tube tracer count/radius must be bounded.")
 			var mesh: Dictionary=meshes[name]
-			var tracer: Dictionary={"id":str(records[name].id)+"_flow","type":"particles","parent":mesh.parent,"path":mesh.path.duplicate(true),"radius":raw_part.get("flow_radius",.045),"count":raw_part.get("flow_count",8),"color":"e3fbff","material":"emissive","alpha":0.}
-			if mesh.has("morph_path"):tracer.morph_path=mesh.morph_path.duplicate(true)
+			var tracer: Dictionary={"id":str(records[name].id)+"_flow","type":"particles","parent":mesh.parent,"radius":raw_part.get("flow_radius",.045),"count":raw_part.get("flow_count",8),"color":"e3fbff","material":"emissive","alpha":0.}
+			for field in ["path","path_spec","morph_path","morph_path_spec"]:
+				if mesh.has(field):tracer[field]=mesh[field].duplicate(true)
 			nodes.append(tracer);flows[name]=tracer
 	var first_shows: Dictionary={}
 	for index in beats.size():
@@ -655,7 +659,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 							if beats[following].get("actions",[]).any(func(next):return next is Dictionary and next.get("target")==action.target and next.get("op") in ["flow","stop_flow"]):
 								finish=minf(finish,float(following)*beat_seconds);break
 						value=_base(mesh,"progress")+float(rate)*(finish-at)
-					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices") and not mesh.has("morph_path") and not mesh.has("morph_surface")) or (op=="section" and not mesh.has("cut")) or not Spec.number(value,-10000. if op=="flow" else (-10. if op=="section" else 0.),10000. if op=="flow" else (10. if op=="section" else 1.)) or not _track(mesh,channel,at,finish,float(value)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
+					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices") and not mesh.has("morph_path") and not mesh.has("morph_path_spec") and not mesh.has("morph_surface")) or (op=="section" and not mesh.has("cut")) or not Spec.number(value,-10000. if op=="flow" else (-10. if op=="section" else 0.),10000. if op=="flow" else (10. if op=="section" else 1.)) or not _track(mesh,channel,at,finish,float(value)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
 					if op=="flow":mesh.get_or_add("track_easing",{})[channel]="linear"
 					if op=="deform" and flows.has(name) and not _track(flows[name],channel,at,finish,float(value)):return fail(owner,"Tracer deformation conflicts with the shared route.")
 				_:return fail(owner,"Unsupported spatial action "+str(action.get("op","")))

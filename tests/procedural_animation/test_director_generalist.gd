@@ -288,6 +288,10 @@ func test_native_route_follower() -> void:
 	var vehicle: String=built.receipt.identities["model/vehicle"].spatial_part
 	var cargo: String=built.receipt.identities["model/cargo"].spatial_part
 	var route: String=native.indexed[vehicle].follow_path.id
+	var source_nodes: Array=native.spec.nodes.filter(func(node):return node.id==route)
+	check(source_nodes.size()==1 and source_nodes[0].has("path_spec") and source_nodes[0].has("morph_path_spec") and not source_nodes[0].has("path") and not source_nodes[0].has("morph_path"),"Canonical scene retains compact curve descriptors")
+	if source_nodes.size()==1 and source_nodes[0].has("morph_path_spec"):
+		check(native.paths[route]==Spec.procedural_path(source_nodes[0].path_spec) and native.indexed[route].morph_path==Spec.procedural_path(source_nodes[0].morph_path_spec),"Runtime geometry exactly expands both descriptors")
 	check(native.follow_count==1 and native.order.find(native.indexed[route])<native.order.find(native.indexed[vehicle]),"Route dependencies are resolved before followers")
 	var relative:=Transform3D.IDENTITY
 	for at in [0.,1.4,3.9,5.2,7.95,1.4]:

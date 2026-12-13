@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","taper","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","morph_surface","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips","follow_path"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","taper","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","morph_path_spec","morph_surface","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips","follow_path"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -272,9 +272,11 @@ static func follow_transform(node: Dictionary,compiled: Dictionary,inputs: Array
 	var raw: Array=compiled.get("paths",{}).get(route.id,route.get("path",[]))
 	if raw.is_empty():raw=procedural_path(route.get("path_spec",{}))
 	var metrics: Dictionary=compiled.get("path_metrics",{}).get(route.id,{})
-	if route.has("morph_path"):
+	if route.has("morph_path") or route.has("morph_path_spec"):
+		var destination: Array=route.get("morph_path",[])
+		if destination.is_empty():destination=procedural_path(route.get("morph_path_spec",{}))
 		var weight:=clampf(sample(route,compiled.programs[route.id],"deform",inputs,time,float(route.get("deform",0.))),0.,1.)
-		metrics=path_metrics(interpolate_path(raw,route.morph_path,weight))
+		metrics=path_metrics(interpolate_path(raw,destination,weight))
 	elif metrics.is_empty():metrics=path_metrics(raw)
 	var fraction:=clampf(sample(node,compiled.programs[node.id],"progress",inputs,time,float(node.get("progress",0.))),0.,1.)
 	var size:=v3(route.get("size",[1,1,1]))
@@ -354,6 +356,8 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 	var camera_channels:=channels(camera,CAMERA_CHANNELS,names,duration)
 	if not camera_channels.ok:return camera_channels
 	var indexed: Dictionary={}
+	# Preserve the compact source document; expand morph destinations only in runtime nodes.
+	var runtime_nodes: Array=[]
 	var programs: Dictionary={}
 	var surfaces: Dictionary={}
 	var surface_morphs: Dictionary={}
@@ -363,6 +367,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 	for node in nodes:
 		if not node is Dictionary or not known(node,NODE_FIELDS):return failure("Unknown spatial node fields.")
 		if not identity(node.get("id")) or indexed.has(node.id) or node.get("type") not in TYPES:return failure("Invalid spatial node type or ID.")
+		var runtime_node: Dictionary=node
 		if not vector(node.get("position",[0,0,0]),3) or not vector(node.get("pivot",[0,0,0]),3) or not vector(node.get("rotation",[0,0,0]),3,-3600.,3600.) or not vector(node.get("scale",[1,1,1]),3,.01,100.) or not vector(node.get("size",[1,1,1]),3,.01,100.):return failure("Invalid spatial transform.")
 		if not color_valid(node.get("color","82c8dc")):return failure("Spatial node "+str(node.id)+".color needs RGB/RGBA hex, optionally prefixed with #.")
 		if node.get("material","solid") not in ["solid","glass","emissive","metal","water","tissue","sediment"]:return failure("Spatial node "+str(node.id)+".material is unsupported.")
@@ -388,7 +393,8 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			if node.has(field) and node.type!="shell":return failure("Spatial node "+str(node.id)+"."+field+" is only supported on shell geometry.")
 		if node.has("taper") and (node.type!="extrusion" or not number(node.taper,.2,1.)):return failure("Extrusion taper must be in .2..1.")
 		if node.has("morph_vertices") and node.type!="mesh":return failure("Only custom meshes support vertex morphs.")
-		if node.has("morph_path") and node.type not in ["tube","particles"]:return failure("Path morph requires a tube or particles.")
+		if (node.has("morph_path") or node.has("morph_path_spec")) and node.type not in ["tube","particles"]:return failure("Path morph requires a tube or particles.")
+		if node.has("morph_path") and node.has("morph_path_spec"):return failure("Choose either morph_path or morph_path_spec.")
 		if node.has("morph_surface") and node.type!="surface":return failure("Parametric morph requires a surface.")
 		if not number(node.get("deform",0.),0.,1.):return failure("Invalid deformation weight.")
 		var checked:=channels(node,NODE_CHANNELS,names,duration)
@@ -418,11 +424,15 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			"tube","particles":
 				var path: Variant=procedural_path(node.path_spec) if node.has("path_spec") else node.get("path")
 				if not path_valid(path,193 if node.has("path_spec") else 64) or not number(node.get("radius",.12),.005,25.):return failure("Invalid path/path_spec or tube radius on "+str(node.id)+".")
-				if node.has("morph_path"):
-					var target: Variant=node.morph_path
+				if node.has("morph_path") or node.has("morph_path_spec"):
+					var target: Variant=procedural_path(node.morph_path_spec) if node.has("morph_path_spec") else node.morph_path
 					if not path_valid(target,64) or target.size()!=path.size() or path.size()>64:return failure("Path morph needs equal sampled point counts (2–64).")
 					for weight in [.25,.5,.75]:
 						if not path_valid(interpolate_path(path,target,weight)):return failure("Path morph collapses a route segment.")
+					if node.has("morph_path_spec"):
+						runtime_node=node.duplicate(true)
+						runtime_node.erase("morph_path_spec")
+						runtime_node.morph_path=target
 				paths[node.id]=path
 				if node.type=="particles":
 					if not number(node.get("count",16),1.,48.) or int(node.get("count",16))!=float(node.get("count",16)):return failure("Invalid 3D particle count.")
@@ -477,7 +487,8 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 					surface_morphs[node.id]=morph
 				triangles+=2*int(resolution[0])*int(resolution[1])
 		if triangles>12000:return failure("Spatial triangle budget exceeded at "+str(node.id)+": "+str(triangles)+"/12000 estimated triangles. Simplify repeated geometry or reduce particle counts.")
-		indexed[node.id]=node
+		indexed[node.id]=runtime_node
+		runtime_nodes.append(runtime_node)
 	for id in camera.get("frame_ids",[]):
 		if not indexed.has(id):return failure("Camera frame_ids contains unknown node: "+str(id))
 	var callouts: Variant=raw.get("callouts",[])
@@ -490,7 +501,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if callout.has("quantity") and (not callout.quantity is String or not names.has(callout.quantity)):return failure("Native callout requires an exact declared model quantity.")
 		previous_callout_end=float(callout.end)
 	if not callouts.is_empty() and (camera.get("projection","orthographic")!="orthographic" or camera.has("frame_ids")):return failure("Native callout framing requires an explicit orthographic camera.")
-	var arranged:=order_nodes(nodes,indexed)
+	var arranged:=order_nodes(runtime_nodes,indexed)
 	if not arranged.ok:return arranged
 	var compiled: Dictionary={"ok":true,"spec":raw,"order":arranged.order,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"surface_morphs":surface_morphs,"paths":paths,"triangles":triangles,"motion":motion,"repeat_instances":expanded.instances}
 	var metrics: Dictionary={}

@@ -1237,7 +1237,7 @@ static func quality_report(raw: Variant) -> Dictionary:
 			_capability(capabilities,"spatial_3d")
 			_capability(capabilities,"spatial_materials")
 			if checked.scene.objects.any(func(other):return other.type not in ["spatial","group","camera"]):_capability(capabilities,"hybrid_views")
-			if item.spatial.nodes.any(func(node):return node.has("morph_vertices") or node.has("morph_path") or node.has("morph_surface")):_capability(capabilities,"mesh_deformation")
+			if item.spatial.nodes.any(func(node):return node.has("morph_vertices") or node.has("morph_path") or node.has("morph_path_spec") or node.has("morph_surface")):_capability(capabilities,"mesh_deformation")
 			if item.spatial.nodes.any(func(node):return node.has("follow_path") or node.type=="particles"):_capability(capabilities,"path_motion")
 			if not item.spatial.get("callouts",[]).is_empty():_capability(capabilities,"labels")
 			if item.spatial.nodes.any(func(node):return node.has("cut") or node.get("material","")=="glass"):_capability(capabilities,"spatial_cutaways")
