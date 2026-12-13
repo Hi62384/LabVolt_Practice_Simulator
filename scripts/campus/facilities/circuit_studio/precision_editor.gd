@@ -103,10 +103,10 @@ func _ready() -> void:
 	save_button=_button(top,"Save blueprint",_request_save)
 	save_button.theme_type_variation="PrimaryButton"
 	var workspaces:=ButtonGroup.new()
-	for entry in [["build","▧ Build"],["wire","⌁ Wire"],["fluid","Fluid & Gas"],["simulate","▶ Simulate"]]:
+	for entry in [["build","▧ Build"],["wire","⌁ Wire"],["rope","Rope"],["fluid","Fluid & Gas"],["simulate","▶ Simulate"]]:
 		var button:=_button(top,entry[1],_workspace.bind(entry[0]))
 		button.toggle_mode=true;button.button_group=workspaces;button.button_pressed=entry[0]=="build"
-		button.tooltip_text={"build":"Place, resize and connect components","wire":"Connect electrical terminals with routed cables","fluid":"Build fluid circuits, pressure actuators and fuel connections","simulate":"Run, interact and measure the invention"}[entry[0]]
+		button.tooltip_text={"build":"Place, resize and connect components","wire":"Connect electrical terminals with routed cables","rope":"Connect hooks and route ropes through pulleys","fluid":"Build fluid circuits, pressure actuators and fuel connections","simulate":"Run, interact and measure the invention"}[entry[0]]
 		workspace_buttons[entry[0]]=button
 	var split:=HSplitContainer.new()
 	split.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -174,7 +174,7 @@ func _ready() -> void:
 	central.add_child(toolbar)
 	var tool_panel:=_toolbar_group(toolbar,"Tools")
 	var tools:=ButtonGroup.new()
-	for tool in ["select","move","scale","rotate","place","rope"]:
+	for tool in ["select","move","scale","rotate","place"]:
 		var b:=_tool_button(tool_panel,tool.capitalize(),tool,_tool.bind(tool))
 		b.tooltip_text={"select":"Select · V · individual axis handles","place":"Place selected component · P","move":"Move selection · G","scale":"Scale selection · S","rotate":"Rotate selection · R","rope":"Rope · click hook, pulleys, end hook"}[tool]
 		b.toggle_mode=true
@@ -291,6 +291,7 @@ func _ready() -> void:
 	view.selection_changed.connect(_selection)
 	view.committed.connect(_commit)
 	view.wire_selected.connect(_select_wire)
+	view.rope_selected.connect(_select_rope)
 	view.input_requested.connect(_simulation_input)
 	view.probe_requested.connect(_probe_endpoint)
 	view.feedback.connect(func(message):status.text=message)
@@ -670,8 +671,8 @@ func _choose(id: String) -> void:
 func _tool(kind: String) -> void:
 	if locked or workspace=="simulate":return
 	view.cancel_action()
-	if kind=="wire" and workspace!="wire":_workspace("wire");return
-	if kind!="wire" and workspace=="wire":_workspace("build")
+	if kind in ["wire","rope"] and workspace!=kind:_workspace(kind);return
+	if kind not in ["wire","rope"] and workspace in ["wire","rope"]:_workspace("build")
 	var was_placing: bool=view.tool=="place"
 	view.set_tool(kind)
 	if active_buttons.has(kind):active_buttons[kind].button_pressed=true
@@ -680,7 +681,15 @@ func _tool(kind: String) -> void:
 	if was_placing!=(kind=="place"):_refresh_inspector()
 	_status()
 
+var selected_rope: String=""
+
+func _select_rope(id: String) -> void:
+	_selection([id])
+	selected_rope=id
+	_refresh_inspector()
+
 func _selection(ids: Array) -> void:
+	selected_rope=""
 	selected_wire=""
 	if is_instance_valid(view):view.selected_wire=""
 	var known: Array=blueprint.parts.map(func(part):return part.id)
@@ -829,6 +838,9 @@ func _refresh_inspector() -> void:
 	numeric_fields.clear()
 	_clear(inspector)
 	if not selected_wire.is_empty():_wire_inspector();return
+	if workspace=="rope" and not selected_rope.is_empty():
+		_label(inspector,"SELECTED ROPE")
+		_button(inspector,"Delete rope",_delete)
 	if workspace=="simulate":_simulation_inspector();return
 	if workspace in ["build","fluid"] and view.tool=="place":
 		placement_inspector=true
@@ -1003,18 +1015,19 @@ func _section_rows(parent: Control,title: String,rows: Dictionary,key: String,de
 		_compact_stat(details,str(property),str(rows[property]),str(property))
 
 func _compact_stat(parent: Control,name: String,value: String,help: String) -> void:
-	var line:=HBoxContainer.new()
+	var line:=VBoxContainer.new()
 	line.add_theme_constant_override("separation",4)
 	parent.add_child(line)
 	var title_label:=_label(line,name)
 	title_label.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	title_label.clip_text=true
-	title_label.autowrap_mode=TextServer.AUTOWRAP_OFF
+	title_label.clip_text=false
+	title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title_label.theme_type_variation="MutedLabel"
 	var reading:=_label(line,value)
-	reading.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-	reading.clip_text=true
-	reading.custom_minimum_size.x=72
+	reading.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT
+	reading.clip_text=false
+	reading.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	reading.custom_minimum_size.x=0
 	reading.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	title_label.tooltip_text=help;reading.tooltip_text=help
 
@@ -1476,6 +1489,12 @@ func _history(is_redo: bool) -> void:
 
 func _delete() -> void:
 	if locked or workspace=="simulate":return
+	if not selected_rope.is_empty():
+		var rope_candidate:=blueprint.duplicate(true)
+		rope_candidate.joints=rope_candidate.get("joints",[]).filter(func(j):return not (j.a==selected_rope and j.kind in ["rope","rope_guide"]))
+		selected_rope=""
+		_commit(rope_candidate)
+		return
 	if not selected_wire.is_empty():
 		var candidate:=blueprint.duplicate(true)
 		candidate.wires=candidate.get("wires",[]).filter(func(wire):return wire.id!=selected_wire)
@@ -1524,6 +1543,15 @@ func set_locked(on: bool) -> void:
 		view.cancel_action()
 		view.locked=on
 	if is_instance_valid(title_field):title_field.editable=not on
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree() or not is_instance_valid(view) or locked or workspace=="simulate":return
+	if not event is InputEventKey or not event.pressed or event.echo or not event.ctrl_pressed:return
+	if event.keycode not in [KEY_Z,KEY_Y]:return
+	var focus:=get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:return
+	_history(event.keycode==KEY_Y or event.shift_pressed)
+	get_viewport().set_input_as_handled()
 
 func handle_key(event: InputEventKey) -> bool:
 	if locked:return true
@@ -1607,7 +1635,7 @@ func _definitions() -> Dictionary:
 func _workspace(kind: String) -> void:
 	if locked or not is_instance_valid(view):return
 	if kind==workspace:
-		if kind=="wire":view.set_tool("wire")
+		if kind in ["wire","rope"]:view.set_tool(kind)
 		return
 	view.cancel_action()
 	if workspace=="simulate" and simulation!=null:
@@ -1629,7 +1657,7 @@ func _workspace(kind: String) -> void:
 	workspace=kind
 	view.set_workspace("build" if kind=="fluid" else kind)
 	view.set_fluid_mode(kind=="fluid")
-	view.set_tool("wire" if kind=="wire" else "select")
+	view.set_tool(kind if kind in ["wire","rope"] else "select")
 	if kind in ["build","fluid"]:active_buttons[view.tool].button_pressed=true
 	workspace_buttons[kind].button_pressed=true
 	# Wiring is an editing workspace too: keep history, fit, projection and
@@ -1638,12 +1666,12 @@ func _workspace(kind: String) -> void:
 	construction_bar.visible=kind!="simulate"
 	for control in build_only_controls:control.visible=kind in ["build","fluid"]
 	placement_bar.hide()
-	palette_panel.visible=kind!="simulate"
-	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift multi-select · Ctrl select part","fluid":"Click OUT then IN to connect a fluid line · Select components for pressure and timing settings","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
+	palette_panel.visible=kind not in ["simulate","rope"]
+	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift multi-select · Ctrl select part","fluid":"Click OUT then IN to connect a fluid line · Select components for pressure and timing settings","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","rope":"Click first hook, optional pulleys, then final hook · Select rope span to edit or delete · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
 	simulation_bar.visible=kind=="simulate"
 	title_field.editable=kind!="simulate"
 	save_button.disabled=kind=="simulate"
-	selected_wire="";view.selected_wire=""
+	selected_wire="";view.selected_wire="";selected_rope=""
 	if kind=="simulate":view.set_simulation(last_snapshot)
 	if was_fluid or kind=="fluid":_fill_library()
 	_refresh_inspector()
@@ -2137,6 +2165,12 @@ func _update_readout() -> void:
 		lines.append("Rope traction: "+_quantity(float(values.rope_traction_force),"N")+" · "+_quantity(float(values.rope_torque),"N·m"))
 		lines.append("Span tensions: "+_quantity(float(values.rope_tension_low),"N")+" / "+_quantity(float(values.rope_tension_high),"N"))
 		lines.append("Rope slip: "+_quantity(float(values.rope_slip_speed),"m/s")+" · Loss: "+_quantity(float(values.rope_friction_loss),"W"))
+	if values.has("friction_normal"):
+		lines.append("Contact: "+str(values.get("friction_surface","Workshop floor"))+" · "+str(values.get("friction_state","Resting")))
+		lines.append("Static / kinetic friction: %.3f / %.3f"%[float(values.friction_static),float(values.friction_kinetic)])
+		lines.append("Normal force: "+_quantity(float(values.friction_normal),"N"))
+		lines.append("Friction force: "+_quantity(float(values.friction_force),"N"))
+		lines.append("Sliding speed: "+_quantity(float(values.friction_speed),"m/s"))
 	if values.has("guide_status"):
 		lines.append("Sliding guide: "+str(values.guide_status))
 		lines.append("Position: "+_quantity(float(values.guide_position),"m")+" · Speed: "+_quantity(float(values.guide_speed),"m/s"))

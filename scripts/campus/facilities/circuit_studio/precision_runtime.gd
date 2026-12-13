@@ -258,6 +258,8 @@ func _apply_grabs(dt: float) -> void:
 		if not _body_for.has(id) or not poses.has(id):continue
 		var body: Dictionary=_bodies[_body_for[id]]
 		var part: Dictionary=mechanical.parts[id]
+		# A handle is an interaction marker, not a projectile.
+		if part.type=="physical_input" and body.members.size()<=1:continue
 		var params: Dictionary=part.parameters
 		var pose: Transform3D=_environment.world_pose(id,poses[id])
 		var velocity:=Rigid.velocity_at(body,pose.origin)
@@ -323,12 +325,16 @@ func snapshot() -> Dictionary:
 				measurements[part.id].max_force=float(_grab_force_limits.get(part.id,part.parameters.max_force))
 				var applied: Vector3=_environment.grab_loads.get(part.id,{}).get("force",Vector3.ZERO)
 				measurements[part.id].force=applied.length()
+				measurements[part.id].applied_force=applied.length()
 	for id in fluid.readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(fluid.readings[id],true)
 	for id in _environment.flexible_readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.flexible_readings[id],true)
+	for id in _environment.friction_readings:
+		if not measurements.has(id):measurements[id]={}
+		measurements[id].merge(_environment.friction_readings[id],true)
 	for id in _environment.guide_readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.guide_readings[id],true)
