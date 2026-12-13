@@ -48,6 +48,8 @@ jobs:
           tests = [
               ("lecture-rewards", "tests/economy/temporary_playtest/test_lecture_rewards.gd", "PASS lecture reward policy"),
               ("rope-guide", "tests/campus/circuit_studio/precision_rope_guide_regression.gd", "PRECISION_ROPE_GUIDE PASS"),
+              ("study-context", "tests/campus/academics/test_study_context.gd", "STUDY_CONTEXT PASS"),
+              ("calculator-skin", "tests/electronics/test_calculator_shared_skin.gd", "CALCULATOR_SHARED_SKIN PASS"),
               ("desk-store", "tests/campus/academics/test_study_desk_store.gd", "STUDY_DESK_STORE PASS"),
               ("mechanics", "tests/campus/circuit_studio/precision_mechanics_test.gd", "PRECISION_MECHANICS_PASS"),
               ("environment", "tests/campus/circuit_studio/precision_environment_test.gd", "PRECISION_ENVIRONMENT_PASS"),

@@ -20,7 +20,7 @@ static func valid_manifest(raw: Variant) -> bool:
 		if not item.get("pages") is int or item.pages<1 or item.pages>MAX_PAGES:return false
 		if not item.get("current") is int or item.current<1 or item.current>item.pages:return false
 		if item.kind=="browser" and item.pages!=1:return false
-		if not item.get("authored",[]) is Array or item.authored.size()>MAX_PAGES:return false
+		if not item.get("authored") is Array or item.authored.size()>MAX_PAGES:return false
 		for page in item.authored:
 			if not page is int or page<1 or page>item.pages:return false
 		seen[item.id]=true
@@ -141,7 +141,9 @@ static func read_page(source: Dictionary,ref: Dictionary,identity: String) -> Di
 		row.text=text.left(MAX_TEXT-85)+"\n[Additional annotation text exceeds the per-page transport limit.]"
 	else:row.text=text
 	if strokes.is_empty():
-		if background!=null and not background.is_empty():row.image=jpeg(background)
+		if background!=null and not background.is_empty():
+			row.image=jpeg(background)
+			if row.image.is_empty():row.missing=true
 		return row
 	# Match the actual paper coordinate system; include the complete ink layer
 	# even for a page not currently open or when running headlessly.

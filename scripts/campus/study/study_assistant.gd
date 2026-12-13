@@ -167,6 +167,7 @@ func _answer(peer: int,id: int,question: String,context: String,manifest: Array,
 	var examined:=0
 	var response: Dictionary={}
 	var count:=refs.size()
+	var use_evidence:=count>Context.BATCH or base.length()+count*Context.MAX_TEXT+2048>64000
 	if count==0:
 		response=await client.respond_study_context(base,[],2048,guard)
 	else:
@@ -190,15 +191,17 @@ func _answer(peer: int,id: int,question: String,context: String,manifest: Array,
 				parts.append(entry)
 			var material:=JSON.stringify(parts)
 			var prompt: String="Question: "+question+"\nSources (image numbers refer to separately supplied full-page images in order): "+material
-			if count<=Context.BATCH:
+			if not use_evidence and base.length()+material.length()+2048<=64000:
 				response=await client.respond_study_context(base+"\n"+material+"\nAnswer the question using these sources, including their page labels.",images,2048,guard)
 				if not response.get("ok",false):_finish(peer,id,str(response.get("error","Study page analysis failed.")),{});return
 			else:
+				use_evidence=true
 				var notes: Dictionary=await client.respond_study_context(prompt+"\nExtract question-relevant evidence with exact page references, figures, equations and quotes as appropriate. State if no relevant evidence. Do not answer from unstated facts. Keep it compact.",images,1200,guard)
 				if not notes.get("ok",false):
 					_finish(peer,id,"Document reading stopped after %d of %d pages: %s"%[offset,count,str(notes.get("error","Study page analysis failed."))],{});return
 				evidence.append(str(notes.get("text","")))
-		if count>Context.BATCH:
+		if examined==0:_finish(peer,id,"None of the requested pages could be read. Reopen the source document and try again.",{});return
+		if use_evidence:
 			# Reduce large source sets hierarchically. No raw page is silently
 			# skipped because of a prompt length or image-count limit.
 			while "\n".join(evidence).length()>24000:

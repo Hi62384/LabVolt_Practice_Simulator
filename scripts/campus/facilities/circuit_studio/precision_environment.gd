@@ -670,7 +670,9 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 		var guides: Array=[]
 		for id in link.guides:
 			var transform:=world_pose(id,poses[id])
-			guides.append({"id":id,"center":transform.origin,"axis":transform.basis.y,"radius":float(parts[id].parameters.radius)*.84,"width":float(parts[id].parameters.length)})
+			var guide:=RopeRoute.guide(parts[id])
+			guide.center=transform.origin;guide.axis=transform.basis.y
+			guides.append(guide)
 		if link.kind=="rope":guides=RopeRoute.contacts(a,b,guides,link.active_guides)
 		var active: Array=guides.map(func(g):return g.id)
 		var signs: Array=link.signs if active==link.active_guides else []
@@ -730,6 +732,9 @@ func _apply_flexible_forces(poses: Dictionary,dt: float) -> void:
 				reading.link_states[key].points=route.points.map(func(point):return P.encode(point))
 				reading.link_states[key].floor=floor_height
 				reading.link_states[key].guide_count=guides.size()
+				var thickness:=.002
+				for guide in guides:thickness=minf(thickness,float(guide.rope_radius))
+				reading.link_states[key].rope_radius=thickness
 				if traction.has(id):reading.merge(traction[id],true)
 			flexible_readings[id]=reading
 
@@ -1635,7 +1640,7 @@ func _rope_traction(ids: Array,points: Array,guides: Array,route: Dictionary,pos
 ## Solve transverse motion, rotation, end stops and axial friction with
 ## point/angular impulses. Record overload before releasing the constraint.
 func _apply_passive_guides(poses: Dictionary,dt: float,apply_friction: bool) -> void:
-	if apply_friction:guide_readings.clear()
+	guide_readings.clear()
 	for link in passive_guides:
 		if not body_for.has(link.a) or not body_for.has(link.b):continue
 		var rail: Dictionary=bodies[body_for[link.a]]
@@ -1680,9 +1685,10 @@ func _apply_passive_guides(poses: Dictionary,dt: float,apply_friction: bool) -> 
 			var q: Quaternion=(desired_basis.get_rotation_quaternion()*carriage_pose.basis.get_rotation_quaternion().inverse()).normalized()
 			if q.w<0.0:q=-q
 			var angular_error:=q.get_axis()*q.get_angle() if absf(q.w)<.9999999 else Vector3.ZERO
-			var tensor:=Rigid.inverse_world(rail)+Rigid.inverse_world(carriage)
+			var rail_tensor:=Rigid.inverse_world(rail)
+			var carriage_tensor:=Rigid.inverse_world(carriage)
 			for axis in [rail_pose.basis.x.normalized(),direction,rail_pose.basis.z.normalized()]:
-				var inverse:=Vector3(axis).dot(tensor*Vector3(axis))
+				var inverse:=Vector3(axis).dot(rail_tensor*Vector3(axis)+carriage_tensor*Vector3(axis))
 				if inverse<=1e-12:continue
 				var relative:=Rigid.angular(carriage)-Rigid.angular(rail)
 				var correction:=clampf(angular_error.dot(axis)*.22/dt,-4.0,4.0)

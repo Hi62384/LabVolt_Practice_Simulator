@@ -22,7 +22,7 @@ static func decorate_flat(style: StyleBoxFlat,options: Dictionary,segment: Strin
 	style.set_border_width_all(1)
 	var strength:=float(patch.get("strength",0.0))
 	if strength>0.0:
-		style.shadow_color=Color(patch.get("emission","ffffff"),clampf(strength*.12,.08,.8))
+		style.shadow_color=Color(Color(patch.get("emission","ffffff")),clampf(strength*.12,.08,.8))
 		style.shadow_size=clampi(ceili(strength),1,12)
 
 static func request(owner: Control,model: String,options: Dictionary) -> void:

@@ -71,7 +71,6 @@ public partial class PaperStrokeCoverage : RefCounted
         for (int index = 0; index < pixels.Length; index += 4)
             pixels[index] = pixels[index + 1] = pixels[index + 2] = 255;
         result["origin"] = new Vector2(left, top);
-        using var image = Image.CreateFromData(columns, rows, false, Image.Format.Rgba8, pixels);
         if (target != null)
         {
             for (int index = 0; index < pixels.Length; index += 4)
@@ -85,6 +84,7 @@ public partial class PaperStrokeCoverage : RefCounted
             target.BlendRect(colored, new Rect2I(0, 0, columns, rows), new Vector2I(left, top));
             return result;
         }
+        using var image = Image.CreateFromData(columns, rows, false, Image.Format.Rgba8, pixels);
         using var texture = ImageTexture.CreateFromImage(image);
         // The native dictionary retains the returned texture. Drop only
         // these temporary managed references before returning to GDScript.

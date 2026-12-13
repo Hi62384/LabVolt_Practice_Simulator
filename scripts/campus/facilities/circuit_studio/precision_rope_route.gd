@@ -5,7 +5,10 @@ static func _v(raw: Array) -> Vector3:
 	return Vector3(float(raw[0]),float(raw[1]),float(raw[2]))
 
 static func guide(part: Dictionary) -> Dictionary:
-	return {"id":part.id,"center":_v(part.position),"axis":Basis.from_euler(_v(part.rotation)*PI/180.0).y,"radius":float(part.parameters.radius)*.84,"width":float(part.parameters.length)}
+	var outer:=float(part.parameters.radius)
+	var width:=float(part.parameters.length)
+	var rope_radius:=minf(.002,minf(outer*.07,width*.12))
+	return {"id":part.id,"center":_v(part.position),"axis":Basis.from_euler(_v(part.rotation)*PI/180.0).y,"radius":outer*.84+rope_radius,"width":width,"rope_radius":rope_radius}
 
 static func _candidate(points: Array,rs: Array,axis: Vector3,signs: Array) -> Dictionary:
 	var segments: Array=[]
@@ -49,7 +52,7 @@ static func solve(a: Vector3,b: Vector3,guides: Array,fixed_signs: Array=[]) -> 
 	var coplanar:=true
 	var points: Array=[a];var radii: Array=[0.0]
 	for g in guides:
-		if axis.dot(Vector3(g.axis))<.999 or absf((Vector3(g.center)-origin).dot(axis))>float(g.width)*.2:coplanar=false
+		if axis.dot(Vector3(g.axis))<.999999 or absf((Vector3(g.center)-origin).dot(axis))>1e-6:coplanar=false
 		points.append(g.center);radii.append(g.radius)
 	points.append(b);radii.append(0.0)
 	var best: Dictionary={}
@@ -231,7 +234,7 @@ static func broken_tail(anchor: Vector3,length: float,floor_y: float,side: float
 	var down:=minf(maxf(0.0,anchor.y-floor_y-.002),length)
 	var remaining:=maxf(0.0,length-down)
 	if down>1e-6:points.append(anchor+Vector3.DOWN*down)
-	var base:=points.back() as Vector3
+	var base: Vector3=points.back()
 	if remaining>1e-6:
 		var direction:=Vector3(side,0.0,0.0)
 		var count:=clampi(ceili(remaining/.02),2,32)

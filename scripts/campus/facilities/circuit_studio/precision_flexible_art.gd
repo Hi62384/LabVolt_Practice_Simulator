@@ -119,6 +119,9 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 			var direction:=delta/length
 			var right:=direction.cross(Vector3.FORWARD if absf(direction.z)<.9 else Vector3.RIGHT).normalized()
 			var radius: float=.0015 if kind=="chain" else .002
+			if kind=="rope":
+				radius=float(reading.get("rope_radius",.002))
+				for guide in guides.get(joint.a,[]):radius=minf(radius,float(guide.get("rope_radius",.002)))
 			if kind=="belt":
 				var pulley_axis:=Basis.from_euler(_v(lookup[joint.a].rotation)*PI/180.0).y
 				right=direction.cross(pulley_axis).normalized()
