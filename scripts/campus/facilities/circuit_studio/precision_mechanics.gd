@@ -84,7 +84,7 @@ static func defaults(kind: String) -> Dictionary:
 		"physical_input":p={"width":0.04,"height":0.04,"depth":0.04,"max_force":10.0,"grab_stiffness":150.0,"grab_damping":5.0,"allow_x":true,"allow_y":true,"allow_z":true}
 		"attachment_hook":p={"radius":.007,"length":.014,"bore":.004,"link_length":0.0,"spring":250.0,"damping":2.0,"max_force":150.0,"break_force":250.0}
 		"crankshaft":p.merge({"radius":.02,"length":.018,"bore":.004,"crank_throw":.009,"rod_length":.05,"crank_phase":0.0},true)
-		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95,"drive_force_limit":500.0,"slip_damping":30.0},true)
+		"pulley":p.merge({"radius":.035,"length":.014,"bore":.006,"efficiency":.95,"drive_force_limit":500.0,"slip_damping":30.0,"rope_friction":0.3},true)
 		"sprocket":p.merge({"radius":.035,"length":.014,"bore":.006,"teeth":20,"efficiency":.97,"drive_force_limit":500.0},true)
 		"hinge":p.merge({"length":0.08,"radius":0.008,"bore":0.0,"limited":false,"min_angle":-180.0,"max_angle":180.0},true)
 		"shaft":p.merge({"length":0.1,"radius":0.005,"bore":0.0},true)
@@ -227,6 +227,7 @@ static func schema(part: Dictionary) -> Array:
 		"pump_head":["Pump pressure head",0.0,10000000.0,1000.0,"Pa"],
 		"drive_force_limit":["Belt traction / chain tensile limit",.01,100000.0,.1,"N"],
 		"slip_damping":["Sliding belt traction coefficient",.01,10000.0,.1,"N·s/m"],
+		"rope_friction":["Rope groove friction",0.0,2.0,.01,""],
 		"break_force":["Flexible link breaking force",.01,100000.0,.1,"N"],
 		"guide_friction":["Sliding friction",0.0,10000.0,.01,"N"],
 		"guide_damping":["Sliding damping",0.0,10000.0,.01,"N·s/m"],
@@ -279,7 +280,7 @@ static func part_error(part: Dictionary) -> String:
 	var expected:=defaults(kind)
 	var p: Dictionary=part.parameters
 	# Newly introduced ratings have defaults for existing saved components.
-	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature","break_force","drive_force_limit","slip_damping"]
+	var optional: Array=["pressure_rating","seal_leak","heat_loss","initial_fill","crank_phase","seal_temperature","break_force","drive_force_limit","slip_damping","rope_friction"]
 	for key in expected:
 		if not p.has(key) and key not in optional:return "Unknown or missing functional parameter"
 	for key in p:
@@ -745,7 +746,7 @@ static func joint_error(design: Dictionary) -> String:
 		if rope_ends.get(source,[]).size()!=1:return "A guided rope origin needs exactly one outgoing rope"
 		var route_guides: Array=[]
 		for guide_id in guides[source]:route_guides.append(RopeRoute.guide(parts[guide_id]))
-		if RopeRoute.solve(_v(parts[source].position),_v(parts[rope_ends[source][0]].position),route_guides).is_empty():return "Rope guide route needs separated, parallel, coplanar pulleys"
+		if RopeRoute.solve(_v(parts[source].position),_v(parts[rope_ends[source][0]].position),route_guides).is_empty():return "Rope guide route needs separated pulleys with compatible groove tangents"
 	for id in follower_parent:
 		var seen:={id:true}
 		var cursor: String=follower_parent[id]
@@ -1888,6 +1889,19 @@ func inverse_inertia(id: String) -> float:
 			if absf(torque)>1e-10:active=true;break
 		if not active and not _same_shaft(id,worm_id):return 0.0
 	return pow(float(group.ratios[id]),2.0)/float(group.inertia)
+
+## Levers on several members of one transmission act on the same
+## generalized coordinate, not independent inertias.
+func joint_inverse_mass(levers: Dictionary) -> float:
+	var combined: Dictionary={}
+	for id in levers:
+		if inverse_inertia(str(id))<=0.0:continue
+		var index: int=_member_group[id]
+		var group: Dictionary=groups[index]
+		combined[index]=float(combined.get(index,0.0))+float(levers[id])*float(group.ratios[id])
+	var result:=0.0
+	for index in combined:result+=pow(float(combined[index]),2.0)/float(groups[index].inertia)
+	return result
 
 func apply_impulse(id: String,impulse: float) -> void:
 	if not is_finite(impulse) or absf(impulse)>1e6 or inverse_inertia(id)<=0.0:return

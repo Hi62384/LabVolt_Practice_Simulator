@@ -119,6 +119,7 @@ func advance(delta: float,work_budget_usec: int=0) -> void:
 	_clock=minf(.25,_clock)
 	_slow=false
 	var contact_elapsed:=0.0
+	var coupled: bool=not _environment.flexible_links.is_empty() or not _environment.passive_guides.is_empty()
 	var submitted_steps:=0
 	for _iteration in MAX_STEPS:
 		if work_budget_usec>0 and _iteration>0 and Time.get_ticks_usec()-started>=work_budget_usec:
@@ -169,7 +170,7 @@ func advance(delta: float,work_budget_usec: int=0) -> void:
 			_mechanical_clock=0.0;_integrated_signals.clear()
 		time+=elapsed
 		contact_elapsed+=elapsed
-		if work_budget_usec>0 and contact_elapsed>=BUDGET_CHUNK-1e-10:
+		if (coupled and _mechanical_clock==0.0) or (work_budget_usec>0 and contact_elapsed>=BUDGET_CHUNK-1e-10):
 			_gravity(contact_elapsed)
 			contact_elapsed=0.0
 			_environment.capture_before_advance()
@@ -328,6 +329,9 @@ func snapshot() -> Dictionary:
 	for id in _environment.flexible_readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.flexible_readings[id],true)
+	for id in _environment.guide_readings:
+		if not measurements.has(id):measurements[id]={}
+		measurements[id].merge(_environment.guide_readings[id],true)
 	for id in _environment.structure.readings:
 		if not measurements.has(id):measurements[id]={}
 		var previous_warning:=str(measurements[id].get("warning",""))

@@ -87,12 +87,13 @@ static func sync(parent: Node3D,holders: Dictionary,parts: Array,joints: Array,m
 		if points.size()<2:continue
 		var broken_gap:=-1
 		if kind=="rope" and reading.get("broken",false):
-			# Keep both broken ends visible, rather than deleting the rope.
-			var mid:=int(points.size()/2)-1
-			var start: Vector3=points[mid];var end: Vector3=points[mid+1]
-			points.insert(mid+1,start.lerp(end,.42))
-			points.insert(mid+2,start.lerp(end,.58))
-			broken_gap=mid+1
+			var rest:=float(reading.get("rest",source.parameters.get("link_length",0.0)))
+			var left:=RopeRoute.broken_tail(_v(source.position),rest*.5,float(reading.get("floor",0.0)),-1.0)
+			var right:=RopeRoute.broken_tail(_v(target.position),rest*.5,float(reading.get("floor",0.0)),1.0)
+			right.reverse()
+			points.assign(left)
+			broken_gap=points.size()-1
+			points.append_array(right)
 		retained[id]=true
 		var root: Node3D=holders.get(id)
 		if not is_instance_valid(root):

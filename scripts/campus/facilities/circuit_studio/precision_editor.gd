@@ -2131,7 +2131,17 @@ func _update_readout() -> void:
 	if values.has("fatigue_damage"):lines.append("Fatigue damage: "+_display_number(float(values.fatigue_damage)*100.0)+"% · "+_display_number(float(values.get("fatigue_cycles",0.0)))+" equivalent cycles")
 	if values.has("link_force"):lines.append("Flexible link force: "+_quantity(float(values.link_force),"N"))
 	if values.has("link_length"):lines.append("Link length: "+_quantity(float(values.link_length),"m"))
-	if values.get("link_broken",false):lines.append("⚠ Flexible link failed under load or lost its guide")
+	if values.has("link_rest_length"):lines.append("Unstretched length: "+_quantity(float(values.link_rest_length),"m"))
+	if values.get("link_broken",false):lines.append("⚠ Flexible link failed under load")
+	if values.has("rope_torque"):
+		lines.append("Rope traction: "+_quantity(float(values.rope_traction_force),"N")+" · "+_quantity(float(values.rope_torque),"N·m"))
+		lines.append("Span tensions: "+_quantity(float(values.rope_tension_low),"N")+" / "+_quantity(float(values.rope_tension_high),"N"))
+		lines.append("Rope slip: "+_quantity(float(values.rope_slip_speed),"m/s")+" · Loss: "+_quantity(float(values.rope_friction_loss),"W"))
+	if values.has("guide_status"):
+		lines.append("Sliding guide: "+str(values.guide_status))
+		lines.append("Position: "+_quantity(float(values.guide_position),"m")+" · Speed: "+_quantity(float(values.guide_speed),"m/s"))
+		lines.append("Reaction: "+_quantity(float(values.guide_force),"N")+" / "+_quantity(float(values.guide_rating),"N"))
+		lines.append("Reaction moment: "+_quantity(float(values.guide_moment),"N·m"))
 	if values.has("flex_drive_status"):
 		lines.append("Drive condition: "+str(values.flex_drive_status))
 		lines.append("Traction force: "+_quantity(float(values.flex_drive_force),"N")+" / "+_quantity(float(values.flex_drive_limit),"N"))
