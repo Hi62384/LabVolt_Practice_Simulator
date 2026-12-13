@@ -15,7 +15,7 @@ const Contract=preload("res://scripts/procedural_animation/semantic_authoring_co
 const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
 const Director=preload("res://scripts/procedural_animation/visual_director.gd")
 const Pacing=preload("res://scripts/procedural_animation/semantic_pacing.gd")
-const VERSION:=20
+const VERSION:=27
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -580,6 +580,7 @@ static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
 		if not _text(beat.get("say"),900):return _fail("beats[%d].say"%i,"A short complete spoken clause is required.")
 		if beat.get("intent","process" if not beat.get("actions",[]).is_empty() else "static_relationship") not in INTENTS:return _fail("beats[%d].intent"%i,"Unknown teaching intent.")
 		if beat.get("view","auto") not in ["auto","overview","closeup"]:return _fail("beats[%d].view"%i,"View is auto, overview or closeup.")
+		if beat.has("shot") and (not source.has("director") or beat.shot not in ["front","side","top","isometric"]):return _fail("beats[%d].shot"%i,"Native director shot is front, side, top or isometric.")
 		narration.append(beat.say)
 	var script: String=" ".join(narration)
 	var spaces:=RegEx.create_from_string("\\s+")

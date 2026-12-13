@@ -14,7 +14,7 @@ static var mesh_bytes:=0
 
 static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 	var shape: Dictionary={"type":node.type}
-	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","vertices","triangles","morph_vertices","surface"]:
+	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","taper","vertices","triangles","morph_vertices","morph_path","surface","morph_surface"]:
 		if node.has(key):shape[key]=node[key]
 	if node.type=="tube":shape.path=compiled.paths[node.id]
 	var key:=JSON.stringify([1,shape]).sha256_text()
@@ -32,7 +32,7 @@ static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 		var vertex_count: int=arrays[Mesh.ARRAY_VERTEX].size()
 		var index_count: int=arrays[Mesh.ARRAY_INDEX].size() if arrays[Mesh.ARRAY_INDEX]!=null else 0
 		bytes+=vertex_count*64+index_count*4
-		if node.has("morph_vertices"):bytes+=vertex_count*32
+		if node.has("morph_vertices") or node.has("morph_path") or node.has("morph_surface"):bytes+=vertex_count*32
 	if bytes>0 and bytes<=MESH_CACHE_BYTES:
 		while not mesh_order.is_empty() and (mesh_order.size()>=48 or mesh_bytes+bytes>MESH_CACHE_BYTES):
 			var old: String=mesh_order.pop_front()
@@ -54,16 +54,44 @@ static func _primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 			return mesh
 		"shell":return shell(node)
 		"vector":return lathe([[.07,0.],[.07,.7],[.19,.7],[0.,1.]],24)
-		"tube":return tube(compiled.paths[node.id],float(node.get("radius",.12)))
+		"tube":
+			var radius:=float(node.get("radius",.12))
+			if node.has("morph_path"):
+				var first:=tube(compiled.paths[node.id],radius)
+				var last:=tube(node.morph_path,radius)
+				if first.get_surface_count()!=1 or last.get_surface_count()!=1:return null
+				var base: Array=first.surface_get_arrays(0)
+				var target: Array=last.surface_get_arrays(0)
+				if base[Mesh.ARRAY_VERTEX].size()!=target[Mesh.ARRAY_VERTEX].size():return null
+				var blend:=ArrayMesh.new()
+				blend.add_blend_shape("deform");blend.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+				blend.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,base,[target])
+				return blend
+			return tube(compiled.paths[node.id],radius)
 		"lathe":return lathe(node.profile,32)
-		"extrusion":return extrusion(node.outline)
+		"extrusion":return extrusion(node.outline,float(node.get("taper",1.)))
 		"mesh":
 			if node.has("morph_vertices"):return morph_mesh(node)
 			var tool:=builder()
 			for face in node.triangles:triangle(tool,Spec.v3(node.vertices[int(face[0])]),Spec.v3(node.vertices[int(face[1])]),Spec.v3(node.vertices[int(face[2])]))
 			return finish(tool)
-		"surface":return surface(node.surface,compiled.surfaces[node.id])
+		"surface":
+			if node.has("morph_surface"):return morph_surface(compiled.surface_morphs[node.id])
+			return surface(node.surface,compiled.surfaces[node.id])
 	return null
+
+static func _grid_arrays(points: PackedVector3Array,faces: Array) -> Array:
+	var tool:=builder()
+	for face in faces:triangle(tool,points[face[0]],points[face[1]],points[face[2]])
+	tool.generate_normals()
+	return tool.commit_to_arrays()
+
+static func morph_surface(data: Dictionary) -> ArrayMesh:
+	var mesh:=ArrayMesh.new()
+	mesh.add_blend_shape("deform")
+	mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_grid_arrays(data.base,data.faces),[_grid_arrays(data.target,data.faces)])
+	return mesh
 
 static func _mesh_arrays(vertices: Array,faces: Array) -> Array:
 	var tool:=builder()
@@ -144,7 +172,7 @@ static func shell(node: Dictionary) -> ArrayMesh:
 			else:quad(tool,bore,bore+Vector3.UP,outer+Vector3.UP,outer)
 	return finish(tool)
 
-static func extrusion(raw: Array) -> ArrayMesh:
+static func extrusion(raw: Array,taper: float=1.) -> ArrayMesh:
 	var outline:=PackedVector2Array()
 	for point in raw:outline.append(Spec.v2(point))
 	if Geometry2D.is_polygon_clockwise(outline):outline.reverse()
@@ -153,10 +181,10 @@ static func extrusion(raw: Array) -> ArrayMesh:
 	for i in range(0,indices.size(),3):
 		var a:=outline[indices[i]];var b:=outline[indices[i+1]];var c:=outline[indices[i+2]]
 		triangle(tool,Vector3(a.x,a.y,-.5),Vector3(b.x,b.y,-.5),Vector3(c.x,c.y,-.5))
-		triangle(tool,Vector3(c.x,c.y,.5),Vector3(b.x,b.y,.5),Vector3(a.x,a.y,.5))
+		triangle(tool,Vector3(c.x*taper,c.y*taper,.5),Vector3(b.x*taper,b.y*taper,.5),Vector3(a.x*taper,a.y*taper,.5))
 	for i in outline.size():
 		var a:=outline[i];var b:=outline[(i+1)%outline.size()]
-		quad(tool,Vector3(a.x,a.y,-.5),Vector3(a.x,a.y,.5),Vector3(b.x,b.y,.5),Vector3(b.x,b.y,-.5))
+		quad(tool,Vector3(a.x,a.y,-.5),Vector3(a.x*taper,a.y*taper,.5),Vector3(b.x*taper,b.y*taper,.5),Vector3(b.x,b.y,-.5))
 	return finish(tool)
 
 static func tube(raw: Array,radius: float) -> ArrayMesh:
@@ -203,17 +231,7 @@ static func surface(spec: Dictionary,axes: Array) -> ArrayMesh:
 	return finish(tool)
 
 static func compile_path(raw: Array) -> Dictionary:
-	var points:=PackedVector3Array()
-	var distances:=PackedFloat32Array([0.])
-	for point in raw:
-		points.append(Spec.v3(point))
-		if points.size()>1:distances.append(distances[-1]+points[-2].distance_to(points[-1]))
-	return {"points":points,"distances":distances,"length":distances[-1]}
+	return Spec.path_metrics(raw)
 
 static func sample_path(path: Dictionary,fraction: float) -> Vector3:
-	var at:=clampf(fraction,0.,1.)*float(path.length)
-	var distances: PackedFloat32Array=path.distances
-	var points: PackedVector3Array=path.points
-	for i in range(1,distances.size()):
-		if at<=distances[i]:return points[i-1].lerp(points[i],inverse_lerp(distances[i-1],distances[i],at))
-	return points[-1]
+	return Spec.path_point(path,fraction)

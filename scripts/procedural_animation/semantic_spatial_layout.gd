@@ -4,6 +4,88 @@ extends RefCounted
 ## Formula motion is sampled, not a continuous collision proof.
 const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
+const CALLOUT_FONT:=27
+const CALLOUT_PAD:=8.
+const CALLOUT_INK:="dceef5"
+
+## A single reserved annotation shelf is shared by the compiler, canvas
+## and layout audit. Two lines are allowed, with no truncation or font shrink.
+static func _callout_text(callout: Dictionary,player: RefCounted=null) -> String:
+	var text: String=callout.text
+	var unit: String=callout.get("unit","")
+	if callout.has("quantity"):
+		if player==null:return text+" · 000000 "+unit
+		var slot: int=player.compiled.names.find(callout.quantity)
+		var value: float=float(player.inputs[slot]) if slot>=0 and slot<player.inputs.size() else NAN
+		text+=" · "+(player.formatted_value(value,2) if is_finite(value) else "—")
+		if not unit.is_empty():text+=" "+unit
+	elif not unit.is_empty() and unit not in text:text+=" ("+unit+")"
+	return text
+
+static func callout_band(callouts: Array,dims: Vector2,font: Font) -> float:
+	if callouts.is_empty():return 0.
+	var rows:=1
+	for callout: Dictionary in callouts:
+		if callout.has("quantity") or font.get_string_size(_callout_text(callout),HORIZONTAL_ALIGNMENT_LEFT,-1.,CALLOUT_FONT).x>dims.x-2.*CALLOUT_PAD:rows=2
+	return ceilf(font.get_height(CALLOUT_FONT)*float(rows)+2.*CALLOUT_PAD)
+
+static func _wrap_callout(text: String,width: float,font: Font) -> Array[String]:
+	var lines: Array[String]=[]
+	var remaining:=text.strip_edges()
+	while not remaining.is_empty():
+		if font.get_string_size(remaining,HORIZONTAL_ALIGNMENT_LEFT,-1.,CALLOUT_FONT).x<=width:
+			lines.append(remaining);break
+		var fit:=0;var split:=0
+		for i in range(1,remaining.length()+1):
+			if font.get_string_size(remaining.left(i),HORIZONTAL_ALIGNMENT_LEFT,-1.,CALLOUT_FONT).x>width:break
+			fit=i
+			if remaining[i-1]==" ":split=i
+		if fit==0:return []
+		var length:=split if split>0 else fit
+		lines.append(remaining.left(length).strip_edges())
+		remaining=remaining.substr(length).strip_edges()
+	return lines
+
+## Return actual local screen-space geometry. The renderer and audit use
+## precisely the same text metrics, projection, cue timing and leader.
+static func callout_layout(player: RefCounted,id: String,font: Font) -> Dictionary:
+	var native: Dictionary=player.compiled.spatial_scenes.get(id,{})
+	var callouts: Array=native.get("spec",{}).get("callouts",[])
+	if callouts.is_empty():return {"entries":[],"issues":[]}
+	var item: Dictionary=player.objects[id]
+	var dims:=Vector2(player.property(item,"width"),player.property(item,"height"))
+	var band:=callout_band(callouts,dims,font)
+	var region:=Rect2(0.,dims.y-band,dims.x,band)
+	var entries: Array=[];var issues: Array=[]
+	for i in callouts.size():
+		var callout: Dictionary=callouts[i]
+		if player.clock<float(callout.start) or player.clock>=float(callout.end):continue
+		var key:=id+"::native_callout::"+str(i)
+		var text:=_callout_text(callout,player)
+		var lines:=_wrap_callout(text,dims.x-2.*CALLOUT_PAD,font)
+		var height:=font.get_height(CALLOUT_FONT)
+		if lines.is_empty() or float(lines.size())*height+2.*CALLOUT_PAD>band+.1:
+			issues.append({"id":key,"code":"native_callout_overflow","message":"Native callout does not fit at readable size; shorten the caption."});continue
+		var anchor:=Vector2.INF
+		if not str(callout.target).is_empty():
+			var projection:=projected(player,id,{},true)
+			var evidence:=focus_evidence(projection,callout.target)
+			if evidence.status!="visible_bounds":
+				issues.append({"id":key,"code":"native_callout_"+str(evidence.status),"message":"The named callout target is not fully visible."});continue
+			var target:=target_bounds(projection,callout.target)
+			if target.end.y>region.position.y+.5:
+				issues.append({"id":key,"code":"native_callout_occlusion","message":"The named part extends into its reserved annotation shelf."});continue
+			anchor=target.get_center()
+		var text_rows: Array=[]
+		var top:=region.position.y+(band-float(lines.size())*height)*.5
+		var bounds:=Rect2()
+		for j in lines.size():
+			var width:=font.get_string_size(lines[j],HORIZONTAL_ALIGNMENT_LEFT,-1.,CALLOUT_FONT).x
+			var rect:=Rect2((dims.x-width)*.5,top+float(j)*height,width,height)
+			text_rows.append({"text":lines[j],"baseline":rect.position+Vector2(0.,font.get_ascent(CALLOUT_FONT)),"rect":rect})
+			bounds=rect if j==0 else bounds.merge(rect)
+		entries.append({"id":key,"target":callout.target,"text":text,"lines":text_rows,"rect":bounds,"shelf":region,"font":CALLOUT_FONT,"anchor":anchor})
+	return {"entries":entries,"issues":issues}
 
 static func _box(points: Array) -> AABB:
 	var box:=AABB(points[0],Vector3.ZERO)
@@ -15,6 +97,7 @@ static func _bounds(node: Dictionary,compiled: Dictionary) -> AABB:
 	match str(node.type):
 		"tube","particles":
 			for point in compiled.paths[node.id]:points.append(Spec.v3(point))
+			for point in node.get("morph_path",[]):points.append(Spec.v3(point))
 			return _box(points).grow(float(node.get("radius",.12)))
 		"lathe":
 			for point in node.profile:
@@ -27,6 +110,12 @@ static func _bounds(node: Dictionary,compiled: Dictionary) -> AABB:
 			for point in node.vertices:points.append(Spec.v3(point))
 			for point in node.get("morph_vertices",[]):points.append(Spec.v3(point))
 		"surface":
+			if compiled.get("surface_morphs",{}).has(node.id):
+				var morph: Dictionary=compiled.surface_morphs[node.id]
+				var bounds:=AABB(morph.base[0],Vector3.ZERO)
+				for point in morph.base:bounds=bounds.expand(point)
+				for point in morph.target:bounds=bounds.expand(point)
+				return bounds
 			var surface: Dictionary=node.surface
 			var axes: Array=compiled.surfaces[node.id]
 			var resolution: Array=surface.get("resolution",[16,16])
@@ -119,7 +208,10 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 	var compiled: Dictionary=player.compiled.spatial_scenes[id]
 	var original: Dictionary=compiled.spec.camera
 	var direction: Vector3=(Spec.v3(original.position)-Spec.v3(original.target)).normalized()
-	var aspect:=maxf(.15,player.property(player.objects[id],"width")/maxf(1.,player.property(player.objects[id],"height")))
+	var dims:=Vector2(player.property(player.objects[id],"width"),player.property(player.objects[id],"height"))
+	var aspect:=maxf(.15,dims.x/maxf(1.,dims.y))
+	var band:=callout_band(compiled.spec.get("callouts",[]),dims,ThemeDB.fallback_font)
+	var content_fraction:=maxf(.3,1.-band/maxf(1.,dims.y))
 	var boxes: Dictionary={}
 	for node: Dictionary in compiled.order:
 		if node.type!="group":boxes[node.id]=_bounds(node,compiled)
@@ -127,12 +219,18 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 	var up:=Vector3.UP if absf(direction.y)<.999 else Vector3.FORWARD
 	var right:=up.cross(direction).normalized()
 	up=direction.cross(right).normalized()
+	var initial_direction:=direction;var initial_right:=right;var initial_up:=up
 	var rows: Array=[]
 	var global_low:=Vector3(INF,INF,INF);var global_high:=-global_low
 	var global_ids: Dictionary={}
 	for index in beats.size():
 		var selected: Array=[]
 		var beat: Dictionary=beats[index]
+		var shot: String=str(beat.get("shot",""))
+		if not shot.is_empty() and beat.get("focus",[]).any(func(name):return records.get(name,{}).get("body_id")==id):
+			direction={"front":Vector3.BACK,"side":Vector3.RIGHT,"top":Vector3(0.,1.,.001).normalized(),"isometric":Vector3(1.,.72,1.).normalized()}.get(shot,direction)
+			up=Vector3.UP if absf(direction.y)<.999 else Vector3.FORWARD
+			right=up.cross(direction).normalized();up=direction.cross(right).normalized()
 		var automatic: bool=guided and index>0 and beat.get("view","auto")=="auto" and beat.get("intent") in ["inspect","name_parts"] and beat.get("actions",[]).is_empty() and beat.get("focus",[]).size()==1
 		if beat.get("view","overview")=="closeup" or automatic:
 			for name in beats[index].get("focus",[]):
@@ -147,6 +245,8 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 				for key in node.tracks[channel]:
 					var at:=float(key[0])
 					if at>=start and at<=finish and at not in candidates:candidates.append(at)
+			for at in Spec.repeat_key_times(node,start,finish):
+				if at not in candidates:candidates.append(at)
 		var low:=Vector3(INF,INF,INF)
 		var high:=-low
 		var found:=false
@@ -163,22 +263,27 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 				for k in 8:
 					var p: Vector3=transform*box.get_endpoint(k)
 					var projected:=Vector3(right.dot(p),up.dot(p),direction.dot(p))
-					global_low=global_low.min(projected);global_high=global_high.max(projected)
+					var base_projection:=Vector3(initial_right.dot(p),initial_up.dot(p),initial_direction.dot(p))
+					global_low=global_low.min(base_projection);global_high=global_high.max(base_projection)
 					if is_selected:low=low.min(projected);high=high.max(projected);found=true
 				global_ids[node.id]=true
 				if is_selected:ids[node.id]=true
 		if not found:
 			if not rows.is_empty():rows[-1].last=index
 			continue
-		var key: Array=[selected,ids.keys()]
-		if not rows.is_empty() and rows[-1].key==key:
+		var key: Array=[selected,ids.keys(),direction]
+		if not rows.is_empty() and rows[-1].key[0]==selected and (rows[-1].direction as Vector3).is_equal_approx(direction):
+			# Visibility changes alone do not require a cut or invalidate
+			# the motion envelope of a fixed view.
+			for node_id in ids:
+				if node_id not in rows[-1].key[1]:rows[-1].key[1].append(node_id)
 			rows[-1].low=(rows[-1].low as Vector3).min(low);rows[-1].high=(rows[-1].high as Vector3).max(high);rows[-1].last=index
-		else:rows.append({"first":index if not rows.is_empty() else 0,"last":index,"key":key,"low":low,"high":high})
+		else:rows.append({"first":index if not rows.is_empty() else 0,"last":index,"key":key,"low":low,"high":high,"direction":direction,"right":right,"up":up})
 	if rows.is_empty():return {"ok":false,"error":"No visible native geometry to frame."}
 	# At most 24 native camera keys are admitted. Long paced lessons use a
 	# stable full-envelope view rather than generating an invalid 40-cut track.
 	var overview_fallback: bool=rows.size()>12
-	if overview_fallback:rows=[{"first":0,"last":beats.size()-1,"key":[[],global_ids.keys()],"low":global_low,"high":global_high}]
+	if overview_fallback:rows=[{"first":0,"last":beats.size()-1,"key":[[],global_ids.keys(),initial_direction],"low":global_low,"high":global_high,"direction":initial_direction,"right":initial_right,"up":initial_up}]
 	var values: Array=[]
 	var receipts: Array=[]
 	for row: Dictionary in rows:
@@ -186,23 +291,28 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 		var hi: Vector3=row.high
 		var middle: Vector3=(lo+hi)*.5
 		var span: Vector3=hi-lo
-		var target:=right*middle.x+up*middle.y+direction*middle.z
-		var eye:=target+direction*maxf(3.,span.z*.5+2.)
-		var height:=maxf(.1,maxf(span.y,span.x/aspect)*(1.55 if guided and not row.key[0].is_empty() else 1.14))
+		var target: Vector3=row.right*middle.x+row.up*middle.y+row.direction*middle.z
+		var height:=maxf(.1,maxf(span.y/content_fraction,span.x/aspect)*(1.55 if guided and not row.key[0].is_empty() else 1.14))
 		if guided and not row.key[0].is_empty() and not values.is_empty():
 			# Avoid jumping into a tiny detail at extreme magnification.
 			height=maxf(height,float(values[-1][6])*.42)
+		# Move the center down in world-space to place the geometry above
+		# the fixed screen-space caption band, retaining its real scale.
+		target-=row.up*height*(1.-content_fraction)*.5
+		var eye: Vector3=target+row.direction*maxf(3.,span.z*.5+2.)
 		if not eye.is_finite() or not target.is_finite() or maxf(absf(eye.x),maxf(absf(eye.y),absf(eye.z)))>99. or height>200.:return {"ok":false,"error":"Native motion exceeds camera bounds."}
 		values.append([eye.x,eye.y,eye.z,target.x,target.y,target.z,height])
-		receipts.append({"beats":[row.first+1,row.last+1],"size":height,"selected":row.key[0],"visible_nodes":row.key[1]})
+		receipts.append({"beats":[row.first+1,row.last+1],"size":height,"selected":row.key[0],"visible_nodes":row.key[1],"direction":[row.direction.x,row.direction.y,row.direction.z]})
 	var initial: Array=values[0]
 	var camera: Dictionary={"position":initial.slice(0,3),"target":initial.slice(3,6),"projection":"orthographic","size":initial[6]}
 	var tracks: Dictionary={}
 	var smooth_entries: Dictionary={}
 	for i in range(1,values.size()):
-		if not guided:continue
+		if not guided or not (rows[i].direction as Vector3).is_equal_approx(rows[i-1].direction):
+			receipts[i].transition="viewpoint_cut"
+			continue
 		var old_target:=Vector3(values[i-1][3],values[i-1][4],values[i-1][5])
-		var old_center:=Vector2(right.dot(old_target),up.dot(old_target))
+		var old_center:=Vector2((rows[i].right as Vector3).dot(old_target),(rows[i].up as Vector3).dot(old_target))
 		var old_half:=Vector2(float(values[i-1][6])*aspect,float(values[i-1][6]))*.5
 		var incoming_low: Vector3=rows[i].low;var incoming_high: Vector3=rows[i].high
 		var incoming:=Rect2(Vector2(incoming_low.x,incoming_low.y),Vector2(incoming_high.x-incoming_low.x,incoming_high.y-incoming_low.y))
@@ -229,7 +339,7 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 ## exactly the camera and parent/pivot transforms used for playback. An
 ## opaque, uncut box has an exact convex projected silhouette; other mesh
 ## hulls are bounds evidence only, never proof of visible surface coverage.
-static func projected(player: RefCounted,id: String,boxes: Dictionary={}) -> Dictionary:
+static func projected(player: RefCounted,id: String,boxes: Dictionary={},local_space: bool=false) -> Dictionary:
 	if not player.compiled.spatial_scenes.has(id) or not player.objects.has(id):return {}
 	var native: Dictionary=player.compiled.spatial_scenes[id]
 	var camera: Dictionary=native.spec.camera
@@ -249,7 +359,7 @@ static func projected(player: RefCounted,id: String,boxes: Dictionary={}) -> Dic
 	up=direction.cross(right).normalized()
 	var height:=clampf(Spec.sample(camera,programs,"size",inputs,at,float(camera.get("size",8.))),.1,200.)
 	var dims:=Vector2(player.property(item,"width"),player.property(item,"height"))
-	var mapping: Transform2D=pose.transform
+	var mapping: Transform2D=Transform2D.IDENTITY if local_space else pose.transform
 	var viewport: Rect2=mapping*Rect2(Vector2.ZERO,dims)
 	var states:=_pose(native,inputs,at)
 	var rows: Dictionary={}

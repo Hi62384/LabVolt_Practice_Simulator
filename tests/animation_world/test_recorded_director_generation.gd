@@ -197,6 +197,20 @@ func check(value: bool,message: String) -> void:
 	if not value:failures.append(message);push_error(message)
 
 func check_guidance() -> void:
+	var candidate: Dictionary={"id":"scene","slide":{"elements":[{"id":"visual","scene":{"objects":[{"id":"first"},{"id":"second"}]}}]}}
+	var samples: Array=[{"frame":1,"capture_source":"isolated_production_renderer","visible_objects":["visual.first"]},{"frame":2,"capture_source":"isolated_production_renderer","visible_objects":["visual.second"]}]
+	var decision: Dictionary={"id":"scene","valid":true,"checks":[{"relationship":"A visible transition","objects":["visual.first"],"source":"rendered_frame","frame_index":1,"evidence":"The first structure is visible in the supplied first rendered tile."}]}
+	check(Plans._director_reply_error(JSON.stringify({"decisions":[decision]}),[candidate],true,samples).is_empty(),"Exact visible frame citations pass")
+	decision.checks[0].frame_index=2
+	check(not Plans._director_reply_error(JSON.stringify({"decisions":[decision]}),[candidate],true,samples).is_empty(),"Cross-frame geometry citations require correction, not approval")
+	decision.checks[0].frame_index=9
+	check(not Plans._director_reply_error(JSON.stringify({"decisions":[decision]}),[candidate],true,samples).is_empty(),"Nonexistent rendered frame requires correction")
+	check(not Plans._director_reply_error(JSON.stringify({"decisions":[decision,decision]}),[candidate],true,samples).is_empty(),"Multiple decisions for one candidate require correction")
+	check(Plans._director_reply_error(JSON.stringify({"decisions":[{"id":"scene","valid":false,"reason":"Incorrect geometry"}]}),[candidate],true,samples).is_empty(),"A real scientific rejection is not a protocol retry")
+	var budget:=Generation.RequestCapture.new()
+	budget.request_ceiling=3
+	check(budget.reserve_review_contract_retry() and not budget.reserve_review_contract_retry(),"Review contract correction is bounded to one per generation")
+	budget.free()
 	var Rendered=preload("res://scripts/campus/academics/rendered_presentation_review.gd")
 	var visible: Array=[]
 	for i in 24:visible.append("visual.part"+str(i))

@@ -3,9 +3,9 @@ extends RefCounted
 ## authoring prompt. Normalize only understood equivalents; never erase
 ## unknown physical constraints or infer a numerical measurement.
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
-const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","intent","observation_reason"]
+const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","shot","intent","observation_reason"]
 const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
-const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label"]
+const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label","spin","stop_spin","stop_flow"]
 # The operation matrix is used by the authoring prompt, preflight, and
 # repair prompt. Common visibility cues are deliberately tool-independent.
 const TOOL_OPERATIONS: Dictionary={
@@ -14,7 +14,7 @@ const TOOL_OPERATIONS: Dictionary={
 	"series_circuit":["connect","demonstrate_flow","transfer_energy","increase_resistance","measure_between","reverse_probes"],
 	"flux_meter":["demonstrate_flow"],
 	"ratio":[],
-	"assembly":["move","slide","rotate","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","deform","wave","flap"],
+	"assembly":["move","slide","follow","rotate","spin","stop_spin","scale","expand","compress","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","stop_flow","deform","wave","flap"],
 	"graph":["draw"],
 	"transmission":["operate"],
 	"piston":["operate"],
@@ -43,8 +43,6 @@ static func operations_for(tool: String,options: Dictionary={}) -> Array:
 	var result: Array=COMMON_CUES.duplicate()
 	result.append_array(TOOL_OPERATIONS.get(tool,[]))
 	if tool=="series_circuit":
-		if bool(options.get("qualitative",false)):
-			result.erase("measure_between");result.erase("reverse_probes")
 		if not bool(options.get("qualitative",false)) or options.has("resistance"):result.erase("increase_resistance")
 	return result
 
@@ -95,6 +93,13 @@ static func normalize_director_actions(source: Dictionary,changes: Array) -> voi
 			var panel: Dictionary=panels.get(target.get_slice("/",0),{})
 			var tool: String=str(panel.get("tool",""))
 			if action.has("target"):action.target=target
+			if tool=="assembly" and op in ["operate","turns"] and "/" in target and action.keys().all(func(key):return key in ["op","target","axis","turns","sustain"]):
+				op="spin";action.rate=float(action.get("turns",1.))*90.;action.erase("turns")
+			if tool=="assembly" and op=="rotate" and action.has("turns") and not action.has("by"):
+				action.by=float(action.turns)*360.;action.erase("turns")
+			elif tool=="assembly" and op=="rotate" and action.has("turns") and is_equal_approx(float(action.get("by",0.)),float(action.turns)*360.):action.erase("turns")
+			if tool=="assembly" and op=="rotate" and action.get("sustain",false) and action.has("by"):
+				op="spin";action.rate=float(action.by)/4.;action.erase("by")
 			if op=="operate" and tool in FLOW_TOOLS and action.keys().all(func(key):return key in ["op","target","sustain"]):
 				op="connect" if tool in ["series_circuit","ac_circuit"] and RegEx.create_from_string("\\bconnect(?:ing|ed)?\\b").search(str(beat.get("say","")).to_lower())!=null else "demonstrate_flow";action.erase("sustain")
 			elif op=="label" and action.keys().all(func(key):return key in ["op","target"]):
@@ -116,8 +121,90 @@ static func normalize_director_actions(source: Dictionary,changes: Array) -> voi
 			actions.append(action)
 		beat.actions=actions
 
+## Coalesce an explicitly joint comparison of two single-quantity plots.
+## Never merge separate inspections, different scales, or independent
+## visibility. All references to the original plots retain their trace
+## identity, and no model value or narrated word changes.
+static func normalize_comparable_graphs(source: Dictionary,changes: Array) -> void:
+	if source.has("raw_scene") or not source.get("director") is Dictionary or not source.director.get("panels") is Array or not source.get("beats") is Array or not source.get("model") is Dictionary:return
+	var model: Dictionary=source.model
+	if not model.get("parameters",{}) is Dictionary or not model.get("derived",{}) is Dictionary:return
+	var panels: Array=source.director.panels
+	var done: Array=[]
+	for i in panels.size():
+		var first: Variant=panels[i]
+		if not _single_graph(first,model) or first.id in done:continue
+		for j in range(i+1,panels.size()):
+			var second: Variant=panels[j]
+			if not _single_graph(second,model) or second.id in done or second.id==first.id:continue
+			var a: Dictionary=first.options
+			var b: Dictionary=second.options
+			if a.quantity==b.quantity or not ["argument","range","x_label","y_label"].all(func(key):return a[key]==b[key]):continue
+			var da: Variant=model.get("derived",{}).get(a.quantity,{})
+			var db: Variant=model.get("derived",{}).get(b.quantity,{})
+			if not da is Dictionary or not db is Dictionary or da.get("unit","")!=db.get("unit",""):continue
+			var aliases: Dictionary={first.id:first.id+"/"+a.quantity,second.id:first.id+"/"+b.quantity}
+			aliases[first.id+"/"+a.quantity]=aliases[first.id]
+			aliases[second.id+"/"+b.quantity]=aliases[second.id]
+			if not _joint_graph_use(source.beats,first.id,second.id,aliases):continue
+			var label_a: String=str(a.quantity).replace("_"," ").capitalize().left(24)
+			var label_b: String=str(b.quantity).replace("_"," ").capitalize().left(24)
+			if label_a.is_empty() or label_b.is_empty() or label_a==label_b:continue
+			var prior: Array=[first.duplicate(true),second.duplicate(true)]
+			first.options.traces=[{"quantity":a.quantity,"label":label_a},{"quantity":b.quantity,"label":label_b}]
+			first.options.erase("quantity")
+			for beat: Dictionary in source.beats:
+				if beat.has("focus"):
+					var remapped: Array=[]
+					for id in beat.focus:
+						var target: Variant=aliases.get(id,id)
+						if target not in remapped:remapped.append(target)
+					beat.focus=remapped
+				for action in beat.get("actions",[]):
+					if action is Dictionary and action.get("target") is String and aliases.has(action.target):action.target=aliases[action.target]
+			changes.append({"field":"director.panels","kind":"joint_graph_comparison","before":prior,"after":first.duplicate(true),"trace_aliases":aliases})
+			done.append(first.id);done.append(second.id)
+			break
+	if not done.is_empty():
+		var retained: Array=[]
+		for panel in panels:
+			if panel is Dictionary and panel.get("id") in done and panel.get("tool")=="graph" and not panel.get("options",{}).has("traces"):continue
+			retained.append(panel)
+		source.director.panels=retained
+
+static func _single_graph(panel: Variant,model: Dictionary) -> bool:
+	if not panel is Dictionary or not panel.keys().all(func(key):return key in ["id","tool","options"]) or panel.get("tool")!="graph" or not panel.get("id") is String or not panel.get("options") is Dictionary:return false
+	var options: Dictionary=panel.options
+	if options.size()!=5 or not ["quantity","argument","range","x_label","y_label"].all(func(key):return options.has(key)):return false
+	if not options.quantity is String or not options.argument is String or not options.range is Array or not options.x_label is String or not options.y_label is String:return false
+	return model.get("parameters",{}).has(options.quantity) or model.get("derived",{}).has(options.quantity)
+
+static func _joint_graph_use(beats: Array,a: String,b: String,aliases: Dictionary) -> bool:
+	var joint:=false
+	for beat in beats:
+		if not beat is Dictionary or not beat.get("focus",[]) is Array or not beat.get("actions",[]) is Array or not beat.get("show",[]) is Array or not beat.get("hide",[]) is Array or not beat.get("annotations",[]) is Array:return false
+		var used: Array=[]
+		for id in beat.get("focus",[]):
+			if not id is String:return false
+			if id.get_slice("/",0) in [a,b]:
+				if not aliases.has(id):return false
+				var panel: String=id.get_slice("/",0)
+				if panel not in used:used.append(panel)
+		if used.size()==1:return false
+		if used.size()==2:joint=true
+		for field in ["show","hide"]:
+			for id in beat.get(field,[]):
+				if id is String and id.get_slice("/",0) in [a,b]:return false
+		for annotation in beat.get("annotations",[]):
+			if annotation is Dictionary and str(annotation.get("target","")).get_slice("/",0) in [a,b]:return false
+		for action in beat.get("actions",[]):
+			if not action is Dictionary or not action.get("target") is String:continue
+			if action.target.get_slice("/",0) not in [a,b]:continue
+			if used.size()!=2 or not aliases.has(action.target) or action.get("op") not in ["draw","highlight","label"]:return false
+	return joint
+
 static func director_guidance() -> String:
-	return "Reuse engine recipes and their panel IDs across beats. Focus one detailed panel; use comparison for two quantities. Two native assemblies, or one assembly + graph driven by the same model, may share a view. Keep physical action targets in focus; panel/part and panel/role select relevant cues. Reuse one circuit for flow, energy, measurement and waveform. Values are numbers or exact declared model names. For series_circuit or ac_circuit without supplied measurements use qualitative:true and omit those measurements; never invent volts, amps or ohms. Switch a shared ac_circuit with set_mode(target,mode:dc/ac); show_waveform reveals that source's graph. reverse_probes changes measurement polarity only. Author complete spoken sentences rather than word-count fragments. Reveal a concept at its first actual mention; do not start interior motion in a greeting. Prefer a few changing visual roles and short temporary labels over persistent text. Do not add scale/illustration disclaimers to artwork; qualitative quantities remain explicitly unitless. "+operation_guidance()
+	return "Reuse engine recipes and their panel IDs across beats. Focus one detailed panel (two assemblies or assembly + graph sharing a model allowed). Keep physical action targets visible; panel/part or panel/role focuses named geometry. Use comparison for quantities. Reuse one circuit for flow, energy, meters and waveform. Values are numbers or declared names. Without supplied values use qualitative:true and omit those measurements; never invent volts, amps or ohms. set_mode(target,mode:dc/ac) changes source mode; reverse_probes changes measurement polarity only. Reveal concepts when spoken; no premature interior motion. Short temporary labels, no illustration disclaimers; qualitative values stay unitless. "+operation_guidance()
 
 static func prompt() -> String:
 	return director_guidance()+"Shapes: "+", ".join(SHAPES)+". Materials: "+", ".join(MATERIALS)+". Intents: "+", ".join(INTENTS)+". Component symbols: "+", ".join(SYMBOLS)+". Named paths need 2–64 local points or an explicitly named link. Use human, phone, valve, atom, bench, sign, building, gauge, ring, arch, planet, lit_disc for recognizable forms. A gauge needle is a centered attached line with pivot:left. Use explicit local points for an arch profile. A lit_disc depicts a fixed left-lit sphere. Do not color atomic particles as metal. "
@@ -514,6 +601,24 @@ static func preflight(source: Dictionary) -> Array:
 			if not panel is Dictionary:continue
 			if panel.get("tool") not in DIRECTOR_TOOLS:issues.append({"field":"director.panels[%d].tool"%index,"code":"unknown_director_tool","message":"Choose an exact supported engine tool: "+", ".join(DIRECTOR_TOOLS)+"."})
 			if not panel.get("options",{}) is Dictionary:issues.append({"field":"director.panels[%d].options"%index,"code":"invalid_director_options","message":"Tool options must be a dictionary using that tool's declared fields."})
+			elif panel.get("tool")=="assembly" and panel.options.get("parts") is Array:
+				for part_index in panel.options.parts.size():
+					var part: Variant=panel.options.parts[part_index]
+					if not part is Dictionary:continue
+					var field: String="director.%s.parts[%d]"%[str(panel.get("id","")),part_index]
+					if part.get("shape")=="path":issues.append({"field":field+".shape","code":"native_path_shape","message":"Native curves use shape:tube or particles; supply explicit local geometry."})
+					if part.get("shape") in ["tube","particles","path"] and not part.has("points") and not part.has("path_spec"):issues.append({"field":field+".path_spec","code":"missing_native_path","message":"Supply a local 3D line, arc, spline or polyline path_spec with concrete geometry."})
+					var qualified: String=str(panel.get("id",""))+"/"+str(part.get("id",""))
+					if part.get("shape") in ["tube","particles","path"] and not part.has("morph_path") and not part.has("morph_path_spec"):
+						var needs_morph:=false
+						for beat in source.get("beats",[]):
+							if not beat is Dictionary or not beat.get("actions",[]) is Array:continue
+							if beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="deform" and action.get("target")==qualified):needs_morph=true
+						if needs_morph:issues.append({"field":field+".morph_path_spec","code":"missing_native_morph","message":"Deformation needs an explicit destination curve with the same sample count as the original."})
+					if part.get("shape")=="surface" and not part.has("morph_surface"):
+						for beat in source.get("beats",[]):
+							if beat is Dictionary and beat.get("actions",[]) is Array and beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="deform" and action.get("target")==qualified):
+								issues.append({"field":field+".morph_surface","code":"missing_surface_morph","message":"Give destination x/y/z expressions on the base surface's existing parameter grid."});break
 	var objects: Variant=source.get("objects")
 	if objects is Array:
 		for index in objects.size():
@@ -543,6 +648,8 @@ static func preflight(source: Dictionary) -> Array:
 					var supported:=operations_for(str(panel.tool),panel.get("options",{}))
 					if op not in supported:
 						issues.append({"field":"beats[%d].actions"%index,"code":"unsupported_director_operation","message":"Operation "+op+" is not implemented for "+str(panel.tool)+". Supported operations: "+", ".join(supported)+". Keep the physical operation if it has a valid equivalent."})
+					elif panel.tool=="assembly" and op in ["oscillate","rotate","hinge"] and not action.has("by"):
+						issues.append({"field":"beats[%d].actions"%index,"code":"missing_rotation_amplitude","message":"Rotation and oscillation need a stated illustrative angular excursion (by, degrees). Use spin(axis,rate,sustain) for continued rotation."})
 					break
 	var links: Variant=source.get("links",[])
 	if links is Array:
@@ -586,8 +693,8 @@ static func response_format() -> Dictionary:
 	var operations: Array=DIRECTOR_ACTIONS.duplicate()
 	for op in SEMANTIC_ACTIONS:
 		if op not in operations:operations.append(op)
-	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"quantity":string,"to":number,"turns":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
-	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"observation_reason":string},["say","focus","intent"])
+	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"path":string,"from":number,"orient":{"type":"boolean"},"hide_tracers":{"type":"boolean"},"quantity":string,"to":number,"turns":number,"rate":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
+	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"shot":_enum(["front","side","top","isometric"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
 	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])
 	var director:=_object({"panels":{"type":"array","minItems":1,"maxItems":4,"items":panel}},["panels"])

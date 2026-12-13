@@ -10,6 +10,7 @@ const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
 const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
+const Annotations=preload("res://scripts/procedural_animation/semantic_annotations.gd")
 const TOOLS=Contract.DIRECTOR_TOOLS
 const BEAT_SECONDS:=4.
 const MAX_PANELS:=4
@@ -22,23 +23,22 @@ static func prompt(request: String) -> String:
 	var text:=request.to_lower()
 	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
-	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth),spring,tube(points,radius),lathe(profile),extrusion(outline),human(skin),flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Attach props to named parts via attach:'person.right_hand', side:'below' (or center on a named joint, with explicit size). Use qualified panel/part targets with rotate/hinge(axis,by), move/slide(direction:above/below/left/right/front/behind,distance), wave, flap, show/hide qualified parts. Graph {quantity,argument,range:[min,max],x_label,y_label} uses shared model; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
-	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. Numeric measure_between and reverse_probes require stated voltage. "
-	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
+	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?,color?:hex,bindings?:{channel:expression}}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth,taper?),spring,tube,particles,lathe(profile),extrusion(outline,taper?),vector,mesh,surface,human,flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Named joints: attach:'person.right_hand', side:'below' or center with explicit size. Qualified panel/part targets: rotate/hinge(axis,by),move/slide(direction:above/below/left/right/front/behind,distance),wave,flap,show/hide. Graph {quantity OR traces:[{quantity,label},...],argument,range:[min,max],x_label,y_label} uses shared model and one common scale; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
+	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. measure_between and reverse_probes support symbolic polarity or stated numeric voltage; never fabricate a meter value. "
+	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current","dc-to-ac","dc to ac","ac-to-dc","ac to dc"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
 	if ["beam","cantilever","bend","deflect","structur","balcony"].any(func(word):return word in text):result+="cantilever {material?,deflection_fraction:illustrative small tip deflection/span,label?}; operate(target,to:0..1) deforms fixed beam and moves its tip load together. "
 	if ["wave","sound","light","vibration","longitudinal","transverse","seismic","acoust","ripple"].any(func(word):return word in text):result+="wave {mode:transverse/longitudinal,cycles_per_second:0.15..1,wavelength_fraction:0.5..2 of displayed span,amplitude_fraction:0.04..0.2 of span for transverse or 0.05..0.4 of particle spacing for longitudinal,label?}; shows real local oscillation and traveling phase with a highlighted tracer. Use continuous intent, no actions. "
 	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
-	result+="Keep one detailed recipe per view; assembly + graph may share a full-size mechanism/plot view using the same model. Use panel/role focus names for relevant parts; the engine stages cues. Native part relative_size with inside/attach/beside avoids absolute scale guessing. "
-	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Native named joints lever.pivot and hinged_door.hinge; hinge(axis,by), oscillate(axis,by,cycles:1..4,sustain?:true), reciprocate(axis,distance,cycles,sustain?:true) keep attached parts together; sustain spans following continuous cues. "
+	result+="Native beats: shot:front/side/top/isometric, view:closeup. relative_size with inside/attach/beside; joint hierarchies: group,attach,offset:[x,y,z],pivot:[x,y,z]. spin(axis,rate:deg/sec,sustain:true); oscillate(axis,by,cycles:1..4,sustain:true),reciprocate(axis,distance,cycles,sustain:true) repeat at the same cadence in continuous cues. flap(by,sustain:true). Curves: path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; 3D points; matching morph_path_spec and deform(to:0..1) update tube and tracers. flow(target:tube,rate:cycles/sec,sustain:true) builds tracers; stop_flow(target,hide_tracers?:true) holds phase. stop_spin(target,axis) holds angle. follow(target:part,path:qualified tube,to:0..1,from?,orient?:true) moves an independent assembly. label(target:panel/part,text:short caption). "
+	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Named joints lever.pivot, hinged_door.hinge; hinge(axis,by) and sustained cycles keep attached parts together even with independent motion. "
 	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
 	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
 	if ["slide","surface","contact","rub","roll"].any(func(word):return word in text):result+="Native surface_slide(target:part attached to a box face,surface:qualified supporting part,direction:tangent direction,distance:.01..12) retains surface contact. "
 	if ["flow","fluid","liquid","blood","pipe","tube"].any(func(word):return word in text):result+="Native particles {points:[[x,y,z],...],count,radius} and flow(target:particles,to:0..10) follow their declared path. "
-	if ["deform","bend","morph","stretch","compress"].any(func(word):return word in text):result+="Native mesh {vertices,triangles,morph_vertices} and deform(target,to:0..1) morph connected geometry. "
-	if ["surface","function","parabola","mathematical","3d graph"].any(func(word):return word in text):result+="Native surface {surface:{x:expression,y:expression,z:expression,u:[min,max],v:[min,max],resolution:[u_steps,v_steps]}} builds a bounded mathematical surface locally. "
+	result+="Native mesh {vertices,triangles,morph_vertices?}; surface {surface:{x,y,z:expressions,u:[min,max],v:[min,max],resolution:[nu,nv]},morph_surface?:{x,y,z}}; deform(to:0..1) uses common topology. Bind numeric transforms to declared model expressions; angles are degrees. "
 	return result
 
 static func _mechanism_plot(names: Array,panels: Dictionary) -> bool:
@@ -109,17 +109,30 @@ static func _assembly(root: String,panel: Dictionary,beats: Array) -> Dictionary
 	return {"ok":true,"objects":[body],"main":body.id,"roles":{},"features":["native_spatial_assembly","named_parts","articulated_motion"],"operations":[],"native":made.receipt,"aliases":made.aliases}
 
 static func _graph(root: String,options: Dictionary) -> Dictionary:
-	if not _known(options,["quantity","argument","range","x_label","y_label"]) or not options.get("quantity") is String or not options.get("argument") is String or not options.get("range") is Array or options.range.size()!=2 or not _number(options.range[0],-5000.,5000.) or not _number(options.range[1],float(options.range[0]),5000.) or float(options.range[1])==float(options.range[0]) or not options.get("x_label") is String or not options.get("y_label") is String:return _fail("graph","Shared graph needs names, finite increasing range and axis labels.")
+	if not _known(options,["quantity","traces","argument","range","x_label","y_label"]) or (not options.get("quantity") is String and not options.get("traces") is Array) or not options.get("argument") is String or not options.get("range") is Array or options.range.size()!=2 or not _number(options.range[0],-5000.,5000.) or not _number(options.range[1],float(options.range[0]),5000.) or float(options.range[1])==float(options.range[0]) or not options.get("x_label") is String or not options.get("y_label") is String:return _fail("graph","Shared graph needs names, finite increasing range and axis labels.")
 	# Preserve the outer plot region while giving built-in ticks/axis labels
 	# enough physical pixels in the actual 800×350 educational renderer.
-	return {"ok":true,"objects":[{"id":root+"_plot","type":"graph","parent":root,"x":35.,"y":15.,"width":770./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":options.quantity,"argument":options.argument,"auto_y":true},"x_min":options.range[0],"x_max":options.range[1],"x_label":options.x_label,"y_label":options.y_label,"color":"59e3d0","stroke":4./1.5}],"main":root+"_plot","roles":{},"features":["shared_model_graph","synchronized_cursor"],"operations":[]}
+	var traces: Array=options.get("traces",[{"quantity":options.get("quantity",""),"label":str(options.get("quantity","")).left(24)}])
+	if traces.is_empty() or traces.size()>4:return _fail("graph","Use one to four shared-axis traces.")
+	var objects: Array=[];var roles: Dictionary={};var labels: Array=[]
+	for i in traces.size():
+		var trace: Variant=traces[i]
+		if not trace is Dictionary or not _known(trace,["quantity","label"]) or not trace.get("quantity") is String or not trace.get("label") is String or str(trace.label).is_empty() or str(trace.label).length()>24 or trace.label in labels:return _fail("graph","Each trace has a model quantity and unique short legend.")
+		labels.append(trace.label)
+		var id:=root+"_plot" if i==0 else root+"_plot"+str(i+1)
+		var graph: Dictionary={"id":id,"type":"graph","parent":root,"x":35.,"y":15.,"width":770./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":trace.quantity,"argument":options.argument,"auto_y":true},"x_min":options.range[0],"x_max":options.range[1],"x_label":options.x_label,"y_label":options.y_label,"color":["59e3d0","ffd285","87baff","ff967d"][i],"stroke":4./1.5}
+		if traces.size()>1:graph.legend=trace.label
+		objects.append(graph);roles[str(trace.quantity)]=id
+	return {"ok":true,"objects":objects,"main":root+"_plot","roles":roles,"features":["shared_model_graph","synchronized_cursor","common_scale_comparison"] if traces.size()>1 else ["shared_model_graph","synchronized_cursor"],"operations":[],"graph_traces":objects.map(func(graph):return graph.id)}
 
 static func _build(root: String,panel: Dictionary,beats: Array,first: int,duration: float) -> Dictionary:
 	var opt: Dictionary=panel.options
 	match panel.tool:
 		"material_section":return Assets.material_section(root,opt)
 		"particle_structure":return Assets.particle_structure(root,opt)
-		"series_circuit":return Assets.series_circuit(root,opt)
+		"series_circuit":
+			var probes: bool=beats.any(func(beat):return beat.get("actions",[]).any(func(action):return action is Dictionary and str(action.get("target","")).get_slice("/",0)==panel.id and action.get("op") in ["measure_between","reverse_probes"]))
+			return Assets.series_circuit(root,opt,probes)
 		"flux_meter":return Assets.flux_meter(root,opt,float(first)*BEAT_SECONDS,duration)
 		"ratio":return Assets.ratio(root,opt)
 		"assembly":return _assembly(root,panel,beats)
@@ -165,6 +178,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			for name in shown:paired[name]=true
 	var model: Variant=source.get("model",{})
 	if not model is Dictionary or not _known(model,["parameters","derived","simulation"]):return _fail("model","Use declared shared quantities.")
+	var annotation_errors:=Annotations.preflight(beats,model)
+	if not annotation_errors.is_empty():
+		var first_error: Dictionary=annotation_errors[0]
+		return _fail(first_error.field,first_error.message).merged({"issues":annotation_errors},true)
 	var scene: Dictionary={"version":2,"title":source.title,"duration":duration,"loop":false,"objects":[]}
 	for key in model:scene[key]=model[key].duplicate(true) if model[key] is Dictionary else model[key]
 	var index: Dictionary={};var recipes: Dictionary={};var records: Dictionary={};var expected: Array=[];var detail: Array=[]
@@ -181,7 +198,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			return _fail("director."+str(name),reason)
 		if paired.has(name):
 			for item: Dictionary in made.objects:
-				if item.id!=made.main:continue
+				if item.id!=made.main and item.id not in made.get("graph_traces",[]):continue
 				item.x=0.;item.y=0.
 				var object_scale:=float(item.get("scale",1.))
 				item.width=(400. if panels[name].tool=="assembly" else 430.)/object_scale
@@ -202,7 +219,22 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			var definitions: Dictionary=scene.get_or_add("derived",{})
 			if definitions.has(quantity) or scene.get("parameters",{}).has(quantity):return _fail("director."+str(name),"Generated model name conflicts with a declared shared quantity: "+str(quantity))
 			definitions[quantity]=made.derived[quantity]
-		if made.has("measurements"):scene.get_or_add("measurements",[]).append_array(made.measurements)
+		if made.has("measurements"):
+			if panels[name].tool=="flux_meter" and panels[name].options.get("continuous",false):
+				var windows: Array=[]
+				for i in active.size():
+					if name not in active[i]:continue
+					var begin:=float(i)*BEAT_SECONDS
+					var finish:=begin+BEAT_SECONDS
+					if not windows.is_empty() and is_equal_approx(float(windows[-1][1]),begin):windows[-1][1]=finish
+					else:windows.append([begin,finish])
+				var measured_duration:=0.
+				for window in windows:measured_duration+=float(window[1])-float(window[0])
+				for measurement in made.measurements:
+					if measurement.type in ["crossings","elapsed"]:measurement.windows=windows.duplicate(true)
+				index[root+"_timerbar"].bindings.width="210*clampf("+root+"_time/"+str(maxf(.001,measured_duration))+",0,1)"
+				made.features.append("visible_experiment_clock")
+			scene.get_or_add("measurements",[]).append_array(made.measurements)
 		if made.has("expected"):expected.append(made.expected)
 		made.root=root;recipes[name]=made;records[name]={"id":root,"body_id":made.main}
 		for alias in made.get("aliases",{}):records[alias]={"id":root,"body_id":made.main,"spatial_part":made.aliases[alias]}
@@ -315,10 +347,15 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			if op=="draw" and panels[name].tool=="graph":
 				# Shared graph geometry is generated from the actual model.
 				# The progressive trace has its own bounded draw channel.
-				var graph: Dictionary=index[recipe.main]
-				if not graph.get("bindings",{}).has("progress"):
-					_set_channel(graph,"progress",at,0.)
-					_animate(graph,"progress",at,at+3.25*pace,1.)
+				var graph_ids: Array=recipe.get("graph_traces",[recipe.main])
+				if "/" in target and records.has(target):graph_ids=[records[target].body_id]
+				for graph_id in graph_ids:
+					if motion_state.has(str(graph_id)+"_drawn"):continue
+					var graph: Dictionary=index[graph_id]
+					if not graph.get("bindings",{}).has("progress"):
+						_set_channel(graph,"progress",at,0.)
+						_animate(graph,"progress",at,at+3.25*pace,1.)
+						motion_state[str(graph_id)+"_drawn"]=true
 				action_receipts.append({"beat":i+1,"panel":name,"operation":op,"at":at,"end":at+3.68*pace})
 				continue
 			if op not in recipe.operations and op not in ["connect","transfer_energy"]:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+". Supported: "+", ".join(Contract.operations_for(str(panels[name].tool),panels[name].options))+".")
@@ -485,7 +522,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					var step: String="clampf((t-"+str(finish-.002)+")/0.002,0.0,1.0)"
 					var delta: float=-2. if state else 2.
 					model_values[polarity]={"expression":"clampf("+previous+"+("+str(delta)+")*"+step+",-1.0,1.0)","min":-1,"max":1}
-					reading.bindings.value="("+recipe.voltage+")*"+polarity
+					if recipe.get("qualitative",false):
+						_show(index,recipe.root+"_sign_pos",finish,not state)
+						_show(index,recipe.root+"_sign_neg",finish,state)
+					else:reading.bindings.value="("+recipe.voltage+")*"+polarity
 			action_receipts.append({"beat":i+1,"panel":name,"operation":op,"at":at,"end":at+3.68*pace})
 	# A changing R changes instantaneous speed. Integrate that speed before
 	# replacing the parameter with its time-dependent shared state; multiplying
@@ -533,10 +573,31 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 	var rms_receipts:=_rms_choreography(beats,recipes,active,index)
 	cue_receipts.append_array(rms_receipts)
 	var lifecycle:=_label_lifecycle(beats,recipes,panels,active,index,cue_receipts)
+	var native_labels:=_native_callouts(beats,recipes,active,index,records)
+	if not native_labels.ok:return native_labels
+	if not native_labels.windows.is_empty():lifecycle.native_callout_windows=native_labels.windows
+	_stage_experiment_math(beats,recipes,panels,active,index,cue_receipts)
 	_compact_tracks(scene.objects)
 	if scene.objects.size()>Document.OBJECTS_V2:return _fail("director","Expanded illustration exceeds the native scene budget. Use fewer panels or less repeated detail.")
 	var normalized:=Document.normalize_authoring_scene(scene)
 	if not normalized.ok:return _fail("director.scene",str(normalized.error))
+	# Union all automatic plot ranges in each common plane. Same units
+	# required; unrelated axes are never made to look comparable.
+	var graph_index: Dictionary={}
+	for item in normalized.scene.objects:
+		if item.type=="graph":graph_index[item.id]=item
+	for name in recipes:
+		var ids: Array=recipes[name].get("graph_traces",[])
+		if ids.size()<2:continue
+		var unit: Variant=null;var low:=INF;var high:=-INF
+		for id in ids:
+			var graph: Dictionary=graph_index[id]
+			var def: Variant=normalized.scene.get("derived",{}).get(graph.model.quantity,{})
+			var next_unit: String=str(def.get("unit","")) if def is Dictionary else ""
+			if unit!=null and unit!=next_unit:return _fail("director."+str(name),"Combined plot quantities need the same units.")
+			unit=next_unit
+			low=minf(low,float(graph.y_min));high=maxf(high,float(graph.y_max))
+		for id in ids:graph_index[id].y_min=low;graph_index[id].y_max=high
 	var admitted:=Document.compile(normalized.scene)
 	if not admitted.ok:return _fail("director.scene",str(admitted.error))
 	# Fit actual expanded meshes over the authored motion envelope.
@@ -573,6 +634,48 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 ## rejects progress-driven particles as measurement sources.
 ## Highlight the actual named native drawable, without changing its
 ## geometry, pose, scientific color identity or physical-motion evidence.
+## Lower actual authored captions into bounded, cue-owned native
+## callouts. A short new part-name inspection can also introduce its exact
+## declared name; no scientific values or new physical identities are invented.
+static func _native_callouts(beats: Array,recipes: Dictionary,active: Array,index: Dictionary,records: Dictionary) -> Dictionary:
+	var windows: Array=[]
+	for name in recipes:
+		var recipe: Dictionary=recipes[name]
+		if not recipe.has("native"):continue
+		var callouts: Array=[]
+		var prior: Array=[]
+		for i in beats.size():
+			if name not in active[i]:prior=[];continue
+			var beat: Dictionary=beats[i]
+			var labels: Array=[]
+			for action in beat.get("actions",[]):
+				if action is Dictionary and action.get("op")=="label" and str(action.get("target","")).get_slice("/",0)==name:
+					labels.append({"target":action.target,"text":action.get("text","")})
+			for annotation in beat.get("annotations",[]):
+				if annotation is Dictionary and str(annotation.get("target","")).get_slice("/",0)==name:labels.append(annotation.duplicate(true))
+			var selected: Array=beat.get("focus",[]).filter(func(focus):return records.get(focus,{}).get("body_id")==recipe.main and records.get(focus,{}).has("spatial_part"))
+			if labels.is_empty() and beat.get("intent") in ["name_parts","inspect"] and selected.size()==1 and selected[0] not in prior:
+				var phrase: String=str(selected[0]).get_slice("/",1).get_slice(".",str(selected[0]).get_slice("/",1).get_slice_count(".")-1).replace("_"," ").strip_edges()
+				if phrase.length()>=3 and phrase.length()<=32 and phrase.to_lower() in str(beat.say).to_lower():labels.append({"target":selected[0],"text":phrase.capitalize()})
+			prior=selected
+			var unique: Array=[]
+			for label in labels:
+				if label not in unique:unique.append(label)
+			if unique.size()>3:return _fail("beats[%d].annotations"%i,"Use up to three short native callouts in one spoken clause.")
+			for j in unique.size():
+				var label: Dictionary=unique[j]
+				var target: Dictionary=records.get(label.get("target",""),{})
+				if target.get("body_id")!=recipe.main or not _known(label,["target","text","quantity","unit"]) or not label.get("text") is String or label.text.strip_edges().is_empty() or label.text.length()>64 or "\n" in label.text:return _fail("beats[%d].annotations"%i,"Native callout needs an existing part and short readable text.")
+				var begin:=float(i)*BEAT_SECONDS+float(j)*BEAT_SECONDS/float(unique.size())
+				var finish:=float(i)*BEAT_SECONDS+float(j+1)*BEAT_SECONDS/float(unique.size())
+				var row: Dictionary={"target":target.get("spatial_part",""),"text":label.text,"start":begin,"end":finish}
+				for field in ["quantity","unit"]:
+					if label.has(field):row[field]=label[field]
+				callouts.append(row)
+				windows.append({"panel":name,"part":label.target,"start":begin,"end":finish,"text":label.text})
+		if not callouts.is_empty():index[recipe.main].spatial.callouts=callouts
+	return {"ok":true,"windows":windows}
+
 static func _native_focus_windows(item: Dictionary,native: Dictionary,beats: Array,records: Dictionary,active: Array,panel: String) -> void:
 	var prior: Array=[]
 	for i in beats.size():
@@ -879,6 +982,44 @@ static func _label_lifecycle(beats: Array,recipes: Dictionary,panels: Dictionary
 					opened=-1
 	return {"suppressed_notes":suppressed,"temporary_label_windows":scheduled,"policy":"Cue-owned labels fade out; scientific units and actual measurements remain."}
 
+## Reveal the physical measurement before its mathematical result. The
+## three existing live readouts retain the original measured quantities;
+## only presentation timing changes, never the crossing detector.
+static func _stage_experiment_math(beats: Array,recipes: Dictionary,panels: Dictionary,active: Array,index: Dictionary,cues: Array) -> void:
+	for name in recipes:
+		if panels[name].tool!="flux_meter":continue
+		var root: String=recipes[name].root
+		var started:=-1
+		for i in active.size():
+			if name in active[i]:started=i;break
+		if started<0:continue
+		var start:=float(started)*BEAT_SECONDS
+		for row in [["card0","q_label","q_value"],["card1","t_label","t_value","timerbar"],["card2","avg_label","avg_value"]]:
+			var ordinal: int=0 if row[0]=="card0" else (1 if row[0]=="card1" else 2)
+			var reveal:=start+.35+float(ordinal)*.75
+			for suffix in row:
+				var item: Dictionary=index[root+"_"+str(suffix)]
+				item.alpha=0.
+				item.get("tracks",{}).erase("alpha")
+				_track(item,"alpha",0.,0.)
+				_track(item,"alpha",reveal,0.);_track(item,"alpha",reveal+.25,1.)
+			cues.append({"beat":started+1,"panel":name,"cue_names":[["count_crossings","measure_elapsed","divide_amount_by_time"][ordinal]],"object_ids":[root+"_"+row[0]],"label_ids":[],"at":reveal,"physical_motion_credit":false})
+		# The formula is drawn on the spoken mathematical cue, rather than
+		# repeatedly flashing the same static equation at each beat.
+		var relation: Dictionary=index[root+"_relation"]
+		var shown:=false
+		for i in range(started,beats.size()):
+			if name not in active[i]:continue
+			var words: String=str(beats[i].get("say","")).to_lower()
+			if not ["calculat","divid","average","ratio","per second","per unit"].any(func(word):return word in words):continue
+			if shown:continue
+			shown=true
+			var at:=maxf(start+2.25,float(i)*BEAT_SECONDS+.3)
+			relation.alpha=0.;relation.get("tracks",{}).erase("alpha")
+			_track(relation,"alpha",0.,0.);_track(relation,"alpha",at,0.);_track(relation,"alpha",at+.35,1.)
+			_set_channel(relation,"progress",at,0.);_animate(relation,"progress",at,at+.85,1.)
+			cues.append({"beat":i+1,"panel":name,"cue_names":["derive_rate"],"object_ids":[root+"_q_value",root+"_t_value",root+"_avg_value"],"label_ids":[root+"_relation"],"at":at,"physical_motion_credit":false})
+
 static func _compact_tracks(objects: Array) -> void:
 	for item in objects:
 		for channel in item.get("tracks",{}):
@@ -908,6 +1049,7 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 		var begin:=float(i)*BEAT_SECONDS
 		var before: Dictionary={};var changed: Dictionary={};var geometry_count:=0
 		var visible_counts: Dictionary={};var presentation_events:=0;var last_appearance: Array=[]
+		var sampled_intervals:=0;var moving_intervals:=0;var static_tail:=0;var has_previous:=false
 		for fraction in [.08,.34,.62,.88]:
 			player.seek(begin+float(fraction)*BEAT_SECONDS)
 			var layout:=InkLayout.sample(player,Transform2D.IDENTITY,allowed)
@@ -916,6 +1058,9 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 				if not layout_seen.has(key):layout_seen[key]=true;layout_issues.append(issue)
 			var snapshot: Dictionary={}
 			var count:=0;var annotations:=0;var appearance: Array=[]
+			for label in layout.labels:
+				if label.kind=="native_callout":
+					annotations+=1;appearance.append([label.id,label.text])
 			for item: Dictionary in player.ordered:
 				if not player.visible_at_time(item) or float(player.object_pose(item).alpha)<.15:continue
 				if item.type in ["group","camera"]:continue
@@ -930,7 +1075,24 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 				if item.type=="particles":state.append(player.particle_samples(item))
 				elif item.type=="spatial":
 					var spatial: Script=load("res://scripts/procedural_animation/spatial_document.gd")
-					state.append(spatial.world_states(player.compiled.spatial_scenes[item.id],player.inputs,player.clock))
+					var native: Dictionary=player.compiled.spatial_scenes[item.id]
+					var states: Dictionary=spatial.world_states(native,player.inputs,player.clock)
+					# Audit only drawable leaves visible at both samples. Hidden
+					# movement, opacity, camera and container transforms cannot
+					# turn a static native explanation into a motion success.
+					for node: Dictionary in native.order:
+						var visible: Dictionary=states[node.id]
+						if node.type in ["group","label"] or not visible.visible or float(visible.alpha)<.15:continue
+						var native_id: String=item.id+"/"+node.id
+						var actual: Array=[visible.transform]
+						var channels: Dictionary=native.programs[node.id]
+						if node.type=="particles":actual.append(fposmod(float(spatial.sample(node,channels,"progress",player.inputs,player.clock,float(node.get("progress",0.)))),1.))
+						if node.has("morph_vertices") or node.has("morph_path") or node.has("morph_surface"):actual.append(spatial.sample(node,channels,"deform",player.inputs,player.clock,float(node.get("deform",0.))))
+						if node.has("cut"):actual.append(spatial.sample(node,channels,"cut_offset",player.inputs,player.clock,float(node.get("cut_offset",0.))))
+						snapshot[native_id]=actual
+						appearance.append([native_id,snappedf(float(visible.alpha),.1)])
+						count+=1
+					continue
 				elif item.type=="graph":
 					var cursor: Vector2=player.graph_cursor(item)
 					if cursor.is_finite():state.append(cursor)
@@ -944,12 +1106,18 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 			peak_annotations=maxi(peak_annotations,annotations)
 			if not last_appearance.is_empty() and appearance!=last_appearance:presentation_events+=1
 			last_appearance=appearance
-			if not before.is_empty():
+			if has_previous:
 				# Appearance/disappearance, opacity and presentation framing
 				# alone are staging, not physical motion. Compare actual
 				# geometry while the same object remains visible.
+				sampled_intervals+=1
+				var interval_moving:=false
 				for id in snapshot:
-					if before.has(id) and before[id]!=snapshot[id]:changed[id]=true
+					if before.has(id) and before[id]!=snapshot[id]:
+						changed[id]=true;interval_moving=true
+				if interval_moving:moving_intervals+=1;static_tail=0
+				else:static_tail+=1
+			has_previous=true
 			for name in active[i]:
 				for bound in model_checks.get(name,[]):
 					var v: float=Formula.value(bound.program,player.inputs,NAN)
@@ -998,7 +1166,7 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 		else:repeated=0
 		longest_repeat=maxi(longest_repeat,repeated)
 		prior_visible=selected
-		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"presentation_changes":presentation_events,"focus_geometry":selected,"panels":active[i]})
+		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"moving_intervals":moving_intervals,"sampled_intervals":sampled_intervals,"static_tail_intervals":static_tail,"presentation_changes":presentation_events,"focus_geometry":selected,"panels":active[i]})
 	for measurement in expected:
 		player.seek(float(measurement.at))
 		var actual: float=float(player.measurements.get(measurement.measurement,NAN))

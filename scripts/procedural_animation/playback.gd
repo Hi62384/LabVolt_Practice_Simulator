@@ -685,12 +685,22 @@ func _refresh_measurements() -> void:
 		var to:=minf(clock,float(measure.get("end",scene.duration)))
 		var result:=0.
 		match str(measure.type):
-			"elapsed":result=maxf(0.,to-from)
+			"elapsed":
+				for window in measure.get("windows",[[from,float(measure.get("end",scene.duration))]]):
+					result+=maxf(0.,minf(to,float(window[1]))-maxf(from,float(window[0])))
 			"crossings":
 				var source: Dictionary=objects[measure.source]
 				from=maxf(from,float(source.get("start",0.)))
 				to=minf(to,float(source.get("end",scene.duration)))
-				var counts:=_measured_crossings(measure,source,from,to)
+				var counts:=Vector2i.ZERO
+				if measure.has("windows"):
+					# Separate fixed windows preserve exact crossing boundaries under
+					# arbitrary seek and live-rate changes. Never count offscreen time.
+					for window in measure.windows:
+						var begin:=maxf(from,float(window[0]))
+						var finish:=minf(to,float(window[1]))
+						if finish>begin:counts+=MotionMath.count_crossings(motion_history.get(source.id,[]),begin,finish,int(source.get("count",12)),float(measure.at),str(source.motion),bool(compiled.paths[source.id].closed))
+				else:counts=_measured_crossings(measure,source,from,to)
 				match str(measure.get("direction","net")):
 					"net":result=float(counts.x-counts.y)
 					"forward":result=float(counts.x)

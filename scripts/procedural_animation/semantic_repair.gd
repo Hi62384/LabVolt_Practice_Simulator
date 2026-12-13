@@ -11,7 +11,7 @@ const ModelNames=preload("res://scripts/procedural_animation/semantic_model_name
 const FluxStates=preload("res://scripts/procedural_animation/semantic_flux_states.gd")
 const MAX_PATCH_FIELDS:=8
 const OBJECT_FIELDS=Contract.OBJECT_FIELDS
-const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","pivot","skin","petals","wings"]
+const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","color","taper","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","pivot","skin","petals","wings","offset","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]
 const BEAT_FIELDS=Contract.BEAT_FIELDS
 const LAYOUT_CODES:=["layout","overlap","unintended_overlap","geometry_clipping","clipping","label_overlap","label_ink_obstruction","annotation","readability","graph_plot_size","graph_annotation_overflow","rendered_text_size","label_clipping","visibility"]
 const CONTENT_CODES:=["physical_accuracy","wrong_formula","quantity_mismatch","motion_mismatch","missing_visual","incorrect_geometry","wrong_relationship","incorrect_motion","incorrect_quantity","scientific_error","model_mismatch","graph_mismatch","incorrect_connection"]
@@ -68,6 +68,12 @@ static func _director_normalize(source: Dictionary,changes: Array) -> void:
 			if canonical in Contract.DIRECTOR_TOOLS and panel.tool!=canonical:
 				changes.append({"field":path+".tool","kind":"canonical_director_tool","before":panel.tool,"after":canonical});panel.tool=canonical
 		if not panel.get("options") is Dictionary:continue
+		if panel.get("tool")=="assembly" and panel.options.get("parts") is Array:
+			for part_index in panel.options.parts.size():
+				var part: Variant=panel.options.parts[part_index]
+				if part is Dictionary and part.get("shape")=="path" and (part.get("path_spec") is Dictionary or (part.get("points") is Array and part.points.size()>=2 and part.points.all(func(point):return point is Array and point.size()==3))):
+					part.shape="tube"
+					changes.append({"field":path+".options.parts[%d].shape"%part_index,"kind":"explicit_native_path_alias","before":"path","after":"tube"})
 		for key in panel.options:
 			var dimension: String=str(UNIT_DIMENSIONS.get(key,""))
 			if key=="packet_weight":dimension=str({"C":"charge","L":"volume","g":"mass","items":"count"}.get(panel.options.get("unit",""),""))
@@ -180,6 +186,7 @@ static func normalize(source: Dictionary) -> Dictionary:
 	result=FluxStates.normalize(result,changes)
 	result=Blueprints.normalize(result,changes)
 	Contract.normalize_director_actions(result,changes)
+	Contract.normalize_comparable_graphs(result,changes)
 	return {"source":result,"changes":changes}
 
 static func _find(source: Dictionary,section: String,id: String) -> Dictionary:
@@ -350,7 +357,39 @@ static func prompt(source: Dictionary,allowed: Array,exact_narration: String) ->
 	for panel in source.get("director",{}).get("panels",[]):
 		if panel is Dictionary:names.append({"id":panel.get("id"),"tool":panel.get("tool")})
 	var context: Dictionary={"allowed":excerpts,"available_objects":names,"model":source.get("model",{}),"narration":exact_narration}
-	var result: String="Repair only the explicitly allowed semantic fields in this JSON context. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link|panel\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Panel values are numbers without unit suffixes or exact declared quantity names; qualitative:true is required for a circuit without numerical measurements. Keep every operation's target visible in focus. When focus and actions are both allowed, repair that dependency together; do not delete the mechanism or its requested physical operation to make validation pass. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+Contract.operation_guidance(source)+"\n"+JSON.stringify(context)
+	# Exact neighboring geometry and original cue order matter for route
+	# repairs and named joints. Include a compact inventory of the affected
+	# assemblies, never a second full unscoped composition request.
+	var native_ids: Array=[]
+	for row in allowed:
+		var target: Dictionary=row.target
+		if target.section=="part":
+			var panel_id: String=target.id.get_slice("/",0)
+			if panel_id not in native_ids:native_ids.append(panel_id)
+		elif target.section=="beat":
+			var beat:=_find(source,"beat",target.id)
+			for focus in beat.get("focus",[]):
+				var panel_id: String=str(focus).get_slice("/",0)
+				if _find(source,"panel",panel_id).get("tool")=="assembly" and panel_id not in native_ids:native_ids.append(panel_id)
+	var native_context: Array=[]
+	for id in native_ids:
+		var panel:=_find(source,"panel",id)
+		if panel.get("tool")!="assembly":continue
+		var parts: Array=[]
+		for part in panel.get("options",{}).get("parts",[]):
+			if not part is Dictionary:continue
+			var descriptor: Dictionary={}
+			for key in ["id","shape","size","inside","attach","beside","side","offset","pivot","rotation","color","taper","radius","path_spec","morph_path_spec","surface","morph_surface","bindings"]:
+				if part.has(key):descriptor[key]=part[key]
+			parts.append(descriptor)
+		var cues: Array=[]
+		for i in source.get("beats",[]).size():
+			var beat: Dictionary=source.beats[i]
+			if beat.get("focus",[]).any(func(focus):return str(focus).get_slice("/",0)==id) or beat.get("actions",[]).any(func(action):return action is Dictionary and str(action.get("target","")).get_slice("/",0)==id):
+				cues.append({"id":"beat"+str(i+1),"say":beat.get("say",""),"focus":beat.get("focus",[]),"actions":beat.get("actions",[])})
+		native_context.append({"panel":id,"parts":parts,"cues":cues})
+	if not native_context.is_empty() and JSON.stringify(native_context).length()<=6500:context.native_dependencies=native_context
+	var result: String="Repair only the explicitly allowed semantic fields; fix related allowed defects together. Native curves use path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed} with local 3D geometry. A deforming curve needs matching morph_path_spec; surfaces use morph_surface:{x,y,z} on the existing grid. Supply explicit geometry, not a size-only path. Use parent groups, offset and pivot to preserve joint axes. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link|panel\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Panel values are numbers without unit suffixes or exact declared quantity names; qualitative:true is required for a circuit without numerical measurements. Keep every operation's target visible in focus. When focus and actions are both allowed, repair that dependency together; do not delete the mechanism or its requested physical operation to make validation pass. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+Contract.operation_guidance(source)+"\n"+JSON.stringify(context)
 	return result if result.length()<=18000 else ""
 
 static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionary:
@@ -358,16 +397,19 @@ static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionar
 	var operations: Array=reply.semantic_patch
 	if operations.is_empty() or operations.size()>MAX_PATCH_FIELDS:return _fail("The provider did not supply a bounded correction.")
 	var revised:=source.duplicate(true)
-	var changes: Array=[]
+	var changes: Array=[];var visited: Array=[]
 	for operation in operations:
 		if not operation is Dictionary or operation.size()!=4 or not operation.has("value"):return _fail("Each patch replaces one exact allowed field.")
 		var target: Dictionary={"section":operation.get("section"),"id":operation.get("id"),"field":operation.get("field")}
-		if not allowed.any(func(row):return row.target==target) or changes.has(target):return _fail("Patch changes an unrelated or duplicate field.")
+		if not allowed.any(func(row):return row.target==target) or visited.has(target):return _fail("Patch changes an unrelated or duplicate field.")
+		visited.append(target)
 		var row:=_find(revised,str(target.section),str(target.id))
-		if row.is_empty() or JSON.stringify(row.get(target.field))==JSON.stringify(operation.value):return _fail("Patch target is missing or unchanged.")
+		if row.is_empty():return _fail("Patch target is missing.")
+		if JSON.stringify(row.get(target.field))==JSON.stringify(operation.value):continue
 		if target.section=="annotation" and target.field in ["quantity","unit"] and operation.value==null:row.erase(target.field)
 		else:row[target.field]=operation.value
 		changes.append(target)
+	if changes.is_empty():return _fail("Patch contains no effective correction.")
 	if revised.get("director") is Dictionary:
 		for target in changes:
 			if target.section!="beat" or target.field not in ["focus","actions"]:continue

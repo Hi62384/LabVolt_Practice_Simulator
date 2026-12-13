@@ -9,7 +9,7 @@ const SPLIT_WORDS:=18
 const MIN_CLAUSE_WORDS:=5
 const MAX_CLAUSE_CHARACTERS:=115
 const STOP_WORDS:=["a","an","the","this","that","these","those","is","are","be","to","of","on","in","at","and","or","for","from","with","by","as","it","its","their","we","you","our","can","then","now","one","two","show","look","view","illustrative"]
-const OP_WORDS:={"reveal_interior":["inside","interior","cutaway","atom","structure"],"demonstrate_flow":["flow","move","drift","current","circulate"],"measure_between":["voltage","measure","difference","probe","volt"],"reverse_probes":["reverse","swap","exchange","opposite","negative"],"transfer_energy":["energy","transfer","joule","heat","convert"],"show_waveform":["wave","graph","sine","sinusoidal","plot"],"draw":["draw","trace","line","plot"],"rotate":["rotate","turn","rotation"],"hinge":["open","close","hinge"],"move":["move","travel","slide"],"flow":["flow","current","move"],"sweep":["increase","decrease","change","vary"]}
+const OP_WORDS:={"reveal_interior":["inside","interior","cutaway","atom","structure"],"demonstrate_flow":["flow","move","drift","current","circulate"],"measure_between":["voltage","measure","difference","probe","volt"],"reverse_probes":["reverse","swap","exchange","opposite","negative"],"transfer_energy":["energy","transfer","joule","heat","convert"],"show_waveform":["wave","graph","sine","sinusoidal","plot"],"draw":["draw","trace","line","plot"],"rotate":["rotate","turn","rotation"],"hinge":["open","close","hinge"],"move":["move","travel","slide"],"flow":["flow","current","move"],"stop_flow":["stop","stops","cease","cutoff","abandon","seal"],"stop_spin":["stop","rest","halts"],"sweep":["increase","decrease","change","vary"]}
 
 static func _words(value: String) -> PackedStringArray:
 	return RegEx.create_from_string("\\s+").sub(value," ",true).strip_edges().split(" ",false)
@@ -290,7 +290,13 @@ static func expand(source: Dictionary) -> Dictionary:
 			beat.say=part.text
 			var selected: Dictionary={"ok":true,"focus":focus.duplicate(),"reason":"authored_focus"}
 			if parts.size()>1 or director:
-				selected=_select_focus(focus,part,catalog,director,scheduled[ordinal],ordinal,parts.size())
+				var focus_actions: Array=scheduled[ordinal].duplicate()
+				if director:
+					for label in labels[ordinal]:
+						if not label is Dictionary or not label.get("target") is String:continue
+						var panel:=_panel(label.target,catalog)
+						if catalog.get(panel,{}).get("raw",{}).get("tool")=="assembly":focus_actions.append({"op":"label","target":label.target})
+				selected=_select_focus(focus,part,catalog,director,focus_actions,ordinal,parts.size())
 				if not selected.ok:return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: "%index+str(selected.reason)}
 				beat.focus=selected.focus
 			if parts.size()>1 or (director and scheduled[ordinal]!=original.get("actions",[])):

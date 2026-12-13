@@ -1,0 +1,1585 @@
+[
+  {
+    "id": "Animation_World_Debug_2026-12-12_18-06-52_985220488",
+    "source": {
+      "title": "Why a Spinning Bicycle Wheel Precesses",
+      "director": {
+        "panels": [
+          {
+            "id": "wheel",
+            "tool": "assembly",
+            "options": {
+              "view": "isometric",
+              "parts": [
+                {
+                  "id": "pivot",
+                  "shape": "group",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "id": "support",
+                  "shape": "box",
+                  "size": [
+                    0.55,
+                    0.48,
+                    0.55
+                  ],
+                  "offset": [
+                    0,
+                    -0.24,
+                    0
+                  ],
+                  "material": "stone",
+                  "color": "9eaeba"
+                },
+                {
+                  "id": "tilt",
+                  "shape": "group",
+                  "attach": "pivot",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    -60
+                  ]
+                },
+                {
+                  "id": "rim",
+                  "shape": "torus",
+                  "attach": "tilt",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    1.25,
+                    0
+                  ],
+                  "size": [
+                    2.2,
+                    0.5,
+                    2.2
+                  ],
+                  "material": "rubber",
+                  "color": "74818e"
+                },
+                {
+                  "id": "spokes",
+                  "shape": "box",
+                  "attach": "rim",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.85,
+                    0.045,
+                    0.055
+                  ],
+                  "count": 8,
+                  "axis": "y",
+                  "radius": 0.43,
+                  "material": "metal",
+                  "color": "d5e0e8"
+                },
+                {
+                  "id": "axle",
+                  "shape": "cylinder",
+                  "attach": "tilt",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    1.2,
+                    0
+                  ],
+                  "size": [
+                    0.15,
+                    2.4,
+                    0.15
+                  ],
+                  "material": "metal",
+                  "color": "c4d3df"
+                },
+                {
+                  "id": "momentum",
+                  "shape": "vector",
+                  "attach": "tilt",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    2.4,
+                    0
+                  ],
+                  "size": [
+                    0.42,
+                    0.72,
+                    0.42
+                  ],
+                  "material": "abstract",
+                  "color": "59e3d0"
+                },
+                {
+                  "id": "gravity",
+                  "shape": "vector",
+                  "attach": "pivot",
+                  "side": "center",
+                  "offset": [
+                    1.0825,
+                    0.625,
+                    0
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    180
+                  ],
+                  "size": [
+                    0.42,
+                    0.85,
+                    0.42
+                  ],
+                  "material": "abstract",
+                  "color": "ffb36b"
+                },
+                {
+                  "id": "path",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    1.2,
+                    0
+                  ],
+                  "radius": 0.035,
+                  "path_spec": {
+                    "kind": "arc",
+                    "axis": "y",
+                    "radius": 2.07846,
+                    "angle": 360,
+                    "segments": 32
+                  },
+                  "material": "schematic",
+                  "color": "87baff"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "beats": [
+        {
+          "say": "A tilted bicycle wheel has a spinning rim and an axle pointing away from its center.",
+          "focus": [
+            "wheel/rim",
+            "wheel/axle"
+          ],
+          "intent": "introduce",
+          "actions": []
+        },
+        {
+          "say": "As the wheel spins, its angular momentum points along the axle, giving it a strong resistance to changes in direction.",
+          "focus": [
+            "wheel/rim",
+            "wheel/momentum"
+          ],
+          "intent": "continuous",
+          "actions": [
+            {
+              "op": "spin",
+              "target": "wheel/rim",
+              "axis": "y",
+              "rate": 135,
+              "sustain": true
+            },
+            {
+              "op": "show",
+              "target": "wheel/momentum"
+            }
+          ]
+        },
+        {
+          "say": "Gravity pulls on the tilted wheel, creating a torque that changes the direction of that angular momentum.",
+          "focus": [
+            "wheel/gravity",
+            "wheel/axle"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "show",
+              "target": "wheel/gravity"
+            },
+            {
+              "op": "spin",
+              "target": "wheel/pivot",
+              "axis": "y",
+              "rate": 18,
+              "sustain": true
+            }
+          ]
+        },
+        {
+          "say": "Instead of simply tipping over, the axle slowly precesses around the vertical, tracing a circular path when seen from above.",
+          "focus": [
+            "wheel/axle",
+            "wheel/path"
+          ],
+          "intent": "continuous",
+          "actions": [
+            {
+              "op": "show",
+              "target": "wheel/path"
+            }
+          ],
+          "shot": "top"
+        }
+      ]
+    },
+    "provenance": "Explicitly authored regression correction, not a live provider response or scientific approval."
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-12_18-07-38_1031548029",
+    "source": {
+      "title": "From Meander to Oxbow Lake",
+      "director": {
+        "panels": [
+          {
+            "id": "river",
+            "tool": "assembly",
+            "options": {
+              "view": "top",
+              "parts": [
+                {
+                  "id": "terrain",
+                  "shape": "box",
+                  "offset": [
+                    0,
+                    -0.29,
+                    1.35
+                  ],
+                  "size": [
+                    7,
+                    0.16,
+                    4.8
+                  ],
+                  "material": "stone",
+                  "color": "586e60"
+                },
+                {
+                  "id": "river",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.9,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.65,
+                        0,
+                        1.05
+                      ],
+                      [
+                        -1.2,
+                        0,
+                        2.35
+                      ],
+                      [
+                        0,
+                        0,
+                        2.85
+                      ],
+                      [
+                        1.2,
+                        0,
+                        2.35
+                      ],
+                      [
+                        1.65,
+                        0,
+                        1.05
+                      ],
+                      [
+                        0.9,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "morph_path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.32,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.85,
+                        0,
+                        1.15
+                      ],
+                      [
+                        -1.45,
+                        0,
+                        2.55
+                      ],
+                      [
+                        0,
+                        0,
+                        3.12
+                      ],
+                      [
+                        1.45,
+                        0,
+                        2.55
+                      ],
+                      [
+                        1.85,
+                        0,
+                        1.15
+                      ],
+                      [
+                        0.32,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "radius": 0.19,
+                  "material": "liquid",
+                  "color": "439ed0"
+                },
+                {
+                  "id": "outer_bank",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -1.044,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.9139999999999997,
+                        0,
+                        1.218
+                      ],
+                      [
+                        -1.392,
+                        0,
+                        2.726
+                      ],
+                      [
+                        0,
+                        0,
+                        3.306
+                      ],
+                      [
+                        1.392,
+                        0,
+                        2.726
+                      ],
+                      [
+                        1.9139999999999997,
+                        0,
+                        1.218
+                      ],
+                      [
+                        1.044,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "morph_path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.3712,
+                        0,
+                        0
+                      ],
+                      [
+                        -2.146,
+                        0,
+                        1.3339999999999999
+                      ],
+                      [
+                        -1.682,
+                        0,
+                        2.9579999999999997
+                      ],
+                      [
+                        0,
+                        0,
+                        3.6191999999999998
+                      ],
+                      [
+                        1.682,
+                        0,
+                        2.9579999999999997
+                      ],
+                      [
+                        2.146,
+                        0,
+                        1.3339999999999999
+                      ],
+                      [
+                        0.3712,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "radius": 0.095,
+                  "material": "stone",
+                  "color": "ddae7b"
+                },
+                {
+                  "id": "inner_sediment",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.738,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.3529999999999998,
+                        0,
+                        0.861
+                      ],
+                      [
+                        -0.9839999999999999,
+                        0,
+                        1.927
+                      ],
+                      [
+                        0,
+                        0,
+                        2.3369999999999997
+                      ],
+                      [
+                        0.9839999999999999,
+                        0,
+                        1.927
+                      ],
+                      [
+                        1.3529999999999998,
+                        0,
+                        0.861
+                      ],
+                      [
+                        0.738,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "morph_path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.26239999999999997,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.517,
+                        0,
+                        0.9429999999999998
+                      ],
+                      [
+                        -1.1889999999999998,
+                        0,
+                        2.0909999999999997
+                      ],
+                      [
+                        0,
+                        0,
+                        2.5584
+                      ],
+                      [
+                        1.1889999999999998,
+                        0,
+                        2.0909999999999997
+                      ],
+                      [
+                        1.517,
+                        0,
+                        0.9429999999999998
+                      ],
+                      [
+                        0.26239999999999997,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "radius": 0.12,
+                  "material": "stone",
+                  "color": "e4ce91"
+                },
+                {
+                  "id": "inlet",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "line",
+                    "from": [
+                      -3.2,
+                      0,
+                      0
+                    ],
+                    "to": [
+                      -0.9,
+                      0,
+                      0
+                    ]
+                  },
+                  "morph_path_spec": {
+                    "kind": "line",
+                    "from": [
+                      -3.2,
+                      0,
+                      0
+                    ],
+                    "to": [
+                      -0.32,
+                      0,
+                      0
+                    ]
+                  },
+                  "radius": 0.19,
+                  "material": "liquid",
+                  "color": "439ed0"
+                },
+                {
+                  "id": "outlet",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "line",
+                    "from": [
+                      0.9,
+                      0,
+                      0
+                    ],
+                    "to": [
+                      3.2,
+                      0,
+                      0
+                    ]
+                  },
+                  "morph_path_spec": {
+                    "kind": "line",
+                    "from": [
+                      0.32,
+                      0,
+                      0
+                    ],
+                    "to": [
+                      3.2,
+                      0,
+                      0
+                    ]
+                  },
+                  "radius": 0.19,
+                  "material": "liquid",
+                  "color": "439ed0"
+                },
+                {
+                  "id": "fast_water",
+                  "shape": "particles",
+                  "offset": [
+                    0,
+                    0.09,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.9315,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.7077499999999999,
+                        0,
+                        1.0867499999999999
+                      ],
+                      [
+                        -1.2419999999999998,
+                        0,
+                        2.43225
+                      ],
+                      [
+                        0,
+                        0,
+                        2.94975
+                      ],
+                      [
+                        1.2419999999999998,
+                        0,
+                        2.43225
+                      ],
+                      [
+                        1.7077499999999999,
+                        0,
+                        1.0867499999999999
+                      ],
+                      [
+                        0.9315,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "morph_path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.3312,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.91475,
+                        0,
+                        1.1902499999999998
+                      ],
+                      [
+                        -1.5007499999999998,
+                        0,
+                        2.6392499999999997
+                      ],
+                      [
+                        0,
+                        0,
+                        3.2292
+                      ],
+                      [
+                        1.5007499999999998,
+                        0,
+                        2.6392499999999997
+                      ],
+                      [
+                        1.91475,
+                        0,
+                        1.1902499999999998
+                      ],
+                      [
+                        0.3312,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "count": 6,
+                  "radius": 0.04,
+                  "material": "abstract",
+                  "color": "f7fbff"
+                },
+                {
+                  "id": "slow_water",
+                  "shape": "particles",
+                  "offset": [
+                    0,
+                    0.09,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.864,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.5839999999999999,
+                        0,
+                        1.008
+                      ],
+                      [
+                        -1.152,
+                        0,
+                        2.256
+                      ],
+                      [
+                        0,
+                        0,
+                        2.7359999999999998
+                      ],
+                      [
+                        1.152,
+                        0,
+                        2.256
+                      ],
+                      [
+                        1.5839999999999999,
+                        0,
+                        1.008
+                      ],
+                      [
+                        0.864,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "morph_path_spec": {
+                    "kind": "spline",
+                    "points": [
+                      [
+                        -0.3072,
+                        0,
+                        0
+                      ],
+                      [
+                        -1.776,
+                        0,
+                        1.1039999999999999
+                      ],
+                      [
+                        -1.392,
+                        0,
+                        2.448
+                      ],
+                      [
+                        0,
+                        0,
+                        2.9952
+                      ],
+                      [
+                        1.392,
+                        0,
+                        2.448
+                      ],
+                      [
+                        1.776,
+                        0,
+                        1.1039999999999999
+                      ],
+                      [
+                        0.3072,
+                        0,
+                        0
+                      ]
+                    ],
+                    "segments": 24
+                  },
+                  "count": 6,
+                  "radius": 0.04,
+                  "material": "abstract",
+                  "color": "ffdc9a"
+                },
+                {
+                  "id": "flood_channel",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "line",
+                    "from": [
+                      -0.32,
+                      0,
+                      0
+                    ],
+                    "to": [
+                      0.32,
+                      0,
+                      0
+                    ]
+                  },
+                  "radius": 0.19,
+                  "flow_count": 3,
+                  "flow_radius": 0.035,
+                  "material": "liquid",
+                  "color": "55c5ed"
+                },
+                {
+                  "id": "left_plug",
+                  "shape": "box",
+                  "offset": [
+                    -0.37,
+                    0.02,
+                    0.25
+                  ],
+                  "size": [
+                    0.4,
+                    0.18,
+                    0.25
+                  ],
+                  "material": "stone",
+                  "color": "e4ce91"
+                },
+                {
+                  "id": "right_plug",
+                  "shape": "box",
+                  "offset": [
+                    0.37,
+                    0.02,
+                    0.25
+                  ],
+                  "size": [
+                    0.4,
+                    0.18,
+                    0.25
+                  ],
+                  "material": "stone",
+                  "color": "e4ce91"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "beats": [
+        {
+          "say": "A river meander grows as water speeds around the outside of a bend, eroding the outer bank,",
+          "focus": [
+            "river/river",
+            "river/outer_bank",
+            "river/fast_water"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "flow",
+              "target": "river/fast_water",
+              "rate": 0.46
+            }
+          ]
+        },
+        {
+          "say": "while slower water drops sediment along the inside.",
+          "focus": [
+            "river/inner_sediment",
+            "river/slow_water"
+          ],
+          "intent": "continuous",
+          "actions": [
+            {
+              "op": "flow",
+              "target": "river/slow_water",
+              "rate": 0.22
+            }
+          ]
+        },
+        {
+          "say": "As erosion and deposition continue, the bend migrates and its neck narrows, bringing the two sides closer together.",
+          "focus": [
+            "river/river"
+          ],
+          "intent": "transform",
+          "actions": [
+            {
+              "op": "deform",
+              "target": "river/river",
+              "to": 1
+            },
+            {
+              "op": "deform",
+              "target": "river/outer_bank",
+              "to": 1
+            },
+            {
+              "op": "deform",
+              "target": "river/inner_sediment",
+              "to": 1
+            },
+            {
+              "op": "deform",
+              "target": "river/inlet",
+              "to": 1
+            },
+            {
+              "op": "deform",
+              "target": "river/outlet",
+              "to": 1
+            },
+            {
+              "op": "deform",
+              "target": "river/fast_water",
+              "to": 1
+            },
+            {
+              "op": "deform",
+              "target": "river/slow_water",
+              "to": 1
+            }
+          ]
+        },
+        {
+          "say": "During a flood, water cuts across the narrow neck and takes the shorter channel.",
+          "focus": [
+            "river/river",
+            "river/flood_channel"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "show",
+              "target": "river/flood_channel"
+            },
+            {
+              "op": "flow",
+              "target": "river/flood_channel",
+              "rate": 0.9
+            },
+            {
+              "op": "stop_flow",
+              "target": "river/fast_water"
+            },
+            {
+              "op": "stop_flow",
+              "target": "river/slow_water"
+            }
+          ]
+        },
+        {
+          "say": "Sediment then seals the old entrances, leaving the abandoned bend as an oxbow lake.",
+          "focus": [
+            "river/river",
+            "river/left_plug",
+            "river/right_plug"
+          ],
+          "intent": "result",
+          "actions": [
+            {
+              "op": "show",
+              "target": "river/left_plug"
+            },
+            {
+              "op": "show",
+              "target": "river/right_plug"
+            }
+          ]
+        }
+      ]
+    },
+    "provenance": "Explicitly authored regression correction, not a live provider response or scientific approval."
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-12_18-08-31_1084313832",
+    "source": {
+      "title": "How a Differential Lets Wheels Turn at Different Speeds",
+      "director": {
+        "panels": [
+          {
+            "id": "axle",
+            "tool": "assembly",
+            "options": {
+              "view": "isometric",
+              "parts": [
+                {
+                  "id": "axle",
+                  "shape": "group",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ]
+                },
+                {
+                  "id": "left_hub",
+                  "shape": "group",
+                  "attach": "axle",
+                  "side": "center",
+                  "offset": [
+                    -0.95,
+                    0,
+                    0
+                  ],
+                  "bindings": {
+                    "rx": "left_angle"
+                  }
+                },
+                {
+                  "id": "right_hub",
+                  "shape": "group",
+                  "attach": "axle",
+                  "side": "center",
+                  "offset": [
+                    0.95,
+                    0,
+                    0
+                  ],
+                  "bindings": {
+                    "rx": "right_angle"
+                  }
+                },
+                {
+                  "id": "left_halfshaft",
+                  "shape": "cylinder",
+                  "attach": "left_hub",
+                  "side": "center",
+                  "offset": [
+                    0.05,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.13,
+                    1.25,
+                    0.13
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    90
+                  ],
+                  "material": "metal"
+                },
+                {
+                  "id": "right_halfshaft",
+                  "shape": "cylinder",
+                  "attach": "right_hub",
+                  "side": "center",
+                  "offset": [
+                    -0.05,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.13,
+                    1.25,
+                    0.13
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    90
+                  ],
+                  "material": "metal"
+                },
+                {
+                  "id": "left_wheel",
+                  "shape": "cylinder",
+                  "attach": "left_hub",
+                  "side": "center",
+                  "offset": [
+                    -0.8,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    1.05,
+                    0.26,
+                    1.05
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    90
+                  ],
+                  "material": "rubber",
+                  "color": "4f6472"
+                },
+                {
+                  "id": "right_wheel",
+                  "shape": "cylinder",
+                  "attach": "right_hub",
+                  "side": "center",
+                  "offset": [
+                    0.8,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    1.05,
+                    0.26,
+                    1.05
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    90
+                  ],
+                  "material": "rubber",
+                  "color": "4f6472"
+                },
+                {
+                  "id": "left_marker",
+                  "shape": "box",
+                  "attach": "left_wheel",
+                  "side": "center",
+                  "offset": [
+                    0.36,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.11,
+                    0.29,
+                    0.08
+                  ],
+                  "material": "abstract",
+                  "color": "59e3d0"
+                },
+                {
+                  "id": "right_marker",
+                  "shape": "box",
+                  "attach": "right_wheel",
+                  "side": "center",
+                  "offset": [
+                    0.36,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.11,
+                    0.29,
+                    0.08
+                  ],
+                  "material": "abstract",
+                  "color": "ffd285"
+                },
+                {
+                  "id": "differential_case",
+                  "shape": "shell",
+                  "attach": "axle",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    1.25,
+                    1.05,
+                    1.25
+                  ],
+                  "rotation": [
+                    0,
+                    0,
+                    90
+                  ],
+                  "wall": 0.14,
+                  "opening": 160,
+                  "material": "glass",
+                  "color": "8eb9ce"
+                },
+                {
+                  "id": "left_side_gear",
+                  "shape": "gear",
+                  "attach": "left_hub",
+                  "side": "center",
+                  "offset": [
+                    0.58,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.63,
+                    0.63,
+                    0.22
+                  ],
+                  "rotation": [
+                    0,
+                    90,
+                    0
+                  ],
+                  "teeth": 10,
+                  "taper": 0.65,
+                  "material": "metal",
+                  "color": "59e3d0"
+                },
+                {
+                  "id": "right_side_gear",
+                  "shape": "gear",
+                  "attach": "right_hub",
+                  "side": "center",
+                  "offset": [
+                    -0.58,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.63,
+                    0.63,
+                    0.22
+                  ],
+                  "rotation": [
+                    0,
+                    -90,
+                    0
+                  ],
+                  "teeth": 10,
+                  "taper": 0.65,
+                  "material": "metal",
+                  "color": "ffd285"
+                },
+                {
+                  "id": "carrier",
+                  "shape": "group",
+                  "attach": "axle",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "bindings": {
+                    "rx": "case_angle"
+                  }
+                },
+                {
+                  "id": "spider_gears",
+                  "shape": "gear",
+                  "attach": "carrier",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    0,
+                    0.2
+                  ],
+                  "size": [
+                    0.43,
+                    0.43,
+                    0.18
+                  ],
+                  "teeth": 8,
+                  "taper": 0.7,
+                  "material": "metal",
+                  "color": "c3d2e1",
+                  "bindings": {
+                    "rz": "spider_angle"
+                  }
+                },
+                {
+                  "id": "other_spider",
+                  "shape": "gear",
+                  "attach": "carrier",
+                  "side": "center",
+                  "offset": [
+                    0,
+                    0,
+                    -0.2
+                  ],
+                  "size": [
+                    0.43,
+                    0.43,
+                    0.18
+                  ],
+                  "teeth": 8,
+                  "taper": 0.7,
+                  "rotation": [
+                    0,
+                    180,
+                    0
+                  ],
+                  "material": "metal",
+                  "color": "c3d2e1",
+                  "bindings": {
+                    "rz": "spider_angle"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "id": "road",
+            "tool": "assembly",
+            "options": {
+              "view": "top",
+              "parts": [
+                {
+                  "id": "turn_center",
+                  "shape": "group",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "bindings": {
+                    "ry": "-90*clampf((t-8)/8,0,1)"
+                  }
+                },
+                {
+                  "id": "inside_wheel",
+                  "shape": "sphere",
+                  "attach": "turn_center",
+                  "side": "center",
+                  "offset": [
+                    2,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.22,
+                    0.22,
+                    0.22
+                  ],
+                  "color": "59e3d0"
+                },
+                {
+                  "id": "outside_wheel",
+                  "shape": "sphere",
+                  "attach": "turn_center",
+                  "side": "center",
+                  "offset": [
+                    3,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    0.22,
+                    0.22,
+                    0.22
+                  ],
+                  "color": "ffd285"
+                },
+                {
+                  "id": "link",
+                  "shape": "box",
+                  "attach": "turn_center",
+                  "side": "center",
+                  "offset": [
+                    2.5,
+                    0,
+                    0
+                  ],
+                  "size": [
+                    1,
+                    0.11,
+                    0.11
+                  ],
+                  "material": "metal"
+                },
+                {
+                  "id": "inside_path",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "arc",
+                    "axis": "y",
+                    "radius": 2,
+                    "angle": 90,
+                    "segments": 24
+                  },
+                  "radius": 0.035,
+                  "material": "schematic",
+                  "color": "59e3d0"
+                },
+                {
+                  "id": "outside_path",
+                  "shape": "tube",
+                  "offset": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "path_spec": {
+                    "kind": "arc",
+                    "axis": "y",
+                    "radius": 3,
+                    "angle": 90,
+                    "segments": 24
+                  },
+                  "radius": 0.035,
+                  "material": "schematic",
+                  "color": "ffd285"
+                }
+              ]
+            }
+          },
+          {
+            "id": "rates",
+            "tool": "graph",
+            "options": {
+              "traces": [
+                {
+                  "quantity": "left_rate",
+                  "label": "Inside wheel"
+                },
+                {
+                  "quantity": "right_rate",
+                  "label": "Outside wheel"
+                }
+              ],
+              "argument": "turn_progress",
+              "range": [
+                0,
+                1
+              ],
+              "x_label": "Turn progress",
+              "y_label": "Relative rate"
+            }
+          }
+        ]
+      },
+      "model": {
+        "derived": {
+          "turn_progress": {
+            "expression": "clampf((t-8)/4,0,1)",
+            "min": 0,
+            "max": 1
+          },
+          "turn_integral": {
+            "expression": "pow(clampf(t-8,0,4),2)/8+maxf(t-12,0)"
+          },
+          "left_rate": {
+            "expression": "1-0.2*turn_progress",
+            "min": 0.8,
+            "max": 1
+          },
+          "right_rate": {
+            "expression": "1+0.2*turn_progress",
+            "min": 1,
+            "max": 1.2
+          },
+          "case_angle": {
+            "expression": "90*t"
+          },
+          "left_angle": {
+            "expression": "90*t-18*turn_integral"
+          },
+          "right_angle": {
+            "expression": "90*t+18*turn_integral"
+          },
+          "spider_angle": {
+            "expression": "36*turn_integral"
+          }
+        }
+      },
+      "beats": [
+        {
+          "say": "On a straight road, the differential carries engine rotation through the axle to both wheels,",
+          "focus": [
+            "axle/differential_case"
+          ],
+          "intent": "continuous",
+          "actions": []
+        },
+        {
+          "say": "so they turn together.",
+          "focus": [
+            "axle/left_wheel",
+            "axle/right_wheel"
+          ],
+          "intent": "continuous",
+          "actions": []
+        },
+        {
+          "say": "In a corner, the outside wheel follows a wider arc",
+          "focus": [
+            "road/inside_wheel",
+            "road/outside_wheel",
+            "road/outside_path"
+          ],
+          "intent": "continuous",
+          "actions": []
+        },
+        {
+          "say": "and must cover more ground than the inside wheel.",
+          "focus": [
+            "road/inside_path",
+            "road/outside_path",
+            "road/outside_wheel"
+          ],
+          "intent": "continuous",
+          "actions": []
+        },
+        {
+          "say": "Inside the differential, the spider gears turn between the side gears,",
+          "focus": [
+            "axle/spider_gears",
+            "axle/left_side_gear",
+            "axle/right_side_gear"
+          ],
+          "intent": "continuous",
+          "actions": [],
+          "view": "closeup"
+        },
+        {
+          "say": "letting the outer wheel rotate faster while both wheels remain driven.",
+          "focus": [
+            "axle/left_wheel",
+            "axle/right_wheel"
+          ],
+          "intent": "continuous",
+          "actions": [],
+          "view": "overview"
+        },
+        {
+          "say": "The plots show the same change:",
+          "focus": [
+            "rates"
+          ],
+          "intent": "comparison",
+          "actions": [
+            {
+              "op": "draw",
+              "target": "rates"
+            }
+          ]
+        },
+        {
+          "say": "as the turn develops, the inside wheel’s relative rate falls and the outside wheel’s rises.",
+          "focus": [
+            "rates"
+          ],
+          "intent": "result",
+          "actions": []
+        }
+      ]
+    },
+    "provenance": "Explicitly authored regression correction, not a live provider response or scientific approval."
+  }
+]

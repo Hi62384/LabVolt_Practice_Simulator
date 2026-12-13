@@ -3,6 +3,7 @@ extends RefCounted
 ## vocabulary as manually authored animations. All positions and identities
 ## are local compiler decisions; arbitrary geometry is still declarative.
 const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
+const NativeGeometry=preload("res://scripts/procedural_animation/spatial_geometry.gd")
 const Geometry=preload("res://scripts/procedural_animation/construction_geometry.gd")
 const Assets=preload("res://scripts/procedural_animation/semantic_assets.gd")
 const MAX_PARTS:=18
@@ -76,20 +77,23 @@ static func _resolve(parts: Array) -> Dictionary:
 	for index in parts.size():
 		var raw: Variant=parts[index]
 		var field:="parts[%d]"%index
-		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","skin","petals","wings"]):return fail(field,"Unknown part field.")
+		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","color","taper","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","skin","petals","wings","offset","pivot","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]):return fail(field,"Unknown part field.")
 		if not _name(raw.get("id")) or records.has(raw.id) or raw.get("shape") not in TYPES:return fail(field,"Use a unique part name and supported shape.")
 		var relation:=""
 		for key in ["inside","attach","beside"]:
 			if not raw.has(key):continue
 			if not relation.is_empty() or not _name(raw[key]):return fail(field,"Use one valid placement relation.")
 			relation=key
-		if raw.has("size") and not Spec.vector(raw.size,3,.05,12.):return fail(field+".size","Use three finite dimensions in .05–12.")
+		if raw.has("size") and not Spec.vector(raw.size,3,.01,12.):return fail(field+".size","Use three finite dimensions in .01–12.")
+		if raw.has("offset") and not Spec.vector(raw.offset,3,-25.,25.) or raw.has("pivot") and not Spec.vector(raw.pivot,3,-12.,12.):return fail(field,"Offset and pivot are finite local 3D vectors.")
 		if raw.has("relative_size") and (relation.is_empty() or raw.has("size") or not Spec.number(raw.relative_size,.05,2.)):return fail(field+".relative_size","Relative size requires one target and no explicit size.")
 		if not Spec.vector(raw.get("rotation",[0,0,0]),3,-360.,360.) or not Spec.number(raw.get("clearance",0.),0.,4.) or raw.get("side","center" if relation=="inside" else "right") not in SIDES or not MATERIALS.has(raw.get("material","abstract")):return fail(field,"Invalid rotation, clearance, side or material.")
 		if not Spec.number(raw.get("count",1),1.,16.) or float(raw.get("count",1))!=float(int(raw.get("count",1))) or not AXES.has(raw.get("axis","y")) or not Spec.number(raw.get("radius",.65),.02,10.):return fail(field,"Invalid repeat count, axis or radial dimension.")
 		if (raw.shape=="group" or raw.shape in Assets.TYPES) and int(raw.get("count",1))!=1:return fail(field,"A group or reusable assembly is not a repeated leaf.")
 		if raw.has("skin") and raw.shape!="human":return fail(field,"Skin style belongs to a human asset.")
 		if (raw.has("petals") and raw.shape!="flower") or (raw.has("wings") and raw.shape!="insect"):return fail(field,"Petal and wing counts belong to matching assets.")
+		if raw.has("color") and not Spec.color_valid(raw.color):return fail(field+".color","Use RGB/RGBA hex for the declared visual material.")
+		if raw.has("taper") and (raw.shape not in ["gear","extrusion"] or not Spec.number(raw.taper,.2,1.)):return fail(field+".taper","Taper .2..1 applies to gears and extrusions.")
 		if raw.has("bindings") and not raw.bindings is Dictionary:return fail(field,"Bindings must be safe numeric channels.")
 		records[raw.id]={"id":"p%d"%(index+1),"raw":raw,"field":field,"relation":relation,"target":str(raw.get(relation,"")),"resolved":false}
 	var remaining:=records.size()
@@ -145,6 +149,7 @@ static func _resolve(parts: Array) -> Dictionary:
 					var child_extent:=child_basis.x.abs()*size.x+child_basis.y.abs()*size.y+child_basis.z.abs()*size.z
 					var extents: Vector3=(parent_size+child_extent)*.5
 					position=direction*(extents+Vector3.ONE*float(raw.get("clearance",.12 if row.relation=="beside" else 0.)))
+			if raw.has("offset"):position=Spec.v3(raw.offset)
 			var world_basis:=rotation
 			var world_position:=position
 			if not target.is_empty():
@@ -156,7 +161,7 @@ static func _resolve(parts: Array) -> Dictionary:
 					var direction: Vector3=SIDES[raw.get("side","right")]
 					var target_extent: Vector3=target_basis.x.abs()*target.size.x+target_basis.y.abs()*target.size.y+target_basis.z.abs()*target.size.z
 					var own_extent:=rotation.x.abs()*size.x+rotation.y.abs()*size.y+rotation.z.abs()*size.z
-					position=target_position+direction*((target_extent+own_extent)*.5+Vector3.ONE*float(raw.get("clearance",.12)))
+					position=target_position+Spec.v3(raw.offset) if raw.has("offset") else target_position+direction*((target_extent+own_extent)*.5+Vector3.ONE*float(raw.get("clearance",.12)))
 					world_position=position
 					parent=""
 				else:
@@ -188,14 +193,15 @@ static func _resolve(parts: Array) -> Dictionary:
 		var row: Dictionary=records[name]
 		if not str(row.parent).is_empty():continue
 		var pos: Vector3=row.position
-		pos.x+=float(shifts[row.cluster])-cursor*.5
+		if not roots.any(func(root):return records[root].raw.has("offset")):pos.x+=float(shifts[row.cluster])-cursor*.5
 		row.position=pos
 	return {"ok":true,"records":records}
 
 static func _mesh(row: Dictionary) -> Dictionary:
 	var raw: Dictionary=row.raw
 	var dims: Vector3=row.size
-	var palette: Array=MATERIALS[raw.get("material","abstract")]
+	var palette: Array=MATERIALS[raw.get("material","abstract")].duplicate()
+	if raw.has("color"):palette[0]=raw.color
 	if raw.shape in Assets.TYPES:
 		if raw.has("bindings") or raw.has("cut"):return fail(row.field,"Apply beat actions to named asset joints or use custom geometry for formula-bound meshes.")
 		var asset:=Assets.build(row,palette)
@@ -226,8 +232,18 @@ static func _mesh(row: Dictionary) -> Dictionary:
 			node.angle_span=360.-float(raw.get("opening",90.))
 			node.angle_start=float(raw.get("opening",90.))*.5
 		"tube","particles":
-			if not Spec.path_valid(raw.get("points")):return fail(row.field,"Tube/particles need 2–64 distinct local 3D points.")
-			node.path=raw.points.duplicate(true);node.radius=raw.get("radius",.08);node.size=[1.,1.,1.]
+			if raw.has("points") and raw.has("path_spec"):return fail(row.field,"Choose points or a procedural path, not both.")
+			var path: Variant=Spec.procedural_path(raw.path_spec) if raw.has("path_spec") else raw.get("points")
+			if not Spec.path_valid(path):return fail(row.field+".path_spec","Tube/particles need 2–64 points or line/arc/spline/polyline path_spec.")
+			if raw.has("path_spec"):node.path_spec=raw.path_spec.duplicate(true)
+			else:node.path=path.duplicate(true)
+			node.radius=raw.get("radius",.08);node.size=[1.,1.,1.]
+			if raw.has("morph_path") or raw.has("morph_path_spec"):
+				if raw.has("morph_path") and raw.has("morph_path_spec"):return fail(row.field,"Choose a single morph destination.")
+				var target: Variant=Spec.procedural_path(raw.morph_path_spec) if raw.has("morph_path_spec") else raw.morph_path
+				if not Spec.path_valid(target) or target.size()!=path.size():return fail(row.field+".morph_path","Morph destination must have the same sampled point count.")
+				if raw.has("morph_path_spec"):node.morph_path_spec=raw.morph_path_spec.duplicate(true)
+				else:node.morph_path=target.duplicate(true)
 			if raw.shape=="particles":node.count=raw.get("count",8)
 		"lathe":
 			var profile: Variant=raw.get("profile")
@@ -239,9 +255,11 @@ static func _mesh(row: Dictionary) -> Dictionary:
 			node.outline=outline.duplicate(true)
 		"surface":
 			node.surface=raw.get("surface",{})
+			if raw.has("morph_surface"):node.morph_surface=raw.morph_surface.duplicate(true) if raw.morph_surface is Dictionary else raw.morph_surface
 		"mesh":
 			node.vertices=raw.get("vertices",[]);node.triangles=raw.get("triangles",[])
 			if raw.has("morph_vertices"):node.morph_vertices=raw.morph_vertices.duplicate(true)
+	if raw.has("taper"):node.taper=raw.taper
 	if raw.has("cut"):
 		if raw.cut not in ["x","y","z"]:return fail(row.field,"Cut plane names x, y or z.")
 		var direction: Vector3=AXES[raw.cut]
@@ -272,6 +290,34 @@ static func _track(node: Dictionary,channel: String,at: float,end: float,value: 
 	keys.append([end,value])
 	return true
 
+## Sustained cycles retain their cadence while related narration continues.
+## Attention cues and operations on independent parts must not stop them.
+## A competing physical command or explicit hide takes precedence.
+static func _sustain_last(beats: Array,index: int,owner: String,target: String) -> int:
+	var last:=index
+	for following in range(index+1,beats.size()):
+		var beat: Dictionary=beats[following]
+		if beat.get("intent")!="continuous" or not beat.get("focus",[]).any(func(focus):return focus==owner or str(focus).begins_with(owner+"/")):break
+		var conflict:=false
+		for hidden in beat.get("hide",[]):
+			if hidden==owner or hidden==target or target.begins_with(str(hidden)+"."):conflict=true
+		for action in beat.get("actions",[]):
+			if not action is Dictionary:continue
+			var other:=str(action.get("target",""))
+			var op:=str(action.get("op",""))
+			if op in ["show","highlight","label","sweep"]:continue
+			if other==owner or other==target or other.begins_with(target+".") or target.begins_with(other+"."):conflict=true
+			if op in ["explode","reassemble"] and other.begins_with(owner+"/"):conflict=true
+		if conflict:break
+		last=following
+	return last
+
+static func _repeat_template(node: Dictionary,channel: String,begin: float,template_end: float,finish: float,rest: float) -> bool:
+	if is_equal_approx(template_end,finish):return true
+	if not _track(node,channel,template_end,finish,rest):return false
+	node.get_or_add("track_repeats",{}).get_or_add(channel,[]).append([begin,template_end,finish])
+	return true
+
 static func _visibility(node: Dictionary,at: float,value: float) -> bool:
 	if at<=0.:node.alpha=value;return true
 	return _track(node,"alpha",at-.001,at,value)
@@ -291,7 +337,9 @@ static func _camera(records: Dictionary,groups: Dictionary,view: String) -> Dict
 		var local_radius: float=(row.size as Vector3).length()*.5
 		if row.raw.shape=="human":local_radius=maxf(local_radius,float(row.size.y)*.78+float(row.size.x)*.20)
 		if row.raw.shape in ["tube","particles"]:
-			for p in row.raw.get("points",[]):local_radius=maxf(local_radius,Spec.v3(p).length()+float(row.raw.get("radius",.08)))
+			var path: Array=Spec.procedural_path(row.raw.path_spec) if row.raw.has("path_spec") else row.raw.get("points",[])
+			path=path.duplicate();path.append_array(Spec.procedural_path(row.raw.morph_path_spec) if row.raw.has("morph_path_spec") else row.raw.get("morph_path",[]))
+			for p in path:local_radius=maxf(local_radius,Spec.v3(p).length()+float(row.raw.get("radius",.08)))
 		if row.raw.shape=="lathe":
 			for p in row.raw.get("profile",[]):
 				if Spec.vector(p,2):local_radius=maxf(local_radius,Spec.v2(p).length()*maxf(row.size.x,maxf(row.size.y,row.size.z)))
@@ -345,6 +393,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		var row: Dictionary=records[name]
 		var group: Dictionary={"id":row.id,"type":"group","position":arr(row.position),"rotation":row.raw.get("rotation",[0,0,0])}
 		if not str(row.parent).is_empty():group.parent=row.parent
+		if row.raw.has("pivot"):group.pivot=row.raw.pivot.duplicate(true)
 		groups[row.id]=group;targets[name]=group;nodes.append(group)
 		var made:=_mesh(row)
 		if not made.ok:return made
@@ -385,9 +434,29 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	var prefix:=owner+"/"
 	var grip_events: Array=[]
 	var exploded: Dictionary={}
+	var flows: Dictionary={}
+	var flow_started: Dictionary={}
+	var spin_started: Dictionary={}
+	# Flow on a tube constructs moving tracers on exactly its own route.
+	# The path and any deformation are shared; no invented fluid solver.
+	for beat in beats:
+		for action in beat.get("actions",[]):
+			if not action is Dictionary or action.get("op")!="flow" or not str(action.get("target","")).begins_with(prefix):continue
+			var name: String=str(action.target).trim_prefix(prefix)
+			if flows.has(name) or not meshes.has(name) or meshes[name].type!="tube":continue
+			var raw_part: Dictionary=records[name].raw
+			if not Spec.number(raw_part.get("flow_count",8),1.,16.) or int(raw_part.get("flow_count",8))!=float(raw_part.get("flow_count",8)) or not Spec.number(raw_part.get("flow_radius",.045),.005,.4):return fail(owner,"Tube tracer count/radius must be bounded.")
+			var mesh: Dictionary=meshes[name]
+			var tracer: Dictionary={"id":str(records[name].id)+"_flow","type":"particles","parent":mesh.parent,"radius":raw_part.get("flow_radius",.045),"count":raw_part.get("flow_count",8),"color":"e3fbff","material":"emissive","alpha":0.}
+			for field in ["path","path_spec","morph_path","morph_path_spec"]:
+				if mesh.has(field):tracer[field]=mesh[field].duplicate(true)
+			nodes.append(tracer);flows[name]=tracer
 	var first_shows: Dictionary={}
 	for index in beats.size():
-		for id in beats[index].get("show",[]):
+		var shown: Array=beats[index].get("show",[]).duplicate()
+		for action in beats[index].get("actions",[]):
+			if action is Dictionary and action.get("op")=="show":shown.append(action.get("target"))
+		for id in shown:
 			if id is String and id.begins_with(prefix):
 				var part: String=id.trim_prefix(prefix)
 				if not targets.has(part):return fail(owner,"Unknown show target "+id)
@@ -406,11 +475,44 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		for action in beat.get("actions",[]):
 			if not action is Dictionary or not action.get("target") is String or not action.target.begins_with(prefix):continue
 			var name: String=action.target.trim_prefix(prefix)
-			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface","cycles","sustain"]):return fail(owner,"Invalid spatial action.")
+			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface","cycles","sustain","turns","rate","text","path","from","orient","hide_tracers"]):return fail(owner,"Invalid spatial action.")
 			var node: Dictionary=targets[name]
 			var axis: String=str(action.get("axis","y"))
 			if axis not in AXES:return fail(owner,"Action axis is x, y or z.")
 			match str(action.get("op","")):
+				"show","hide":
+					if not _visibility(node,at,1. if action.op=="show" else 0.):return fail(owner,"Conflicting spatial visibility.")
+				"highlight","label":
+					pass # Presentation only, resolved by named focus.
+				"spin":
+					var rate: Variant=action.get("rate",90.)
+					if not Spec.number(rate,-720.,720.) or absf(float(rate))<.01 or not action.get("sustain",true) is bool:return fail(owner,"Spin needs a nonzero illustrative degrees/second rate and optional sustain.")
+					var channel: String="r"+axis
+					var stop:=end
+					if action.get("sustain",true):
+						stop=float(beats.size())*beat_seconds
+						for following in range(index+1,beats.size()):
+							if beats[following].get("actions",[]).any(func(next):return next is Dictionary and next.get("target")==action.target and next.get("op") in ["spin","stop_spin","rotate","hinge","oscillate"] and next.get("axis","y")==axis):
+								stop=float(following)*beat_seconds;break
+					if not _track(node,channel,at,stop,_base(node,channel)+float(rate)*(stop-at)):return fail(owner,"Spin conflicts with an existing rotation channel.")
+					node.get_or_add("track_easing",{})[channel]="linear"
+					spin_started[name+":"+channel]=true
+				"stop_spin":
+					if not spin_started.has(name+":r"+axis):return fail(owner,"Stop spin requires a previously started rotation on this axis.")
+					# The preceding sustained track already ends at this exact
+					# cue; the terminal angle remains the next operation's base.
+					spin_started.erase(name+":r"+axis)
+				"follow":
+					if not records.has(name) or node.has("parent") or node.type!="group" or node.has("pivot") or not action.get("path") is String or not action.path.begins_with(prefix):return fail(owner,"Follow needs an independent object and a named tube in the same assembly.")
+					var path_name: String=action.path.trim_prefix(prefix)
+					if path_name==name or not records.has(path_name) or not meshes.has(path_name) or meshes[path_name].type!="tube" or int(records[path_name].raw.get("count",1))!=1:return fail(owner,"Follow needs one actual tube route, not a repeated or missing path.")
+					if not Spec.number(action.get("to"),0.,1.) or not Spec.number(action.get("from",_base(node,"progress")),0.,1.) or not action.get("orient",false) is bool:return fail(owner,"Follow uses normalized path progress and optional tangent orientation.")
+					if not node.has("follow_path"):
+						node.follow_path={"id":meshes[path_name].id,"orient":action.get("orient",false)}
+						node.progress=float(action.get("from",0.))
+					elif node.follow_path.id!=meshes[path_name].id or action.get("orient",node.follow_path.orient)!=node.follow_path.orient or not is_equal_approx(float(action.get("from",_base(node,"progress"))),_base(node,"progress")):return fail(owner,"A continued follow action must preserve its route, orientation policy and starting progress.")
+					if not _track(node,"progress",at,end,float(action.to)):return fail(owner,"Conflicting native route progress.")
+					node.get_or_add("track_easing",{})["progress"]="linear"
 				"grab","release":
 					if not records.has(name) or node.has("parent") or node.type!="group":return fail(owner,"Timed rigid grip targets an independent spatial object.")
 					var event: Dictionary={"op":action.op,"target":name,"at":at}
@@ -463,7 +565,10 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 				"flap":
 					if recipes.get(name)!="illustrative_winged_insect_v1":return fail(owner,"Flap targets a winged insect assembly.")
 					var angle: Variant=action.get("by",30.)
-					if not Spec.number(angle,5.,65.):return fail(owner,"Illustrative wing excursion is 5–65 degrees.")
+					if not Spec.number(angle,5.,65.) or not action.get("sustain",false) is bool:return fail(owner,"Illustrative wing excursion is 5–65 degrees and sustain is optional.")
+					var stop_index:=_sustain_last(beats,index,owner,str(action.target)) if action.get("sustain",false) else index
+					var finish: float=(float(stop_index)+.92)*beat_seconds
+					var template_end: float=at+(finish-at)/float(stop_index-index+1)
 					for joint_name in targets:
 						if not str(joint_name).begins_with(name+".") or not "_wing" in str(joint_name):continue
 						var wing: Dictionary=targets[joint_name]
@@ -471,10 +576,11 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 						var initial:=_base(wing,"rz")
 						var last:=at
 						for stroke_index in range(6):
-							var finish: float=lerpf(at,end,float(stroke_index+1)/6.)
+							var next_time: float=lerpf(at,template_end,float(stroke_index+1)/6.)
 							var wing_angle: float=initial+sign_value*float(angle) if stroke_index%2==0 else initial
-							if not _track(wing,"rz",last,finish,wing_angle):return fail(owner,"Conflicting wing motion.")
-							last=finish
+							if not _track(wing,"rz",last,next_time,wing_angle):return fail(owner,"Conflicting wing motion.")
+							last=next_time
+						if not _repeat_template(wing,"rz",at,template_end,finish,initial):return fail(owner,"Conflicting sustained wing motion.")
 				"wave":
 					if not (name.ends_with(".left_arm") or name.ends_with(".right_arm")):return fail(owner,"Wave targets a reusable human's left_arm or right_arm.")
 					var actor:=name.get_slice(".",0)
@@ -500,22 +606,22 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					var amplitude: Variant=action.get("by") if angular else action.get("distance")
 					var cycles: Variant=action.get("cycles",2)
 					if not Spec.number(amplitude,.01,180. if angular else 4.) or not Spec.number(cycles,1.,4.) or float(int(cycles))!=float(cycles) or not action.get("sustain",false) is bool:return fail(owner,"Oscillation requires a bounded amplitude, 1–4 cycles, and optional sustain.")
-					var stop_index: int=index
-					if action.get("sustain",false):
-						for following in range(index+1,mini(beats.size(),index+5)):
-							var next_beat: Dictionary=beats[following]
-							if next_beat.get("intent")!="continuous" or not next_beat.get("focus",[]).any(func(focus):return focus==owner or str(focus).begins_with(prefix)):break
-							if not next_beat.get("actions",[]).is_empty() or not next_beat.get("hide",[]).is_empty() or not next_beat.get("show",[]).is_empty():break
-							stop_index=following
+					var stop_index:=_sustain_last(beats,index,owner,str(action.target)) if action.get("sustain",false) else index
 					var finish: float=(float(stop_index)+.92)*beat_seconds
 					var channel: String=("r" if angular else "")+axis
 					var rest: float=_base(node,channel)
 					var last: float=at
-					for step in range(1,int(cycles)*4+1):
-						var next_time: float=lerpf(at,finish,float(step)/float(int(cycles)*4))
+					# cycles specifies the cadence of one normal cue, not the
+					# total number of swings over an arbitrarily long explanation.
+					# Reuse a single closed period when sustaining several cues.
+					var template_cycles: int=int(cycles) if stop_index==index else 1
+					var template_end: float=finish if stop_index==index else at+(finish-at)/float(int(cycles)*(stop_index-index+1))
+					for step in range(1,template_cycles*4+1):
+						var next_time: float=lerpf(at,template_end,float(step)/float(template_cycles*4))
 						var next_value: float=rest+float(amplitude)*[0.,1.,0.,-1.][step%4]
 						if not _track(node,channel,last,next_time,next_value):return fail(owner,"Cyclic motion conflicts with a physical channel or exceeds its track budget.")
 						last=next_time
+					if not _repeat_template(node,channel,at,template_end,finish,rest):return fail(owner,"Sustained cycle exceeds its track budget.")
 				"rotate","hinge":
 					if not Spec.number(action.get("by"),-1440.,1440.) or not _track(node,"r"+axis,at,end,_base(node,"r"+axis)+float(action.by)):return fail(owner,"Invalid or conflicting spatial rotation.")
 				"move","slide":
@@ -529,11 +635,33 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					var channels: Array=["s"+axis] if action.has("axis") else ["sx","sy","sz"]
 					for channel in channels:
 						if not _track(node,channel,at,end,_base(node,channel)*float(action.factor)):return fail(owner,"Conflicting spatial scale.")
+				"stop_flow":
+					var mesh: Dictionary=flows.get(name,meshes.get(name,{}))
+					if mesh.get("type")!="particles" or not flow_started.has(name) or not action.get("hide_tracers",false) is bool:return fail(owner,"Stop flow requires a previously started particle stream.")
+					if action.get("hide_tracers",false) and not _visibility(mesh,at,0.):return fail(owner,"Conflicting tracer visibility.")
+					flow_started.erase(name)
 				"flow","deform","section":
 					var mesh: Dictionary=meshes.get(name,{})
 					var op: String=action.op
+					if op=="flow":
+						if flows.has(name):mesh=flows[name]
+						if mesh.get("type")!="particles" or not action.get("sustain",true) is bool:return fail(owner,"Flow requires particle or tube geometry and optional sustain.")
+						if not _visibility(mesh,at,1.):return fail(owner,"Conflicting flow visibility.")
+						flow_started[name]=true
 					var channel: String={"flow":"progress","deform":"deform","section":"cut_offset"}[op]
-					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices")) or (op=="section" and not mesh.has("cut")) or not Spec.number(action.get("to"),-10. if op=="section" else 0.,10. if op in ["section","flow"] else 1.) or not _track(mesh,channel,at,end,float(action.to)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
+					var value: Variant=action.get("to")
+					var finish:=end
+					if op=="flow" and value==null:
+						var rate: Variant=action.get("rate",records.get(name,{}).get("raw",{}).get("flow_rate",.4))
+						if not Spec.number(rate,-4.,4.) or absf(float(rate))<.001:return fail(owner,"Flow rate must be nonzero and bounded.")
+						finish=float(beats.size())*beat_seconds if action.get("sustain",true) else end
+						for following in range(index+1,beats.size()):
+							if beats[following].get("actions",[]).any(func(next):return next is Dictionary and next.get("target")==action.target and next.get("op") in ["flow","stop_flow"]):
+								finish=minf(finish,float(following)*beat_seconds);break
+						value=_base(mesh,"progress")+float(rate)*(finish-at)
+					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices") and not mesh.has("morph_path") and not mesh.has("morph_path_spec") and not mesh.has("morph_surface")) or (op=="section" and not mesh.has("cut")) or not Spec.number(value,-10000. if op=="flow" else (-10. if op=="section" else 0.),10000. if op=="flow" else (10. if op=="section" else 1.)) or not _track(mesh,channel,at,finish,float(value)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
+					if op=="flow":mesh.get_or_add("track_easing",{})[channel]="linear"
+					if op=="deform" and flows.has(name) and not _track(flows[name],channel,at,finish,float(value)):return fail(owner,"Tracer deformation conflicts with the shared route.")
 				_:return fail(owner,"Unsupported spatial action "+str(action.get("op","")))
 	var grip_receipt:=_build_grips(grip_events,records,targets,nodes,float(beats.size())*beat_seconds)
 	if not grip_receipt.ok:return grip_receipt
@@ -561,6 +689,7 @@ static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,n
 		if event.target not in target_names:target_names.append(event.target)
 	for name in target_names:
 		var target: Dictionary=targets[name]
+		if target.has("follow_path"):return fail("grips","A route follower cannot also be grabbed.")
 		for channel in TRANSFORM_CHANNELS:
 			if target.get("tracks",{}).has(channel) or target.get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform actions.")
 			if records.get(name,{}).get("raw",{}).get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform formulas.")
@@ -575,7 +704,7 @@ static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,n
 			var id: String=carrier.id
 			while not id.is_empty():
 				var ancestor: Dictionary=indexed[id]
-				if target_names.any(func(target_name):return targets[target_name].id==id) or ["x","y","z","rx","ry","rz","sx","sy","sz"].any(func(channel):return ancestor.get("bindings",{}).has(channel)):return fail("grips","Carrier must be a track-driven part outside all held-object subtrees.")
+				if target_names.any(func(target_name):return targets[target_name].id==id) or ancestor.has("follow_path") or ["x","y","z","rx","ry","rz","sx","sy","sz"].any(func(channel):return ancestor.get("bindings",{}).has(channel)):return fail("grips","Carrier must be a track-driven part outside all held-object subtrees.")
 				id=str(ancestor.get("parent",""))
 			pending[name]=event
 		else:

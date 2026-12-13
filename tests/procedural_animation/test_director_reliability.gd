@@ -144,7 +144,48 @@ func test_rms_progression() -> void:
 	check(absf(player.property(player.objects.d1_current,"value")-4./sqrt(2.))<.001,"Equivalent DC uses RMS, not peak current")
 	check(float(player.object_pose(player.objects.d1_e_fill0).alpha)>.9,"Heating comparison has its own visible evidence")
 
+func test_symbolic_probes() -> void:
+	var source: Dictionary={"title":"Voltage reference","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"qualitative":true}}]},"beats":[{"say":"A voltmeter connects between two terminals.","focus":["circuit"],"intent":"inspect","actions":[{"op":"measure_between","target":"circuit"}]},{"say":"Exchange the probes and the measured sign reverses.","focus":["circuit"],"intent":"transform","actions":[{"op":"reverse_probes","target":"circuit"}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Qualitative probe reversal compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var scene: Dictionary=built.slide.elements[0].scene
+	check(not scene.objects.any(func(item):return item.type=="value"),"Symbolic voltage does not invent any measured value")
+	var player:=Player.new();check(player.load_scene(scene),"Symbolic probe scene loads")
+	player.seek(2.)
+	check(float(player.object_pose(player.objects.d1_sign_pos).alpha)>.99,"First reference is positive")
+	player.seek(4.8)
+	check(float(player.object_pose(player.objects.d1_reading).alpha)<.01,"Disconnected probes suppress the reading")
+	player.seek(7.)
+	check(float(player.object_pose(player.objects.d1_sign_neg).alpha)>.99 and float(player.object_pose(player.objects.d1_sign_pos).alpha)<.01,"Reversed probes display negative reference sign")
+	check(built.receipt.director_quality.ok,"Actual probe movement passes motion audit")
+
+func test_visible_measurement_windows() -> void:
+	var source: Dictionary={"title":"Return to a measured flow","director":{"panels":[{"id":"first","tool":"flux_meter","options":{"packets_per_interval":1,"packet_weight":1,"interval":1,"unit":"C","continuous":true}},{"id":"second","tool":"flux_meter","options":{"packets_per_interval":2,"packet_weight":1,"interval":1,"unit":"C","continuous":true}}]},"beats":[{"say":"Count the charge that crosses this plane.","focus":["first"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"first"}]},{"say":"Compare a faster flow in a separate experiment.","focus":["second"],"intent":"continuous","actions":[{"op":"demonstrate_flow","target":"second"}]},{"say":"Return to the original experiment and calculate average current.","focus":["first"],"intent":"result"}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Interrupted visible experiments compile: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var scene: Dictionary=built.slide.elements[0].scene
+	var player:=Player.new()
+	check(player.load_scene(scene),"Visible experiment clocks load")
+	player.seek(4.);var before: float=player.measurements.d1_q
+	player.seek(7.)
+	check(is_equal_approx(float(player.measurements.d1_q),before) and is_equal_approx(float(player.measurements.d1_time),4.),"Hidden experiment does not accumulate charge or elapsed time")
+	player.seek(10.)
+	check(is_equal_approx(float(player.measurements.d1_q),6.) and is_equal_approx(float(player.measurements.d1_time),6.),"Returned experiment resumes the actual crossing and elapsed clocks")
+	player.seek(7.)
+	check(is_equal_approx(float(player.measurements.d1_q),before),"Window counts survive backwards seeking")
+	player.seek(.2)
+	check(float(player.object_pose(player.objects.d1_avg_value).alpha)<.01,"Rate result waits for the measured charge and elapsed-time reveal")
+	player.seek(3.)
+	check(float(player.object_pose(player.objects.d1_avg_value).alpha)>.99,"Calculated rate becomes visible after its two inputs")
+	var invalid: Dictionary=scene.duplicate(true)
+	invalid.measurements[0].windows=[[0.,5.],[4.,7.]]
+	check(not Document.compile(invalid).ok,"Overlapping detector windows are rejected")
+
 func run() -> void:
+	test_visible_measurement_windows()
+	test_symbolic_probes()
 	test_narrated_lifecycle()
 	test_rms_progression()
 	test_same_instant_operations()
