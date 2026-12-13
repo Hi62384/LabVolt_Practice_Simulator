@@ -44,6 +44,36 @@ func run() -> void:
 	var canceled:=delivery.duplicate(true);canceled.request_id="real-cancel";canceled._valid=func():return false
 	var canceled_result: Dictionary=await provider.speak(line,{},canceled.voice,canceled)
 	assert(canceled_result.get("canceled",false))
+	# Exercise repeated uncached turns, not merely warm-cache lookups.
+	var turns:=["Hello there, how are you today?","I have another question about current.","That is an interesting idea.","Let us try a different example.","The resistor limits the current.","We can discuss that later.","Thanks for explaining the circuit.","One last thing before I go."]
+	for index in turns.size():
+		var next:=Delivery.build({"id":"mr_bro" if index%2==0 else "dr_volts"},Profiles.MODEL,1,"steady")
+		next.request_id="real-repeat-"+str(index)
+		var reply: Dictionary=await provider.speak(turns[index],{},next.voice,next)
+		if not reply.get("ok",false):
+			printerr("FAIL real provider repeated interaction "+str(index)+": "+str(reply))
+			quit(1);return
+		assert(Player.valid_stream(reply.stream) and provider.jobs.is_empty())
+	assert(provider.diagnostics().completed==10 and provider.diagnostics().paid_fallback_requests==0)
+	var managed:=Provider.managed_runtime_directory()
+	if not managed.is_empty() and str(Provider.runtime_paths().worker)==managed.path_join("worker.py"):
+		assert(FileAccess.get_file_as_string(provider.directory.path_join("worker.py"))==FileAccess.get_file_as_string(Provider.BUNDLED_WORKER))
+	# The production synthesizer owns retry scheduling. Verify the native
+	# provider exposes a retryable crash and the next attempt restarts it.
+	var old_pid:=int(provider.worker_pid)
+	var recovery:=delivery.duplicate(true)
+	recovery.request_id="real-crash-recovery"
+	var kill_child:=func():
+		if provider.worker_pid==old_pid and provider.jobs.has(recovery.request_id):OS.kill(old_pid)
+	kill_child.call_deferred()
+	var crashed: Dictionary=await provider.speak("This is a spoken response during a worker restart.",{},recovery.voice,recovery)
+	assert(crashed.get("retryable",false) and Synth._safe_to_retry(crashed) and provider.jobs.is_empty())
+	while Time.get_ticks_msec()<=provider.restart_after_ms:await process_frame
+	recovery.request_id="real-crash-retry"
+	var recovered: Dictionary=await provider.speak("This is a spoken response during a worker restart.",{},recovery.voice,recovery)
+	assert(recovered.get("ok",false) and Player.valid_stream(recovered.stream) and provider.worker_restarts>0)
+	assert(provider.jobs.is_empty() and provider.diagnostics().paid_fallback_requests==0)
+	print("KOKORO_RECOVERY "+JSON.stringify(provider.diagnostics()))
 	reopened.clear();DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	provider.queue_free()
 	await process_frame

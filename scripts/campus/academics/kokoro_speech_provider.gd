@@ -6,6 +6,8 @@ const Player=preload("res://scripts/campus/academics/teacher_speech_player.gd")
 const Transcript=preload("res://scripts/campus/ai/speech_transcript.gd")
 const MAX_PENDING:=8
 const WAIT_MS:=110000
+const BUNDLED_WORKER:="res://tools/kokoro/worker.py"
+var heartbeat_errors:=0
 var directory:=""
 var worker_pid:=-1
 var failed:=false
@@ -112,7 +114,7 @@ func configure_cloud_fallback(client: Node,allowed: bool=false) -> void:
 
 func fallback_model() -> String:
 	if not paid_fallback_enabled or not is_instance_valid(cloud_fallback):return ""
-	if not failed and assets_available() and (worker_pid<=0 or OS.is_process_running(worker_pid)):return ""
+	if assets_available() and (not failed or Time.get_ticks_msec()>=restart_after_ms):return ""
 	if not bool(cloud_fallback.get("enabled")) or not bool(cloud_fallback.get("tts_enabled")) or not cloud_fallback.configured():return ""
 	return str(cloud_fallback.get("tts_model"))
 
@@ -158,13 +160,23 @@ func _write(path: String,value: String) -> bool:
 		return false
 	return DirAccess.rename_absolute(path+".tmp",path)==OK
 
+func _write_heartbeat() -> bool:
+	# Do not atomically replace the live heartbeat: Windows file sharing can
+	# briefly hide the pathname from the Python watchdog.
+	var file:=FileAccess.open(directory.path_join("heartbeat"),FileAccess.WRITE)
+	if file==null:heartbeat_errors+=1;return false
+	file.store_64(Time.get_ticks_msec());file.flush()
+	var error:=file.get_error();file.close()
+	if error!=OK:heartbeat_errors+=1
+	return error==OK
+
 func _ensure_worker() -> bool:
 	if worker_pid>0:
 		if OS.is_process_running(worker_pid) and not failed:return true
 		if not failed:_mark_worker_failed("kokoro_worker_exited","Kokoro worker exited. The next bounded retry will restart it.")
 	# Finish all old waiters before changing the spool directory. Otherwise a
 	# late result from the dead worker could attach to a new utterance/worker.
-	if not jobs.is_empty() or Time.get_ticks_msec()<restart_after_ms:
+	if not jobs.is_empty() or Time.get_ticks_msec()<restart_after_ms or (worker_pid>0 and OS.is_process_running(worker_pid)):
 		last_failure_code="kokoro_restart_cooldown"
 		return false
 	var paths:=_paths_for_worker()
@@ -180,9 +192,18 @@ func _ensure_worker() -> bool:
 	if DirAccess.make_dir_recursive_absolute(directory)!=OK:
 		_mark_worker_failed("kokoro_input_error","Could not create the local speech queue.")
 		return false
+	# Managed installs reuse the pinned Python/model with the current bundled
+	# game worker. Explicit developer overrides retain their own script.
+	var managed:=managed_runtime_directory()
+	if not managed.is_empty() and script.replace("\\","/").simplify_path().to_lower()==managed.path_join("worker.py").replace("\\","/").simplify_path().to_lower():
+		var source:=FileAccess.get_file_as_string(BUNDLED_WORKER)
+		script=directory.path_join("worker.py")
+		if source.is_empty() or not _write(script,source):
+			_mark_worker_failed("kokoro_input_error","Could not prepare the bundled local speech worker.")
+			return false
 	# The worker verifies the model and voices and restricts CPU inference.
 	var threads:=int(preferences().threads)
-	if not _write(directory.path_join("heartbeat"),"1"):
+	if not _write_heartbeat():
 		_mark_worker_failed("kokoro_input_error","Could not initialize the local speech worker lease.")
 		return false
 	worker_pid=OS.create_process(python,PackedStringArray(["-I",script,"--spool",directory,"--model",model,"--voices",voices,"--threads",str(threads)]),false)
@@ -198,7 +219,13 @@ func _process(_delta: float) -> void:
 	var now:=Time.get_ticks_msec()
 	if now-heartbeat_at<1000:return
 	heartbeat_at=now
-	_write(directory.path_join("heartbeat"),str(now))
+	if not OS.is_process_running(worker_pid):
+		if not failed:_mark_worker_failed("kokoro_worker_exited","Kokoro worker exited. The next bounded retry will restart it.")
+		return
+	if FileAccess.file_exists(directory.path_join("fatal.json")):
+		if not failed:_mark_worker_failed("kokoro_worker_exited","Kokoro worker reported an engine failure.",true)
+		return
+	_write_heartbeat()
 
 func _result(code: String,error: String) -> Dictionary:
 	last_error=error
@@ -222,6 +249,8 @@ func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: 
 		result.paid_fallback=true
 		return result
 	if str(delivery.get("model",""))!=Profiles.MODEL:return _result("kokoro_profile_invalid","Invalid local voice identity.")
+	var initial_guard: Variant=delivery.get("_valid")
+	if initial_guard is Callable and (not initial_guard.is_valid() or not bool(initial_guard.call())):return {"ok":false,"canceled":true,"code":"kokoro_cancelled","provider":"kokoro"}
 	if text.strip_edges().is_empty() or text.length()>1600:return _result("kokoro_text_invalid","Local speech exceeds its text budget.")
 	if jobs.size()>=MAX_PENDING:return _result("kokoro_queue_full","Local speech queue is full.")
 	if not _ensure_worker():return _result(last_failure_code if not last_failure_code.is_empty() else "kokoro_unavailable",last_error)
@@ -252,7 +281,7 @@ func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: 
 		return _result("kokoro_input_error","Could not queue local speech.")
 	while is_inside_tree() and jobs.get(request_id,"")==token and Time.get_ticks_msec()-now<WAIT_MS:
 		var guard: Variant=delivery.get("_valid")
-		if guard is Callable and guard.is_valid() and not bool(guard.call()):
+		if guard is Callable and (not guard.is_valid() or not bool(guard.call())):
 			cancel_speech_request(request_id)
 			break
 		if FileAccess.file_exists(stem+".result.json"):
@@ -272,7 +301,7 @@ func speak(text: String,_draft: Dictionary={},_voice: Variant="alloy",delivery: 
 			consecutive_worker_failures=0;last_failure_code="";last_error=""
 			last_metrics={"synthesis_ms":response.get("synthesis_ms",0),"audio_ms":response.get("audio_ms",0),"real_time_factor":response.get("real_time_factor",0.),"cpu_ms":response.get("cpu_ms",0),"peak_memory_bytes":response.get("peak_memory_bytes"),"queue_and_render_ms":Time.get_ticks_msec()-now}
 			return {"ok":true,"provider":"kokoro","stream":stream,"local_metrics":last_metrics.duplicate()}
-		if request_epoch!=worker_epoch or not OS.is_process_running(worker_pid):
+		if request_epoch!=worker_epoch or failed or not OS.is_process_running(worker_pid):
 			_mark_worker_failed("kokoro_worker_exited","Local Kokoro worker exited before producing speech. A bounded retry can restart it.")
 			break
 		await get_tree().create_timer(.06,true,false,true).timeout
@@ -299,7 +328,7 @@ func cancel_speech_request(request_id: String) -> void:
 	DirAccess.remove_absolute(stem+".wav")
 
 func diagnostics() -> Dictionary:
-	return {"provider":"kokoro","worker_running":worker_pid>0 and OS.is_process_running(worker_pid),"worker_starts":worker_starts,"worker_restarts":worker_restarts,"restart_in_ms":maxi(0,restart_after_ms-Time.get_ticks_msec()),"consecutive_worker_failures":consecutive_worker_failures,"queued":jobs.size(),"completed":completed_count,"cancelled":cancelled_count,"last_error":last_error,"last_failure_code":last_failure_code,"last_metrics":last_metrics,"paid_fallback_enabled":paid_fallback_enabled,"paid_fallback_model":fallback_model(),"paid_fallback_requests":paid_fallback_requests}
+	return {"provider":"kokoro","worker_running":worker_pid>0 and OS.is_process_running(worker_pid),"worker_starts":worker_starts,"worker_restarts":worker_restarts,"worker_epoch":worker_epoch,"worker_ready":not directory.is_empty() and FileAccess.file_exists(directory.path_join("ready.json")),"heartbeat_errors":heartbeat_errors,"restart_in_ms":maxi(0,restart_after_ms-Time.get_ticks_msec()),"consecutive_worker_failures":consecutive_worker_failures,"queued":jobs.size(),"completed":completed_count,"cancelled":cancelled_count,"last_error":last_error,"last_failure_code":last_failure_code,"last_metrics":last_metrics,"paid_fallback_enabled":paid_fallback_enabled,"paid_fallback_model":fallback_model(),"paid_fallback_requests":paid_fallback_requests}
 
 func _exit_tree() -> void:
 	if is_instance_valid(cloud_fallback):
