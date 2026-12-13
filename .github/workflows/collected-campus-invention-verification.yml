@@ -1,7 +1,7 @@
 name: Collected campus and invention changes
 on:
   push:
-    branches: [dev/collected-campus-invention-20261212]
+    branches: [dev/collected-campus-invention-20261212, dev/collected-81-fixes-20261212]
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,6 +53,8 @@ jobs:
               ("calculator-skin", "tests/electronics/test_calculator_shared_skin.gd", "CALCULATOR_SHARED_SKIN PASS"),
               ("desk-store", "tests/campus/academics/test_study_desk_store.gd", "STUDY_DESK_STORE PASS"),
               ("mechanics", "tests/campus/circuit_studio/precision_mechanics_test.gd", "PRECISION_MECHANICS_PASS"),
+              ("solid-material", "tests/campus/circuit_studio/precision_solid_material_test.gd", "PRECISION_SOLID_MATERIAL_PASS"),
+              ("magnetic-material", "tests/campus/circuit_studio/precision_magnetic_material_test.gd", "PRECISION_MAGNETIC_MATERIAL_PASS"),
               ("environment", "tests/campus/circuit_studio/precision_environment_test.gd", "PRECISION_ENVIRONMENT_PASS"),
               ("catalogue", "tests/campus/circuit_studio/precision_catalogue_art_test.gd", "PRECISION_CATALOGUE_ART PASS"),
               ("desk-room", "tests/campus/academics/test_study_room.gd", "STUDY_TABLES PASS"),

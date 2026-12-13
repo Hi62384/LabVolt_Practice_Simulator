@@ -262,24 +262,25 @@ func _apply_grabs(dt: float) -> void:
 		if part.type=="physical_input" and body.members.size()<=1:continue
 		var params: Dictionary=part.parameters
 		var pose: Transform3D=_environment.world_pose(id,poses[id])
-		var velocity:=Rigid.velocity_at(body,pose.origin)
+		var application: Vector3=pose.origin-pose.basis.y*P.dimensions(part).y*.5 if part.type=="physical_input" else pose.origin
+		var velocity:=Rigid.velocity_at(body,application)
 		var owner: String=mechanical.rotor_owner(id)
 		var pivot:=Vector3.ZERO
 		var axis:=Vector3.ZERO
 		if not owner.is_empty():
 			var rotor: Transform3D=_environment.world_pose(owner,poses[owner])
 			pivot=rotor.origin;axis=rotor.basis.y
-			velocity+=axis.cross(pose.origin-pivot)*mechanical.angular_velocity(owner)
+			velocity+=axis.cross(application-pivot)*mechanical.angular_velocity(owner)
 		var target: Vector3=_grabs[id]
 		var force:=pose.basis.inverse()*((target-pose.origin)*float(params.grab_stiffness)-velocity*float(params.grab_damping))
 		if not params.allow_x:force.x=0.0
 		if not params.allow_y:force.y=0.0
 		if not params.allow_z:force.z=0.0
 		force=(pose.basis*force).limit_length(float(_grab_force_limits.get(id,params.max_force)))
-		_environment.grab_loads[id]={"force":force,"torque":Vector3.ZERO}
-		if not owner.is_empty():mechanical.apply_impulse(owner,axis.dot((pose.origin-pivot).cross(force))*dt)
+		_environment.grab_loads[id]={"force":force,"torque":(application-pose.origin).cross(force)}
+		if not owner.is_empty():mechanical.apply_impulse(owner,axis.dot((application-pivot).cross(force))*dt)
 		if not body.fixed:
-			Rigid.impulse(body,pose.origin,force*dt)
+			Rigid.impulse(body,application,force*dt)
 			_environment._sync_simple_body(body)
 
 func snapshot() -> Dictionary:

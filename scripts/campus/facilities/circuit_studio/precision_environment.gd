@@ -198,6 +198,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		body.rest_bounds=bounds;body.bounds=bounds;body.kernel_index=_simple_bodies.size()
 		var coefficient:=1.0
 		var rebound:=1.0
+		body.floor_members=[]
 		for id in body.members:
 			if parts[id].type=="physical_input":continue
 			# Only members touching the lowest support determine rebound. A
@@ -205,6 +206,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 			# change the effective material of the floor contact.
 			var support:=support_point(parts[id],world_pose(id,poses[id]),Vector3.DOWN)
 			if support.y<=bounds.position.y+CONTACT_EPS:
+				body.floor_members.append(id)
 				coefficient=minf(coefficient,friction(parts[id]))
 				rebound=minf(rebound,Materials.restitution(str(parts[id].material)))
 		body.friction=coefficient
@@ -826,8 +828,23 @@ func _apply_magnetic_forces(poses: Dictionary,dt: float) -> void:
 		body.yaw_velocity=clampf(float(body.yaw_velocity),-40.0,40.0)
 		_sync_simple_body(body)
 
+func _record_simple_floor(body: Dictionary,before: Vector3,dt: float,gravity: float) -> void:
+	if body.fixed or float(body.bounds.position.y)>floor_height+CONTACT_EPS:return
+	var members: Array=body.get("floor_members",[])
+	if members.is_empty():return
+	var velocity: Vector3=body.velocity
+	var normal:=float(body.mass)*maxf(0.0,velocity.y-before.y+gravity*dt)/members.size()
+	var tangent:=float(body.mass)*Vector2(velocity.x-before.x,velocity.z-before.z).length()/members.size()
+	var speed:=Vector2(velocity.x,velocity.z).length()
+	for id in members:
+		_record_friction(str(id),"Workshop floor",float(body.friction),normal,tangent,speed,dt,speed>.001)
+
 func _step_simple_bodies(dt: float) -> bool:
-	if _simple_bodies.is_empty() or not _simple_awake:return false
+	if _simple_bodies.is_empty():return false
+	if not _simple_awake:
+		var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
+		for body in _simple_bodies:_record_simple_floor(body,body.velocity,dt,gravity)
+		return false
 	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
 	var output:=PackedFloat64Array()
 	if _fast_kernel!=null:output=_fast_kernel.call("Advance",dt,gravity,floor_height)
@@ -835,7 +852,10 @@ func _step_simple_bodies(dt: float) -> bool:
 	_simple_awake=false
 	for index in _simple_bodies.size():
 		var body: Dictionary=_simple_bodies[index]
-		if body.sleeping and (body.fixed or absf(float(body.offset.y)+float(body.rest_bounds.position.y)-floor_height)<1e-7):continue
+		if body.sleeping and (body.fixed or absf(float(body.offset.y)+float(body.rest_bounds.position.y)-floor_height)<1e-7):
+			_record_simple_floor(body,body.velocity,dt,gravity)
+			continue
+		var velocity_before: Vector3=body.velocity
 		var before: Vector3=body.offset
 		var yaw_before:=float(body.yaw)
 		var before_bounds: AABB=body.bounds
@@ -846,6 +866,7 @@ func _step_simple_bodies(dt: float) -> bool:
 			body.yaw=output[offset+6];body.yaw_velocity=output[offset+7];body.sleeping=output[offset+8]>0.0
 			body.bounds=AABB(Vector3(output[offset+9],output[offset+10],output[offset+11]),Vector3(output[offset+12],output[offset+13],output[offset+14]))
 		else:_simple_reference_step(body,dt,gravity)
+		_record_simple_floor(body,velocity_before,dt,gravity)
 		if not body.sleeping:_simple_awake=true
 		if is_clear.is_valid() and not bool(is_clear.call(_body_sweep_bounds(before_bounds,body.bounds,float(body.yaw)-yaw_before))):
 			body.offset=before;body.yaw=yaw_before;body.velocity=Vector3.ZERO;body.yaw_velocity=0.0

@@ -115,6 +115,7 @@ var scale_shift:=false
 var handle: Dictionary={}
 var start: Dictionary={}
 var proposed: Dictionary={}
+var display_proposed: Dictionary={}
 var proposal_error:=""
 var ghost: Dictionary={}
 var duplicate_template: Dictionary={}
@@ -555,7 +556,7 @@ func _draw_overlay() -> void:
 			if id not in selection:
 				var overlapping: Variant=_part(id)
 				if overlapping!=null:_draw_box(overlapping,Color("ef6b63"))
-	var source:=proposed if dragging and not proposed.is_empty() else blueprint
+	var source:=display_proposed if dragging and not display_proposed.is_empty() else blueprint
 	for id in selection:
 		var part: Variant=_part(id,source)
 		if part!=null:_draw_box(part,Color("fa6b65") if (dragging and (not proposal_error.is_empty() or not proposal_overlap.is_empty())) or (not dragging and overlap_warnings.has(id)) else Color("61e0d1"))
@@ -663,6 +664,7 @@ func _preview_materials(node: Node) -> void:
 	for child in node.get_children():_preview_materials(child)
 
 func _clear_ghost() -> void:
+	_placement_free_active=false
 	_placement_cache.clear()
 	ghost.clear()
 	placement_warning=""
@@ -1071,8 +1073,29 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 					break
 				if not engaged:aligned=_pointed_carriage(requested,at,reference.parts,selection)
 				if aligned.is_empty():aligned=requested
+				# Keep rigidly mounted payloads with the carriage, but never the rail.
+				var payload: Array=[original.id]
+				var edges: Array=reference.get("attachments",[]).duplicate()
+				for joint in reference.get("joints",[]):
+					if joint.kind=="fixed":edges.append(joint)
+				var cursor:=0
+				while cursor<payload.size():
+					var member: String=payload[cursor]
+					cursor+=1
+					for edge in edges:
+						var other: String=str(edge.b) if str(edge.a)==member else (str(edge.a) if str(edge.b)==member else "")
+						if other.is_empty() or other in payload:continue
+						var attached: Dictionary=_part(other,reference)
+						if attached.is_empty() or attached.type in ["linear_rail","linear_carriage"]:continue
+						payload.append(other)
+				var motion: Basis=P.orientation(aligned)*P.orientation(original).inverse()
 				for i in raw.parts.size():
-					if raw.parts[i].id==original.id:raw.parts[i]=aligned;break
+					var piece: Dictionary=raw.parts[i]
+					if piece.id==original.id:raw.parts[i]=aligned
+					elif piece.id in payload:
+						var previous: Dictionary=_part(piece.id,reference)
+						piece.position=P.encode(P.center(aligned)+motion*(P.center(previous)-P.center(original)))
+						piece.rotation=P.encode((motion*P.orientation(previous)).get_euler()*180.0/PI)
 				candidate=raw
 			elif original.type in ["physical_input","attachment_hook"] and kind=="move":
 				var ray:=_ray(at)
@@ -1095,7 +1118,8 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 	for part in preview.parts:
 		if old_parts.get(part.id,{})!=part:affected.append(part.id)
 	proposal_error=P.transition_error(start.parts,preview.parts,affected,_definitions()) if obstruct_enabled else P.geometry_error(preview.parts,affected,_definitions(),true)
-	proposed=preview
+	proposed=candidate
+	display_proposed=preview
 	proposal_dirty=preview!=start
 	var persistent:=blueprint
 	blueprint=preview
@@ -1245,6 +1269,7 @@ func cancel_action() -> bool:
 	start.clear()
 	scale_reference.clear();move_reference.clear();move_mode=-1
 	proposed.clear()
+	display_proposed.clear()
 	drag_unsnapped.clear()
 	handle.clear()
 	_clear_ghost()

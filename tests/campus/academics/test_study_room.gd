@@ -26,6 +26,7 @@ func run():
  for chair in game.chairs:
   if chair.name.begins_with("StudyRollingChair_"):chairs.append(chair)
  if not _check(chairs.size()==16,"Study room contract: chairs.size()==16"):return
+ var retained_id: String=""
  for table in study.tables:
   if not _check(table.get_meta("role")=="table" and table.get_meta("label")=="Study Table" and table.get_meta("study_table"),"Study room contract: table.get_meta(\"role\")==\"table\" and table.get_meta(\"label\")==\"Study Table\" and table.get_meta(\"study_table\")"):return
   if not _check(game.campus.registry.room_contains("study",table.global_position),"Study room contract: game.campus.registry.room_contains(\"study\",table.global_position)"):return
@@ -77,14 +78,17 @@ func run():
   var workspace_rect: Rect2=study.panel_body.get_global_rect()
   if not _check(art_rect.size.x>0 and art_rect.size.y>0 and absf(art_rect.size.aspect()-2.0)<.02,"desk illustration is fitted without stretching"):return
   if not _check(study.workspace.desk_area.get_global_rect().size.x>0 and workspace_rect.size.x>0 and workspace_rect.size.y>0,"interactive workspace stays aligned inside artwork"):return
-  if not _check(art_rect.grow(1).encloses(root.get_visible_rect()),"desk artwork covers the viewport"):return
+  if not _check(study.workspace.desk_area.get_global_rect().grow(2).encloses(art_rect),"desk art stays in its own region"):return
+  if not _check(not study.workspace.tray.get_global_rect().intersects(study.workspace.desk_area.get_global_rect()),"storage does not overlap the desk"):return
   if not _check(root.get_visible_rect().grow(1).encloses(study.close_button.get_global_rect()),"Close is within viewport"):return
   if not _check(not game.player.enabled and game.front.in_game and not game.front.screen.visible,"opening the table must suspend controls without leaving gameplay"):return
   if has_display and not _check(Input.mouse_mode==Input.MOUSE_MODE_VISIBLE,"opening the table must release the cursor"):return
   if table==study.tables[0]:
    if not await _exercise_workspace(study.workspace):return
+   var retained: Dictionary=study.workspace.spawn_item("paper")
+   retained_id=str(retained.id)
   else:
-   if not _check(study.workspace.model.items.is_empty(),"deleted desk items stay deleted across tables"):return
+   if not _check(study.workspace.model.items.is_empty(),"second table has independent contents"):return
   # Gameplay shortcuts must not open another overlay behind the study UI.
   var inventory:=InputEventKey.new()
   inventory.pressed=true;inventory.physical_keycode=KEY_TAB
@@ -111,6 +115,8 @@ func run():
  game.current_target=study.tables[0]
  game.activate()
  if not _check(study.panel_open(),"table must reopen after dismissal"):return
+ if not _check(not study.workspace.model.find(retained_id).is_empty(),"first table retains its independently saved item"):return
+ study.workspace.delete_item(retained_id)
  study.close_panel(false)
  if not _check(not study.panel_open() and study.active_table==null and not game.player.enabled,"transition cleanup must not resume controls"):return
  game.capture()
@@ -195,6 +201,12 @@ func _exercise_workspace(workspace: Control) -> bool:
  var browser: Dictionary=workspace.spawn_item("browser")
  if not _check(not browser.is_empty() and workspace.cards[browser.id].browser.address!=null,"browser viewport mounted"):return false
  if not _check(workspace.store_item(browser.id) and not workspace.cards.has(browser.id),"browser session unmounted on storage"):return false
+ var board: Dictionary=workspace.spawn_item("breadboard")
+ if not _check(not board.is_empty() and workspace.cards[board.id].board.physical_surface and not workspace.cards[board.id].has("station"),"empty desk breadboard mounts without creating solver"):return false
+ workspace._toggle_focus(board.id)
+ if not _check(is_instance_valid(workspace.cards[board.id].get("editor")),"breadboard opens full circuit editor"):return false
+ workspace.close_expanded()
+ if not _check(not workspace.cards[board.id].has("editor"),"closing breadboard returns to physical view"):return false
  if not await _capture_native("study-desk-storage"):return false
  for item in workspace.model.items.duplicate():
   if not _check(workspace.delete_item(item.id),"delete each active or stored item"):return false
