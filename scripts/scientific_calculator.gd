@@ -57,8 +57,8 @@ func _ready() -> void:
 	custom_minimum_size.x=260 if basic else 280
 	var shell := StyleBoxFlat.new();shell.bg_color=Color("15171a") if basic else Color("39473c") if financial else Color("29333e")
 	if not equipment_options.is_empty():
-		shell.bg_color=Color(Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","shell","29333e")).darkened(.28)
-	if campus_style:
+		shell.bg_color=Color(Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","shell","29333e"))
+	if campus_style and equipment_options.is_empty():
 		shell.bg_color=Color("062738")
 		shell.border_color=Color("1c5669")
 		shell.set_border_width_all(1)
@@ -147,6 +147,7 @@ func _ready() -> void:
 		keys.append_array(["Equality","x","y","z","i","∠","Convert","∫","d/dx","Factor",Equipment.Keypad.GRAPH_MODE])
 	var spatial:=configured and int(equipment_options.get("version",1))>=Equipment.DESIGN_VERSION
 	if configured and not spatial:keys=Equipment.Keypad.with_required(keys)
+	if spatial:grid.columns=Equipment.Keypad.design_columns(keys)
 	keys=Equipment.Keypad.display_slots(keys,grid.columns,spatial)
 	keys=keys.slice(0,Equipment.Keypad.occupied_rows(keys,grid.columns)*grid.columns)
 	var round_keys: bool=Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","key_style",false)
@@ -164,7 +165,7 @@ func _ready() -> void:
 			var blank:=Panel.new()
 			blank.visible=not Equipment.Keypad.continuation(keys,index,grid.columns)
 			var recess:=StyleBoxFlat.new()
-			recess.bg_color=Color("172d38")
+			recess.bg_color=Color.TRANSPARENT
 			recess.set_corner_radius_all(5)
 			blank.add_theme_stylebox_override("panel",recess)
 			grid.add_child(blank)

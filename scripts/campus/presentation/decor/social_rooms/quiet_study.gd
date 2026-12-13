@@ -96,18 +96,25 @@ func _build_panel() -> void:
  screen.theme=preload("res://scripts/ui/design_system/theme.gd").create()
  panel_layer.add_child(screen)
  screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
- var backdrop:=ColorRect.new()
- backdrop.color=Color("17242b")
- backdrop.mouse_filter=Control.MOUSE_FILTER_IGNORE
- screen.add_child(backdrop)
- backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ var desk_back:=ColorRect.new()
+ desk_back.color=Color("c7b99f")
+ desk_back.mouse_filter=Control.MOUSE_FILTER_IGNORE
+ screen.add_child(desk_back)
+ desk_back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ workspace=DeskWorkspace.new()
+ workspace.game=game
+ screen.add_child(workspace)
+ workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ workspace.install_art(DESK_ART)
 
  var margin:=MarginContainer.new()
  screen.add_child(margin)
- margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+ margin.mouse_filter=Control.MOUSE_FILTER_IGNORE
  for edge in ["left","right"]:margin.add_theme_constant_override("margin_"+edge,24)
  for edge in ["top","bottom"]:margin.add_theme_constant_override("margin_"+edge,14)
  var column:=VBoxContainer.new()
+ column.mouse_filter=Control.MOUSE_FILTER_IGNORE
  column.add_theme_constant_override("separation",8)
  margin.add_child(column)
 
@@ -134,47 +141,9 @@ func _build_panel() -> void:
  header.add_child(close_button)
  close_button.pressed.connect(close_panel)
 
- # A single aspect-fit frame keeps art and the reserved work area aligned
- # on wide, tall and resized viewports; the illustration is never stretched.
- var fit:=AspectRatioContainer.new()
- fit.name="DeskAspectFit"
- fit.ratio=2.0
- fit.stretch_mode=AspectRatioContainer.STRETCH_FIT
- fit.alignment_horizontal=AspectRatioContainer.ALIGNMENT_CENTER
- fit.alignment_vertical=AspectRatioContainer.ALIGNMENT_CENTER
- fit.size_flags_vertical=Control.SIZE_EXPAND_FILL
- column.add_child(fit)
- desk_frame=Control.new()
- desk_frame.name="DeskFrame"
- desk_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
- fit.add_child(desk_frame)
- desk_view=TextureRect.new()
- desk_view.name="DecoratedDesk"
- desk_view.texture=DESK_ART
- desk_view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
- desk_view.stretch_mode=TextureRect.STRETCH_SCALE
- desk_view.mouse_filter=Control.MOUSE_FILTER_IGNORE
- desk_frame.add_child(desk_view)
- desk_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-
- # Interactive objects are layered above the artwork and stay inside the desk.
- panel_body=Control.new()
- panel_body.name="StudyContent"
- panel_body.mouse_filter=Control.MOUSE_FILTER_IGNORE
- desk_frame.add_child(panel_body)
- panel_body.anchor_left=.035
- panel_body.anchor_top=.075
- panel_body.anchor_right=.965
- panel_body.anchor_bottom=.925
- panel_body.offset_left=0
- panel_body.offset_top=0
- panel_body.offset_right=0
- panel_body.offset_bottom=0
- workspace=DeskWorkspace.new()
- panel_body.add_child(workspace)
- workspace.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  # Put spawn and storage controls above the illustration.
  var toolbar:=VBoxContainer.new()
+ toolbar.mouse_filter=Control.MOUSE_FILTER_IGNORE
  column.add_child(toolbar)
  column.move_child(toolbar,1)
  workspace.build_toolbar(toolbar)
