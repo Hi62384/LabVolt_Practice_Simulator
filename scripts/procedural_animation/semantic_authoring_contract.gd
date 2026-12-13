@@ -519,6 +519,20 @@ static func preflight(source: Dictionary) -> Array:
 			if not panel is Dictionary:continue
 			if panel.get("tool") not in DIRECTOR_TOOLS:issues.append({"field":"director.panels[%d].tool"%index,"code":"unknown_director_tool","message":"Choose an exact supported engine tool: "+", ".join(DIRECTOR_TOOLS)+"."})
 			if not panel.get("options",{}) is Dictionary:issues.append({"field":"director.panels[%d].options"%index,"code":"invalid_director_options","message":"Tool options must be a dictionary using that tool's declared fields."})
+			elif panel.get("tool")=="assembly" and panel.options.get("parts") is Array:
+				for part_index in panel.options.parts.size():
+					var part: Variant=panel.options.parts[part_index]
+					if not part is Dictionary:continue
+					var field: String="director.%s.parts[%d]"%[str(panel.get("id","")),part_index]
+					if part.get("shape")=="path":issues.append({"field":field+".shape","code":"native_path_shape","message":"Native curves use shape:tube or particles; supply explicit local geometry."})
+					if part.get("shape") in ["tube","particles","path"] and not part.has("points") and not part.has("path_spec"):issues.append({"field":field+".path_spec","code":"missing_native_path","message":"Supply a local 3D line, arc, spline or polyline path_spec with concrete geometry."})
+					var qualified: String=str(panel.get("id",""))+"/"+str(part.get("id",""))
+					if part.get("shape") in ["tube","particles","path"] and not part.has("morph_path") and not part.has("morph_path_spec"):
+						var needs_morph:=false
+						for beat in source.get("beats",[]):
+							if not beat is Dictionary or not beat.get("actions",[]) is Array:continue
+							if beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="deform" and action.get("target")==qualified):needs_morph=true
+						if needs_morph:issues.append({"field":field+".morph_path_spec","code":"missing_native_morph","message":"Deformation needs an explicit destination curve with the same sample count as the original."})
 	var objects: Variant=source.get("objects")
 	if objects is Array:
 		for index in objects.size():
@@ -548,6 +562,8 @@ static func preflight(source: Dictionary) -> Array:
 					var supported:=operations_for(str(panel.tool),panel.get("options",{}))
 					if op not in supported:
 						issues.append({"field":"beats[%d].actions"%index,"code":"unsupported_director_operation","message":"Operation "+op+" is not implemented for "+str(panel.tool)+". Supported operations: "+", ".join(supported)+". Keep the physical operation if it has a valid equivalent."})
+					elif panel.tool=="assembly" and op in ["oscillate","rotate","hinge"] and not action.has("by"):
+						issues.append({"field":"beats[%d].actions"%index,"code":"missing_rotation_amplitude","message":"Rotation and oscillation need a stated illustrative angular excursion (by, degrees). Use spin(axis,rate,sustain) for continued rotation."})
 					break
 	var links: Variant=source.get("links",[])
 	if links is Array:

@@ -69,6 +69,7 @@ class RequestCapture extends Node:
 	var review_receipts: Array=[]
 	var deadline_ms: int=0
 	var transient_retries: int=0
+	var review_contract_retries: int=0
 	var scene_index: int=0
 	var reusable_scenes: Dictionary={}
 	var reused_scene_count: int=0
@@ -89,6 +90,11 @@ class RequestCapture extends Node:
 	# Independent text and visual reviewers have their own recovery lanes.
 	var reasoning_overrides: Dictionary={}
 	var journal: RefCounted
+
+	func reserve_review_contract_retry() -> bool:
+		if review_contract_retries>=1 or requests.size()+request_offset>=request_ceiling or (deadline_ms>0 and deadline_ms-Time.get_ticks_msec()<6000):return false
+		review_contract_retries+=1
+		return true
 
 	func checkpoint(kind: String,data: Variant) -> void:
 		if journal!=null:journal.append(kind,data)
@@ -536,8 +542,8 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 ## The production workbench composes a compact semantic story in one document
 ## request. Existing curriculum and manual V2 consumers retain their contract.
 static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
-	var prompt:="Return ONE compact JSON animation plan, no Markdown. Direct a visual explanation using engine tools: show the mechanism, its change and the result. The engine owns geometry, connected parts, timing, motion, highlights and layout. Never invent measurements.\n"
-	prompt+="Plan: {title,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panelId or panelId/role],intent,actions:[{op,target,...}]}],model?:{parameters,derived}}. Use 1–4 reusable panels and 1–12 authored beats. Use complete spoken ideas, not word-count cuts or sentence tails. The engine paces long narration and sequences ordered actions, preserving every word. Reveal on the relevant words, keep mechanisms operating, change the explained relationship and retire obsolete labels. Skip routine visual disclaimers.\n"
+	var prompt:="Return ONE compact JSON animation plan, no Markdown. Direct a visual explanation using engine tools: show cause, mechanism, visible change and result in that order. Build the idea through successive actions, not an unchanged slide with moving dots. The engine owns geometry, timing and layout. Never invent measurements.\n"
+	prompt+="Plan: {title,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panelId or panelId/role],intent,actions:[{op,target,...}]}],model?:{parameters,derived}}. Use 1–4 reusable panels and 1–12 authored beats. Use complete spoken ideas; the engine paces every word. Each new idea reveals a physical state, viewpoint, comparison or mathematical relationship. Maintain the mechanism, change its demonstrated behavior, and retire obsolete marks. Define terms through visible causes; do not announce a result before showing it. No routine disclaimers.\n"
 	prompt+=SemanticContract.director_guidance()+"Only request supported tool operations.\n"
 	prompt+=Semantic.Director.prompt(request)+"\n"
 	prompt+="Shared model: parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. IDs and quantity names are stable lowercase names. sweep(quantity,to) changes a declared bounded parameter. Reuse the same quantity for the moving mechanism, graph and readout. For a DC-to-AC comparison begin one ac_circuit with mode:dc, then set_mode(target,mode:ac).\n"

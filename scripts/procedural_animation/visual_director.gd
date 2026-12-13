@@ -112,7 +112,7 @@ static func _graph(root: String,options: Dictionary) -> Dictionary:
 	if not _known(options,["quantity","traces","argument","range","x_label","y_label"]) or (not options.get("quantity") is String and not options.get("traces") is Array) or not options.get("argument") is String or not options.get("range") is Array or options.range.size()!=2 or not _number(options.range[0],-5000.,5000.) or not _number(options.range[1],float(options.range[0]),5000.) or float(options.range[1])==float(options.range[0]) or not options.get("x_label") is String or not options.get("y_label") is String:return _fail("graph","Shared graph needs names, finite increasing range and axis labels.")
 	# Preserve the outer plot region while giving built-in ticks/axis labels
 	# enough physical pixels in the actual 800×350 educational renderer.
-	var traces: Array=options.get("traces",[{"quantity":options.get("quantity",""),"label":options.get("quantity","")}])
+	var traces: Array=options.get("traces",[{"quantity":options.get("quantity",""),"label":str(options.get("quantity","")).left(24)}])
 	if traces.is_empty() or traces.size()>4:return _fail("graph","Use one to four shared-axis traces.")
 	var objects: Array=[];var roles: Dictionary={};var labels: Array=[]
 	for i in traces.size():
