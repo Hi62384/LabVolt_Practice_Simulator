@@ -136,6 +136,13 @@ func _exercise_workspace(workspace: Control) -> bool:
  var first: Dictionary=workspace.spawn_item("calculator")
  var second: Dictionary=workspace.spawn_item("calculator")
  if not _check(workspace.cards.size()==5,"multiple independent live items"):return false
+ for id in workspace.cards:
+  var shell: Control=workspace.cards[id].shell
+  var rect:=Rect2(shell.position,shell.size*shell.scale)
+  for other_id in workspace.cards:
+   if other_id==id:continue
+   var other: Control=workspace.cards[other_id].shell
+   if not _check(rect.intersection(Rect2(other.position,other.size*other.scale)).get_area()<rect.get_area()*.12,"new objects have usable nonoverlapping desk positions"):return false
  await process_frame
  await process_frame
  var sheet: Control=workspace.cards[paper.id].page

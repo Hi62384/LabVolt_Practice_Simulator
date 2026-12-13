@@ -213,8 +213,10 @@ func _toggle_shared() -> void:
 func _checkpoint_shared_draft() -> void:
  if share_table.is_empty() or share_draft.is_empty() or not is_instance_valid(workspace) or not workspace.shared_mode:return
  if workspace.opened:workspace._flush_all(true)
- if workspace.model.items!=share_base:
-  Share.save_draft(share_draft,share_base,workspace.model.items)
+ _reconcile_shared()
+ var snapshot: Array=workspace.shared_snapshot()
+ if snapshot!=share_base:
+  Share.save_draft(share_draft,share_base,snapshot)
  elif share_pending.is_empty():Share.clear_draft(share_draft)
 
 func _leave_shared() -> void:
@@ -340,7 +342,7 @@ func _reconcile_shared() -> void:
   conflicts=share_ack.get("conflicts",[])
   if not share_pending.is_empty():base=share_pending.items
  workspace._flush_all(false)
- var local: Array=workspace.model.items.duplicate(true)
+ var local: Array=workspace.shared_snapshot()
  var merged:=Share.merge_items(base,local,remote.items)
  if not merged.ok:
   # Preserve the draft; never replace a user's edits with a capacity error.
@@ -371,6 +373,13 @@ func _receive_share_error(table: String,sequence: int,reason: String,state: Dict
  if table!=share_table or not panel_open():return
  if not workspace.shared_mode:
   share_table="";_update_share_controls()
+ elif state.is_empty():
+  _checkpoint_shared_draft()
+  workspace.shared_save=Callable()
+  workspace.close()
+  _leave_shared()
+  workspace.open(private_identity)
+  _update_share_controls()
  elif not share_pending.is_empty() and int(share_pending.sequence)==sequence:
   share_pending={};share_ack={}
   workspace.dirty=true

@@ -32,7 +32,7 @@ var resize_origin := Vector2.ZERO
 var resize_initial := 1.0
 var calculator_choices: Array = []
 const LOGICAL := Vector2(1440,720)
-const SIZES := {"paper":Vector2(302,446),"notebook":Vector2(350,510),"pencil_case":Vector2(310,260),"calculator":Vector2(330,560),"browser":Vector2(660,490),"document":Vector2(302,446),"breadboard":Vector2(800,390)}
+const SIZES := {"paper":Vector2(302,446),"notebook":Vector2(330,470),"pencil_case":Vector2(230,180),"calculator":Vector2(220,370),"browser":Vector2(590,420),"document":Vector2(302,446),"breadboard":Vector2(660,340)}
 const NAMES := ["Paper","Notebook","Pencil case","Calculator","Browser viewport"]
 const SharedAuthority=preload("res://scripts/campus/study/study_desk_share.gd")
 var model := Store.new()
@@ -135,24 +135,49 @@ func reset_view() -> void:
 	_fit_canvas()
 
 func _place_in_view(item: Dictionary,point: Vector2) -> void:
-	var target: Vector2=SIZES[item.kind]*clampf(float(item.state.get("desk_scale",1.0)),.45,2.0)
-	var travel: Vector2=(LOGICAL-target).max(Vector2.ONE)
+	var natural: Vector2=SIZES[item.kind]
+	var wanted:=clampf(float(item.state.get("desk_scale",1.0)),.45,2.0)
 	var local:=canvas.get_global_transform().affine_inverse()*point
-	var preferred:=local-target*.5
-	var best:=preferred.clamp(Vector2.ZERO,travel)
-	var best_overlap:=INF
-	for offset in [Vector2.ZERO,Vector2(36,36),Vector2(-36,36),Vector2(72,-36),Vector2(-72,-36),Vector2(144,0),Vector2(-144,0),Vector2(0,144),Vector2(0,-144)]:
-		var pos: Vector2=(preferred+Vector2(offset)).clamp(Vector2.ZERO,travel)
-		var rect:=Rect2(pos,target)
-		var overlap:=0.0
-		for id in cards:
-			if id==str(item.id):continue
-			var shell: Control=cards[id].shell
-			var intersection:=rect.intersection(Rect2(shell.position,shell.size*shell.scale))
-			overlap+=intersection.get_area()
-		if overlap<best_overlap:best_overlap=overlap;best=pos
-		if overlap<1.0:break
-	item.position=(best/travel).clamp(Vector2.ZERO,Vector2.ONE)
+	var inverse:=canvas.get_global_transform().affine_inverse()
+	var visible:=Rect2(inverse*desk_area.get_global_rect().position,desk_area.size/canvas.scale)
+	var obstacles: Array[Rect2]=[]
+	for id in cards:
+		if id==str(item.id):continue
+		var shell: Control=cards[id].shell
+		obstacles.append(Rect2(shell.position,shell.size*shell.scale))
+	var best:=Vector2.ZERO
+	var best_scale:=wanted
+	var best_score:=INF
+	# First try the requested physical size, then a modest reduction only
+	# when no practical space remains. Do not shrink existing objects.
+	for factor in [1.0,.88,.76,.66]:
+		var scale:=maxf(.45,wanted*float(factor))
+		var target:=natural*scale
+		var travel: Vector2=(LOGICAL-target).max(Vector2.ONE)
+		var preferred: Vector2=(local-target*.5).clamp(Vector2.ZERO,travel)
+		var xs: Array[float]=[preferred.x,0.0,travel.x]
+		var ys: Array[float]=[preferred.y,0.0,travel.y]
+		for rect in obstacles:
+			xs.append(clampf(rect.position.x-target.x-12.0,0.0,travel.x))
+			xs.append(clampf(rect.end.x+12.0,0.0,travel.x))
+			ys.append(clampf(rect.position.y-target.y-12.0,0.0,travel.y))
+			ys.append(clampf(rect.end.y+12.0,0.0,travel.y))
+		var clear:=false
+		for x in xs:
+			for y in ys:
+				var pos:=Vector2(x,y)
+				var rect:=Rect2(pos,target)
+				var overlap:=0.0
+				for other in obstacles:overlap+=rect.intersection(other).get_area()
+				var area:=maxf(1.0,rect.get_area())
+				var visible_fraction:=rect.intersection(visible).get_area()/area
+				var distance:=pos.distance_squared_to(preferred)/LOGICAL.length_squared()
+				var score:=overlap/area*100.0+(1.0-visible_fraction)*4.0+distance+(1.0-float(factor))*.8
+				if score<best_score:best_score=score;best=pos;best_scale=scale
+				if overlap<1.0 and visible_fraction>.85:clear=true
+		if clear:break
+	item.state.desk_scale=best_scale
+	item.position=(best/(LOGICAL-natural*best_scale).max(Vector2.ONE)).clamp(Vector2.ZERO,Vector2.ONE)
 
 func _button(parent: Node, title: String, action: Callable) -> Button:
 	var b := Button.new()
@@ -243,7 +268,7 @@ func build_toolbar(parent: Control,storage_parent: Control=null) -> void:
 	tray_style.set_content_margin_all(6)
 	tray.add_theme_stylebox_override("panel",tray_style)
 	(storage_parent if is_instance_valid(storage_parent) else parent).add_child(tray)
-	tray.custom_minimum_size.y=102
+	tray.custom_minimum_size.y=110
 	tray.clip_contents=true
 	var scroll:=ScrollContainer.new()
 	scroll.vertical_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
@@ -484,15 +509,32 @@ func _refresh_backlog() -> void:
 		count+=1
 		var id: String=item.id
 		var tile:=Button.new()
-		tile.custom_minimum_size=Vector2(126,84)
-		tile.add_theme_constant_override("icon_max_width",110)
+		tile.custom_minimum_size=Vector2(120,92)
 		tile.flat=true
 		tile.tooltip_text=_description(item)+" · drag onto desk"
 		if not tray_images.has(id):tray_images[id]=_tray_preview(item)
-		tile.icon=tray_images[id]
-		tile.expand_icon=true
-		tile.text=""
-		tile.add_theme_color_override("font_color",Color("302820"))
+		var preview_column:=VBoxContainer.new()
+		preview_column.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		tile.add_child(preview_column)
+		preview_column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		preview_column.add_theme_constant_override("separation",2)
+		var preview:=TextureRect.new()
+		preview.texture=tray_images[id]
+		preview.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		preview.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		preview.custom_minimum_size.y=65
+		preview.size_flags_vertical=Control.SIZE_EXPAND_FILL
+		preview_column.add_child(preview)
+		var caption:=Label.new()
+		caption.text=str(item.name)
+		caption.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		caption.clip_text=true
+		caption.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		caption.add_theme_font_size_override("font_size",12)
+		caption.add_theme_color_override("font_color",Color("302820"))
+		caption.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		preview_column.add_child(caption)
 		tile.gui_input.connect(func(event):
 			if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed:tray_drag=id)
 		tile.pressed.connect(func():
@@ -1283,15 +1325,22 @@ func _save() -> void:
 	if not dirty:return
 	if shared_mode:
 		if not shared_editable:return
-		if not SharedAuthority.valid_items(model.items):
+		var snapshot:=shared_snapshot()
+		if not SharedAuthority.valid_items(snapshot):
 			status.text="Shared desk limit or unsupported content. Personal desk supports private files and custom programs.";return
-		if shared_save.is_valid() and bool(shared_save.call(model.items.duplicate(true))):
+		if shared_save.is_valid() and bool(shared_save.call(snapshot)):
 			dirty=false;status.text="Shared desk · update sent"
 		return
 	if model.save():
 		dirty=false
 		status.text="Saved locally"
 	else:status.text="Save failed — desk retained in memory"
+
+func shared_snapshot() -> Array:
+	var items: Array=model.items.duplicate(true)
+	for item in items:
+		if item.kind in ["paper","notebook"]:item.page=0
+	return items
 
 # Never replace controls during a drag, an unfinished stroke or a text edit.
 func shared_busy() -> bool:
@@ -1318,9 +1367,12 @@ func install_shared_snapshot(items: Array,editable: bool) -> void:
 		model.items.erase(old)
 		tray_images.erase(id)
 	var ordered: Array=[]
-	for incoming in items:
+	for raw in items:
+		var incoming: Dictionary=raw.duplicate(true)
 		var id: String=incoming.id
 		var old:=model.find(id)
+		if not old.is_empty() and incoming.kind in ["paper","notebook"]:
+			incoming.page=clampi(int(old.page),0,int(incoming.page_count)-1)
 		if old.is_empty():
 			old=incoming.duplicate(true)
 			model.items.append(old)
@@ -1466,4 +1518,6 @@ func _tray_preview(item: Dictionary) -> Texture2D:
 				for x in range(9,74,5):body+='<circle cx="%d" cy="%d" r="1" fill="#56595a"/>'%[x,y]
 	var image:=Image.new()
 	image.load_svg_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 80 60">'+body+'</svg>')
+	var used:=image.get_used_rect()
+	if used.has_area():image=image.get_region(used)
 	return ImageTexture.create_from_image(image)

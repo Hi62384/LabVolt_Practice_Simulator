@@ -24,6 +24,11 @@ func build_geometry(campus: Node3D) -> bool:
 	var room: Dictionary=campus.registry.get_room(Store.ROOM_ID)
 	if room.is_empty():return false
 	position=campus.registry.vector(room.center)
+	var tile_points: Array=[]
+	for x in range(20):
+		for z in range(12):tile_points.append(Vector3(-9.5+x,0,-5.5+z))
+	var groups: Array=[{"points":tile_points,"color":Color("a4afb8")}]
+	preload("res://scripts/campus/performance/lit_tile_batches.gd").room_floor(self,groups,Vector2(.982,.982),.026,.82)
 	for i in Store.MACHINE_OFFSETS.size():
 		var machine := StaticBody3D.new()
 		machine.name="Printer%02d"%(i+1)
@@ -95,8 +100,15 @@ func build_geometry(campus: Node3D) -> bool:
 	for x in [-3.0,-1.7,-.4,0.9]:
 		campus.box(self,Vector3(x,.50,-4.712),Vector3(1.08,.62,.035),"87989e",false)
 		campus.box(self,Vector3(x,.72,-4.68),Vector3(.28,.035,.055),"354b58",false)
-	for x in [-4.15,-2.55,-.95,.65,2.25]:
-		campus.box(self,Vector3(x,2.215,5.44),Vector3(.34,.14,.32),"a5b7bf",false)
+	# Place toner cartons on the separate sorting counter, not inside
+	# the paper stacks or shelf uprights.
+	for x in [-3.25,-1.85,-.45,.95]:
+		campus.box(self,Vector3(x,1.16,-5.69),Vector3(.28,.24,.21),"a5b7bf",false)
+		campus.box(self,Vector3(x,1.16,-5.574),Vector3(.20,.095,.012),"dce4e3",false)
+	# Physical outlets and cable trunking behind the printer line.
+	for z in [-3.6,0.0,3.6]:
+		campus.box(self,Vector3(-9.805,.77,z),Vector3(.04,.105,.17),"deded6",false)
+		for offset in [-.045,.045]:campus.box(self,Vector3(-9.78,.77,z+offset),Vector3(.014,.043,.035),"57616a",false)
 	# A compact collating island leaves both sides of the printer aisle clear.
 	campus.box(self,Vector3(1.8,.46,1.9),Vector3(2.3,.92,.92),"677986")
 	campus.box(self,Vector3(1.8,.96,1.9),Vector3(2.42,.08,1.04),"d6dcd9")
@@ -272,7 +284,7 @@ func _present_output(index: int,profile: String,document: Dictionary) -> void:
 	var paper:=StandardMaterial3D.new();paper.albedo_color=Color("fffef5");paper.roughness=.87
 	sheet.material_override=paper
 	printers[index].add_child(sheet)
-	var resting_y:=.285+.035*.5+mesh.size.y*.5+.001
+	var resting_y:=.285+.035*.5+mesh.size.y*.5+.0005
 	sheet.position=Vector3(.30,resting_y,0)
 	_printed_surface(sheet,mesh.size,profile,document)
 	outputs[index]={"document":document,"profile":profile,"mesh":sheet,"ready":false}
@@ -309,6 +321,7 @@ func _printed_surface(sheet: MeshInstance3D,dimensions: Vector3,profile: String,
 		white.add_child(label)
 		texture=viewport.get_texture()
 	var face:=MeshInstance3D.new()
+	face.name="PrintedPageSurface"
 	var plane:=PlaneMesh.new()
 	var image_aspect:=float(texture.get_width())/maxf(1.0,float(texture.get_height()))
 	var face_size:=Vector2(dimensions.x*.92,dimensions.z*.92)

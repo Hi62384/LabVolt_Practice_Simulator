@@ -53,6 +53,7 @@ jobs:
               ("calculator-skin", "tests/electronics/test_calculator_shared_skin.gd", "CALCULATOR_SHARED_SKIN PASS"),
               ("desk-store", "tests/campus/academics/test_study_desk_store.gd", "STUDY_DESK_STORE PASS"),
               ("desk-share", "tests/campus/academics/test_study_desk_share.gd", "STUDY_DESK_SHARE PASS"),
+              ("desk-network", "tests/campus/academics/test_study_desk_network.gd", "STUDY_DESK_NETWORK PASS"),
               ("mechanics", "tests/campus/circuit_studio/precision_mechanics_test.gd", "PRECISION_MECHANICS_PASS"),
               ("solid-material", "tests/campus/circuit_studio/precision_solid_material_test.gd", "PRECISION_SOLID_MATERIAL_PASS"),
               ("magnetic-material", "tests/campus/circuit_studio/precision_magnetic_material_test.gd", "PRECISION_MAGNETIC_MATERIAL_PASS"),
@@ -108,7 +109,7 @@ jobs:
             if (Test-Path $log) { Get-Content $log -Tail 60 }
             if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch $test[2] -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed' -Quiet)) { $failed += $test[0] }
           }
-          foreach ($image in @('calculator-front.png','calculator-rear.png','calculator-ui.png','study-desk-active.png','study-desk-storage.png','printer-room.png')) {
+          foreach ($image in @('calculator-front.png','calculator-rear.png','calculator-ui.png','study-desk-active.png','study-desk-storage.png','printer-room.png','printer-output.png')) {
             if (!(Test-Path (Join-Path $env:COLLECTED_VISUAL_DIR $image))) { $failed += "Missing screenshot $image" }
           }
           if ($failed.Count -gt 0) { throw "Native visual regressions: $($failed -join ', ')" }
