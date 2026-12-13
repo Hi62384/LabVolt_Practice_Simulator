@@ -47,6 +47,7 @@ var _previous_linear: Dictionary={}
 var _previous_linear_poses: Dictionary={}
 var _structural_edges: Array=[]
 var flexible_links: Array=[]
+var passive_guides: Array=[]
 var flexible_readings: Dictionary={}
 var cable_links: Array=[]
 var cable_readings: Dictionary={}
@@ -90,7 +91,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		parts[part.id]=part;adjacent[part.id]=[]
 		if part.type in ["rack","solenoid","magnetic_core"]+M.CYLINDERS:_linear_sources.append(part.id)
 		if str(part.type) in M.ROTARY or str(part.type) in ["bearing","rack","commutator"]:_spatial_component_count+=1
-	flexible_links.clear();flexible_readings.clear()
+	flexible_links.clear();flexible_readings.clear();passive_guides.clear()
 	strands.clear();strand_links.clear()
 	strand_enabled=bool(design.get("simulation",{}).get("strand_physics",false))
 	fracture_enabled=bool(design.get("simulation",{}).get("fracture_physics",false))
@@ -165,6 +166,15 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	for id in parts:
 		_owners[id]=mechanism.rotor_owner(id)
 		if not str(_owners[id]).is_empty() and str(_owners[id]) not in _joint_sources:_joint_sources.append(str(_owners[id]))
+	var guided_bodies: Dictionary={}
+	for guide in M.guide_links(blueprint.parts):
+		var rail_body: int=body_for[guide.a]
+		var moving_body: int=body_for[guide.b]
+		if rail_body==moving_body or bodies[moving_body].fixed or guided_bodies.has(moving_body):continue
+		passive_guides.append(guide)
+		guided_bodies[moving_body]=true
+		var carriage: Dictionary=bodies[moving_body]
+		if not carriage.spatial:carriage.spatial=true;Rigid.configure(carriage,parts)
 	var poses: Dictionary=mechanism.poses()
 	_structural_edges=edges.duplicate(true)
 	structure.configure(design,bodies,parts,edges)
@@ -411,6 +421,7 @@ func advance(delta: float) -> void:
 		flexible_loads.clear()
 		_apply_magnetic_forces(poses,dt)
 		_apply_flexible_forces(poses,dt)
+		_apply_passive_guides(poses,dt,true)
 		if not cable_links.is_empty():_apply_cables(poses,dt)
 		if not strand_links.is_empty():_apply_strands(poses,dt)
 		if _topology_dirty:
@@ -451,6 +462,7 @@ func advance(delta: float) -> void:
 		if not before_spatial.is_empty() and _resolve_spatial_sweeps(before_spatial,poses,dt):substep_changed=true
 		if substep_changed or not mechanism._followers.is_empty():
 			if _resolve_body_contacts(poses,dt):substep_changed=true
+		_apply_passive_guides(poses,dt,false)
 		if not fracture_pending.is_empty():
 			_apply_impact_fractures(poses)
 			poses=mechanism.poses();substep_changed=true
@@ -1538,3 +1550,31 @@ func _resolve_body_contacts(poses: Dictionary,dt: float=MAX_CONTACT_STEP) -> boo
 		changed=true
 		if "Loose assemblies have made physical contact." not in warnings:warnings.append("Loose assemblies have made physical contact.")
 	return changed
+
+## Project carriage assemblies onto their guide axis, preserving relative
+## orientation and clamping their centre inside the rod's available stroke.
+func _apply_passive_guides(poses: Dictionary,dt: float,apply_friction: bool) -> void:
+	for link in passive_guides:
+		if not body_for.has(link.a) or not body_for.has(link.b):continue
+		var rail: Dictionary=bodies[body_for[link.a]]
+		var carriage: Dictionary=bodies[body_for[link.b]]
+		if rail==carriage or carriage.fixed:continue
+		var rail_pose:=world_pose(link.a,poses[link.a])
+		var direction:=rail_pose.basis.y.normalized()
+		var carriage_pose:=world_pose(link.b,poses[link.b])
+		var travel:=clampf((carriage_pose.origin-rail_pose.origin).dot(direction),-float(link.reach),float(link.reach))
+		var base_velocity:=Rigid.velocity_at(rail,rail_pose.origin+direction*travel)
+		var relative_speed: float=(Vector3(carriage.velocity)-base_velocity).dot(direction)
+		if apply_friction:
+			var p: Dictionary=parts[link.b].parameters
+			var drag:=float(p.guide_friction)+absf(relative_speed)*float(p.guide_damping)
+			relative_speed=move_toward(relative_speed,0.0,drag*dt/maxf(float(carriage.mass),.00001))
+		if (travel<=-float(link.reach)+.000001 and relative_speed<0.0) or (travel>=float(link.reach)-.000001 and relative_speed>0.0):relative_speed=0.0
+		var rotation:=rail_pose.basis*P.orientation(parts[link.a]).inverse()
+		var desired:=rail_pose.origin+direction*travel
+		carriage.rotation3d=rotation
+		carriage.omega3d=Rigid.angular(rail)
+		carriage.yaw=0.0;carriage.yaw_velocity=0.0
+		carriage.offset=desired-Vector3(carriage.center)-rotation*(P.center(parts[link.b])-Vector3(carriage.center))
+		carriage.velocity=base_velocity+direction*relative_speed
+		carriage.sleeping=false;carriage.sleep_time=0.0

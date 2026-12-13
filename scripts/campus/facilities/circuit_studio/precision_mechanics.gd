@@ -48,6 +48,8 @@ const CATALOG={
 	"hinge":["Rotating hinge","Mechanical","Hinges & shafts",10],
 	"shaft":["Drive shaft","Mechanical","Hinges & shafts",8],
 	"bearing":["Shaft bearing","Mechanical","Hinges & shafts",12],
+	"linear_rail":["Linear guide rod","Mechanical","Linear guides",10],
+	"linear_carriage":["Sliding carriage","Mechanical","Linear guides",12],
 	"rotor":["Rotor disc","Mechanical","Hinges & shafts",10],
 	"spur_gear":["Spur gear","Mechanical","Gears",14],
 	"helical_gear":["Helical gear","Mechanical","Gears",18],
@@ -87,6 +89,8 @@ static func defaults(kind: String) -> Dictionary:
 		"hinge":p.merge({"length":0.08,"radius":0.008,"bore":0.0,"limited":false,"min_angle":-180.0,"max_angle":180.0},true)
 		"shaft":p.merge({"length":0.1,"radius":0.005,"bore":0.0},true)
 		"bearing":p={"length":0.02,"radius":0.016,"bore":0.006,"friction":0.00001,"damping":0.00002}
+		"linear_rail":p={"length":0.25,"radius":0.005}
+		"linear_carriage":p={"length":0.035,"radius":0.014,"bore":0.0052,"guide_friction":0.1,"guide_damping":0.08,"guide_load":500.0}
 		"rotor":p.merge({"length":0.012,"radius":0.04,"bore":0.006},true)
 		"spur_gear","helical_gear","bevel_gear","face_gear","worm_wheel","internal_gear":
 			p.merge({"teeth":24,"module":0.002,"face_width":0.012,"bore":0.006,"pressure_angle":20.0,"efficiency":0.97},true)
@@ -224,6 +228,9 @@ static func schema(part: Dictionary) -> Array:
 		"drive_force_limit":["Belt traction / chain tensile limit",.01,100000.0,.1,"N"],
 		"slip_damping":["Sliding belt traction coefficient",.01,10000.0,.1,"N·s/m"],
 		"break_force":["Flexible link breaking force",.01,100000.0,.1,"N"],
+		"guide_friction":["Sliding friction",0.0,10000.0,.01,"N"],
+		"guide_damping":["Sliding damping",0.0,10000.0,.01,"N·s/m"],
+		"guide_load":["Guide load rating",.01,100000.0,.1,"N"],
 		"link_length":["Link rest length (0 = initial distance)",0.0,20.0,.001,"m"],
 		"width":["Width",0.0001,10.0,0.001,"m"],"depth":["Depth",0.0001,10.0,0.001,"m"],
 		"max_force":["Maximum grab force",0.01,10000.0,0.1,"N"],"grab_stiffness":["Grab stiffness",0.1,100000.0,1.0,"N/m"],"grab_damping":["Grab damping",0.0,10000.0,0.1,"N·s/m"],
@@ -470,6 +477,8 @@ static func shaft_connection(a: Dictionary,b: Dictionary) -> Dictionary:
 	return _edge(a,b,"bearing" if bk=="bearing" else "shaft",1.0 if alignment>=0.0 else -1.0)
 
 static func allowed_overlap(a: Dictionary,b: Dictionary) -> bool:
+	if (a.type=="linear_rail" and b.type=="linear_carriage") or (a.type=="linear_carriage" and b.type=="linear_rail"):
+		return not guide_pair(a if a.type=="linear_rail" else b,b if b.type=="linear_carriage" else a).is_empty()
 	if a.type in ["physical_input","attachment_hook"] or b.type in ["physical_input","attachment_hook"]:return true
 	if not engagement(a,b).is_empty():return true
 	if not shaft_connection(a,b).is_empty():return true
@@ -541,6 +550,13 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 	if not result.has("parameters") or not target.has("parameters"):return result
 	var kind:=str(result.type)
 	var target_kind:=str(target.type)
+	if kind=="linear_carriage" and target_kind=="linear_rail":
+		if float(result.parameters.bore)<float(target.parameters.radius) or _width(result)>_width(target):return result
+		var reach:=(_width(target)-_width(result))*.5
+		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
+		result.position=_enc(_v(target.position)+axis(target)*clampf(axial,-reach,reach))
+		result.rotation=target.rotation.duplicate()
+		return result
 	var bore_snap:=_snap_bore(part,target)
 	if not bore_snap.is_empty():return bore_snap
 	if kind in ["shaft","hinge"] and target.parameters.has("bore") and target_kind not in ["shaft","hinge"]:
@@ -2062,3 +2078,28 @@ func _step_core(id: String,dt: float,signals: Dictionary) -> void:
 	state.force=force
 	state.field_tesla=strongest_field
 	for winding_id in feedback:_states[winding_id].emf+=float(feedback[winding_id])*float(state.velocity)
+
+## A carriage fits a compatible coaxial rail but never forms a rigid bond.
+static func guide_pair(rail: Dictionary,carriage: Dictionary) -> Dictionary:
+	if rail.type!="linear_rail" or carriage.type!="linear_carriage":return {}
+	if float(carriage.parameters.bore)+.000001<float(rail.parameters.radius):return {}
+	var reach:=(_width(rail)-_width(carriage))*.5
+	if reach<0.0:return {}
+	var direction:=axis(rail)
+	var delta:=_v(carriage.position)-_v(rail.position)
+	var axial:=delta.dot(direction)
+	if absf(direction.dot(axis(carriage)))<.999 or absf(axial)>reach+.0001:return {}
+	if (delta-direction*axial).length()>maxf(.00005,float(carriage.parameters.bore)-float(rail.parameters.radius)):return {}
+	return {"a":rail.id,"b":carriage.id,"kind":"linear_guide","reach":reach}
+
+static func guide_links(design_parts: Array) -> Array:
+	var rails:=design_parts.filter(func(p):return p.type=="linear_rail")
+	var carriages:=design_parts.filter(func(p):return p.type=="linear_carriage")
+	var out: Array=[]
+	for carriage in carriages:
+		var chosen: Dictionary={}
+		for rail in rails:
+			var fit:=guide_pair(rail,carriage)
+			if not fit.is_empty():chosen=fit;break
+		if not chosen.is_empty():out.append(chosen)
+	return out

@@ -357,6 +357,12 @@ static func build(part: Dictionary) -> Node3D:
 			_add(root,_ring_mesh(float(p.radius),float(p.radius)*0.56,float(p.length)*0.13),dark,Vector3(0,float(p.length)*0.315,0),"MountUpper")
 			_add(rotor,_cylinder(float(p.radius)*0.55,float(p.length)),steel,Vector3.ZERO,"Spindle")
 			_add(rotor,_ring_mesh(float(p.radius),float(p.radius)*0.55,float(p.length)*0.46),metal,Vector3.ZERO,"MovingSleeve")
+		"linear_rail":
+			_add(root,_cylinder(float(p.radius),float(p.length)),steel)
+		"linear_carriage":
+			_add(root,_ring_mesh(float(p.radius),float(p.bore),float(p.length)),metal)
+			for side in [-1.0,1.0]:
+				_add(root,_ring_mesh(float(p.radius)*1.0,float(p.bore),float(p.length)*.07),dark,Vector3(0,side*float(p.length)*.465,0),"End seal")
 		"bearing":
 			_add(root,mesh(part),dark)
 			_add(rotor,_ring_mesh(minf(float(p.radius),float(p.bore)*1.22),float(p.bore),float(p.length)),steel,Vector3.ZERO,"InnerRace")
