@@ -197,6 +197,11 @@ func check(value: bool,message: String) -> void:
 	if not value:failures.append(message);push_error(message)
 
 func check_guidance() -> void:
+	var Rendered=preload("res://scripts/campus/academics/rendered_presentation_review.gd")
+	var visible: Array=[]
+	for i in 24:visible.append("visual.part"+str(i))
+	var evidence:=Rendered.provider_evidence({"samples":[{"frame":1,"beat":"beat1","visible_objects":visible,"focus_ids":["visual.part23","visual.hidden"]}]})
+	check(evidence.frames[0].visible_objects[0]=="visual.part23" and "visual.hidden" not in evidence.frames[0].visible_objects,"Actual visible focus survives evidence truncation without inventing hidden geometry")
 	var mixed: Array=[]
 	for i in 24:
 		var row: Dictionary={"id":"d1_item"+str(i),"type":"circle" if i%2==0 else "path","parent":"d1","x":float(i)*2.5,"tracks":{"alpha":[[0.,0.],[4.,0.],[4.25,1.],[7.65,1.],[8.,0.]]}}

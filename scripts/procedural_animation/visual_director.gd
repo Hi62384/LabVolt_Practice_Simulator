@@ -222,7 +222,13 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 				if action is Dictionary and action.get("target")==name:operations.append(action.get("op"))
 		var roles: Dictionary=made.roles
 		made.deferred_interior="reveal_interior" in operations
-		if made.deferred_interior:_show(index,str(roles.get("interior","")),0.,false)
+		if made.deferred_interior:
+			_show(index,str(roles.get("interior","")),0.,false)
+			if panels[name].tool=="material_section":
+				# Reveal the lattice first. A premature flow request must
+				# not introduce moving electrons ahead of their spoken cue.
+				made.carrier_cue=_first_carrier_cue(beats,active,str(name))
+				_show(index,str(roles.get("flow","")),0.,false)
 		else:_show(index,str(roles.get("cover","")),0.,false)
 		# Counted experiments start when their panel first appears. Their
 		# actual carriers must be visible whenever their counters advance,
@@ -301,7 +307,9 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 				if "/" in target and not records[target].has("spatial_part") and op in ["show","hide"]:
 					var role_id: String=records[target].body_id
 					if index.has(role_id) and not index[role_id].get("bindings",{}).has("alpha"):
-						if not (recipe.get("deferred_interior",false) and not motion_state.has(name+"_interior") and role_id in [roles.get("interior"),roles.get("flow")]):_show(index,role_id,at,op=="show")
+						var premature: bool=recipe.get("deferred_interior",false) and not motion_state.has(name+"_interior") and role_id in [roles.get("interior"),roles.get("flow")]
+						if role_id==roles.get("flow") and at<float(recipe.get("carrier_cue",-1.)):premature=true
+						if not premature:_show(index,role_id,at,op=="show")
 				action_receipts.append({"beat":i+1,"panel":name,"operation":op,"presentation_only":true})
 				continue
 			if op=="draw" and panels[name].tool=="graph":
@@ -394,16 +402,19 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					_animate(cover,"width",at,at+1.75*pace,2.)
 					_animate(cover,"alpha",at+1.5*pace,at+1.75*pace,0.)
 					motion_state[name+"_reveal_end"]=at+1.75*pace
-					if motion_state.has(name+"_pending_flow"):
-						_show(index,str(roles.get("flow","")),at+1.75*pace,true)
+					var carrier_cue:=float(recipe.get("carrier_cue",-1.))
+					if carrier_cue>=0. or motion_state.has(name+"_pending_flow"):
+						var start_flow:=maxf(at+1.75*pace,carrier_cue)
+						_show(index,str(roles.get("flow","")),start_flow,true)
 						motion_state[name+"_flow"]=true
+						action_receipts.append({"beat":i+1,"panel":name,"operation":"introduce_carriers","at":start_flow,"end":start_flow,"engine_owned":true})
 				"demonstrate_flow":
 					if recipe.get("deferred_interior",false) and not motion_state.has(name+"_interior"):
 						motion_state[name+"_pending_flow"]=true
 						continue
 					if recipe.get("deferred_connection",false) and not motion_state.has(name+"_connected"):continue
 					if motion_state.has(name+"_flow"):continue
-					var start_flow:=at
+					var start_flow:=maxf(at,float(recipe.get("carrier_cue",-1.)))
 					if motion_state.has(name+"_reveal_end"):start_flow=maxf(start_flow,float(motion_state[name+"_reveal_end"]))
 					_show(index,roles.flow,start_flow,true)
 					motion_state[name+"_flow"]=true
@@ -597,6 +608,27 @@ static func _integrated_flow(scene: Dictionary,root: String,speed: float,paramet
 	terms.append(str(speed/previous)+"*maxf(0,t-"+str(finish)+")")
 	return {"ok":true,"expression":"+".join(terms)}
 
+## A cue time is an estimated position inside the spoken clause, later
+## mapped through the real audio window. Preserve exact words and never
+## generate an extra speech request.
+static func _spoken_fraction(text: String,pattern: String) -> float:
+	var found:=RegEx.create_from_string(pattern).search(text)
+	return float(found.get_start())/maxi(1,text.length()) if found!=null else -1.
+
+static func _first_carrier_cue(beats: Array,active: Array,panel: String) -> float:
+	var revealed:=false
+	var fallback:=-1.
+	for i in beats.size():
+		if panel not in active[i]:continue
+		var actions: Array=beats[i].get("actions",[])
+		if actions.any(func(action):return action is Dictionary and action.get("op")=="reveal_interior" and action.get("target")==panel):revealed=true
+		if not revealed:continue
+		var text: String=str(beats[i].get("say","")).to_lower()
+		var fraction:=_spoken_fraction(text,"\\b(?:electrons?|carriers?|mobile charge|free to move|drift(?:ing)?|flow(?:s|ing)?)\\b")
+		if fraction>=0.:return float(i)*BEAT_SECONDS+minf(2.6,fraction*3.)
+		if fallback<0. and actions.any(func(action):return action is Dictionary and action.get("op")=="demonstrate_flow" and action.get("target")==panel):fallback=float(i)*BEAT_SECONDS
+	return fallback
+
 static func _prepare_introductions(beats: Array,recipes: Dictionary,active: Array,first: Dictionary,index: Dictionary) -> Dictionary:
 	var result: Dictionary={}
 	for name in recipes:
@@ -649,7 +681,9 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 			for focus in semantic_focus:
 				if str(focus).begins_with(str(name)+"/"):
 					var part: String=str(focus).get_slice("/",1)
-					if cues.has(part):selected.append({"cue":part,"word_fraction":0.,"explicit":true});used[part]=true
+					if cues.has(part):
+						var fraction:=_spoken_fraction(text,"\\b"+part.replace("_","[ -]")+"(?:s|es)?\\b")
+						selected.append({"cue":part,"word_fraction":maxf(0.,fraction),"explicit":true});used[part]=true
 			for cue in cues:
 				if used.has(cue):continue
 				var pattern:=RegEx.create_from_string("\\b"+str(cue).replace("_","[ -]")+"(?:s|es)?\\b")
@@ -716,7 +750,7 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 						_set_channel(index[id],"progress",reveal_at,0.);_animate(index[id],"progress",reveal_at,minf(at+3.8,reveal_at+.6),1.)
 						labels.append(id)
 			previous[name]=cue_ids
-			receipts.append({"beat":i+1,"panel":name,"cue_names":selected.map(func(cue):return cue.cue),"object_ids":cue_ids,"label_ids":labels,"physical_motion_credit":false})
+			receipts.append({"beat":i+1,"panel":name,"cue_names":selected.map(func(cue):return cue.cue),"object_ids":cue_ids,"label_ids":labels,"cue_starts":cue_starts,"physical_motion_credit":false})
 	return receipts
 
 ## The RMS view advances on mathematical words, not arbitrary cuts.
@@ -791,8 +825,9 @@ static func _label_lifecycle(beats: Array,recipes: Dictionary,panels: Dictionary
 	var by_beat: Dictionary={}
 	for row in cues:
 		var key:=str(row.beat)+":"+str(row.panel)
-		if not by_beat.has(key):by_beat[key]={"object_ids":[],"cue_names":[]}
+		if not by_beat.has(key):by_beat[key]={"object_ids":[],"cue_names":[],"cue_starts":{}}
 		by_beat[key].object_ids.append_array(row.get("object_ids",[]));by_beat[key].cue_names.append_array(row.get("cue_names",[]))
+		by_beat[key].cue_starts.merge(row.get("cue_starts",{}))
 	for name in recipes:
 		var recipe: Dictionary=recipes[name]
 		var root: String=recipe.root
@@ -810,25 +845,34 @@ static func _label_lifecycle(beats: Array,recipes: Dictionary,panels: Dictionary
 			item.alpha=0.
 			item.get("tracks",{}).erase("alpha")
 			var opened:=-1
+			var opening_time:=0.
 			for i in range(beats.size()+1):
 				var wants:=false
+				var cue_time:=float(i)*BEAT_SECONDS
 				if i<beats.size() and name in active[i]:
 					var row: Dictionary=by_beat.get(str(i+1)+":"+str(name),{})
 					wants=id in row.get("object_ids",[])
 					var names: Array=row.get("cue_names",[])
+					cue_time=float(row.get("cue_starts",{}).get(id,cue_time))
 					if id==root+"_key":wants=names.any(func(cue):return cue in ["ion","positive","lattice"])
 					elif id==root+"_nucleus_lead":wants=names.any(func(cue):return cue in ["nucleus","positive","proton"])
 					elif id==root+"_electron_lead":wants=names.any(func(cue):return cue in ["electron","negative"])
 					if id==root+"_direction_label":
 						var words: String=str(beats[i].get("say","")).to_lower()
 						wants="conventional current" in words or ("direction" in words and "current" in words)
-				if wants and opened<0:opened=i
+						var fraction:=_spoken_fraction(words,"\\b(?:conventional current|direction)\\b")
+						if fraction>=0.:cue_time=float(i)*BEAT_SECONDS+minf(2.6,fraction*3.)
+					if id==root+"_mobile" and recipe.get("deferred_interior",false):
+						cue_time=maxf(cue_time,float(recipe.get("carrier_cue",-1.)))
+						if cue_time>=float(i+1)*BEAT_SECONDS:wants=false
+				if wants and opened<0:
+					opened=i;opening_time=clampf(cue_time,float(i)*BEAT_SECONDS,float(i+1)*BEAT_SECONDS-.7)
 				if not wants and opened>=0:
-					var start:=float(opened)*BEAT_SECONDS
+					var start:=opening_time
 					var finish:=float(i)*BEAT_SECONDS
 					_track(item,"alpha",0.,0.)
 					_track(item,"alpha",start,0.)
-					_track(item,"alpha",start+.25,1.)
+					_track(item,"alpha",minf(start+.25,finish-.36),1.)
 					_track(item,"alpha",finish-.35,1.)
 					_track(item,"alpha",finish,0.)
 					scheduled.append({"id":id,"start":start,"end":finish})
