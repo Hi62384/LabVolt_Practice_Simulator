@@ -75,6 +75,7 @@ var lab_challenges: Node
 var session: Node
 var host_openai: Node
 var browser_assistant: Node
+var study_assistant: Node
 var ui: CanvasLayer
 var snapshot := {}
 var avatars := {}
@@ -140,6 +141,10 @@ func _ready() -> void:
 	browser_assistant.name="BrowserAssistant"
 	add_child(browser_assistant)
 	browser_assistant.build(self)
+	study_assistant=preload("res://scripts/campus/study/study_assistant.gd").new()
+	study_assistant.name="StudyAssistant"
+	add_child(study_assistant)
+	study_assistant.build(self)
 	characters=preload("res://scripts/character_library.gd").new()
 	add_child(characters)
 	ui = Interface.new()

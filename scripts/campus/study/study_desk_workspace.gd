@@ -12,6 +12,7 @@ const PrintRenderer=preload("res://scripts/campus/computers/CampusPrintRenderer.
 const BoardModel=preload("res://scripts/breadboard_model.gd")
 const BoardCanvas=preload("res://scripts/breadboard_canvas.gd")
 const Solver=preload("res://scripts/electronics_solver.gd")
+var study_chat: Control
 var import_dialog: FileDialog
 var import_worker: RefCounted
 var import_job: Dictionary={}
@@ -279,9 +280,16 @@ func open(owner_identity: String) -> void:
 	_refresh_tools()
 	_refresh_backlog()
 	set_process(true)
+	if is_instance_valid(game) and is_instance_valid(game.get("study_assistant")):
+		if not is_instance_valid(study_chat):
+			study_chat=preload("res://scripts/campus/study/study_chat_sidebar.gd").new()
+			add_child(study_chat)
+			study_chat.build(game,self)
+		study_chat.open_chat()
 
 func close() -> void:
 	if not opened:return
+	if is_instance_valid(study_chat):study_chat.close_chat()
 	_flush_all(true)
 	_save()
 	for id in cards.keys():_unmount(id)
@@ -533,6 +541,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not get_global_rect().has_point(event.position):return
+	if is_instance_valid(study_chat) and study_chat.get_global_rect().has_point(event.position):return
 	var children:=canvas.get_children()
 	children.reverse()
 	var hit: Control
@@ -789,3 +798,89 @@ func _process(delta: float) -> void:
 		elapsed=0.0
 		_flush_all(false)
 		_save()
+
+# Only visible desk objects are shared, and only from the opted-in workspace.
+# Structured page indexes preserve navigation context; image attachments are
+# bounded and use the actual visible viewport, not the DOM or browser history.
+func assistant_context(question: String) -> Dictionary:
+	_flush_all(false)
+	var data: Array=[]
+	var requested:=0
+	var regex:=RegEx.new()
+	regex.compile("(?i)page\\s+([0-9]{1,3})")
+	var match_page:=regex.search(question)
+	if match_page!=null:requested=int(match_page.get_string(1))
+	var images: Array[Image]=[]
+	var screen_image: Image=null
+	if DisplayServer.get_name()!="headless":
+		screen_image=get_viewport().get_texture().get_image()
+	for id in cards:
+		var card: Dictionary=cards[id]
+		var item: Dictionary=card.item
+		var entry: Dictionary={"id":id,"kind":item.kind,"name":item.name}
+		if card.has("page"):
+			entry.current_page=int(item.page)+1
+			entry.pages=[]
+			for index in int(item.page_count):
+				var key:=str(index)
+				var notes: Array=[]
+				for note in item.annotations.get(key,[]):
+					notes.append({"text":str(note.get("text","")).left(600),"position":str(note.get("position",""))})
+				var strokes: Array=[]
+				for stroke in item.strokes.get(key,[]):
+					var points: Array=[]
+					for point in stroke.get("points",[]):
+						if points.size()>=48:break
+						points.append(str(point))
+					if strokes.size()<60:strokes.append(points)
+				var page: Dictionary={"page":index+1,"annotations":notes,"ink_paths":strokes}
+				if item.kind=="document":
+					var file:=DocumentStore.page_file("study-"+model.identity,str(item.state.document_uid),index)
+					if file.ends_with(".txt"):page.text=FileAccess.get_file_as_string(file).left(1800)
+					elif file.ends_with(".png") and (index==int(item.page) or index+1==requested) and images.size()<6:
+						var image:=Image.load_from_file(file)
+						if image!=null and not image.is_empty():
+							page.image_number=images.size()+1
+							images.append(image)
+				entry.pages.append(page)
+		elif card.has("calculator"):
+			entry.calculation={"expression":card.calculator.display.text,"result":card.calculator.result.text,"answer":card.calculator.answer,"memory":card.calculator.memory}
+		elif card.has("board"):
+			entry.board=card.board.board
+			entry.measurements=card.board.measurements
+		elif card.has("art"):
+			entry.tool=tool;entry.ink_color=ink_color.to_html();entry.ink_width=ink_width;entry.text_settings=text_defaults
+		elif card.has("browser"):entry.scope="Visible active viewport only; no URL history or hidden tabs."
+		if (card.has("browser") or (card.has("page") and item.kind!="document")) and screen_image!=null and images.size()<6:
+			var surface: Control=card.browser.holder if card.has("browser") else card.page
+			if is_instance_valid(surface):
+				var crop:=surface.get_global_rect().intersection(Rect2(Vector2.ZERO,Vector2(screen_image.get_size())))
+				if crop.size.x>=8 and crop.size.y>=8:
+					var region:=screen_image.get_region(Rect2i(crop))
+					if not region.is_empty():
+						entry.visible_image_number=images.size()+1
+						images.append(region)
+		data.append(entry)
+	var payload:=JSON.stringify(data)
+	if payload.length()>22000:
+		# Keep every page's index and text first, then omit expensive vector paths.
+		for entry in data:
+			for page in entry.get("pages",[]):page.erase("ink_paths")
+		payload=JSON.stringify(data)
+	if payload.length()>22000:payload=payload.left(22000)+"\n[Context limit: additional page contents omitted]"
+	var jpeg:=PackedByteArray()
+	if not images.is_empty():
+		var columns:=2 if images.size()>1 else 1
+		var rows:=ceili(float(images.size())/columns)
+		var atlas:=Image.create(1000,rows*460,false,Image.FORMAT_RGB8)
+		atlas.fill(Color("eeece5"))
+		for i in images.size():
+			var image: Image=images[i]
+			var factor:=minf(480.0/image.get_width(),440.0/image.get_height())
+			image.resize(maxi(1,int(image.get_width()*factor)),maxi(1,int(image.get_height()*factor)),Image.INTERPOLATE_LANCZOS)
+			image.convert(Image.FORMAT_RGB8)
+			atlas.blit_rect(image,Rect2i(Vector2i.ZERO,image.get_size()),Vector2i((i%columns)*500,int(i/columns)*460))
+		jpeg=atlas.save_jpg_to_buffer(.65)
+		if jpeg.size()>262144:jpeg=atlas.save_jpg_to_buffer(.38)
+		if jpeg.size()>262144:jpeg=PackedByteArray()
+	return {"context":payload,"image":jpeg}
