@@ -1,5 +1,5 @@
 extends Node3D
-## One local print queue shared by the three independently interactable machines.
+## Independent local print queues. Rendered content never leaves the local profile.
 const Store = preload("res://scripts/campus/items/printed_document_store.gd")
 const Renderer = preload("res://scripts/campus/computers/CampusPrintRenderer.cs")
 var game: Node
@@ -9,14 +9,15 @@ var picker: FileDialog
 var heading: Label
 var status: Label
 var print_button: Button
-var collect_button: Button
-var cancel_button: Button
-var archive: ItemList
-var documents: Array[Dictionary]=[]
-var renderer: RefCounted
-var job: Dictionary={}
+var active_printer := -1
+var jobs: Dictionary={}
+var outputs: Dictionary={}
+var sound_players: Dictionary={}
+var rollers: Dictionary={}
+var print_sound: AudioStreamWAV
 var pending_uid := ""
 var pending_since := 0
+var pending_printer := -1
 var saved_revisions: Dictionary={}
 
 func build_geometry(campus: Node3D) -> bool:
@@ -48,13 +49,44 @@ func build_geometry(campus: Node3D) -> bool:
 		campus.box(machine,Vector3(.455,.595,-.30),Vector3(.20,.02,.23),"65c6d7",false)
 		campus.box(machine,Vector3(.44,.595,-.12),Vector3(.055,.025,.055),"8adba4",false)
 		campus.sign_text(machine,"%02d"%(i+1),Vector3(.514,.19,.29),PI/2,22)
+		var roller:=MeshInstance3D.new()
+		var roller_mesh:=CylinderMesh.new()
+		roller_mesh.top_radius=.028;roller_mesh.bottom_radius=.028;roller_mesh.height=.54
+		roller.mesh=roller_mesh;roller.position=Vector3(.385,.348,0);roller.rotation.x=PI*.5
+		var roller_mat:=StandardMaterial3D.new();roller_mat.albedo_color=Color("35404a")
+		roller.material_override=roller_mat;machine.add_child(roller);rollers[i]=roller
+		var audio:=AudioStreamPlayer3D.new()
+		audio.unit_size=2.0;audio.max_distance=9.0;audio.volume_db=-19.0
+		machine.add_child(audio);sound_players[i]=audio
 	# Supply shelving and a wide sorting counter away from the entry and printer aisle.
 	campus.box(self,Vector3(-1,.48,-5.28),Vector3(5.6,.96,1.10),"647785")
 	campus.box(self,Vector3(-1,1.00,-5.28),Vector3(5.8,.09,1.17),"d7d9d3")
 	for i in range(5):campus.box(self,Vector3(-3.2+i*.98,1.10,-5.3),Vector3(.72,.13,.51),"f3f4ec",false)
 	campus.box(self,Vector3(-1,.84,5.55),Vector3(5.1,1.68,.70),"637784")
 	for i in range(5):campus.box(self,Vector3(-3+i,1.75,5.55),Vector3(.73,.13,.47),"e9e9e2",false)
+	# Organize the room into print, paper supply and collating zones.
+	for side in [-1.0,1.0]:
+		campus.box(self,Vector3(0,.55,side*5.92),Vector3(19.8,1.10,.025),"4e697e",false)
+		campus.box(self,Vector3(0,.07,side*5.90),Vector3(19.8,.14,.04),"314757",false)
+	campus.box(self,Vector3(-9.90,.55,0),Vector3(.025,1.10,11.8),"4e697e",false)
+	campus.box(self,Vector3(-9.88,.07,0),Vector3(.04,.14,11.8),"314757",false)
+	for x in [-4.8,-3.2,-1.6,0.0,1.6,3.2]:
+		campus.box(self,Vector3(x,1.42,5.44),Vector3(.035,1.1,.48),"485d68",false)
+	for y in [1.10,1.64,2.12]:
+		campus.box(self,Vector3(-.8,y,5.44),Vector3(7.95,.05,.48),"cfb99b",false)
+		for x in [-4.45,-2.85,-1.25,.35,1.95]:
+			campus.box(self,Vector3(x,y+.095,5.44),Vector3(.52,.14,.35),"f5f1e6",false)
+	for x in [2.8,4.3]:
+		campus.box(self,Vector3(x,.38,-5.30),Vector3(.64,.76,.62),"526570")
+		campus.box(self,Vector3(x,.79,-5.30),Vector3(.68,.065,.66),"243b45")
+		campus.box(self,Vector3(x,.83,-5.30),Vector3(.32,.018,.23),"8ab4af",false)
+	for x in [-3.3,-1.3,.7]:
+		campus.box(self,Vector3(x,1.84,-5.94),Vector3(1.2,.65,.04),"dce4e3",false)
+		for yy in [1.70,1.82,1.94]:
+			campus.box(self,Vector3(x,yy,-5.91),Vector3(.84,.03,.018),"466979",false)
 	campus.sign_text(self,"PRINT  /  COPY  /  SCAN",Vector3(-9.89,2.65,0),PI/2,42)
+	campus.sign_text(self,"PAPER SUPPLIES",Vector3(-.8,2.6,5.90),PI,24)
+	campus.sign_text(self,"SORT  /  RECYCLE",Vector3(-.8,2.6,-5.90),0,24)
 	if not campus.register_content(Store.ROOM_ID,self):return false
 	for machine in printers:
 		machine.collision_layer=1 if visible else 0
@@ -65,7 +97,7 @@ func build_geometry(campus: Node3D) -> bool:
 func build(campus: Node3D,owner_game: Node) -> bool:
 	game=owner_game
 	if not build_geometry(campus):return false
-	renderer=Renderer.new()
+	print_sound=_make_print_sound()
 	game.school.updated.connect(_paper_updated)
 	game.session.leaving.connect(_leave)
 	game.session.restarted.connect(_leave)
@@ -80,11 +112,20 @@ func interact(target: StaticBody3D) -> bool:
 	if target not in printers:return false
 	if not game.front.in_game or not game.player.enabled or not visible:return true
 	if not Store.near_station(game.campus.registry,game.player.global_position):return true
+	var index:=int(target.get_meta("printer_index"))
+	if target.global_position.distance_to(game.player.global_position)>3.6:return true
+	if outputs.has(index):
+		var output: Dictionary=outputs[index]
+		if output.profile!=_profile() or not output.get("ready",false):return true
+		if not is_instance_valid(layer):_build_panel()
+		_collect(index,output.document)
+		return true
+	if jobs.has(index):return true
 	if not is_instance_valid(layer):_build_panel()
-	heading.text="Printer %02d  /  %s"%[int(target.get_meta("printer_index"))+1,str(game.campus.registry.get_room(Store.ROOM_ID).number)]
-	_refresh_archive()
-	status.text="Choose a file from your computer, or collect a previously printed document." if job.is_empty() else "Finishing the previous print job…"
-	game.release_mouse();layer.show();_update_buttons()
+	active_printer=index
+	heading.text="Printer %02d"%[index+1]
+	status.text=""
+	game.release_mouse();layer.show()
 	return true
 
 func panel_open() -> bool:
@@ -96,7 +137,6 @@ func picker_open() -> bool:
 func close_panel(resume := true) -> void:
 	if not panel_open():return
 	if picker_open():picker.hide()
-	if not job.is_empty():renderer.Cancel()
 	layer.hide()
 	if resume and game.front.in_game and not game.front.leaving_game:game.capture()
 
@@ -104,7 +144,13 @@ func _leave() -> void:
 	close_panel(false)
 	pending_uid=""
 	saved_revisions.clear()
-	if not job.is_empty():renderer.Cancel()
+	for index in jobs:
+		jobs[index].cancelled=true
+		jobs[index].renderer.Cancel()
+	for index in outputs.keys():_clear_output(int(index))
+	for index in sound_players:sound_players[index].stop()
+	active_printer=-1;pending_printer=-1
+	set_process(not jobs.is_empty())
 
 func _build_panel() -> void:
 	layer=CanvasLayer.new();layer.layer=27;add_child(layer)
@@ -123,15 +169,10 @@ func _build_panel() -> void:
 	heading=Label.new();heading.add_theme_font_size_override("font_size",24);heading.size_flags_horizontal=Control.SIZE_EXPAND_FILL;header.add_child(heading)
 	var close := Button.new();close.text="Close";header.add_child(close);close.pressed.connect(close_panel)
 	var description := Label.new()
-	description.text="Print a local document as a single paper with multiple pages.\nPDFs, Office documents, images and text are supported.\nPrint content stays on this computer; Office layout needs LibreOffice."
+	description.text="PDF, Office documents, images and text"
 	column.add_child(description)
-	print_button=Button.new();print_button.text="Browse computer and print";column.add_child(print_button);print_button.pressed.connect(_browse)
-	cancel_button=Button.new();cancel_button.text="Cancel print job";column.add_child(cancel_button);cancel_button.pressed.connect(func():renderer.Cancel();status.text="Cancelling print job…")
-	var title := Label.new();title.text="Saved printouts";title.add_theme_font_size_override("font_size",18);column.add_child(title)
-	archive=ItemList.new();archive.custom_minimum_size=Vector2(0,180);archive.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(archive)
-	archive.item_selected.connect(func(_index: int):_update_buttons())
-	collect_button=Button.new();collect_button.text="Collect selected printout";column.add_child(collect_button);collect_button.pressed.connect(_collect_selected)
-	status=Label.new();status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;status.custom_minimum_size=Vector2(540,70);column.add_child(status)
+	print_button=Button.new();print_button.text="Browse";column.add_child(print_button);print_button.pressed.connect(_browse)
+	status=Label.new();status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;column.add_child(status)
 	picker=FileDialog.new();picker.title="Choose a document to print";picker.file_mode=FileDialog.FILE_MODE_OPEN_FILE
 	picker.access=FileDialog.ACCESS_FILESYSTEM;picker.use_native_dialog=true
 	picker.filters=PackedStringArray(["*.pdf ; PDF documents","*.doc,*.docx,*.odt,*.rtf,*.ppt,*.pptx,*.odp,*.xls,*.xlsx,*.ods ; Office documents","*.png,*.jpg,*.jpeg,*.webp,*.bmp ; Images","*.txt,*.md,*.csv,*.tsv,*.log ; Text files"])
@@ -148,61 +189,103 @@ func _ready_to_collect() -> bool:
 	return true
 
 func _browse() -> void:
-	if not job.is_empty() or not pending_uid.is_empty():return
-	if not _ready_to_collect():return
+	if active_printer<0 or jobs.has(active_printer) or outputs.has(active_printer):return
 	picker.popup_centered_ratio(.75)
 
 func _selected(path: String) -> void:
-	if not panel_open() or not job.is_empty() or not pending_uid.is_empty():return
-	var uid := Crypto.new().generate_random_bytes(16).hex_encode()
-	var profile := _profile()
+	if not panel_open() or active_printer<0 or jobs.has(active_printer) or outputs.has(active_printer):return
+	var uid:=Crypto.new().generate_random_bytes(16).hex_encode()
+	var profile:=_profile()
+	var renderer:=Renderer.new()
 	if not renderer.Begin(path,ProjectSettings.globalize_path(Store.folder(profile,uid))):
-		status.text="The printer is busy.";return
-	job={"uid":uid,"profile":profile,"title":path.get_file()}
-	status.text="Rendering document pages…"
-	set_process(true);_update_buttons()
+		status.text="Unable to start the printer.";return
+	var index:=active_printer
+	jobs[index]={"renderer":renderer,"uid":uid,"profile":profile,"title":path.get_file(),"started":Time.get_ticks_msec(),"cancelled":false}
+	printers[index].set_meta("label","Printer %02d · Printing…"%(index+1))
+	var audio: AudioStreamPlayer3D=sound_players[index]
+	audio.stream=print_sound;audio.play()
+	close_panel()
+	set_process(true)
 
-func _process(_delta: float) -> void:
-	if not job.is_empty():
-		var result: Dictionary=renderer.Poll()
-		if not result.get("done",false):return
-		var finished := job;job={}
-		var error := str(result.get("error",""))
-		if not error.is_empty():
-			status.text=error
-		elif not Store.commit(finished.profile,finished.uid,finished.title,int(result.pages),str(result.mode)):
-			status.text="The rendered pages could not be saved."
-		elif panel_open() and finished.profile==_profile():
-			_refresh_archive()
-			status.text="Saved %d pages. "%int(result.pages)
-			if result.mode=="text":status.text+="Text-only print; use PDF or install LibreOffice for the original Office layout. "
-			_collect(Store.read(finished.profile,finished.uid),status.text)
+func _make_print_sound() -> AudioStreamWAV:
+	var sample:=AudioStreamWAV.new()
+	sample.format=AudioStreamWAV.FORMAT_16_BITS
+	sample.mix_rate=16000
+	var data:=PackedByteArray();data.resize(32000)
+	for i in 16000:
+		var t:=float(i)/16000.0
+		var feed:=.65+.35*sin(TAU*5.0*t)
+		var motor:=sin(TAU*120.0*t)*.32+sin(TAU*240.0*t)*.12
+		var click:=sin(TAU*880.0*t)*maxf(0.0,sin(TAU*4.0*t)-.92)*2.5
+		data.encode_s16(i*2,roundi(clampf((motor+click)*feed,-1.0,1.0)*16000.0))
+	sample.data=data
+	sample.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	sample.loop_end=16000
+	return sample
+
+func _process(delta: float) -> void:
+	for index in jobs.keys():
+		var running: Dictionary=jobs[index]
+		var roller: MeshInstance3D=rollers[index]
+		roller.rotate_object_local(Vector3.UP,delta*8.0)
+		if not running.has("result"):
+			var result: Dictionary=running.renderer.Poll()
+			if not result.get("done",false):continue
+			running.result=result
+		if Time.get_ticks_msec()-int(running.started)<1400:continue
+		jobs.erase(index)
+		sound_players[index].stop()
+		var result: Dictionary=running.result
+		var error:=str(result.get("error",""))
+		if running.cancelled or not game.front.in_game or running.profile!=_profile():
+			_reset_label(index)
+			continue
+		if not error.is_empty() or not Store.commit(running.profile,running.uid,running.title,int(result.get("pages",0)),str(result.get("mode",""))):
+			_reset_label(index)
+			if is_instance_valid(status):status.text=error if not error.is_empty() else "Could not save rendered pages."
+			continue
+		_present_output(int(index),running.profile,Store.read(running.profile,running.uid))
 	if not pending_uid.is_empty() and Time.get_ticks_msec()-pending_since>5000:
-		pending_uid=""
-		status.text="Printout saved locally. Free a slot and select it again if no paper appeared."
-	_update_buttons()
-	if job.is_empty() and pending_uid.is_empty():set_process(false)
+		pending_uid="";pending_printer=-1
+	if jobs.is_empty() and pending_uid.is_empty():set_process(false)
 
-func _refresh_archive() -> void:
-	documents=Store.list_documents(_profile());archive.clear()
-	for document in documents:archive.add_item("%s  ·  %d page%s"%[document.title,document.pages,"" if document.pages==1 else "s"])
-	_update_buttons()
+func _present_output(index: int,profile: String,document: Dictionary) -> void:
+	if not Store.valid_metadata(document):_reset_label(index);return
+	var sheet:=MeshInstance3D.new()
+	var mesh:=BoxMesh.new();mesh.size=Vector3(.295,.006+minf(.03,float(document.pages)*.0005),.21)
+	sheet.mesh=mesh
+	var paper:=StandardMaterial3D.new();paper.albedo_color=Color("fffef5");paper.roughness=.87
+	sheet.material_override=paper
+	printers[index].add_child(sheet)
+	sheet.position=Vector3(.08,.635,0)
+	outputs[index]={"document":document,"profile":profile,"mesh":sheet,"ready":false}
+	var tween:=sheet.create_tween()
+	tween.tween_property(sheet,"position",Vector3(.43,.635,0),.85).set_trans(Tween.TRANS_SINE)
+	tween.finished.connect(func():
+		if outputs.has(index):
+			outputs[index].ready=true
+			printers[index].set_meta("label","Printer %02d · Collect printout"%(index+1)))
 
-func _collect_selected() -> void:
-	var selection := archive.get_selected_items()
-	if selection.is_empty():return
-	_collect(documents[selection[0]])
+func _reset_label(index: int) -> void:
+	if index>=0 and index<printers.size():printers[index].set_meta("label","Printer %02d · Print document"%(index+1))
 
-func _collect(document: Dictionary,prefix := "") -> void:
-	if not panel_open() or not job.is_empty() or not pending_uid.is_empty() or not Store.valid_metadata(document):return
-	var peer := multiplayer.get_unique_id()
+func _clear_output(index: int) -> void:
+	if not outputs.has(index):return
+	var sheet: Node3D=outputs[index].mesh
+	if is_instance_valid(sheet):sheet.queue_free()
+	outputs.erase(index)
+	_reset_label(index)
+
+func _collect(index: int,document: Dictionary) -> void:
+	if not pending_uid.is_empty() or not Store.valid_metadata(document):return
+	var peer:=multiplayer.get_unique_id()
 	for paper in game.school.papers.values():
 		if paper.owner==peer and paper.get("document_uid","")==document.uid:
-			status.text="That printout is already in this session.";return
+			_clear_output(index)
+			return
 	if not _ready_to_collect():return
-	pending_uid=document.uid;pending_since=Time.get_ticks_msec()
-	status.text=prefix+"Collecting paper…"
-	set_process(true);_update_buttons()
+	pending_uid=document.uid;pending_since=Time.get_ticks_msec();pending_printer=index
+	set_process(true)
 	game.school.request({"op":"print_document","uid":document.uid,"pages":document.pages,"content":Store.annotations(_profile(),document.uid)})
 
 func _paper_updated() -> void:
@@ -214,16 +297,5 @@ func _paper_updated() -> void:
 		if saved_revisions.get(key,-1)!=int(paper.revision):
 			if Store.remember(_profile(),paper):saved_revisions[key]=int(paper.revision)
 		if uid==pending_uid:
-			pending_uid=""
-			if panel_open():
-				var document := Store.read(_profile(),uid)
-				status.text="Collected %d pages. Open the paper from your hotbar. Saved for later."%paper.project.guide_pages.size()
-				if document.get("mode")=="text":status.text+=" Text-only layout."
-			_update_buttons()
-
-func _update_buttons() -> void:
-	if not is_instance_valid(print_button):return
-	var busy := not job.is_empty() or not pending_uid.is_empty()
-	print_button.disabled=busy
-	collect_button.disabled=busy or archive.get_selected_items().is_empty()
-	cancel_button.visible=not job.is_empty()
+			_clear_output(pending_printer)
+			pending_uid="";pending_printer=-1
