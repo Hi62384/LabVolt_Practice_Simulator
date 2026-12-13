@@ -330,7 +330,7 @@ func test_native_callouts() -> void:
 	var font: Font=ThemeDB.fallback_font
 	player.seek(1.)
 	var first:=Layout.callout_layout(player,"d1_native",font)
-	check(first.issues.is_empty() and first.entries.size()==1 and first.entries[0].text=="Travel · 1 m","The first caption displays the declared model quantity and unit")
+	check(first.issues.is_empty() and first.entries.size()==1 and first.entries[0].text=="Travel · 1.00 m","The first caption displays the declared model quantity and unit")
 	if first.entries.is_empty():return
 	check((first.entries[0].shelf as Rect2).encloses(first.entries[0].rect),"Readable text fits its reserved shelf")
 	player.seek(4.5)
@@ -399,7 +399,44 @@ func test_parametric_surface_morph() -> void:
 	check(not Semantic.compile(invalid).get("ok",false),"Collapsing the shared surface grid is rejected")
 	captures.append({"name":"parametric_surface_morph","built":built})
 
+func test_stopping_rotation() -> void:
+	var source: Dictionary={"title":"Stop and restart a rotating object","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"top","parts":[{"id":"wheel","shape":"torus","size":[2,.5,2],"offset":[0,0,0]},{"id":"mark","shape":"box","size":[.2,.2,.2],"attach":"wheel","side":"center","offset":[.8,0,0],"color":"ffd285"}]}}]},"beats":[{"say":"The marked wheel rotates at a steady rate.","focus":["model/wheel"],"intent":"continuous","actions":[{"op":"spin","target":"model/wheel","rate":90}]},{"say":"The wheel stops and holds its current position.","focus":["model/wheel"],"intent":"result","actions":[{"op":"stop_spin","target":"model/wheel"}]},{"say":"Rotation restarts in the opposite direction.","focus":["model/wheel"],"intent":"continuous","actions":[{"op":"spin","target":"model/wheel","rate":-45}]},{"say":"The wheel stops again at its new angle.","focus":["model/wheel"],"intent":"result","actions":[{"op":"stop_spin","target":"model/wheel"}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"A marked wheel can stop, reverse and stop again: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Stop and reverse scene loads")
+	if not player.compiled.spatial_scenes.has("d1_native"):return
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var wheel: Dictionary=native.indexed.p1
+	check(is_equal_approx(Spec.sample(wheel,native.programs.p1,"ry",[],5.,0.),360.) and is_equal_approx(Spec.sample(wheel,native.programs.p1,"ry",[],7.5,0.),360.),"First stop holds the exact terminal rotation")
+	check(is_equal_approx(Spec.sample(wheel,native.programs.p1,"ry",[],13.,0.),180.),"Reverse spin continues from the held angle and stops without jumping")
+	captures.append({"name":"stop_reverse_spin","built":built})
+
+func test_repaired_subjects() -> void:
+	var previous: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_director_failures_20261213.json"))
+	var examples: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/repaired_generalist_examples_20261213.json"))
+	check(examples is Array and examples.size()==3,"All three incomplete non-electrical provider plans have explicit corrected regression sources")
+	if not examples is Array or not previous is Array:return
+	for example: Dictionary in examples:
+		var original: Dictionary={}
+		for row: Dictionary in previous:
+			if row.id==example.id:original=row.source;break
+		check(not original.is_empty(),"A corrected example refers to an immutable recorded original")
+		if original.is_empty():continue
+		var script: String=" ".join(original.beats.map(func(beat):return beat.say))
+		var built:=Semantic.compile(example.source,script)
+		check(built.get("ok",false),"Corrected generalist source compiles: "+example.source.title+" / "+str(built.get("error","")))
+		if not built.get("ok",false):continue
+		check(built.narration==script,"Corrected source preserves every original word")
+		var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Corrected source loads in the real renderer")
+		check(built.receipt.layout_check.ok,"Corrected example layout: "+example.source.title+" / "+JSON.stringify(built.receipt.layout_check.issues))
+		check(built.receipt.director_quality.ok,"Corrected example physical progression: "+example.source.title+" / "+JSON.stringify(built.receipt.director_quality.issues))
+		captures.append({"name":"corrected_"+str(examples.find(example)+1),"built":built})
+		print("CORRECTED_GENERALIST "+JSON.stringify({"title":example.source.title,"source_bytes":JSON.stringify(example.source).to_utf8_buffer().size(),"cues":built.slide.beats.size(),"quality":built.receipt.director_quality.ok,"layout":built.receipt.layout_check.ok,"compile_ms":built.receipt.compile_ms}))
+
 func run() -> void:
+	test_repaired_subjects()
+	test_stopping_rotation()
 	test_switching_flow()
 	test_parametric_surface_morph()
 	test_native_callouts()

@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","morph_surface","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips","follow_path"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","taper","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","morph_surface","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips","follow_path"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -386,6 +386,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if node.has("path_spec") and (node.type not in ["tube","particles"] or node.has("path")):return failure("Spatial node "+str(node.id)+": choose either path or path_spec on a tube or particles.")
 		for field in ["inner_radius","angle_start","angle_span","segments","caps"]:
 			if node.has(field) and node.type!="shell":return failure("Spatial node "+str(node.id)+"."+field+" is only supported on shell geometry.")
+		if node.has("taper") and (node.type!="extrusion" or not number(node.taper,.2,1.)):return failure("Extrusion taper must be in .2..1.")
 		if node.has("morph_vertices") and node.type!="mesh":return failure("Only custom meshes support vertex morphs.")
 		if node.has("morph_path") and node.type not in ["tube","particles"]:return failure("Path morph requires a tube or particles.")
 		if node.has("morph_surface") and node.type!="surface":return failure("Parametric morph requires a surface.")

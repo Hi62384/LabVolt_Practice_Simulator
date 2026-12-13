@@ -14,7 +14,7 @@ static var mesh_bytes:=0
 
 static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 	var shape: Dictionary={"type":node.type}
-	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","vertices","triangles","morph_vertices","morph_path","surface","morph_surface"]:
+	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","taper","vertices","triangles","morph_vertices","morph_path","surface","morph_surface"]:
 		if node.has(key):shape[key]=node[key]
 	if node.type=="tube":shape.path=compiled.paths[node.id]
 	var key:=JSON.stringify([1,shape]).sha256_text()
@@ -69,7 +69,7 @@ static func _primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 				return blend
 			return tube(compiled.paths[node.id],radius)
 		"lathe":return lathe(node.profile,32)
-		"extrusion":return extrusion(node.outline)
+		"extrusion":return extrusion(node.outline,float(node.get("taper",1.)))
 		"mesh":
 			if node.has("morph_vertices"):return morph_mesh(node)
 			var tool:=builder()
@@ -172,7 +172,7 @@ static func shell(node: Dictionary) -> ArrayMesh:
 			else:quad(tool,bore,bore+Vector3.UP,outer+Vector3.UP,outer)
 	return finish(tool)
 
-static func extrusion(raw: Array) -> ArrayMesh:
+static func extrusion(raw: Array,taper: float=1.) -> ArrayMesh:
 	var outline:=PackedVector2Array()
 	for point in raw:outline.append(Spec.v2(point))
 	if Geometry2D.is_polygon_clockwise(outline):outline.reverse()
@@ -181,10 +181,10 @@ static func extrusion(raw: Array) -> ArrayMesh:
 	for i in range(0,indices.size(),3):
 		var a:=outline[indices[i]];var b:=outline[indices[i+1]];var c:=outline[indices[i+2]]
 		triangle(tool,Vector3(a.x,a.y,-.5),Vector3(b.x,b.y,-.5),Vector3(c.x,c.y,-.5))
-		triangle(tool,Vector3(c.x,c.y,.5),Vector3(b.x,b.y,.5),Vector3(a.x,a.y,.5))
+		triangle(tool,Vector3(c.x*taper,c.y*taper,.5),Vector3(b.x*taper,b.y*taper,.5),Vector3(a.x*taper,a.y*taper,.5))
 	for i in outline.size():
 		var a:=outline[i];var b:=outline[(i+1)%outline.size()]
-		quad(tool,Vector3(a.x,a.y,-.5),Vector3(a.x,a.y,.5),Vector3(b.x,b.y,.5),Vector3(b.x,b.y,-.5))
+		quad(tool,Vector3(a.x,a.y,-.5),Vector3(a.x*taper,a.y*taper,.5),Vector3(b.x*taper,b.y*taper,.5),Vector3(b.x,b.y,-.5))
 	return finish(tool)
 
 static func tube(raw: Array,radius: float) -> ArrayMesh:

@@ -11,7 +11,7 @@ const ModelNames=preload("res://scripts/procedural_animation/semantic_model_name
 const FluxStates=preload("res://scripts/procedural_animation/semantic_flux_states.gd")
 const MAX_PATCH_FIELDS:=8
 const OBJECT_FIELDS=Contract.OBJECT_FIELDS
-const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","pivot","skin","petals","wings","offset","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]
+const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","color","taper","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","pivot","skin","petals","wings","offset","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]
 const BEAT_FIELDS=Contract.BEAT_FIELDS
 const LAYOUT_CODES:=["layout","overlap","unintended_overlap","geometry_clipping","clipping","label_overlap","label_ink_obstruction","annotation","readability","graph_plot_size","graph_annotation_overflow","rendered_text_size","label_clipping","visibility"]
 const CONTENT_CODES:=["physical_accuracy","wrong_formula","quantity_mismatch","motion_mismatch","missing_visual","incorrect_geometry","wrong_relationship","incorrect_motion","incorrect_quantity","scientific_error","model_mismatch","graph_mismatch","incorrect_connection"]
@@ -379,7 +379,7 @@ static func prompt(source: Dictionary,allowed: Array,exact_narration: String) ->
 		for part in panel.get("options",{}).get("parts",[]):
 			if not part is Dictionary:continue
 			var descriptor: Dictionary={}
-			for key in ["id","shape","size","inside","attach","beside","side","offset","pivot","rotation","radius","path_spec","morph_path_spec","surface","morph_surface","bindings"]:
+			for key in ["id","shape","size","inside","attach","beside","side","offset","pivot","rotation","color","taper","radius","path_spec","morph_path_spec","surface","morph_surface","bindings"]:
 				if part.has(key):descriptor[key]=part[key]
 			parts.append(descriptor)
 		var cues: Array=[]

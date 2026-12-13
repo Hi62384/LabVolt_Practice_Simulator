@@ -77,7 +77,7 @@ static func _resolve(parts: Array) -> Dictionary:
 	for index in parts.size():
 		var raw: Variant=parts[index]
 		var field:="parts[%d]"%index
-		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","skin","petals","wings","offset","pivot","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]):return fail(field,"Unknown part field.")
+		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","color","taper","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","skin","petals","wings","offset","pivot","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]):return fail(field,"Unknown part field.")
 		if not _name(raw.get("id")) or records.has(raw.id) or raw.get("shape") not in TYPES:return fail(field,"Use a unique part name and supported shape.")
 		var relation:=""
 		for key in ["inside","attach","beside"]:
@@ -92,6 +92,8 @@ static func _resolve(parts: Array) -> Dictionary:
 		if (raw.shape=="group" or raw.shape in Assets.TYPES) and int(raw.get("count",1))!=1:return fail(field,"A group or reusable assembly is not a repeated leaf.")
 		if raw.has("skin") and raw.shape!="human":return fail(field,"Skin style belongs to a human asset.")
 		if (raw.has("petals") and raw.shape!="flower") or (raw.has("wings") and raw.shape!="insect"):return fail(field,"Petal and wing counts belong to matching assets.")
+		if raw.has("color") and not Spec.color_valid(raw.color):return fail(field+".color","Use RGB/RGBA hex for the declared visual material.")
+		if raw.has("taper") and (raw.shape not in ["gear","extrusion"] or not Spec.number(raw.taper,.2,1.)):return fail(field+".taper","Taper .2..1 applies to gears and extrusions.")
 		if raw.has("bindings") and not raw.bindings is Dictionary:return fail(field,"Bindings must be safe numeric channels.")
 		records[raw.id]={"id":"p%d"%(index+1),"raw":raw,"field":field,"relation":relation,"target":str(raw.get(relation,"")),"resolved":false}
 	var remaining:=records.size()
@@ -198,7 +200,8 @@ static func _resolve(parts: Array) -> Dictionary:
 static func _mesh(row: Dictionary) -> Dictionary:
 	var raw: Dictionary=row.raw
 	var dims: Vector3=row.size
-	var palette: Array=MATERIALS[raw.get("material","abstract")]
+	var palette: Array=MATERIALS[raw.get("material","abstract")].duplicate()
+	if raw.has("color"):palette[0]=raw.color
 	if raw.shape in Assets.TYPES:
 		if raw.has("bindings") or raw.has("cut"):return fail(row.field,"Apply beat actions to named asset joints or use custom geometry for formula-bound meshes.")
 		var asset:=Assets.build(row,palette)
@@ -253,6 +256,7 @@ static func _mesh(row: Dictionary) -> Dictionary:
 		"mesh":
 			node.vertices=raw.get("vertices",[]);node.triangles=raw.get("triangles",[])
 			if raw.has("morph_vertices"):node.morph_vertices=raw.morph_vertices.duplicate(true)
+	if raw.has("taper"):node.taper=raw.taper
 	if raw.has("cut"):
 		if raw.cut not in ["x","y","z"]:return fail(row.field,"Cut plane names x, y or z.")
 		var direction: Vector3=AXES[raw.cut]
@@ -649,7 +653,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 						finish=float(beats.size())*beat_seconds if action.get("sustain",true) else end
 						for following in range(index+1,beats.size()):
 							if beats[following].get("actions",[]).any(func(next):return next is Dictionary and next.get("target")==action.target and next.get("op") in ["flow","stop_flow"]):
-								finish=float(following)*beat_seconds;break
+								finish=minf(finish,float(following)*beat_seconds);break
 						value=_base(mesh,"progress")+float(rate)*(finish-at)
 					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices") and not mesh.has("morph_path") and not mesh.has("morph_surface")) or (op=="section" and not mesh.has("cut")) or not Spec.number(value,-10000. if op=="flow" else (-10. if op=="section" else 0.),10000. if op=="flow" else (10. if op=="section" else 1.)) or not _track(mesh,channel,at,finish,float(value)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
 					if op=="flow":mesh.get_or_add("track_easing",{})[channel]="linear"
