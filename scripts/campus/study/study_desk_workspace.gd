@@ -11,7 +11,8 @@ const DocumentStore=preload("res://scripts/campus/items/printed_document_store.g
 const PrintRenderer=preload("res://scripts/campus/computers/CampusPrintRenderer.cs")
 const BoardModel=preload("res://scripts/breadboard_model.gd")
 const BoardCanvas=preload("res://scripts/breadboard_canvas.gd")
-const Solver=preload("res://scripts/electronics_solver.gd")
+const Station=preload("res://scripts/dc_station.gd")
+const IOControls=preload("res://scripts/io_devices/controls.gd")
 var study_chat: Control
 var import_dialog: FileDialog
 var import_worker: RefCounted
@@ -633,7 +634,7 @@ func close_expanded() -> bool:
 		var card: Dictionary=cards[expanded_id]
 		if is_instance_valid(card.get("editor")):
 			card.editor.canvas.release_io_capture()
-			_desk_board_changed(expanded_id,card.editor.canvas.board)
+			if BoardModel.validate(card.editor.canvas.board,{},true).is_empty():_desk_board_changed(expanded_id,card.editor.canvas.board)
 			card.board.board=card.item.state.board.duplicate(true)
 			_fit_board(card.board)
 			card.erase("editor")
@@ -745,7 +746,12 @@ func _input(event: InputEvent) -> void:
 			hit_item=model.find(str(child.name).trim_prefix("DeskItem_"))
 			break
 	if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
-		if hit_item.get("kind","") in ["browser","breadboard"] and not event.ctrl_pressed:return
+		if hit_item.get("kind","")=="browser" and not event.ctrl_pressed:return
+		if hit_item.get("kind","")=="breadboard" and not event.ctrl_pressed and cards.has(hit_item.id):
+			var board: Control=cards[hit_item.id].board
+			var local: Vector2=board.get_local_mouse_position()
+			for control in board.exposed_controls():
+				if not BoardModel.manual_input_type(str(control.type)).is_empty() and Vector2(control.center).distance_to(local)<=float(control.radius):return
 		_zoom_desk(event.position,1.12 if event.button_index==MOUSE_BUTTON_WHEEL_UP else 1.0/1.12)
 		get_viewport().set_input_as_handled()
 	elif event.pressed and event.button_index==MOUSE_BUTTON_LEFT and hit!=null:hit.move_to_front()
@@ -754,7 +760,7 @@ func _unmount(id: String) -> void:
 	var card: Dictionary=cards.get(id,{})
 	if card.is_empty():return
 	if card.has("browser"):card.browser.close_session()
-	if card.has("solver"):card.solver.release_native()
+	if card.has("station"):card.station.release_native()
 	var shell: Control=card.shell
 	canvas.remove_child(shell)
 	shell.queue_free()
@@ -856,6 +862,7 @@ func _mount_board(id: String) -> void:
 	card.board_dirty=true
 	board.resized.connect(func():_fit_board(board))
 	board.design_changed.connect(func(design):_desk_board_changed(id,design))
+	board.io_command_requested.connect(func(device,command):_desk_board_io(board,device,command))
 	_fit_board(board)
 	# No catalogue enumeration, editor, or solver is created for an empty board.
 
@@ -887,41 +894,165 @@ func _open_board_editor(id: String) -> void:
 	column.add_child(maker)
 	var catalog:=BoardModel.catalog(card.board.board)
 	catalog.merge(BoardModel.Debug.entries())
-	maker.configure_maker(card.board.board,{"close":close_expanded,"save":func():_save(),"new":func():maker.canvas.commit();maker.canvas.board=BoardModel.empty();maker.canvas.design_changed.emit(maker.canvas.board);maker.canvas.fit_board()},catalog,{},true)
+	var projects:=preload("res://scripts/electronics/circuit_workspace/projects.gd").new()
+	maker.add_child(projects)
+	maker.configure_maker(card.board.board,{"close":close_expanded,"save":projects.save_project,"new":projects.new_project,"open":projects.open_projects},catalog,{},true)
+	projects.setup(maker,expanded,model.identity,func(design: Dictionary)->String:
+		var issue:=BoardModel.validate(design,{},true)
+		if not issue.is_empty():return issue
+		maker.canvas.commit()
+		maker.canvas.reset_interaction()
+		maker.canvas.board=design.duplicate(true)
+		maker.canvas.design_changed.emit(maker.canvas.board)
+		return "")
+	maker.canvas.io_command_requested.connect(func(device,command):_desk_board_io(maker.canvas,device,command))
 	maker.project_name.text=card.item.name
 	maker.canvas.analyzer_enabled=true
 	var panels:=preload("res://scripts/electronics/contextual_panels/panel_host.gd").new()
 	maker.sidebar.add_child(panels)
-	panels.configure(maker,{"profile":{},"catalog":catalog,"limits":{},"creative":true,"kit_only":false,"analyzer_allowed":true},{})
+	panels.configure(maker,{"profile":{},"catalog":catalog,"limits":{},"creative":true,"kit_only":false,"analyzer_allowed":true},{
+		"validate_property":func(part,key,raw):return _board_validate_property(maker,part,key,raw),
+		"apply_property":func(payload):return _board_apply_property(maker,payload),
+		"apply_passive_configuration":func(payload):return _board_apply_passive_configuration(maker,payload)})
 	maker.set_meta("panels",panels)
 	card.editor=maker
 	maker.design_changed.connect(func(design):
 		var issue:=BoardModel.validate(design,{},true)
 		if not issue.is_empty():
+			maker.canvas.board=card.item.state.get("board",BoardModel.empty()).duplicate(true)
+			maker.canvas.queue_redraw()
 			maker.notify(issue);return
+		projects.mark_dirty()
 		_desk_board_changed(id,design)
 		card.board.board=design.duplicate(true)
 		_fit_board(card.board))
 	maker.canvas.fit_board.call_deferred()
 
+func _board_validate_property(maker: Control,part: Dictionary, key: String, raw: String) -> Dictionary:
+	if str(part.type) in [BoardModel.Debug.SOURCE,BoardModel.Debug.METER]:
+		return BoardModel.Debug.parse_field(key,raw)
+	var values=preload("res://scripts/electronics/component_values/values.gd")
+	var catalog: Dictionary=maker.canvas.inventory_catalog
+	var resolved: Dictionary=values.resolve(str(part.type),catalog)
+	if not resolved.ok:return resolved
+	if key=="color" and true and resolved.entry.get("led_color_option",false):
+		var color_entry: Dictionary=catalog.get(raw,{})
+		if not color_entry.get("led_color_option",false):return {"ok":false,"error":"Choose a supported LED color."}
+		var changed: Dictionary=values.configure(raw,resolved.settings,catalog)
+		return {"ok":true,"value":changed.id} if changed.ok else changed
+	var settings: Dictionary={}
+	if true and resolved.entry.get("fixed_catalog_variant",false) and resolved.entry.get("kind","") not in ["C","polar_cap"]:
+		var base: String={"R":"r1000","C":"c0.1","polar_cap":"polar_cap","L":"l1"}.get(str(resolved.entry.kind),"")
+		if base.is_empty() or not catalog.has(base):return {"ok":false,"error":"This component cannot be configured."}
+		settings["value"]=resolved.entry.value
+		resolved.base_id=base
+	else:
+		var properties: Dictionary=values.fields(resolved.entry)
+		for field in properties:settings[str(field)]=resolved.entry.get(field,properties[field].default)
+	settings[key]=raw
+	var checked: Dictionary=values.configure(resolved.base_id,settings,catalog)
+	if not checked.ok:return checked
+	return {"ok":true,"value":checked.id}
+
+func _board_apply_property(maker: Control,payload: Dictionary) -> Dictionary:
+	if maker.canvas.read_only:return {"ok":false,"error":"Wait for the host to confirm the previous board edit."}
+	var candidate: Dictionary=maker.canvas.board.duplicate(true)
+	for part in candidate.parts:
+		if str(part.id)==str(payload.id):
+			if str(part.type) in [BoardModel.Debug.SOURCE,BoardModel.Debug.METER]:
+				if not part.has("debug"):part.debug={}
+				part.debug[str(payload.key)]=payload.value
+			else:
+				part.type=str(payload.value)
+			if candidate.has("instance_ids"):candidate.instance_ids.erase(str(part.id))
+			var error: String=BoardModel.validate(candidate,{},true)
+			if error!="":return {"ok":false,"error":error}
+			maker.canvas.commit();maker.canvas.reset_interaction();maker.canvas.board=candidate
+			maker.canvas.design_changed.emit(candidate)
+			maker.canvas.refresh_selection()
+			return {"ok":true}
+	return {"ok":false,"error":"Component no longer exists"}
+
+func _board_apply_passive_configuration(maker: Control,payload: Dictionary) -> Dictionary:
+	if not true or maker.canvas.read_only:return {"ok":false,"error":"Purchased ranges cannot be modified."}
+	var candidate: Dictionary=maker.canvas.board.duplicate(true)
+	var values=preload("res://scripts/electronics/component_values/values.gd")
+	var passive=preload("res://scripts/electronics/component_values/adjustable_passive.gd")
+	var catalog: Dictionary=preload("res://scripts/electronics_catalog.gd").all()
+	for part in candidate.parts:
+		if str(part.id)!=str(payload.get("id","")):continue
+		var resolved: Dictionary=values.resolve(str(part.type),catalog)
+		if not resolved.ok:return resolved
+		if not passive.supports(resolved.entry):return {"ok":false,"error":"Not an adjustable passive component"}
+		var checked: Dictionary=values.configure(resolved.base_id,payload.get("settings",{}),catalog)
+		if not checked.ok:return checked
+		part.type=checked.id
+		part.setting=passive.default_setting(checked.entry)
+		if not candidate.has("controls"):candidate.controls={}
+		candidate.controls["board/"+str(part.id)]={"setting":part.setting}
+		var error := BoardModel.validate(candidate,{},true)
+		if not error.is_empty():return {"ok":false,"error":error}
+		maker.canvas.commit();maker.canvas.reset_interaction();maker.canvas.board=candidate
+		maker.canvas.design_changed.emit(candidate)
+		maker.canvas.refresh_selection()
+		return {"ok":true}
+	return {"ok":false,"error":"Component no longer exists"}
+
+func _desk_board_io(target: Control,device: String,command: Dictionary) -> void:
+	var kind:=""
+	for entry in BoardModel.devices(target.board):
+		if str(entry.id)==device:kind=str(entry.part.type);break
+	var old: Dictionary=BoardModel.io_inputs(target.board).get(device,IOControls.defaults(kind))
+	var changed: Dictionary=IOControls.apply(kind,old,command)
+	if not changed.ok:
+		target.acknowledge_io(device,old)
+		return
+	if not target.board.has("io_controls"):target.board.io_controls={}
+	target.board.io_controls[device]=changed.state
+	target.acknowledge_io(device,changed.state)
+	target.design_changed.emit(target.board)
+	target.queue_redraw()
+
 func _step_desk_board(id: String,delta: float) -> void:
 	var card: Dictionary=cards[id]
 	var board: Control=card.board
-	if is_instance_valid(card.get("editor")):
+	var editing: bool=is_instance_valid(card.get("editor"))
+	if editing:
 		board=card.editor.canvas
 		if not card.editor.simulating:return
-	if board.board.parts.is_empty():return
-	card.board_elapsed=float(card.board_elapsed)+delta
-	if card.board_elapsed<.08 and not bool(card.board_dirty):return
-	var step:=clampf(float(card.board_elapsed),.001,.15)
-	card.board_elapsed=0.0;card.board_dirty=false
-	if not card.has("solver"):card.solver=Solver.new()
-	var solver: RefCounted=card.solver
-	var previous: Dictionary=board.measurements
-	var circuit:=BoardModel.expand(board.board,"board/",previous.get("v",{}),{"__simulation_time":solver.time})
-	var result: Dictionary=solver.solve(circuit.parts,circuit.wires,step)
-	board.accept_measurements(result)
-	board.currents=result.get("i",{})
+	if board.board.parts.is_empty():
+		if card.has("station"):
+			card.station.release_native()
+			card.erase("station")
+		card.board_signature=""
+		return
+	if not card.has("station") or bool(card.board_dirty):
+		var topology: Dictionary=board.board.duplicate(true)
+		topology.erase("controls");topology.erase("io_controls")
+		for part in topology.parts:
+			for field in ["pressed","setting","source_voltage","source_frequency","source_wave","debug"]:part.erase(field)
+		var signature:=str(topology)
+		if not card.has("station") or str(card.get("board_signature",""))!=signature:
+			if card.has("station"):card.station.release_native()
+			card.station=Station.new()
+			card.station.apply({"op":"board","design":board.board.duplicate(true)})
+			card.board_signature=signature
+			card.board_elapsed=0.0
+		else:
+			card.station.board=board.board.duplicate(true)
+			card.station.revision+=1
+		card.board_dirty=false
+	card.board_elapsed=minf(.2,float(card.board_elapsed)+maxf(0.0,delta))
+	var station: RefCounted=card.station
+	var budget:=160 if editing else 40
+	var steps:=0
+	while float(card.board_elapsed)+1e-10>=.0005 and steps<budget:
+		station.step(.0005)
+		card.board_elapsed=maxf(0.0,float(card.board_elapsed)-.0005)
+		steps+=1
+	board.accept_measurements(station.result)
+	board.currents=station.result.get("i",{})
+	board.device_states=station.firmware_states
 	board.queue_redraw()
 
 func _mount_case(id: String) -> void:
