@@ -106,6 +106,7 @@ static func capture(host: Node,spec: Dictionary,guard: Callable,options: Diction
 			image.convert(Image.FORMAT_RGB8)
 			var frame_number:=samples.size()+1
 			var metadata: Dictionary={"frame":frame_number,"scene_id":str(options.get("scene_id",document.get("id",document.get("title","")))),"beat":str(beat.get("id",i)),"beat_index":i,"fraction":fraction,"presentation_seconds":evidence.presentation_seconds,"neutral_timeline_seconds":neutral_time,"scene_times":evidence.scene_times,"parameters":evidence.parameters,"narration":str(beat.get("narration","")),"validation_status":str(options.get("validation_status","awaiting_review")),"capture_resolution":[frame_size.x,frame_size.y],"capture_source":"isolated_production_renderer","timing":str(plan.timing_source),"selection_reasons":selected[0].reasons,"visible_objects":[],"label_overlaps":evidence.label_overlaps,"clipped_objects":evidence.clipped_objects}
+			metadata.focus_ids=beat.get("focus_ids",[]).duplicate()
 			metadata.simulation_times=evidence.simulation_times;metadata.derived_values=evidence.derived_values;metadata.numeric_errors=evidence.numeric_errors;metadata.arrow_label_overlaps=evidence.arrow_label_overlaps
 			metadata.graph_label_overlaps=evidence.graph_label_overlaps;metadata.layout_issues=evidence.layout_issues;metadata.generated_annotations=evidence.generated_annotations
 			for id in evidence.objects:
@@ -177,7 +178,14 @@ static func provider_evidence(visual: Dictionary,minimal: bool=false) -> Diction
 	for sample: Dictionary in visual.get("samples",[]):
 		var frame: Dictionary={"frame":sample.get("frame",0),"beat":sample.get("beat",""),"fraction":snappedf(float(sample.get("fraction",0)),.001)}
 		var visible: Array=sample.get("visible_objects",[]).filter(func(id):return id is String and "::" not in id)
-		frame.visible_objects=visible.slice(0,6 if minimal else 16)
+		# Include the actually visible focus first. Never cite a hidden
+		# requested focus or let a long set of decorative IDs crowd it out.
+		var relevant: Array=[]
+		for id in sample.get("focus_ids",[]):
+			if id in visible and id not in relevant:relevant.append(id)
+		for id in visible:
+			if id not in relevant:relevant.append(id)
+		frame.visible_objects=relevant.slice(0,6 if minimal else 16)
 		if visible.size()>frame.visible_objects.size():frame.omitted_visible_objects=visible.size()-frame.visible_objects.size()
 		for key in ["scene_times","simulation_times"]:
 			if minimal and key=="simulation_times":continue

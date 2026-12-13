@@ -249,7 +249,7 @@ static func series_circuit(root: String,opt: Dictionary) -> Dictionary:
 	var operations: Array=["demonstrate_flow","transfer_energy"]
 	if not generated_parameters.is_empty():operations.append("increase_resistance")
 	if not qualitative:operations.append_array(["measure_between","reverse_probes"])
-	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"probes":probe_group if not qualitative else "","forward":forward if not qualitative else "","reverse":reverse if not qualitative else "","reading":reading if not qualitative else "","energy":energy_group,"state":state_group,"units":units_group,"relative_resistance":relative_resistance,"relative_flow":relative_flow},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"relative_bar_width":246.,"cue_visibility":[state_group,units_group],"cue_reveals":[root+"_voltage_unit",root+"_current_unit",root+"_resistance_unit"],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group],"resistance":[load_body,state_group,root+"_resistance_unit"]+([relative_resistance] if qualitative else []),"flow":[flow],"current":[flow,state_group,root+"_current_unit"]+([relative_flow] if qualitative else []),"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case",root+"_voltage_unit"],"units":[units_group],"quantities":[units_group],"volt":[units_group,root+"_voltage_unit"],"ampere":[units_group,root+"_current_unit"],"amp":[units_group,root+"_current_unit"],"ohm":[units_group,root+"_resistance_unit"],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
+	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"probes":probe_group if not qualitative else "","forward":forward if not qualitative else "","reverse":reverse if not qualitative else "","reading":reading if not qualitative else "","energy":energy_group,"state":state_group,"units":units_group,"relative_resistance":relative_resistance,"relative_flow":relative_flow},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"relative_bar_width":246.,"cue_visibility":[state_group,units_group],"cue_reveals":[root+"_voltage_unit",root+"_current_unit",root+"_resistance_unit"],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case",root+"_battery_label"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group,root+"_load_label"],"resistance":[load_body,state_group,root+"_resistance_unit"]+([relative_resistance] if qualitative else []),"flow":[flow],"current":[flow,state_group,root+"_current_unit"]+([relative_flow] if qualitative else []),"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case",root+"_voltage_unit"],"units":[units_group],"quantities":[units_group],"volt":[units_group,root+"_voltage_unit"],"ampere":[units_group,root+"_current_unit"],"amp":[units_group,root+"_current_unit"],"ohm":[units_group,root+"_resistance_unit"],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
 
 ## A measurement section is driven by the actual particle crossing detector.
 ## Each explicit rate is one fixed experiment; changing experiment means
@@ -485,7 +485,7 @@ static func oscillator(root: String,opt: Dictionary,at: float) -> Dictionary:
 ## The source terminal polarity, current graph and both readouts use a
 ## single phase/voltage/current model; electron displacement is its
 ## opposite-direction integral up to an illustrative display factor.
-static func ac_circuit(root: String,opt: Dictionary,at: float) -> Dictionary:
+static func ac_circuit(root: String,opt: Dictionary,at: float,teach_rms: bool=false) -> Dictionary:
 	if not _known(opt,["peak_voltage","resistance","period","label","qualitative","mode"]) or not opt.get("qualitative",false) is bool or opt.get("mode","ac") not in ["ac","dc"] or not _number(opt.get("period",8.),2.,8.):return _fail("Circuit needs ac/dc mode and a 2–8 second display cycle.")
 	var qualitative: bool=opt.get("qualitative",false)
 	if not qualitative and (not _number(opt.get("peak_voltage"),.1,240.) or not _number(opt.get("resistance"),1.,10000.)):return _fail("Resistive AC needs stated positive peak voltage and resistance; use qualitative:true for a normalized conceptual signal.")
@@ -504,7 +504,9 @@ static func ac_circuit(root: String,opt: Dictionary,at: float) -> Dictionary:
 	var definitions: Dictionary={}
 	definitions[mode_name]={"expression":"1" if mode=="ac" else "0","meaning":"Display state: 0 direct, 1 alternating"}
 	definitions[phase]={"expression":"fmod(maxf(0,t-"+str(at)+"),"+str(period)+")","unit":"s","meaning":"Illustrative cycle time"}
-	definitions[voltage]={"expression":str(peak)+"*((1-"+mode_name+")+"+mode_name+"*cos(tau*"+phase+"/"+str(period)+"))","unit":"relative" if qualitative else "V"}
+	var dc_level:=root+"_dc_level"
+	if teach_rms:definitions[dc_level]={"expression":"1","unit":"relative"}
+	definitions[voltage]={"expression":str(peak)+"*((1-"+mode_name+")"+("*"+dc_level if teach_rms else "")+"+"+mode_name+"*cos(tau*"+phase+"/"+str(period)+"))","unit":"relative" if qualitative else "V"}
 	definitions[current]={"expression":voltage+"/"+str(resistance),"unit":"relative" if qualitative else "A"}
 	var circuit:=root+"_circuit";var plot_group:=root+"_waveform";var source:=root+"_source";var load:=root+"_load"
 	var objects: Array=[label(root+"_title",root,title,42,43,32),group(circuit,root),group(plot_group,root)]
@@ -541,5 +543,60 @@ static func ac_circuit(root: String,opt: Dictionary,at: float) -> Dictionary:
 	objects.append(arrow)
 	objects.append(label(root+"_direction_label",circuit,"Conventional current",142,82,22,GOLD))
 	objects.append({"id":root+"_graph","type":"graph","parent":plot_group,"x":390.,"y":50.,"width":430./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":current,"argument":phase,"auto_y":true},"x_min":0.,"x_max":period,"x_label":"Cycle (s)","y_label":"Relative current" if qualitative else "Current (A)","color":CYAN,"stroke":4./1.5})
+	var heat:=root+"_heat";objects.append(group(heat,circuit));objects[-1].alpha=0.
+	var power:=root+"_power"
+	definitions[power]={"expression":current+"*"+current+"*"+str(resistance),"unit":"relative" if qualitative else "W","meaning":"Instantaneous resistive power, I squared times R"}
+	for j in 3:
+		var hx:=286.+float(j)*15.
+		var ray:=route(root+"_heat_ray"+str(j),heat,[[hx,143.],[hx-5.,133.],[hx+5.,123.],[hx,113.]],GOLD,2.2)
+		ray.layer=10
+		ray.bindings={"alpha":"clampf("+power+"/"+str(peak*peak/resistance)+",0,1)","progress":"fmod(maxf(0,t*0.7+"+str(float(j)/3.)+"),1.0)"}
+		objects.append(ray)
 	objects.append(label(root+"_note",root,"Normalized signals • not measurements" if qualitative else "Illustrative cycle • resistive load",43,389,27,MUTED))
-	return {"ok":true,"objects":objects,"main":source,"roles":{"waveform":plot_group,"circuit":circuit,"source":source,"dc_source":root+"_dc_source","ac_source":source,"dc_flow":dc_flow,"ac_flow":ac_flow,"load":root+"_resistor_body","flow":flow_group},"features":["connected_ac_circuit" if mode=="ac" else "connected_dc_circuit","alternating_terminal_polarity" if mode=="ac" else "fixed_terminal_polarity","oscillating_electrons" if mode=="ac" else "directed_electrons","shared_voltage_current","synchronized_graph_cursor","staged_waveform","current_direction"],"operations":["show_waveform","demonstrate_flow","set_mode"],"mode_name":mode_name,"derived":definitions,"topology":{"closed":true,"components":[source,load],"connections":wires},"qualitative":qualitative,"cues":{"source":[source,root+"_dc_source",root+"_source_label",root+"_dc_source_label"],"polarity":[source,root+"_dc_source"],"voltage":[source,root+"_voltage"],"load":[root+"_resistor_body"],"resistor":[root+"_resistor_body"],"resistance":[root+"_resistor_body"],"electron":[flow,root+"_dc_electrons"],"flow":[flow,root+"_dc_electrons"],"direction":[root+"_direction"],"current":[root+"_direction",root+"_current"],"waveform":[root+"_graph"],"wave":[root+"_graph"],"graph":[root+"_graph"]}}
+	var rms: Dictionary={}
+	if teach_rms:rms=_rms_views(root,objects,definitions,phase,period,peak,resistance,qualitative)
+	return {"ok":true,"objects":objects,"rms":rms,"dc_level_name":dc_level if teach_rms else "","main":source,"roles":{"waveform":plot_group,"circuit":circuit,"source":source,"dc_source":root+"_dc_source","ac_source":source,"dc_flow":dc_flow,"ac_flow":ac_flow,"load":root+"_resistor_body","flow":flow_group,"heat":heat},"features":["connected_ac_circuit" if mode=="ac" else "connected_dc_circuit","alternating_terminal_polarity" if mode=="ac" else "fixed_terminal_polarity","oscillating_electrons" if mode=="ac" else "directed_electrons","shared_voltage_current","synchronized_graph_cursor","staged_waveform","current_direction"],"operations":["show_waveform","demonstrate_flow","set_mode"],"mode_name":mode_name,"derived":definitions,"topology":{"closed":true,"components":[source,load],"connections":wires},"qualitative":qualitative,"cues":{"source":[source,root+"_dc_source",root+"_source_label",root+"_dc_source_label"],"polarity":[source,root+"_dc_source"],"voltage":[source,root+"_voltage"],"load":[root+"_resistor_body"],"resistor":[root+"_resistor_body"],"resistance":[root+"_resistor_body"],"electron":[flow,root+"_dc_electrons"],"flow":[flow,root+"_dc_electrons"],"direction":[root+"_direction",root+"_direction_label"],"conventional_current":[root+"_direction",root+"_direction_label"],"current":[root+"_direction",root+"_current"],"waveform":[root+"_graph"],"wave":[root+"_graph"],"graph":[root+"_graph"],"heat":[root+"_resistor_body",heat],"heating":[root+"_resistor_body",heat],"energy":[root+"_resistor_body",heat],"power":[root+"_resistor_body",heat]}}
+
+## Actual sinusoidal RMS: retain signed current, square the same phase,
+## calculate its mean over a full cycle and take the square root.
+## All stage artwork is in the same plot slot; only one stage is visible.
+static func _rms_views(root: String,objects: Array,definitions: Dictionary,phase: String,period: float,peak: float,resistance: float,qualitative: bool) -> Dictionary:
+	var current_peak:=peak/resistance
+	var reference:=root+"_rms_ref"
+	var squared:=root+"_rms_sq"
+	var mean:=root+"_rms_mean"
+	var rms:=root+"_rms_val"
+	definitions[reference]={"expression":str(current_peak)+"*cos(tau*"+phase+"/"+str(period)+")"}
+	definitions[squared]={"expression":reference+"*"+reference}
+	definitions[mean]={"expression":str(current_peak*current_peak)+"/2"}
+	definitions[rms]={"expression":"sqrt("+mean+")"}
+	var stages: Array=[]
+	for stage in ["square","mean","root","equal"]:
+		var id:=root+"_rms_"+str(stage)
+		stages.append(id)
+		objects.append(group(id,root));objects[-1].alpha=0.
+	var square_group: String=stages[0]
+	objects.append({"id":root+"_sq_plot","type":"graph","parent":square_group,"x":390.,"y":50.,"width":430./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":squared,"argument":phase,"auto_y":true},"x_min":0.,"x_max":period,"x_label":"Cycle (s)","y_label":"Relative i²" if qualitative else "i² (A²)","color":GOLD,"stroke":4./1.5})
+	var mean_group: String=stages[1]
+	objects.append(label(root+"_m_title",mean_group,"Average over a full cycle",398,110,27,GOLD))
+	objects.append(rect(root+"_m_bar",mean_group,406,151,365,24,"344e61",MUTED,3,6.))
+	var bar:=rect(root+"_m_fill",mean_group,406,151,182.5,24,GOLD,GOLD,4,6.)
+	bar.bindings={"width":"365*"+mean+"/"+str(current_peak*current_peak)}
+	objects.append(bar)
+	objects.append(label(root+"_m_eq",mean_group,"Mean i² = Iₚ² / 2",406,237,33,INK))
+	var root_group: String=stages[2]
+	objects.append(label(root+"_r_title",root_group,"Take the square root",406,110,29,GOLD))
+	objects.append(label(root+"_r_eq",root_group,"I RMS = √(mean i²)",406,185,32,INK))
+	objects.append(label(root+"_r_answer",root_group,"I RMS = Iₚ / √2",406,247,33,CYAN))
+	if not qualitative:objects.append(value(root+"_r_value",root_group,406,309,rms,"A",32,CYAN))
+	var equal_group: String=stages[3]
+	objects.append(label(root+"_e_title",equal_group,"Equal average heating",406,105,28,GOLD))
+	for j in 2:
+		var y:=144.+float(j)*89.
+		objects.append(label(root+"_e_label"+str(j),equal_group,"AC (RMS)" if j==0 else "Equivalent DC",406,y,27,CYAN if j==0 else GOLD))
+		var track:=rect(root+"_e_bar"+str(j),equal_group,406,y+12.,365,18,"344e61",MUTED,3,5.)
+		objects.append(track)
+		var fill:=rect(root+"_e_fill"+str(j),equal_group,406,y+12.,182.5,18,CYAN if j==0 else GOLD,CYAN if j==0 else GOLD,4,5.)
+		fill.bindings={"width":"365*"+mean+"/"+str(current_peak*current_peak) if j==0 else "365*"+rms+"*"+rms+"/"+str(current_peak*current_peak)}
+		objects.append(fill)
+	return {"groups":stages,"square_graph":root+"_sq_plot","mean":mean,"rms":rms,"reference":reference}
