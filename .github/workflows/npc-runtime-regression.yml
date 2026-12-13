@@ -343,6 +343,12 @@ jobs:
         run: |
           python tests/campus/academics/run_speech_audio_network.py --godot "$env:GODOT" --logs "$env:RUNNER_TEMP/npc-logs/audio-network"
           if ($LASTEXITCODE) { throw 'Speech audio multiplayer regression' }
+      - name: Classroom event and assignment reconnect regression
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          python -B tests/campus/academics/run_classroom_events_network.py events live-events assignment voice gym
+          if ($LASTEXITCODE) { throw 'Classroom multiplayer reconnect regression' }
       - name: Recorded speech through production capture and NPC conversation
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh

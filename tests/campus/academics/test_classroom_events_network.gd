@@ -86,7 +86,14 @@ func run() -> void:
   if not await wait_for(func():return statuses.filter(func(item):return item[2]=="hand" and item[3]=="accepted").size()==2,deadline):push_error("Lower hand rejected");quit(1);return
   service.request.rpc_id(1,"room",snapshot.class_id,snapshot.event_id,"submit","0")
   if not await wait_for(func():return statuses.any(func(item):return item[2]=="submit"),deadline):push_error("No submission status");quit(1);return
-  if statuses[-1][2]!="submit" or statuses[-1][3]!="accepted":push_error("Submission rejected");quit(1);return
+  var submission: Array=statuses.filter(func(item):return item[2]=="submit")[-1]
+  if submission[3]=="retry":
+   # A wrong practice answer legitimately receives one retry. The final
+   # attempt must be recorded regardless of whether the answer was correct.
+   service.request.rpc_id(1,"room",snapshot.class_id,snapshot.event_id,"submit","0")
+   if not await wait_for(func():return statuses.filter(func(item):return item[2]=="submit").size()==2,deadline):push_error("No second submission status");quit(1);return
+   submission=statuses.filter(func(item):return item[2]=="submit")[-1]
+  if submission[3]!="accepted":push_error("Submission rejected: "+str(submission));quit(1);return
   peer.close()
   await create_timer(.5).timeout
   peer=ENetMultiplayerPeer.new()
