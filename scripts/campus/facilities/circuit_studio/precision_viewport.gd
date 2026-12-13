@@ -120,6 +120,8 @@ var duplicate_pivot:=Vector3.ZERO
 var duplicate_preview_ids: Array=[]
 var disconnected: Array=[]
 var proposal_dirty:=false
+# Ctrl-click edits leaf components; ordinary clicks retain assembly selection.
+var individual_selection := false
 
 func _ready() -> void:
 	clip_contents=true
@@ -1184,6 +1186,7 @@ func cancel_action() -> bool:
 	return true
 
 func _finish_marquee(at: Vector2,add: bool,toggle: bool) -> void:
+	individual_selection=false
 	var rect:=Rect2(marquee_origin,at-marquee_origin).abs()
 	var hits: Array=[]
 	if marquee_origin.distance_to(at)>4.0:
@@ -1260,14 +1263,23 @@ func _gui_input(event: InputEvent) -> void:
 						var ray:=_ray(event.position)
 						var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
 						var picked: String=str(hit.get("id",""))
-						if not picked.is_empty() and not event.double_click:picked=P.assembly_root(blueprint,picked)
+						if not picked.is_empty() and not event.double_click and not event.ctrl_pressed:picked=P.assembly_root(blueprint,picked)
 						var picked_ids: Array=P.leaves(blueprint,[picked]) if not picked.is_empty() else []
 						if hit.is_empty() and tool=="select":
 							marquee_active=true;marquee_origin=event.position;marquee_end=event.position
 							marquee_base=selection.duplicate()
 							overlay.queue_redraw();accept_event();return
-						if hit.is_empty():selection.clear()
-						elif event.shift_pressed or event.ctrl_pressed:
+						if event.ctrl_pressed and not hit.is_empty():
+							if not event.shift_pressed or not individual_selection:selection=picked_ids.duplicate()
+							else:
+								for id in picked_ids:
+									if id in selection:selection.erase(id)
+									else:selection.append(id)
+							individual_selection=true
+						elif hit.is_empty():
+							individual_selection=false
+							selection.clear()
+						elif event.shift_pressed:
 							var whole_selected: bool=picked_ids.all(func(id):return id in selection)
 							if whole_selected and event.ctrl_pressed and tool!="move":
 								var remove:=P.expand_rigid(blueprint,picked_ids)
@@ -1276,7 +1288,9 @@ func _gui_input(event: InputEvent) -> void:
 								for id in picked_ids:
 									if id not in selection:selection.append(id)
 						elif event.double_click or not picked_ids.all(func(id):return id in selection):selection=picked_ids
-						selection=P.expand_rigid(blueprint,selection)
+						if not event.ctrl_pressed:
+							individual_selection=false
+							selection=P.expand_rigid(blueprint,selection)
 						selection_changed.emit([picked] if not picked.is_empty() and not event.shift_pressed and not event.ctrl_pressed else selection.duplicate())
 						if not hit.is_empty() and not selection.is_empty() and hit.id in selection:
 							drag_offset=hit.point-P.center(_part(selection[0]))

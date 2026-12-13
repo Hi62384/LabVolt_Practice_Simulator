@@ -294,7 +294,7 @@ func _ready() -> void:
 	view.input_requested.connect(_simulation_input)
 	view.probe_requested.connect(_probe_endpoint)
 	view.feedback.connect(func(message):status.text=message)
-	hint_label=_label(central,"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select")
+	hint_label=_label(central,"Drag to move · Rings rotate · Face handles resize · Shift multi-select · Ctrl select part")
 	hint_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	hint_label.theme_type_variation="MutedLabel"
 	var detail_split:=HSplitContainer.new()
@@ -686,7 +686,7 @@ func _selection(ids: Array) -> void:
 	for id in incoming:
 		if id not in ordered:ordered.append(id)
 	raw_selection=ordered
-	selection=P.expand_rigid(blueprint,raw_selection)
+	selection=P.leaves(blueprint,raw_selection) if view.individual_selection else P.expand_rigid(blueprint,raw_selection)
 	field_edit_key=""
 	invalid_fields.clear()
 	view.set_selection(selection)
@@ -699,6 +699,7 @@ func _tree_selected(item: TreeItem,_column: int,selected: bool) -> void:
 	var id: String=str(item.get_metadata(0))
 	if id.is_empty():return
 	selected_wire="";view.selected_wire=""
+	view.individual_selection=false
 	if selected and id not in raw_selection:raw_selection.append(id)
 	elif not selected:raw_selection.erase(id)
 	selection=P.expand_rigid(blueprint,raw_selection)
@@ -1443,7 +1444,7 @@ func _install_blueprint(candidate: Dictionary,rebuild: bool) -> void:
 	var ids: Array=blueprint.parts.map(func(part):return part.id)
 	ids.append_array(P.group_map(blueprint).keys())
 	raw_selection=raw_selection.filter(func(id):return id in ids)
-	selection=P.expand_rigid(blueprint,raw_selection)
+	selection=P.leaves(blueprint,raw_selection) if view.individual_selection else P.expand_rigid(blueprint,raw_selection)
 	view.set_blueprint(blueprint)
 	view.set_selection(selection)
 	_refresh_tree()
@@ -1562,6 +1563,7 @@ func _group(kind: String) -> void:
 	_commit(candidate)
 	if not P.group_map(blueprint).has(group.id):return
 	raw_selection=[group.id]
+	view.individual_selection=false
 	selection=P.expand_rigid(blueprint,raw_selection)
 	view.set_selection(selection)
 	_refresh_tree();_refresh_inspector();_status()
@@ -1631,7 +1633,7 @@ func _workspace(kind: String) -> void:
 	for control in build_only_controls:control.visible=kind in ["build","fluid"]
 	placement_bar.hide()
 	palette_panel.visible=kind!="simulate"
-	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift for symmetric scale / multi-select","fluid":"Click OUT then IN to connect a fluid line · Select components for pressure and timing settings","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
+	hint_label.text={"build":"Drag to move · Rings rotate · Face handles resize · Shift multi-select · Ctrl select part","fluid":"Click OUT then IN to connect a fluid line · Select components for pressure and timing settings","wire":"Click terminals to wire · Click empty space for bends · Drag cable handles to reroute · Escape cancels","simulate":"Click switches and inputs to operate · Select to measure · Space pauses · Right-drag orbits"}[kind]
 	simulation_bar.visible=kind=="simulate"
 	title_field.editable=kind!="simulate"
 	save_button.disabled=kind=="simulate"
@@ -1643,7 +1645,7 @@ func _workspace(kind: String) -> void:
 
 func _process(delta: float) -> void:
 	if workspace=="build" and is_instance_valid(view) and is_instance_valid(hint_label):
-		var hint: String={"select":"Drag to move · Rings rotate · Face handles resize · Shift for multi-select","move":"Drag to move · Axis and plane handles constrain motion","rotate":"Drag to rotate · Rings constrain axis","scale":"Drag to resize · Shift for symmetric scale","place":"Click to place · Escape cancels"}.get(view.tool,"Build components")
+		var hint: String={"select":"Drag to move · Rings rotate · Face handles resize · Shift multi-select · Ctrl select part","move":"Drag to move · Axis and plane handles constrain motion","rotate":"Drag to rotate · Rings constrain axis","scale":"Drag to resize · Shift for symmetric scale","place":"Click to place · Escape cancels"}.get(view.tool,"Build components")
 		if view.dragging and str(view.handle.get("kind",""))=="move":
 			var active:= " · Centered surface snap ACTIVE" if Input.is_key_pressed(KEY_CTRL) else " · Surface snap ACTIVE" if Input.is_key_pressed(KEY_SHIFT) else ""
 			hint="Hold Shift: snap to surface · Hold Ctrl: center on surface"+active
