@@ -276,7 +276,50 @@ func test_long_sustained_cadence() -> void:
 	check(quality.size()==7 and quality.slice(0,6).all(func(row):return int(row.get("moving_intervals",0))>0),"Actual sampled motion is reported through the sustained narration")
 	captures.append({"name":"long_sustained_cadence","built":built})
 
+func test_native_route_follower() -> void:
+	var source: Dictionary={"title":"Travel along a deforming route","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"front","parts":[{"id":"route","shape":"tube","radius":.08,"path_spec":{"kind":"polyline","points":[[-2,0,0],[0,0,0],[2,0,0]]},"morph_path_spec":{"kind":"polyline","points":[[-2,0,0],[0,1,0],[2,0,0]]}},{"id":"vehicle","shape":"box","size":[.25,.25,.5],"material":"metal"},{"id":"cargo","shape":"sphere","attach":"vehicle","side":"above","size":[.15,.15,.15]}]}}]},"beats":[{"say":"The vehicle follows the declared route with its cargo.","focus":["model/vehicle","model/route"],"intent":"process","actions":[{"op":"follow","target":"model/vehicle","path":"model/route","to":.5,"orient":true}]},{"say":"The route changes shape while the same vehicle continues.","focus":["model/vehicle","model/route"],"intent":"process","actions":[{"op":"deform","target":"model/route","to":1},{"op":"follow","target":"model/vehicle","path":"model/route","to":1}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"A rigid object can travel along a shared deforming native route: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Route follower is admitted by the native document")
+	if not player.compiled.spatial_scenes.has("d1_native"):return
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var vehicle: String=built.receipt.identities["model/vehicle"].spatial_part
+	var cargo: String=built.receipt.identities["model/cargo"].spatial_part
+	var route: String=native.indexed[vehicle].follow_path.id
+	check(native.follow_count==1 and native.order.find(native.indexed[route])<native.order.find(native.indexed[vehicle]),"Route dependencies are resolved before followers")
+	var relative:=Transform3D.IDENTITY
+	for at in [0.,1.4,3.9,5.2,7.95,1.4]:
+		player.seek(float(at))
+		var poses:=Spec.world_states(native,player.inputs,player.clock)
+		var fraction:=Spec.sample(native.indexed[vehicle],native.programs[vehicle],"progress",player.inputs,player.clock,0.)
+		var weight:=Spec.sample(native.indexed[route],native.programs[route],"deform",player.inputs,player.clock,0.)
+		var points:=Spec.interpolate_path(native.paths[route],native.indexed[route].morph_path,weight)
+		var expected: Vector3=poses[route].transform*Spec.path_point(Spec.path_metrics(points),fraction)
+		check(poses[vehicle].transform.origin.distance_to(expected)<.0001,"Vehicle follows actual morphed geometry at arbitrary seek")
+		var pose: Transform3D=poses[vehicle].transform
+		var local: Transform3D=pose.affine_inverse()*poses[cargo].transform
+		if at==0.:relative=local
+		else:check(local.is_equal_approx(relative),"Rigid cargo stays attached while its parent follows the route")
+	var invalid: Dictionary=source.duplicate(true)
+	invalid.beats[0].actions[0].path="model/vehicle"
+	check(not Semantic.compile(invalid).get("ok",false),"Invalid or self-referential route is not admitted")
+	check(built.receipt.director_quality.ok,"Actual visible path motion passes the director audit")
+	captures.append({"name":"native_route_follower","built":built})
+
+func test_hidden_motion_not_credit() -> void:
+	var source: Dictionary={"title":"Static visible geometry","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"front","parts":[{"id":"subject","shape":"box","size":[2.,1.,1.]},{"id":"hidden","shape":"sphere","size":[.3,.3,.3],"bindings":{"alpha":"0","x":"sin(t)"}}]}}]},"beats":[{"say":"The visible object is claimed to be moving throughout this demonstration.","focus":["model/subject"],"intent":"continuous"}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Hidden-motion diagnostic retains a structurally safe preview")
+	if not built.get("ok",false):return
+	var quality: Dictionary=built.receipt.director_quality
+	check(not quality.ok and quality.issues.any(func(issue):return issue.code=="missing_physical_motion"),"Motion of invisible geometry cannot satisfy a physical-motion claim")
+	check(quality.beats[0].changing_objects==0 and quality.beats[0].moving_intervals==0,"Static intervals report only visible physical changes")
+
 func run() -> void:
+	test_native_route_follower()
+	test_hidden_motion_not_credit()
 	test_long_sustained_cadence()
 	test_camera_shot_and_graph()
 	test_composable_route();test_continuous_spin()

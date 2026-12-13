@@ -464,7 +464,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		for action in beat.get("actions",[]):
 			if not action is Dictionary or not action.get("target") is String or not action.target.begins_with(prefix):continue
 			var name: String=action.target.trim_prefix(prefix)
-			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface","cycles","sustain","turns","rate","text"]):return fail(owner,"Invalid spatial action.")
+			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface","cycles","sustain","turns","rate","text","path","from","orient"]):return fail(owner,"Invalid spatial action.")
 			var node: Dictionary=targets[name]
 			var axis: String=str(action.get("axis","y"))
 			if axis not in AXES:return fail(owner,"Action axis is x, y or z.")
@@ -485,6 +485,17 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 								stop=float(following)*beat_seconds;break
 					if not _track(node,channel,at,stop,_base(node,channel)+float(rate)*(stop-at)):return fail(owner,"Spin conflicts with an existing rotation channel.")
 					node.get_or_add("track_easing",{})[channel]="linear"
+				"follow":
+					if not records.has(name) or node.has("parent") or node.type!="group" or node.has("pivot") or not action.get("path") is String or not action.path.begins_with(prefix):return fail(owner,"Follow needs an independent object and a named tube in the same assembly.")
+					var path_name: String=action.path.trim_prefix(prefix)
+					if path_name==name or not records.has(path_name) or not meshes.has(path_name) or meshes[path_name].type!="tube" or int(records[path_name].raw.get("count",1))!=1:return fail(owner,"Follow needs one actual tube route, not a repeated or missing path.")
+					if not Spec.number(action.get("to"),0.,1.) or not Spec.number(action.get("from",_base(node,"progress")),0.,1.) or not action.get("orient",false) is bool:return fail(owner,"Follow uses normalized path progress and optional tangent orientation.")
+					if not node.has("follow_path"):
+						node.follow_path={"id":meshes[path_name].id,"orient":action.get("orient",false)}
+						node.progress=float(action.get("from",0.))
+					elif node.follow_path.id!=meshes[path_name].id or action.get("orient",node.follow_path.orient)!=node.follow_path.orient or not is_equal_approx(float(action.get("from",_base(node,"progress"))),_base(node,"progress")):return fail(owner,"A continued follow action must preserve its route, orientation policy and starting progress.")
+					if not _track(node,"progress",at,end,float(action.to)):return fail(owner,"Conflicting native route progress.")
+					node.get_or_add("track_easing",{})["progress"]="linear"
 				"grab","release":
 					if not records.has(name) or node.has("parent") or node.type!="group":return fail(owner,"Timed rigid grip targets an independent spatial object.")
 					var event: Dictionary={"op":action.op,"target":name,"at":at}
@@ -654,6 +665,7 @@ static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,n
 		if event.target not in target_names:target_names.append(event.target)
 	for name in target_names:
 		var target: Dictionary=targets[name]
+		if target.has("follow_path"):return fail("grips","A route follower cannot also be grabbed.")
 		for channel in TRANSFORM_CHANNELS:
 			if target.get("tracks",{}).has(channel) or target.get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform actions.")
 			if records.get(name,{}).get("raw",{}).get("bindings",{}).has(channel):return fail("grips","A held object cannot have competing independent transform formulas.")
@@ -668,7 +680,7 @@ static func _build_grips(events: Array,records: Dictionary,targets: Dictionary,n
 			var id: String=carrier.id
 			while not id.is_empty():
 				var ancestor: Dictionary=indexed[id]
-				if target_names.any(func(target_name):return targets[target_name].id==id) or ["x","y","z","rx","ry","rz","sx","sy","sz"].any(func(channel):return ancestor.get("bindings",{}).has(channel)):return fail("grips","Carrier must be a track-driven part outside all held-object subtrees.")
+				if target_names.any(func(target_name):return targets[target_name].id==id) or ancestor.has("follow_path") or ["x","y","z","rx","ry","rz","sx","sy","sz"].any(func(channel):return ancestor.get("bindings",{}).has(channel)):return fail("grips","Carrier must be a track-driven part outside all held-object subtrees.")
 				id=str(ancestor.get("parent",""))
 			pending[name]=event
 		else:

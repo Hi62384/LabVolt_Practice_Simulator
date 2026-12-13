@@ -14,7 +14,7 @@ const TOOL_OPERATIONS: Dictionary={
 	"series_circuit":["connect","demonstrate_flow","transfer_energy","increase_resistance","measure_between","reverse_probes"],
 	"flux_meter":["demonstrate_flow"],
 	"ratio":[],
-	"assembly":["move","slide","rotate","spin","scale","expand","compress","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","deform","wave","flap"],
+	"assembly":["move","slide","follow","rotate","spin","scale","expand","compress","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","deform","wave","flap"],
 	"graph":["draw"],
 	"transmission":["operate"],
 	"piston":["operate"],
@@ -607,7 +607,7 @@ static func response_format() -> Dictionary:
 	var operations: Array=DIRECTOR_ACTIONS.duplicate()
 	for op in SEMANTIC_ACTIONS:
 		if op not in operations:operations.append(op)
-	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"quantity":string,"to":number,"turns":number,"rate":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
+	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"path":string,"from":number,"orient":{"type":"boolean"},"quantity":string,"to":number,"turns":number,"rate":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
 	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"shot":_enum(["front","side","top","isometric"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
 	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])

@@ -93,6 +93,9 @@ func apply_state(inputs: Array,time: float) -> void:
 			vector_scale.y=clampf(evaluated_scale.y,.001,100.)
 			transform_node.scale=vector_scale
 		content.position=-Spec.v3(node.get("pivot",[0,0,0]))
+		if node.has("follow_path"):
+			var route: Node3D=entries[node.follow_path.id].content
+			transform_node.transform=Spec.follow_transform(node,compiled,inputs,time,route.global_transform,transform_node.transform.basis)
 		if node.has("grips"):
 			var grip:=Spec.grip_at(node,time)
 			if not grip.is_empty():

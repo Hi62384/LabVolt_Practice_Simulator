@@ -216,17 +216,7 @@ static func surface(spec: Dictionary,axes: Array) -> ArrayMesh:
 	return finish(tool)
 
 static func compile_path(raw: Array) -> Dictionary:
-	var points:=PackedVector3Array()
-	var distances:=PackedFloat32Array([0.])
-	for point in raw:
-		points.append(Spec.v3(point))
-		if points.size()>1:distances.append(distances[-1]+points[-2].distance_to(points[-1]))
-	return {"points":points,"distances":distances,"length":distances[-1]}
+	return Spec.path_metrics(raw)
 
 static func sample_path(path: Dictionary,fraction: float) -> Vector3:
-	var at:=clampf(fraction,0.,1.)*float(path.length)
-	var distances: PackedFloat32Array=path.distances
-	var points: PackedVector3Array=path.points
-	for i in range(1,distances.size()):
-		if at<=distances[i]:return points[i-1].lerp(points[i],inverse_lerp(distances[i-1],distances[i],at))
-	return points[-1]
+	return Spec.path_point(path,fraction)

@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips","follow_path"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -228,6 +228,66 @@ static func expand_repeats(raw: Dictionary) -> Dictionary:
 	var normalized:=raw.duplicate(true);normalized.nodes=nodes
 	return {"ok":true,"spec":normalized,"instances":provenance}
 
+## Shared arc-length sampler used by native particles and rigid route
+## followers. Coordinates remain local to the actual rendered tube.
+static func path_metrics(raw: Array) -> Dictionary:
+	var points:=PackedVector3Array()
+	var distances:=PackedFloat32Array([0.])
+	for point in raw:
+		points.append(v3(point))
+		if points.size()>1:distances.append(distances[-1]+points[-2].distance_to(points[-1]))
+	return {"points":points,"distances":distances,"length":distances[-1]}
+
+static func path_segment(metrics: Dictionary,fraction: float) -> int:
+	var at:=clampf(fraction,0.,1.)*float(metrics.length)
+	var distances: PackedFloat32Array=metrics.distances
+	for i in range(1,distances.size()):
+		if at<=distances[i]:return i
+	return distances.size()-1
+
+static func path_point(metrics: Dictionary,fraction: float) -> Vector3:
+	var segment:=path_segment(metrics,fraction)
+	var at:=clampf(fraction,0.,1.)*float(metrics.length)
+	var distances: PackedFloat32Array=metrics.distances
+	var points: PackedVector3Array=metrics.points
+	var length:=float(distances[segment])-float(distances[segment-1])
+	return points[segment-1].lerp(points[segment],clampf((at-float(distances[segment-1]))/length,0.,1.) if length>.000001 else 0.)
+
+static func _follow_error(node: Dictionary) -> String:
+	var relation: Variant=node.follow_path
+	if node.type!="group" or node.has("parent") or node.has("attach") or node.has("grips") or v3(node.get("pivot",[0,0,0])).length_squared()>.000001:return "Route followers require an independent transform group without a shifted pivot or grip."
+	if not relation is Dictionary or not known(relation,["id","orient"]) or not identity(relation.get("id")) or relation.id==node.id or not relation.get("orient",false) is bool:return "Invalid native follow_path relation."
+	for key in ["x","y","z"]:
+		if node.get("tracks",{}).has(key) or node.get("bindings",{}).has(key):return "Route followers cannot also have independent translation channels."
+	if not number(node.get("progress",0.),0.,1.):return "Route follower progress must be in 0..1."
+	for key in node.get("tracks",{}).get("progress",[]):
+		if not number(key[1],0.,1.):return "Route follower progress keys must be in 0..1."
+	return ""
+
+## The route can itself translate, rotate or deform. Its local metric is
+## shared with tracers; a follower keeps its authored rotation/scale unless
+## orient requests local +Z along the increasing path tangent.
+static func follow_transform(node: Dictionary,compiled: Dictionary,inputs: Array,time: float,route_pose: Transform3D,base_basis: Basis) -> Transform3D:
+	var route: Dictionary=compiled.indexed[node.follow_path.id]
+	var raw: Array=compiled.get("paths",{}).get(route.id,route.get("path",[]))
+	if raw.is_empty():raw=procedural_path(route.get("path_spec",{}))
+	var metrics: Dictionary=compiled.get("path_metrics",{}).get(route.id,{})
+	if route.has("morph_path"):
+		var weight:=clampf(sample(route,compiled.programs[route.id],"deform",inputs,time,float(route.get("deform",0.))),0.,1.)
+		metrics=path_metrics(interpolate_path(raw,route.morph_path,weight))
+	elif metrics.is_empty():metrics=path_metrics(raw)
+	var fraction:=clampf(sample(node,compiled.programs[node.id],"progress",inputs,time,float(node.get("progress",0.))),0.,1.)
+	var size:=v3(route.get("size",[1,1,1]))
+	var point:=route_pose*(path_point(metrics,fraction)*size)
+	if node.follow_path.get("orient",false):
+		var segment:=path_segment(metrics,fraction)
+		var points: PackedVector3Array=metrics.points
+		var tangent:=route_pose.basis*((points[segment]-points[segment-1])*size)
+		if tangent.length_squared()>.000001:
+			tangent=tangent.normalized()
+			base_basis=Basis.looking_at(tangent,Vector3.UP if absf(tangent.y)<.999 else Vector3.FORWARD,true)*base_basis
+	return Transform3D(base_basis,point)
+
 static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Dictionary:
 	if not raw is Dictionary or not known(raw,["nodes","camera","background"]):return failure("Invalid spatial region fields.")
 	if not color_valid(raw.get("background","0b2030")):return failure("Invalid spatial background.")
@@ -287,6 +347,9 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 		if not number(node.get("deform",0.),0.,1.):return failure("Invalid deformation weight.")
 		var checked:=channels(node,NODE_CHANNELS,names,duration)
 		if not checked.ok:return checked
+		if node.has("follow_path"):
+			var error:=_follow_error(node)
+			if not error.is_empty():return failure("Spatial node "+str(node.id)+": "+error)
 		if node.has("grips"):
 			var error:=grip_error(node,duration)
 			if not error.is_empty():return failure("Spatial node "+str(node.id)+": "+error)
@@ -370,6 +433,10 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 	var arranged:=order_nodes(nodes,indexed)
 	if not arranged.ok:return arranged
 	var compiled: Dictionary={"ok":true,"spec":raw,"order":arranged.order,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"paths":paths,"triangles":triangles,"motion":motion,"repeat_instances":expanded.instances}
+	var metrics: Dictionary={}
+	for id in paths:metrics[id]=path_metrics(paths[id])
+	compiled.path_metrics=metrics
+	compiled.follow_count=nodes.filter(func(node):return node.has("follow_path")).size()
 	var grip_validation:=validate_grips(compiled,names.size())
 	if not grip_validation.ok:return grip_validation
 	compiled.grip_count=grip_validation.count
@@ -387,12 +454,16 @@ static func order_nodes(nodes: Array,indexed: Dictionary) -> Dictionary:
 			var parent: String=node.get("parent","")
 			if not parent.is_empty() and not depths.has(parent):continue
 			if node.get("grips",[]).any(func(grip):return not depths.has(grip.carrier)):continue
+			if node.has("follow_path"):
+				var route: String=node.follow_path.id
+				if not indexed.has(route) or indexed[route].type!="tube":return failure("A native follower must reference an existing tube route.")
+				if not depths.has(route):continue
 			if node.has("attach") and not indexed[parent].get("sockets",{}).has(node.attach):return failure("Unknown spatial socket.")
 			var depth:=0 if parent.is_empty() else int(depths[parent])+1
 			if depth>6:return failure("Spatial hierarchy is too deep.")
 			depths[node.id]=depth
 			ordered.append(node)
-		if before==ordered.size():return failure("Unknown or cyclic spatial parent/carrier.")
+		if before==ordered.size():return failure("Unknown or cyclic spatial parent/carrier/path.")
 	return {"ok":true,"order":ordered}
 
 static func grip_error(node: Dictionary,duration: float) -> String:
@@ -448,6 +519,8 @@ static func world_states(compiled: Dictionary,inputs: Array,time: float) -> Dict
 		scale=scale.clamp(Vector3.ONE*.01,Vector3.ONE*100.)
 		if node.type=="vector" and not zero:scale.y=clampf(original_y,.001,100.)
 		var transform: Transform3D=parent.transform*Transform3D(rotation*Basis.from_scale(scale),position)*Transform3D(Basis.IDENTITY,-v3(node.get("pivot",[0,0,0])))
+		if node.has("follow_path"):
+			transform=follow_transform(node,compiled,inputs,time,states[node.follow_path.id].transform,transform.basis)
 		if node.has("grips"):
 			var grip:=grip_at(node,time)
 			if not grip.is_empty():transform=grip_transform(grip,states[grip.carrier].transform,scale,time)
@@ -474,7 +547,7 @@ static func validate_grips(compiled: Dictionary,input_count: int) -> Dictionary:
 			while not id.is_empty():
 				if not compiled.indexed.has(id):return failure("Unknown grip carrier.")
 				var ancestor: Dictionary=compiled.indexed[id]
-				if ancestor.has("grips") or ["x","y","z","rx","ry","rz","sx","sy","sz"].any(func(channel):return ancestor.get("bindings",{}).has(channel)):return failure("Grip carriers need a deterministic track-driven hierarchy without nested timed grips.")
+				if ancestor.has("grips") or ancestor.has("follow_path") or ["x","y","z","rx","ry","rz","sx","sy","sz"].any(func(channel):return ancestor.get("bindings",{}).has(channel)):return failure("Grip carriers need a deterministic track-driven hierarchy without nested timed grips.")
 				id=str(ancestor.get("parent",""))
 			var start_states:=world_states(compiled,inputs,float(grip.start))
 			var starting: Transform3D=active_grip_transform(grip,start_states[grip.carrier].transform,scale)
@@ -518,7 +591,7 @@ static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Arra
 static func state_signature(compiled: Dictionary,inputs: Array,time: float) -> Array:
 	var result: Array=[]
 	var visibility: Dictionary={}
-	var grip_states: Dictionary=world_states(compiled,inputs,time) if int(compiled.get("grip_count",0))>0 else {}
+	var grip_states: Dictionary=world_states(compiled,inputs,time) if int(compiled.get("grip_count",0))>0 or int(compiled.get("follow_count",0))>0 else {}
 	for node: Dictionary in compiled.order:
 		var parent:=str(node.get("parent",""))
 		var programs: Dictionary=compiled.programs[node.id]
@@ -527,6 +600,9 @@ static func state_signature(compiled: Dictionary,inputs: Array,time: float) -> A
 		visibility[node.id]=visible
 		result.append([node.id,visible])
 		if not visible:continue
+		if node.has("follow_path") and grip_states.has(node.id):
+			var pose: Transform3D=grip_states[node.id].transform
+			for axis in 3:result.append([node.id,"follow_"+str(axis),pose.origin[axis]])
 		if node.has("grips") and grip_states.has(node.id):
 			var pose: Transform3D=grip_states[node.id].transform
 			result.append([node.id,"grip_x",pose.origin.x])

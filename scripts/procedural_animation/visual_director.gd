@@ -31,7 +31,7 @@ static func prompt(request: String) -> String:
 	if ["wave","sound","light","vibration","longitudinal","transverse","seismic","acoust","ripple"].any(func(word):return word in text):result+="wave {mode:transverse/longitudinal,cycles_per_second:0.15..1,wavelength_fraction:0.5..2 of displayed span,amplitude_fraction:0.04..0.2 of span for transverse or 0.05..0.4 of particle spacing for longitudinal,label?}; shows real local oscillation and traveling phase with a highlighted tracer. Use continuous intent, no actions. "
 	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
-	result+="Native beats: shot:front/side/top/isometric, view:closeup. relative_size with inside/attach/beside; joint hierarchies: group,attach,offset:[x,y,z],pivot:[x,y,z]. spin(axis,rate:deg/sec,sustain:true); oscillate(axis,by,cycles:1..4,sustain:true),reciprocate(axis,distance,cycles,sustain:true) repeat at the same cadence in continuous cues. flap(by,sustain:true). Curves: path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; 3D points; matching morph_path_spec and deform(to:0..1) update tube and tracers. flow(target:tube,rate:cycles/sec,sustain:true) builds tracers. "
+	result+="Native beats: shot:front/side/top/isometric, view:closeup. relative_size with inside/attach/beside; joint hierarchies: group,attach,offset:[x,y,z],pivot:[x,y,z]. spin(axis,rate:deg/sec,sustain:true); oscillate(axis,by,cycles:1..4,sustain:true),reciprocate(axis,distance,cycles,sustain:true) repeat at the same cadence in continuous cues. flap(by,sustain:true). Curves: path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; 3D points; matching morph_path_spec and deform(to:0..1) update tube and tracers. flow(target:tube,rate:cycles/sec,sustain:true) builds tracers. follow(target:independent part,path:qualified tube,to:0..1,from?,orient?:true) moves its assembly along that route from the start. "
 	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Named joints lever.pivot, hinged_door.hinge; hinge(axis,by) and sustained cycles keep attached parts together even with independent motion. "
 	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
 	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
@@ -1024,9 +1024,23 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 				elif item.type=="spatial":
 					var spatial: Script=load("res://scripts/procedural_animation/spatial_document.gd")
 					var native: Dictionary=player.compiled.spatial_scenes[item.id]
-					state.append(spatial.world_states(native,player.inputs,player.clock))
-					# Ignore camera and focus-only changes, retain actual mesh morphs and particle motion.
-					state.append(spatial.state_signature(native,player.inputs,player.clock).filter(func(row):return row.size()==3 and row[0]!="camera" and row[1] in ["progress","deform","cut_offset"]))
+					var states: Dictionary=spatial.world_states(native,player.inputs,player.clock)
+					# Audit only drawable leaves visible at both samples. Hidden
+					# movement, opacity, camera and container transforms cannot
+					# turn a static native explanation into a motion success.
+					for node: Dictionary in native.order:
+						var visible: Dictionary=states[node.id]
+						if node.type in ["group","label"] or not visible.visible or float(visible.alpha)<.15:continue
+						var native_id: String=item.id+"/"+node.id
+						var actual: Array=[visible.transform]
+						var channels: Dictionary=native.programs[node.id]
+						if node.type=="particles":actual.append(fposmod(float(spatial.sample(node,channels,"progress",player.inputs,player.clock,float(node.get("progress",0.)))),1.))
+						if node.has("morph_vertices") or node.has("morph_path"):actual.append(spatial.sample(node,channels,"deform",player.inputs,player.clock,float(node.get("deform",0.))))
+						if node.has("cut"):actual.append(spatial.sample(node,channels,"cut_offset",player.inputs,player.clock,float(node.get("cut_offset",0.))))
+						snapshot[native_id]=actual
+						appearance.append([native_id,snappedf(float(visible.alpha),.1)])
+						count+=1
+					continue
 				elif item.type=="graph":
 					var cursor: Vector2=player.graph_cursor(item)
 					if cursor.is_finite():state.append(cursor)
