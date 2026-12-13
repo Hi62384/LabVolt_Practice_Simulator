@@ -333,9 +333,17 @@ func snapshot() -> Dictionary:
 	for id in _environment.flexible_readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.flexible_readings[id],true)
+	var applied_by_body: Dictionary={}
+	for source in [_environment.grab_loads,_environment.flexible_loads,_environment.magnetic_loads]:
+		for member in source:
+			if not _body_for.has(member):continue
+			var index: int=_body_for[member]
+			var force: Vector3=source[member].get("force",Vector3.ZERO)
+			applied_by_body[index]=Vector3(applied_by_body.get(index,Vector3.ZERO))+force
 	for id in _environment.friction_readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.friction_readings[id],true)
+		measurements[id].applied_force=Vector3(applied_by_body.get(_body_for.get(id,-1),Vector3.ZERO)).length()
 	for id in _environment.guide_readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(_environment.guide_readings[id],true)

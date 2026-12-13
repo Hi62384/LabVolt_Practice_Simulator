@@ -2170,6 +2170,7 @@ func _update_readout() -> void:
 		lines.append("Static / kinetic friction: %.3f / %.3f"%[float(values.friction_static),float(values.friction_kinetic)])
 		lines.append("Normal force: "+_quantity(float(values.friction_normal),"N"))
 		lines.append("Friction force: "+_quantity(float(values.friction_force),"N"))
+		lines.append("Applied assembly force: "+_quantity(float(values.get("applied_force",0.0)),"N"))
 		lines.append("Sliding speed: "+_quantity(float(values.friction_speed),"m/s"))
 	if values.has("guide_status"):
 		lines.append("Sliding guide: "+str(values.guide_status))

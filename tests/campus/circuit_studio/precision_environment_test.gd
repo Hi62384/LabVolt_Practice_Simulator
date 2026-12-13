@@ -42,6 +42,7 @@ func run() -> void:
 	_spatial_ccd_fixture()
 	_impact_fracture_fixture()
 	_cable_fixture()
+	_grabbed_cantilever_fixture()
 	var runtime:=R.new()
 	var pendulum:=P.empty("Gravity hinge regression")
 	var gravity_hinge:=M.component("hinge",Vector3(0,.3,0));gravity_hinge.rotation=[0,0,-90]
@@ -365,4 +366,32 @@ func _impact_fracture_fixture() -> void:
 	check(design.parts.size()==1 and design.parts[0].dimensions==glass.dimensions,"Fracture never mutates saved construction")
 	runtime.reset()
 	check(runtime.snapshot().parts.size()==1 and runtime.snapshot().fracture_geometry.is_empty(),"Reset restores intact material")
+	runtime.close()
+
+func _grabbed_cantilever_fixture() -> void:
+	var runtime:=R.new()
+	var base:=P.block("softwood",Vector3(0,.025,0),Vector3(.15,.05,.15))
+	var beam:=P.block("softwood",Vector3(0,.15,0),Vector3(.02,.2,.002))
+	var marker:=M.component("physical_input",Vector3(0,.27,0))
+	var fixture:=P.empty("One newton mounted cantilever")
+	fixture.parts=[base,beam,marker]
+	fixture.joints=[{"a":beam.id,"b":marker.id,"kind":"fixed"}]
+	fixture.simulation={"fixed":true,"gravity":0.0}
+	fixture=P.with_contacts(fixture)
+	var issue:=runtime.configure(fixture)
+	check(issue.is_empty(),"Mounted wood cantilever with physical input configures: "+issue)
+	if not issue.is_empty():
+		runtime.close();return
+	check(runtime.set_input(marker.id,{"max_force":1.0}),"One-newton input limit is accepted")
+	check(runtime.set_input(marker.id,{"grab_target":[0,.27,.08]}),"Grab the tip transversely")
+	for step in 20:runtime.advance(.008)
+	var loaded:=runtime.snapshot()
+	var reading: Dictionary=loaded.measurements.get(beam.id,{})
+	check(runtime._bodies.size()==1 and not bool(reading.get("structural_failed",false)),"Subcritical pull must not tear the beam from its support")
+	check(float(reading.get("deflection",0.0))>.0001 and float(reading.get("stress_pa",0.0))>0.0,"Small transverse grab produces physical bending")
+	check(P.center(loaded.parts[0]).is_equal_approx(P.center(base)),"Fixed base remains stationary")
+	check(absf(float(loaded.measurements.get(marker.id,{}).get("applied_force",0.0)))<=1.00001,"Actual grab respects the force limit")
+	check(runtime.set_input(marker.id,{"grab_release":true}),"Release loaded beam")
+	for step in 10:runtime.advance(.008)
+	check(float(runtime.snapshot().measurements.get(beam.id,{}).get("deflection",1.0))<.00001,"Elastic wood returns after release")
 	runtime.close()

@@ -173,6 +173,10 @@ func _exercise_workspace(workspace: Control) -> bool:
  calc.display.text="2+3"
  if not _check(calc.evaluate() and is_equal_approx(calc.answer,5.0),"live scientific calculator"):return false
  if not _check(workspace.cards[second.id].calculator.display.text!=calc.display.text,"second calculator is independent"):return false
+ workspace._toggle_focus(first.id)
+ if not _check(workspace.expanded_id==first.id and workspace.cards[first.id].body.get_parent()!=workspace.cards[first.id].shell,"calculator opens separate view"):return false
+ workspace.close_expanded()
+ if not _check(workspace.cards[first.id].body.get_parent()==workspace.cards[first.id].shell and is_equal_approx(calc.answer,5.0),"calculator returns without losing state"):return false
  workspace._toggle_focus(book.id)
  if not _check(workspace.focus_id==book.id and is_instance_valid(workspace.expanded) and workspace.cards[book.id].page.get_parent()==workspace.expanded_view,"expand desk item"):return false
  workspace._toggle_focus(book.id)
@@ -200,6 +204,9 @@ func _exercise_workspace(workspace: Control) -> bool:
  # and is safely released from the desk when stored.
  var browser: Dictionary=workspace.spawn_item("browser")
  if not _check(not browser.is_empty() and workspace.cards[browser.id].browser.address!=null,"browser viewport mounted"):return false
+ workspace._toggle_focus(browser.id)
+ if not _check(workspace.expanded_id==browser.id and workspace.cards[browser.id].body.get_parent()!=workspace.cards[browser.id].shell,"browser expands existing live viewport"):return false
+ workspace.close_expanded()
  if not _check(workspace.store_item(browser.id) and not workspace.cards.has(browser.id),"browser session unmounted on storage"):return false
  var board: Dictionary=workspace.spawn_item("breadboard")
  if not _check(not board.is_empty() and workspace.cards[board.id].board.physical_surface and not workspace.cards[board.id].has("station"),"empty desk breadboard mounts without creating solver"):return false

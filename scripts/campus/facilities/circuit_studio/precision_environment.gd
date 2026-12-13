@@ -652,10 +652,9 @@ func _link_velocity(id: String,point: Vector3,poses: Dictionary) -> Vector3:
 
 func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionary,dt: float,sync_now: bool=true) -> void:
 	if force.length_squared()<1e-20:return
-	if not structure.records.is_empty():
-		if not flexible_loads.has(id):flexible_loads[id]={"force":Vector3.ZERO,"torque":Vector3.ZERO}
-		flexible_loads[id].force+=force
-		flexible_loads[id].torque+=(point-world_pose(id,poses[id]).origin).cross(force)
+	if not flexible_loads.has(id):flexible_loads[id]={"force":Vector3.ZERO,"torque":Vector3.ZERO}
+	flexible_loads[id].force+=force
+	flexible_loads[id].torque+=(point-world_pose(id,poses[id]).origin).cross(force)
 	var body: Dictionary=bodies[body_for[id]]
 	var owner:=str(mechanism.rotor_owner(id))
 	if not owner.is_empty():

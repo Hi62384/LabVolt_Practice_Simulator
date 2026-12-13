@@ -41,6 +41,10 @@ var expanded: PanelContainer
 var expanded_id := ""
 var expanded_view: Control
 var expanded_label: Label
+var expanded_prev: Button
+var expanded_next: Button
+var expanded_types: OptionButton
+var board_cursor:=0
 var resize_anchor := Vector2.ZERO
 var cards := {}
 var opened := false
@@ -375,6 +379,13 @@ func spawn_item(kind: String,ruling := "lined",pages := 16,initial_state: Dictio
 	close_expanded()
 	_place_in_view(item,desk_area.get_global_rect().get_center())
 	_mount(item)
+	# If a deliberately over-panned view points outside the table, return
+	# the new object to view without changing the selected zoom.
+	var placed: Control=cards[item.id].shell
+	var viewport_rect:=desk_area.get_global_rect()
+	if not placed.get_global_rect().intersects(viewport_rect):
+		desk_pan+=viewport_rect.get_center()-placed.get_global_rect().get_center()
+		_fit_canvas()
 	dirty=true
 	_refresh_tools()
 	_refresh_backlog()
@@ -505,6 +516,7 @@ func _mount(item: Dictionary) -> void:
 	bar.add_theme_stylebox_override("panel",bar_style)
 	shell.add_child(bar)
 	var header:=HBoxContainer.new()
+	header.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	header.add_theme_constant_override("separation",3)
 	header.alignment=BoxContainer.ALIGNMENT_CENTER
 	bar.add_child(header)
@@ -551,12 +563,18 @@ func _layout_header(id: String) -> void:
 	var card: Dictionary=cards[id]
 	var bar: Control=card.bar
 	var shell: Control=card.shell
-	var inverse:=1.0/maxf(.001,canvas.scale.x*shell.scale.x)
-	bar.scale=Vector2.ONE*inverse
+	var object_factor:=maxf(.001,canvas.scale.x*shell.scale.x)
+	var region:=desk_area.get_global_rect()
+	var bounds:=shell.get_global_rect()
 	bar.size=bar.get_combined_minimum_size()
-	var top:=desk_area.get_global_rect().position.y
-	var above:=shell.get_global_rect().position.y-bar.size.y
-	bar.position=Vector2(0,0 if above<top else -bar.size.y*inverse)
+	var screen_scale:=minf(1.0,maxf(.2,(region.size.x-8.0)/maxf(1.0,bar.size.x)))
+	var inverse:=screen_scale/object_factor
+	bar.scale=Vector2.ONE*inverse
+	var extent:=bar.size*screen_scale
+	var x:=clampf(bounds.position.x,region.position.x+4.0,maxf(region.position.x+4.0,region.end.x-extent.x-4.0))
+	var y:=bounds.position.y-extent.y
+	if y<region.position.y:y=bounds.position.y
+	bar.position=Vector2(x-bounds.position.x,y-bounds.position.y)/object_factor
 
 func _resize_item(event: InputEvent,id: String) -> void:
 	if not cards.has(id):return
@@ -589,9 +607,7 @@ func _toggle_focus(id: String) -> void:
 		_open_board_editor(id)
 		return
 	if not card.has("page"):
-		# Non-document objects retain their desk position; their specialized editor
-		# can be supplied independently of the desk camera.
-		card.shell.move_to_front()
+		_open_object_view(id)
 		return
 	_flush_card(id,true)
 	expanded_id=id
@@ -605,9 +621,18 @@ func _toggle_focus(id: String) -> void:
 	var column:=VBoxContainer.new();expanded.add_child(column)
 	var top:=HFlowContainer.new();column.add_child(top)
 	var title:=Label.new();title.text=card.item.name;title.size_flags_horizontal=Control.SIZE_EXPAND_FILL;top.add_child(title)
-	_button(top,"Previous",func():turn_page(id,-1))
+	expanded_prev=_button(top,"Previous",func():turn_page(id,-1))
 	expanded_label=Label.new();top.add_child(expanded_label)
-	_button(top,"Next",func():turn_page(id,1))
+	expanded_next=_button(top,"Next",func():turn_page(id,1))
+	if card.item.kind!="document":_button(top,"Delete page",func():_delete_page(id))
+	if card.item.ruling=="hybrid":
+		expanded_types=OptionButton.new()
+		for ruling in Equipment.NOTEBOOK_PAGE_TYPES:expanded_types.add_item(str(ruling).capitalize())
+		top.add_child(expanded_types)
+		expanded_types.item_selected.connect(func(index):
+			if model.set_page_ruling(id,Equipment.NOTEBOOK_PAGE_TYPES[index]):
+				card.page.ruling=model.page_ruling(card.item);card.page.queue_redraw();dirty=true
+				if card.has("types"):card.types.select(index))
 	for pair in [["pencil","Pencil"],["eraser","Eraser"],["text","Text"],["equation","Equation"],["answer","Pointer"]]:
 		var selected_tool: String=pair[0]
 		var control:=_button(top,pair[1],func():select_tool(selected_tool))
@@ -622,11 +647,43 @@ func _toggle_focus(id: String) -> void:
 	expanded_view.mount(card.page)
 	_update_expanded_page()
 	expanded_view.fit.call_deferred()
+	desk_area.hide()
+
+func _open_object_view(id: String) -> void:
+	var card: Dictionary=cards[id]
+	expanded_id=id
+	focus_id=id
+	expanded=PanelContainer.new()
+	expanded.name="ExpandedStudyObject"
+	var style:=StyleBoxFlat.new()
+	style.bg_color=Color("172731");style.set_content_margin_all(12)
+	expanded.add_theme_stylebox_override("panel",style)
+	add_child(expanded)
+	expanded.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var column:=VBoxContainer.new()
+	expanded.add_child(column)
+	var header:=HFlowContainer.new()
+	column.add_child(header)
+	var title:=Label.new()
+	title.text=card.item.name;title.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	if card.item.kind=="pencil_case":
+		for pair in [["pencil","Pencil"],["eraser","Eraser"],["text","Text"],["equation","Equation"]]:
+			var choice: String=pair[0]
+			_button(header,pair[1],func():select_tool(choice))
+	_button(header,"Return to desk",close_expanded)
+	var body: Control=card.body
+	body.reparent(column,false)
+	body.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	desk_area.hide()
 
 func _update_expanded_page() -> void:
 	if is_instance_valid(expanded_label) and cards.has(expanded_id):
 		var item: Dictionary=cards[expanded_id].item
 		expanded_label.text="%d / %d"%[int(item.page)+1,item.page_count]
+		if is_instance_valid(expanded_prev):expanded_prev.disabled=int(item.page)==0
+		if is_instance_valid(expanded_next):expanded_next.disabled=int(item.page)==int(item.page_count)-1 and (item.kind=="document" or item.page_count>=Store.MAX_PAGES)
+		if is_instance_valid(expanded_types):expanded_types.select(Equipment.NOTEBOOK_PAGE_TYPES.find(model.page_ruling(item)))
 
 func close_expanded() -> bool:
 	if not is_instance_valid(expanded):return false
@@ -638,6 +695,9 @@ func close_expanded() -> bool:
 			card.board.board=card.item.state.board.duplicate(true)
 			_fit_board(card.board)
 			card.erase("editor")
+		if card.body.get_parent()!=card.shell:
+			card.body.reparent(card.shell,false)
+			card.body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if card.has("page"):
 			card.page.finish()
 			_snapshot_page(card)
@@ -650,6 +710,10 @@ func close_expanded() -> bool:
 	expanded=null
 	expanded_view=null
 	expanded_label=null
+	expanded_prev=null
+	expanded_next=null
+	expanded_types=null
+	desk_area.show()
 	panning=false
 	expanded_id=""
 	focus_id=""
@@ -736,6 +800,12 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not desk_area.get_global_rect().has_point(event.position):return
+	# A floating toolbar can overlap another item. Never raise that other
+	# item when the user is actually pressing a visible toolbar button.
+	if event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+		for id in cards:
+			var bar: Control=cards[id].bar
+			if bar.modulate.a>.5 and bar.get_global_rect().has_point(event.position):return
 	var children:=canvas.get_children()
 	children.reverse()
 	var hit: Control
@@ -927,6 +997,7 @@ func _open_board_editor(id: String) -> void:
 		card.board.board=design.duplicate(true)
 		_fit_board(card.board))
 	maker.canvas.fit_board.call_deferred()
+	desk_area.hide()
 
 func _board_validate_property(maker: Control,part: Dictionary, key: String, raw: String) -> Dictionary:
 	if str(part.type) in [BoardModel.Debug.SOURCE,BoardModel.Debug.METER]:
@@ -1013,19 +1084,21 @@ func _desk_board_io(target: Control,device: String,command: Dictionary) -> void:
 	target.design_changed.emit(target.board)
 	target.queue_redraw()
 
-func _step_desk_board(id: String,delta: float) -> void:
+func _step_desk_board(id: String,delta: float,budget: int=40,deadline: int=0) -> int:
 	var card: Dictionary=cards[id]
 	var board: Control=card.board
 	var editing: bool=is_instance_valid(card.get("editor"))
 	if editing:
 		board=card.editor.canvas
-		if not card.editor.simulating:return
+		if not card.editor.simulating:return 0
 	if board.board.parts.is_empty():
 		if card.has("station"):
 			card.station.release_native()
 			card.erase("station")
 		card.board_signature=""
-		return
+		return 0
+	card.board_elapsed=minf(.2,float(card.board_elapsed)+maxf(0.0,delta))
+	if budget<=0 or (deadline>0 and Time.get_ticks_usec()>=deadline):return 0
 	if not card.has("station") or bool(card.board_dirty):
 		var topology: Dictionary=board.board.duplicate(true)
 		topology.erase("controls");topology.erase("io_controls")
@@ -1037,16 +1110,14 @@ func _step_desk_board(id: String,delta: float) -> void:
 			card.station=Station.new()
 			card.station.apply({"op":"board","design":board.board.duplicate(true)})
 			card.board_signature=signature
-			card.board_elapsed=0.0
 		else:
 			card.station.board=board.board.duplicate(true)
 			card.station.revision+=1
 		card.board_dirty=false
-	card.board_elapsed=minf(.2,float(card.board_elapsed)+maxf(0.0,delta))
 	var station: RefCounted=card.station
-	var budget:=160 if editing else 40
 	var steps:=0
 	while float(card.board_elapsed)+1e-10>=.0005 and steps<budget:
+		if steps>0 and deadline>0 and Time.get_ticks_usec()>=deadline:break
 		station.step(.0005)
 		card.board_elapsed=maxf(0.0,float(card.board_elapsed)-.0005)
 		steps+=1
@@ -1054,6 +1125,7 @@ func _step_desk_board(id: String,delta: float) -> void:
 	board.currents=station.result.get("i",{})
 	board.device_states=station.firmware_states
 	board.queue_redraw()
+	return steps
 
 func _mount_case(id: String) -> void:
 	var card: Dictionary=cards[id]
@@ -1180,14 +1252,38 @@ func _notification(what: int) -> void:
 func _process(delta: float) -> void:
 	if not opened:return
 	_poll_document()
+	# One aggregate solver budget for the whole table, rotating priority
+	# so several boards cannot each consume a full frame.
+	var boards: Array=[]
+	for id in cards:
+		if cards[id].has("board") and (expanded_id.is_empty() or expanded_id==id):boards.append(id)
+	if not boards.is_empty():
+		var remaining:=160 if not expanded_id.is_empty() else 80
+		var deadline:=Time.get_ticks_usec()+5500
+		for index in boards.size():
+			var id: String=boards[(board_cursor+index)%boards.size()]
+			var allowance:=mini(remaining,maxi(1,ceili(float(remaining)/float(boards.size()-index))))
+			remaining-=_step_desk_board(id,delta,allowance,deadline)
+		board_cursor=(board_cursor+1)%boards.size()
+	var hover_id: String=""
+	var mouse:=get_global_mouse_position()
+	if expanded_id.is_empty() and desk_area.get_global_rect().has_point(mouse):
+		var children:=canvas.get_children()
+		children.reverse()
+		for child in children:
+			if not child is Control:continue
+			var id:=str(child.name).trim_prefix("DeskItem_")
+			if not cards.has(id):continue
+			_layout_header(id)
+			if cards[id].shell.get_global_rect().intersects(desk_area.get_global_rect()) and cards[id].bar.get_global_rect().grow(6.0).has_point(mouse):
+				hover_id=id;break
+			if child.get_global_rect().has_point(mouse):break
 	for id in cards:
 		var card: Dictionary=cards[id]
-		if card.has("board"):_step_desk_board(id,delta)
 		_layout_header(id)
 		var header: Control=card.header
 		var bar: Control=card.bar
-		var region:=bar.get_global_rect().grow(10.0)
-		var hovered: bool=not is_instance_valid(expanded) and (region.has_point(get_global_mouse_position()) or drag_id==id or resize_id==id)
+		var hovered: bool=not is_instance_valid(expanded) and (hover_id==id or drag_id==id or resize_id==id)
 		bar.modulate.a=1.0 if hovered else 0.0
 		for child in header.get_children():
 			if child is Control:child.mouse_filter=Control.MOUSE_FILTER_STOP if hovered else Control.MOUSE_FILTER_IGNORE
