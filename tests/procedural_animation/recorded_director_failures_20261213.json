@@ -1,0 +1,935 @@
+[
+  {
+    "id": "Animation_World_Debug_2026-12-12_17-53-51_204862573",
+    "source": {
+      "title": "Understanding Electric Charge",
+      "director": {
+        "panels": [
+          {
+            "id": "copper",
+            "tool": "material_section",
+            "options": {
+              "material": "copper",
+              "carrier": "electron",
+              "lattice": true,
+              "label": "Copper wire"
+            }
+          },
+          {
+            "id": "atom",
+            "tool": "particle_structure",
+            "options": {
+              "positive": 3,
+              "negative": 3,
+              "label": "Atom particles"
+            }
+          }
+        ]
+      },
+      "beats": [
+        {
+          "say": "Today, we're going to learn how to understand and measure electricity in a circuit. Before we start working with AC circuits, there are a few important things we need to understand.",
+          "focus": [
+            "copper"
+          ],
+          "intent": "introduce",
+          "actions": []
+        },
+        {
+          "say": "Let's start by looking inside a copper wire.",
+          "focus": [
+            "copper"
+          ],
+          "intent": "inspect",
+          "actions": [
+            {
+              "op": "reveal_interior",
+              "target": "copper"
+            }
+          ]
+        },
+        {
+          "say": "Everything is made of atoms, and inside these atoms are particles called electrons. Electrons carry negative electric charge, while protons carry positive charge.",
+          "focus": [
+            "atom"
+          ],
+          "intent": "name_parts",
+          "actions": [
+            {
+              "op": "highlight",
+              "target": "atom/electron"
+            },
+            {
+              "op": "label",
+              "target": "atom/electron",
+              "text": "Negative charge"
+            },
+            {
+              "op": "highlight",
+              "target": "atom/proton"
+            },
+            {
+              "op": "label",
+              "target": "atom/proton",
+              "text": "Positive charge"
+            }
+          ]
+        },
+        {
+          "say": "In materials like copper, some electrons are free to move through the material. This is what allows copper to conduct electricity.",
+          "focus": [
+            "copper"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "demonstrate_flow",
+              "target": "copper"
+            },
+            {
+              "op": "label",
+              "target": "copper/electron",
+              "text": "Free electrons"
+            }
+          ]
+        },
+        {
+          "say": "We measure the amount of electric charge using a unit called the coulomb.",
+          "focus": [
+            "copper"
+          ],
+          "intent": "result",
+          "actions": [
+            {
+              "op": "label",
+              "target": "copper",
+              "text": "Charge is measured in coulombs"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-12_17-56-24_357122346",
+    "source": {
+      "title": "Electric Current",
+      "director": {
+        "panels": [
+          {
+            "id": "one_coulomb_per_second",
+            "tool": "flux_meter",
+            "options": {
+              "packets_per_interval": 1,
+              "packet_weight": 1,
+              "interval": 1,
+              "unit": "C",
+              "continuous": true,
+              "label": "Charge crossing a point"
+            }
+          },
+          {
+            "id": "two_coulombs_per_second",
+            "tool": "flux_meter",
+            "options": {
+              "packets_per_interval": 2,
+              "packet_weight": 1,
+              "interval": 1,
+              "unit": "C",
+              "continuous": true,
+              "label": "More charge each second"
+            }
+          }
+        ]
+      },
+      "beats": [
+        {
+          "say": "Now imagine drawing an imaginary line across this wire and measuring how much charge passes through that line every second. This is what we call electric current.",
+          "focus": [
+            "one_coulomb_per_second"
+          ],
+          "intent": "introduce",
+          "actions": [
+            {
+              "op": "demonstrate_flow",
+              "target": "one_coulomb_per_second"
+            }
+          ]
+        },
+        {
+          "say": "The more charge that passes through the wire each second, the greater the current. We measure current in amperes, or amps for short.",
+          "focus": [
+            "one_coulomb_per_second"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "highlight",
+              "target": "one_coulomb_per_second"
+            }
+          ]
+        },
+        {
+          "say": "If one coulomb of charge passes through a point every second, we have a current of one amp. So, if two coulombs pass through in one second, our current is two amps.",
+          "focus": [
+            "one_coulomb_per_second",
+            "two_coulombs_per_second"
+          ],
+          "intent": "comparison",
+          "actions": [
+            {
+              "op": "demonstrate_flow",
+              "target": "two_coulombs_per_second"
+            },
+            {
+              "op": "highlight",
+              "target": "two_coulombs_per_second"
+            }
+          ]
+        },
+        {
+          "say": "We can calculate average current simply by dividing the amount of charge by the time it takes to pass.",
+          "focus": [
+            "two_coulombs_per_second"
+          ],
+          "intent": "result",
+          "actions": [
+            {
+              "op": "label",
+              "target": "two_coulombs_per_second",
+              "text": "Average current = charge ÷ time"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-12_17-58-42_495828494",
+    "source": {
+      "title": "Voltage: Energy per Charge",
+      "director": {
+        "panels": [
+          {
+            "id": "circuit",
+            "tool": "series_circuit",
+            "options": {
+              "qualitative": true,
+              "load": "resistor",
+              "label": "Battery, wire, and resistor"
+            }
+          }
+        ]
+      },
+      "circuit": true,
+      "beats": [
+        {
+          "say": "But what makes these electrons move in the first place?",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "introduce",
+          "actions": []
+        },
+        {
+          "say": "Let's connect our wire and a resistor to a battery.",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "connect",
+              "target": "circuit"
+            }
+          ]
+        },
+        {
+          "say": "The battery creates a difference in electrical potential between its two terminals. This difference is what we call voltage.",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "name_parts",
+          "actions": [
+            {
+              "op": "highlight",
+              "target": "circuit/battery"
+            },
+            {
+              "op": "label",
+              "target": "circuit/battery",
+              "text": "voltage"
+            }
+          ]
+        },
+        {
+          "say": "Voltage tells us how much energy is transferred for each coulomb of charge moving between two points. For example, if each coulomb gains three joules of energy, the voltage difference is three volts.",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "transfer_energy",
+              "target": "circuit"
+            },
+            {
+              "op": "label",
+              "target": "circuit",
+              "text": "energy per charge"
+            }
+          ]
+        },
+        {
+          "say": "Notice the difference between voltage and current. Current tells us how much charge is moving through the circuit, while voltage tells us how much energy is transferred per unit of charge.",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "comparison",
+          "actions": [
+            {
+              "op": "demonstrate_flow",
+              "target": "circuit"
+            },
+            {
+              "op": "label",
+              "target": "circuit",
+              "text": "current: charge flow"
+            },
+            {
+              "op": "label",
+              "target": "circuit/battery",
+              "text": "voltage: energy per charge"
+            }
+          ]
+        },
+        {
+          "say": "Voltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign.",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "measure_between",
+              "target": "circuit"
+            },
+            {
+              "op": "reverse_probes",
+              "target": "circuit"
+            },
+            {
+              "op": "label",
+              "target": "circuit",
+              "text": "reversed reference: opposite sign"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-12_18-05-24_897513503",
+    "source": {
+      "title": "Resistance, Current, and Energy",
+      "director": {
+        "panels": [
+          {
+            "id": "circuit",
+            "tool": "series_circuit",
+            "options": {
+              "qualitative": true,
+              "load": "resistor",
+              "label": "Circuit"
+            }
+          }
+        ]
+      },
+      "beats": [
+        {
+          "say": "Let's look at what happens when we replace our resistor with one that has a higher resistance. With the same voltage supplied to the circuit, less current flows through the new resistor.",
+          "focus": [
+            "circuit/resistor"
+          ],
+          "intent": "comparison",
+          "actions": [
+            {
+              "op": "demonstrate_flow",
+              "target": "circuit"
+            },
+            {
+              "op": "increase_resistance",
+              "target": "circuit"
+            },
+            {
+              "op": "highlight",
+              "target": "circuit/resistor"
+            }
+          ]
+        },
+        {
+          "say": "Resistance tells us how strongly a component opposes the flow of current. We measure resistance in ohms, represented by the Greek letter omega.",
+          "focus": [
+            "circuit/resistor"
+          ],
+          "intent": "inspect",
+          "actions": [
+            {
+              "op": "label",
+              "target": "circuit/resistor",
+              "text": "Resistance: ohms (Ω)"
+            }
+          ]
+        },
+        {
+          "say": "As charge moves through a resistor, electrical energy is transferred into heat. The charge itself isn't being used up. It continues moving through the circuit.",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "transfer_energy",
+              "target": "circuit"
+            },
+            {
+              "op": "demonstrate_flow",
+              "target": "circuit"
+            }
+          ]
+        },
+        {
+          "say": "We now have three important quantities: voltage measured in volts, current measured in amps, and resistance measured in ohms.",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "name_parts",
+          "actions": [
+            {
+              "op": "label",
+              "target": "circuit",
+              "text": "Voltage: volts"
+            },
+            {
+              "op": "label",
+              "target": "circuit",
+              "text": "Current: amps"
+            },
+            {
+              "op": "label",
+              "target": "circuit/resistor",
+              "text": "Resistance: ohms"
+            }
+          ]
+        },
+        {
+          "say": "Always include the correct unit when recording a measurement, because a number alone doesn't tell us what was measured.",
+          "focus": [
+            "circuit"
+          ],
+          "intent": "result",
+          "actions": [
+            {
+              "op": "highlight",
+              "target": "circuit"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-12_18-06-52_985220488",
+    "source": {
+      "title": "Why a Spinning Bicycle Wheel Precesses",
+      "director": {
+        "panels": [
+          {
+            "id": "wheel",
+            "tool": "assembly",
+            "options": {
+              "view": "top",
+              "parts": [
+                {
+                  "id": "rim",
+                  "shape": "torus",
+                  "size": [
+                    2,
+                    2,
+                    0.12
+                  ],
+                  "material": "metal"
+                },
+                {
+                  "id": "axle",
+                  "shape": "cylinder",
+                  "size": [
+                    0.12,
+                    2.4,
+                    0.12
+                  ],
+                  "attach": "rim",
+                  "material": "metal"
+                },
+                {
+                  "id": "path",
+                  "shape": "torus",
+                  "size": [
+                    3.2,
+                    3.2,
+                    0.04
+                  ],
+                  "material": "abstract"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "beats": [
+        {
+          "say": "A tilted bicycle wheel has a spinning rim and an axle pointing away from its center.",
+          "focus": [
+            "wheel/rim",
+            "wheel/axle"
+          ],
+          "intent": "introduce",
+          "actions": [
+            {
+              "op": "show",
+              "target": "wheel/rim"
+            },
+            {
+              "op": "show",
+              "target": "wheel/axle"
+            }
+          ]
+        },
+        {
+          "say": "As the wheel spins, its angular momentum points along the axle, giving it a strong resistance to changes in direction.",
+          "focus": [
+            "wheel/rim",
+            "wheel/axle"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "rotate",
+              "target": "wheel/rim",
+              "axis": "y",
+              "by": 360,
+              "turns": 1,
+              "sustain": true
+            },
+            {
+              "op": "highlight",
+              "target": "wheel/axle"
+            }
+          ]
+        },
+        {
+          "say": "Gravity pulls on the tilted wheel, creating a torque that changes the direction of that angular momentum.",
+          "focus": [
+            "wheel/axle"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "show",
+              "target": "wheel/path"
+            },
+            {
+              "op": "highlight",
+              "target": "wheel/path"
+            }
+          ]
+        },
+        {
+          "say": "Instead of simply tipping over, the axle slowly precesses around the vertical, tracing a circular path when seen from above.",
+          "focus": [
+            "wheel/axle",
+            "wheel/path"
+          ],
+          "intent": "result",
+          "actions": [
+            {
+              "op": "oscillate",
+              "target": "wheel/axle",
+              "axis": "z",
+              "sustain": true
+            },
+            {
+              "op": "highlight",
+              "target": "wheel/path"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-12_18-07-38_1031548029",
+    "source": {
+      "title": "From Meander to Oxbow Lake",
+      "director": {
+        "panels": [
+          {
+            "id": "river",
+            "tool": "assembly",
+            "options": {
+              "view": "top",
+              "parts": [
+                {
+                  "id": "river",
+                  "shape": "tube",
+                  "material": "liquid"
+                },
+                {
+                  "id": "flood_channel",
+                  "shape": "tube",
+                  "material": "liquid",
+                  "attach": "river"
+                },
+                {
+                  "id": "inner_sediment",
+                  "shape": "tube",
+                  "material": "stone",
+                  "beside": "river"
+                },
+                {
+                  "id": "outer_bank",
+                  "shape": "tube",
+                  "material": "stone",
+                  "beside": "river"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "beats": [
+        {
+          "say": "A river meander grows as water speeds around the outside of a bend, eroding the outer bank, while slower water drops sediment along the inside.",
+          "focus": [
+            "river/river"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "show",
+              "target": "river/river"
+            },
+            {
+              "op": "show",
+              "target": "river/outer_bank"
+            },
+            {
+              "op": "show",
+              "target": "river/inner_sediment"
+            },
+            {
+              "op": "flow",
+              "target": "river/river"
+            }
+          ]
+        },
+        {
+          "say": "As erosion and deposition continue, the bend migrates and its neck narrows, bringing the two sides closer together.",
+          "focus": [
+            "river/river"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "highlight",
+              "target": "river/outer_bank"
+            },
+            {
+              "op": "highlight",
+              "target": "river/inner_sediment"
+            },
+            {
+              "op": "deform",
+              "target": "river/river",
+              "to": 0.6
+            }
+          ]
+        },
+        {
+          "say": "During a flood, water cuts across the narrow neck and takes the shorter channel. Sediment then seals the old entrances, leaving the abandoned bend as an oxbow lake.",
+          "focus": [
+            "river/flood_channel",
+            "river/river"
+          ],
+          "intent": "result",
+          "actions": [
+            {
+              "op": "show",
+              "target": "river/flood_channel"
+            },
+            {
+              "op": "flow",
+              "target": "river/flood_channel"
+            },
+            {
+              "op": "deform",
+              "target": "river/river",
+              "to": 1
+            },
+            {
+              "op": "hide",
+              "target": "river/outer_bank"
+            },
+            {
+              "op": "hide",
+              "target": "river/inner_sediment"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "Animation_World_Debug_2026-12-12_18-08-31_1084313832",
+    "source": {
+      "title": "How a Differential Lets Wheels Turn at Different Speeds",
+      "director": {
+        "panels": [
+          {
+            "id": "axle",
+            "tool": "assembly",
+            "options": {
+              "view": "top",
+              "parts": [
+                {
+                  "id": "axle",
+                  "shape": "cylinder",
+                  "size": [
+                    2,
+                    0.12,
+                    0.12
+                  ],
+                  "material": "metal"
+                },
+                {
+                  "id": "differential_case",
+                  "shape": "cylinder",
+                  "size": [
+                    0.55,
+                    0.42,
+                    0.42
+                  ],
+                  "attach": "axle",
+                  "material": "metal"
+                },
+                {
+                  "id": "side_gears",
+                  "shape": "gear",
+                  "size": [
+                    0.28,
+                    0.28,
+                    0.12
+                  ],
+                  "inside": "differential_case",
+                  "material": "metal"
+                },
+                {
+                  "id": "spider_gears",
+                  "shape": "gear",
+                  "size": [
+                    0.18,
+                    0.18,
+                    0.12
+                  ],
+                  "inside": "differential_case",
+                  "material": "metal"
+                },
+                {
+                  "id": "left_wheel",
+                  "shape": "cylinder",
+                  "size": [
+                    0.18,
+                    0.55,
+                    0.55
+                  ],
+                  "attach": "axle",
+                  "side": "left",
+                  "material": "rubber"
+                },
+                {
+                  "id": "right_wheel",
+                  "shape": "cylinder",
+                  "size": [
+                    0.18,
+                    0.55,
+                    0.55
+                  ],
+                  "attach": "axle",
+                  "side": "right",
+                  "material": "rubber"
+                },
+                {
+                  "id": "turn_path",
+                  "shape": "path",
+                  "size": [
+                    1,
+                    1,
+                    1
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "left_plot",
+            "tool": "graph",
+            "options": {
+              "quantity": "left_rate",
+              "argument": "turn_progress",
+              "range": [
+                0,
+                1
+              ],
+              "x_label": "Turn progress",
+              "y_label": "Relative rotation rate"
+            }
+          },
+          {
+            "id": "right_plot",
+            "tool": "graph",
+            "options": {
+              "quantity": "right_rate",
+              "argument": "turn_progress",
+              "range": [
+                0,
+                1
+              ],
+              "x_label": "Turn progress",
+              "y_label": "Relative rotation rate"
+            }
+          }
+        ]
+      },
+      "model": {
+        "parameters": {
+          "turn_progress": [
+            0,
+            0,
+            1
+          ]
+        },
+        "derived": {
+          "left_rate": {
+            "expression": "1-turn_progress",
+            "min": 0,
+            "max": 1
+          },
+          "right_rate": {
+            "expression": "1+turn_progress",
+            "min": 1,
+            "max": 2
+          }
+        }
+      },
+      "beats": [
+        {
+          "say": "On a straight road, the differential carries engine rotation through the axle to both wheels, so they turn together.",
+          "focus": [
+            "axle/differential_case",
+            "axle/left_wheel",
+            "axle/right_wheel"
+          ],
+          "intent": "introduce",
+          "actions": [
+            {
+              "op": "operate",
+              "target": "axle/axle"
+            },
+            {
+              "op": "highlight",
+              "target": "axle/differential_case"
+            }
+          ]
+        },
+        {
+          "say": "In a corner, the outside wheel follows a wider arc and must cover more ground than the inside wheel.",
+          "focus": [
+            "axle/turn_path",
+            "axle/left_wheel",
+            "axle/right_wheel"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "show",
+              "target": "axle/turn_path"
+            },
+            {
+              "op": "move",
+              "target": "axle/right_wheel",
+              "direction": "above",
+              "distance": 0.4
+            },
+            {
+              "op": "move",
+              "target": "axle/left_wheel",
+              "direction": "below",
+              "distance": 0.2
+            },
+            {
+              "op": "sweep",
+              "quantity": "turn_progress",
+              "to": 1
+            }
+          ]
+        },
+        {
+          "say": "Inside the differential, the spider gears turn between the side gears, letting the outer wheel rotate faster while both wheels remain driven.",
+          "focus": [
+            "axle/spider_gears",
+            "axle/side_gears",
+            "axle/left_wheel",
+            "axle/right_wheel"
+          ],
+          "intent": "process",
+          "actions": [
+            {
+              "op": "rotate",
+              "target": "axle/spider_gears",
+              "axis": "z",
+              "by": 1
+            },
+            {
+              "op": "rotate",
+              "target": "axle/side_gears",
+              "axis": "z",
+              "by": 1
+            },
+            {
+              "op": "operate",
+              "target": "axle/axle"
+            }
+          ]
+        },
+        {
+          "say": "The plots show the same change: as the turn develops, the inside wheel’s relative rate falls and the outside wheel’s rises.",
+          "focus": [
+            "left_plot",
+            "right_plot"
+          ],
+          "intent": "result",
+          "actions": [
+            {
+              "op": "draw",
+              "target": "left_plot"
+            },
+            {
+              "op": "draw",
+              "target": "right_plot"
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

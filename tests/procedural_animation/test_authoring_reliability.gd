@@ -175,7 +175,36 @@ func test_independent_recovery() -> void:
 	var shared: Dictionary=source.duplicate(true);shared.model={"parameters":{"q":[1,0,2]}}
 	check(recovery.recover(shared,exact).get("available",0)==0,"Recovery does not rebase an unrelated shared-model timeline")
 
+func test_latest_source_reports() -> void:
+	var fixtures: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_director_failures_20261213.json"))
+	check(fixtures is Array and fixtures.size()==7,"All seven latest first-response plans are retained exactly as authored")
+	if not fixtures is Array:return
+	var compiled:=0
+	for i in fixtures.size():
+		var source: Dictionary=fixtures[i].source
+		var exact: String=" ".join(source.beats.map(func(beat):return str(beat.say)))
+		var original:=JSON.stringify(source)
+		var built:=Semantic.compile(source,exact)
+		check(JSON.stringify(source)==original,"Original recorded input remains immutable")
+		if built.get("ok",false):
+			compiled+=1
+			check(built.narration==exact,"All original narration survives compilation: "+str(source.title))
+			var player:=Player.new()
+			check(player.load_scene(built.slide.elements[0].scene),"Latest source loads: "+str(source.title))
+		else:
+			var normalized:=Repair.normalize(source)
+			var issues:=Contract.preflight(normalized.source)
+			check(i>=4 and not issues.is_empty(),"Original well-specified electrical plan must compile; malformed native input needs actionable repair: "+str(source.title)+" "+str(built.get("error","")))
+			if i==5:
+				check(issues.filter(func(issue):return issue.code=="missing_native_path").size()==4,"All four missing river paths are identified together")
+				check(issues.any(func(issue):return issue.code=="missing_native_morph"),"River deformation requires an explicit matching destination")
+				var scope:=Repair.compiler_scope(normalized.source,"director.river.parts[0].path_spec","missing native path",issues)
+				check(scope.filter(func(row):return row.target.field=="path_spec").size()==4,"One bounded repair covers every missing native path")
+		print("LATEST_RECORDED_DIRECTOR "+JSON.stringify({"title":source.title,"compiled":built.get("ok",false),"error":built.get("error",""),"local_quality":built.get("receipt",{}).get("director_quality",{}).get("ok",false)}))
+	print("LATEST_RECORDED_COMPILATION "+str(compiled)+"/"+str(fixtures.size())+" (unrepaired incomplete geometry is not approval)")
+
 func run() -> void:
+	test_latest_source_reports()
 	test_independent_recovery()
 	test_literal_dimensions();test_focus_dependencies();test_engine_lowering();test_schema();test_recovery_invariants();test_measured_recipe_states()
 	print("AUTHORING_RELIABILITY "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks))
