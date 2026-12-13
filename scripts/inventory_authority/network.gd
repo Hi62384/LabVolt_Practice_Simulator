@@ -93,8 +93,10 @@ func _process(delta: float) -> void:
 				for id in game.school.archive.get(identity,{}):
 					if ledger.account(peer).profile.reward_ids.has(id):continue
 					var record: Dictionary=game.school.archive[identity][id]
-					if not (record.get("score") is float or record.get("score") is int):continue
-					var result: Dictionary=ledger.award(peer,str(id),float(record.score),int(record.get("difficulty",0)),bool(record.get("lesson",false)))
+					var Rewards=preload("res://scripts/economy/lecture_rewards.gd")
+					if not Rewards.eligible(record):continue
+					var factor: float=Rewards.topic_factor(str(record.get("course_id","")),int(record.get("week",0)))
+					var result: Dictionary=ledger.award(peer,str(id),float(record.score),int(record.get("difficulty",0)),false,factor)
 					send_snapshot(peer,result)
 	if not bound and not inventory_conflict:
 		if multiplayer.is_server():hello(1)

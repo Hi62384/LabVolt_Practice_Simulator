@@ -59,7 +59,7 @@ static func _read_profile_file(file_path: String) -> Variant:
 func open(identity: String) -> void:
 	authority_submit=Callable();authority_revision=-1;primary_digest=""
 	path="user://electronics_"+identity.sha256_text().left(24)+".json"
-	data={"schema":1,"dollars":100,"inventory":{"r1000":8,"r220":4,"c1.0":2,"diode":2,"led":2,"button":2,"battery":1},"capacity":40,"equipped":"starter","kits":{"starter":{"name":"Starter kit","items":{"r1000":8,"r220":4,"c1.0":2,"diode":2,"led":2,"button":2,"battery":1},"board":Board.empty()}},"notebook":"","reward_ids":{},"analyzer":false}
+	data={"schema":1,"dollars":0,"inventory":{"r1000":8,"r220":4,"c1.0":2,"diode":2,"led":2,"button":2,"battery":1},"capacity":40,"equipped":"starter","kits":{"starter":{"name":"Starter kit","items":{"r1000":8,"r220":4,"c1.0":2,"diode":2,"led":2,"button":2,"battery":1},"board":Board.empty()}},"notebook":"","reward_ids":{},"analyzer":false}
 	for candidate in [path,path+".bak"]:
 		if not FileAccess.file_exists(candidate):continue
 		var parsed: Variant=_read_profile_file(candidate)
@@ -708,10 +708,10 @@ func set_kit_quantity(id: String,type: String,amount: int) -> String:
 	if save()!=OK:kit.items=before;return "Save failed"
 	operation_succeeded=true
 	return "Kit updated"
-func reward(id: String,grade: float,difficulty: int,lesson: bool) -> int:
+func reward(id: String,grade: float,difficulty: int,lesson: bool,topic_factor: float=1.0) -> int:
 	if authority_submit.is_valid():return 0 # Awards originate only in host grading records.
 	if id.is_empty() or id.length()>256 or not data.get("pending_trade",{}).is_empty() or data.reward_ids.has(id) or not is_finite(grade):return 0
-	var amount := roundi((10 if lesson else 60)*(clampi(difficulty,0,2)+1)*clampf(grade,0,100)/100.0)
+	var amount := preload("res://scripts/economy/lecture_rewards.gd").amount(grade,difficulty,topic_factor,lesson)
 	var credit := Economy.earning_credit(data.dollars,amount,true)
 	if not credit.ok:return 0
 	var before := data.duplicate(true);data.reward_ids[id]=amount;data.dollars=credit.next_balance

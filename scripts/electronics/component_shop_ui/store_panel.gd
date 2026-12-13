@@ -603,7 +603,7 @@ func refresh_snapshot() -> void:
 	var view: Dictionary=snapshot.call() if snapshot.is_valid() else {}
 	# Unlimited status must come from the host policy snapshot, never a UI flag.
 	var policy: Dictionary=view.get("economy",{})
-	balance.text="$∞" if policy.get("ok",false) and policy.get("unlimited_purchases",false) else "$%s"%_commas(int(view.get("dollars",0)))
+	balance.text="$%s"%_commas(int(view.get("dollars",0)))
 	if view.is_empty():balance.text="Funds unavailable"
 	_refresh_ownership(str(last_quote.get("id",state.selected_id)))
 	for id in card_counts:

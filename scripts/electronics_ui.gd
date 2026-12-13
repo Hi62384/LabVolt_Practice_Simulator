@@ -230,8 +230,7 @@ func open(page := "shop",index := -1,show_projects := true) -> void:
 	var economy: Dictionary=profile.get_meta("economy_display",{}) if profile.authority_submit.is_valid() else preload("res://scripts/economy/temporary_playtest/policy.gd").display_snapshot(true)
 	if page=="kit_world":button(bar,"Close",close)
 	elif page not in ["shop","design"]:
-		if page!="inventory" or not economy.get("unlimited_purchases",false):
-			label(bar,"Unlimited" if economy.get("unlimited_purchases",false) else "$%d"%profile.data.dollars)
+		label(bar,"$%d"%profile.data.dollars)
 		button(bar,"Close",close)
 	status=label(column,"" if page=="shop" else "Creative access · ordinary inventory unchanged" if creative else "")
 	if page in ["inventory","kit_world"]:status.hide()
@@ -450,7 +449,7 @@ func shop() -> void:
 	var title := label(header, "ELECTRONICS STORE")
 	title.add_theme_font_size_override("font_size", 23)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var wallet := label(header, "$∞" if economy.get("unlimited_purchases", false) else "$%d" % int(profile.data.dollars))
+	var wallet := label(header, "$%d" % int(profile.data.dollars))
 	var section := OptionButton.new();section.add_item("Components");section.add_item("Bundles");section.add_item("Equipment");section.accessibility_name="Store section";header.add_child(section)
 	button(header, "Close", close)
 	var components := VBoxContainer.new();components.size_flags_vertical=Control.SIZE_EXPAND_FILL;body.add_child(components)
