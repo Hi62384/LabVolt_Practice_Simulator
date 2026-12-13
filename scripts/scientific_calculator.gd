@@ -4,7 +4,7 @@ const Supplies = preload("res://scripts/campus/dorms/authority/persistent_dorm.g
 const Finance = preload("res://scripts/financial_calculator.gd")
 const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
 const KeyGrid = preload("res://scripts/campus/items/calculator_key_grid.gd")
-const Skin = preload("res://scripts/campus/items/calculator_skin.gd")
+const CalculatorAppearance = preload("res://scripts/campus/items/calculator_skin.gd")
 var baked_skin: Dictionary={}
 var skin_lcd: PanelContainer
 var skin_preview: Button
@@ -65,9 +65,9 @@ func _ready() -> void:
 	if not equipment_options.is_empty():
 		shell.bg_color=Color(Equipment.value(Equipment.CALCULATOR,equipment_options,"appearance","shell","29333e"))
 	if not equipment_options.is_empty():
-		shell.bg_color=Skin.segment_color(equipment_options,"case",shell.bg_color)
-		Skin.decorate_flat(shell,equipment_options,"case")
-		shell.border_color=Skin.segment_color(equipment_options,"trim",shell.border_color)
+		shell.bg_color=CalculatorAppearance.segment_color(equipment_options,"case",shell.bg_color)
+		CalculatorAppearance.decorate_flat(shell,equipment_options,"case")
+		shell.border_color=CalculatorAppearance.segment_color(equipment_options,"trim",shell.border_color)
 	if campus_style and equipment_options.is_empty():
 		shell.bg_color=Color("062738")
 		shell.border_color=Color("1c5669")
@@ -94,9 +94,9 @@ func _ready() -> void:
 		lcd.custom_minimum_size.y = 144.0
 	skin_lcd=lcd
 	if not equipment_options.is_empty():
-		lcd_style.bg_color=Skin.segment_color(equipment_options,"display",lcd_style.bg_color)
-		Skin.decorate_flat(lcd_style,equipment_options,"display")
-		lcd_style.border_color=Skin.segment_color(equipment_options,"trim",lcd_style.border_color)
+		lcd_style.bg_color=CalculatorAppearance.segment_color(equipment_options,"display",lcd_style.bg_color)
+		CalculatorAppearance.decorate_flat(lcd_style,equipment_options,"display")
+		lcd_style.border_color=CalculatorAppearance.segment_color(equipment_options,"trim",lcd_style.border_color)
 	if campus_style and equipment_options.is_empty():
 		lcd_style.set_corner_radius_all(10)
 		lcd_style.border_color=Color("358598")
@@ -212,7 +212,7 @@ func _ready() -> void:
 		if financial and Finance.ARGUMENTS.has(key):button.tooltip_text=Finance.ARGUMENTS[key]
 		var style := StyleBoxFlat.new()
 		style.bg_color = Equipment.calculator_key_color(key, equipment_options, key_colors.get(key, ""))
-		if not equipment_options.is_empty():Skin.decorate_flat(style,equipment_options,"keys")
+		if not equipment_options.is_empty():CalculatorAppearance.decorate_flat(style,equipment_options,"keys")
 		elif campus_style:
 			style.border_color=style.bg_color.lightened(.14)
 			style.set_border_width_all(1)
@@ -227,20 +227,20 @@ func _ready() -> void:
 		var bounds_bar: HBoxContainer = graph_workspace.build_bound_controls()
 		body.add_child(bounds_bar)
 		body.move_child(bounds_bar, grid.get_index())
-	if not equipment_options.is_empty():Skin.request(self,model,equipment_options)
+	if not equipment_options.is_empty():CalculatorAppearance.request(self,model,equipment_options)
 
 func apply_baked_skin(appearance: Dictionary) -> void:
 	baked_skin=appearance
-	if appearance.has("shell"):add_theme_stylebox_override("panel",Skin.style(appearance.shell,get_theme_stylebox("panel")))
-	if appearance.has("display") and is_instance_valid(skin_lcd):skin_lcd.add_theme_stylebox_override("panel",Skin.style(appearance.display,skin_lcd.get_theme_stylebox("panel")))
+	if appearance.has("shell"):add_theme_stylebox_override("panel",CalculatorAppearance.style(appearance.shell,get_theme_stylebox("panel")))
+	if appearance.has("display") and is_instance_valid(skin_lcd):skin_lcd.add_theme_stylebox_override("panel",CalculatorAppearance.style(appearance.display,skin_lcd.get_theme_stylebox("panel")))
 	for key in skin_keys:
 		if not appearance.get("keys",{}).has(key):continue
 		var button: Button=skin_keys[key]
 		var base:=button.get_theme_stylebox("normal")
 		var texture: Texture2D=appearance.keys[key]
-		button.add_theme_stylebox_override("normal",Skin.style(texture,base))
-		button.add_theme_stylebox_override("hover",Skin.style(texture,base,Color(1.12,1.12,1.12)))
-		button.add_theme_stylebox_override("pressed",Skin.style(texture,base,Color(.77,.77,.77)))
+		button.add_theme_stylebox_override("normal",CalculatorAppearance.style(texture,base))
+		button.add_theme_stylebox_override("hover",CalculatorAppearance.style(texture,base,Color(1.12,1.12,1.12)))
+		button.add_theme_stylebox_override("pressed",CalculatorAppearance.style(texture,base,Color(.77,.77,.77)))
 	if is_instance_valid(skin_preview):skin_preview.disabled=not appearance.has("rear")
 
 func _show_appearance() -> void:

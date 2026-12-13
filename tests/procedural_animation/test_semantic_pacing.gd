@@ -62,12 +62,21 @@ func run() -> void:
 	check(retained.ok and retained.receipt.authored_focuses[0].focus==invalid_role.beats[0].focus,"Pacing retains every original role reference for downstream validation even when the active view changes")
 	var invalid_result:=Semantic.compile(invalid_role)
 	check(not invalid_result.get("ok",false) and str(invalid_result.get("field","")).begins_with("beats[0].focus"),"An invalid qualified focus cannot disappear during otherwise valid view selection")
+	var shared_name: Dictionary={"title":"Current and its calculation","director":{"panels":[{"id":"two_amps","tool":"flux_meter","options":{}},{"id":"current_ratio","tool":"ratio","options":{}}]},"beats":[{"say":"This is what we call electric current. The more charge that passes through the wire each second, the greater the current.","focus":["two_amps"],"intent":"process","actions":[{"op":"demonstrate_flow","target":"two_amps"}]},{"say":"To calculate current, divide the charge by the elapsed time.","focus":["current_ratio"],"intent":"inspect","actions":[]}]}
+	var shared_name_result:=Pacing.expand(shared_name)
+	check(shared_name_result.ok and shared_name_result.source.beats[0].focus==["two_amps"],"A generic quantity name does not steal focus from the running experiment")
+	check(shared_name_result.ok and shared_name_result.source.beats.back().focus==["current_ratio"],"The calculation remains a distinct narrated step")
 	var shared_update: Dictionary={"title":"Charge crosses a plane","director":{"panels":[{"id":"meter","tool":"flux_meter","options":{}}]},"beats":[{"say":"Two packets cross the counting plane as the charge increases.","focus":["meter"],"intent":"process","actions":[{"op":"demonstrate_flow","target":"meter"},{"op":"sweep","quantity":"charge","to":2.}]}]}
 	var shared_result:=Pacing.expand(shared_update)
 	check(shared_result.ok and shared_result.source.beats.size()==1 and shared_result.source.beats[0].actions==shared_update.beats[0].actions,"A targetless shared-model sweep stays with the visible mechanism rather than requiring another panel")
 	var paired: Dictionary={"title":"Mechanism and measurement","director":{"panels":[{"id":"mechanism","tool":"assembly","options":{}},{"id":"trace","tool":"graph","options":{}}]},"beats":[{"say":"The rotor turns while its linked measurement appears on the graph.","focus":["mechanism","trace"],"intent":"process","actions":[{"op":"rotate","target":"mechanism/rotor","by":180.},{"op":"draw","target":"trace"}]}]}
 	var paired_result:=Pacing.expand(paired)
 	check(paired_result.ok and paired_result.source.beats.size()==1 and paired_result.source.beats[0].focus==paired.beats[0].focus and paired_result.source.beats[0].actions==paired.beats[0].actions,"An explicit assembly and shared-model graph retain one joint view while either is operated")
+	var fragmented:=sample("Before we start working with AC circuits, there are a few important things")
+	fragmented.beats.append({"say":"we need to understand.","focus":["wheel"],"intent":"inspect","actions":[]})
+	var joined:=Pacing.expand(fragmented)
+	check(joined.ok and joined.source.beats.size()==1 and joined.source.beats[0].say=="Before we start working with AC circuits, there are a few important things we need to understand.","Provider-authored trailing fragment is merged without rewriting the sentence")
+	check(joined.receipt.segments[0].source_indices==[0,1],"Merged narration preserves both original source beat indices")
 	var short:=sample("The wheel turns around its fixed central axle.")
 	check(Pacing.expand(short).source==short,"Already short authored cues retain their data")
 	var long_action:=sample(recordings[0].narration)

@@ -15,7 +15,7 @@ const Contract=preload("res://scripts/procedural_animation/semantic_authoring_co
 const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
 const Director=preload("res://scripts/procedural_animation/visual_director.gd")
 const Pacing=preload("res://scripts/procedural_animation/semantic_pacing.gd")
-const VERSION:=19
+const VERSION:=20
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -1082,6 +1082,8 @@ static func _slide(title: String,script: String,beats: Array,scene: Dictionary,r
 			if records.has(id):
 				var reference: String="visual."+str(records[id].get("body_id",records[id].id))
 				if reference not in focus:focus.append(reference)
+		var directed_focus: Array=receipt.get("focus_by_beat",[])
+		if index<directed_focus.size() and not directed_focus[index].is_empty():focus=directed_focus[index].map(func(id):return "visual."+str(id))
 		if focus.is_empty():focus=["visual"]
 		var intent: String=str(beat.get("intent","process" if not beat.get("actions",[]).is_empty() else "static_relationship"))
 		var compiled: Dictionary={"id":"beat%d"%(index+1),"narration":beat.say,"stage":0,"intent":intent,"focus_ids":focus,"reveal_ids":["visual"] if index==0 else [],"animation_windows":{"visual":[duration*float(index)/float(beats.size()),duration*float(index+1)/float(beats.size())]}}

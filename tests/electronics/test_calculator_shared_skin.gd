@@ -1,7 +1,7 @@
 extends SceneTree
 const E=preload("res://scripts/campus/items/equipment_configuration.gd")
 const Model=preload("res://scripts/campus/items/calculator_model.gd")
-const Skin=preload("res://scripts/campus/items/calculator_skin.gd")
+const CalculatorAppearance=preload("res://scripts/campus/items/calculator_skin.gd")
 const Calc=preload("res://scripts/scientific_calculator.gd")
 const Decoration=preload("res://scripts/campus/items/decoration_document.gd")
 func _initialize() -> void:call_deferred("run")
@@ -39,7 +39,7 @@ func run() -> void:
 		assert(not front.is_empty() and not front.is_invisible() and not back.is_invisible())
 		assert(front.get_data()!=back.get_data(),"Front and decorated rear must be different")
 		var bare:=options.duplicate(true);bare.erase("decoration")
-		var unadorned:=await Skin._bake(self,"calculator",bare)
+		var unadorned:=await CalculatorAppearance._bake(self,"calculator",bare)
 		assert(unadorned.has("rear") and back.get_data()!=unadorned.rear.get_image().get_data(),"The rear artwork must change the actual rendered surface")
 		var output:=OS.get_environment("COLLECTED_VISUAL_DIR")
 		if not output.is_empty():

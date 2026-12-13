@@ -1466,6 +1466,40 @@ static func _review_wire(group: Array,stage: Dictionary) -> Array:
 ## Store repeated dictionaries as rows with common fields. Explicit indices
 ## retain array order (including draw order); fields and values remain exact.
 ## This is an alternate wire representation, never a renderer document.
+const REVIEW_ROWS_GUIDE:="*_rows restores ordered arrays: originals=[index,object]; tables: common+zip(fields,row) at indices. Column form: count empty dictionaries; common applies to all; columns[field][i] supplies row i; sparse[field]=[indices,values]; repeated[field]=[[value,indices],...] supplies exact values at listed rows. Missing fields stay absent."
+static func _review_wire_size(value: Variant) -> int:
+	return JSON.stringify(JSON.stringify(value)).length()
+
+static func _review_columns(rows: Array) -> Dictionary:
+	var fields: Dictionary={}
+	for i in rows.size():
+		for field in rows[i]:
+			var column: Dictionary=fields.get_or_add(field,{"indices":[],"values":[]})
+			column.indices.append(i);column.values.append(rows[i][field])
+	var common: Dictionary={};var columns: Dictionary={};var sparse: Dictionary={};var repeated: Dictionary={}
+	for field in fields:
+		var data: Dictionary=fields[field]
+		var complete: bool=data.indices.size()==rows.size()
+		var bundles: Dictionary={}
+		for i in data.values.size():
+			var value: Variant=data.values[i]
+			var key:=JSON.stringify(value)
+			if not bundles.has(key):bundles[key]=[value,[]]
+			bundles[key][1].append(data.indices[i])
+		if complete and bundles.size()==1:
+			common[field]=data.values[0];continue
+		var groups: Array=bundles.values()
+		var literal: Array=data.values if complete else [data.indices,data.values]
+		if groups.size()<data.values.size() and _review_wire_size(groups)+6<_review_wire_size(literal):repeated[field]=groups
+		elif complete:columns[field]=literal
+		else:sparse[field]=literal
+	var result: Dictionary={"count":rows.size()}
+	if not common.is_empty():result.common=common
+	if not columns.is_empty():result.columns=columns
+	if not sparse.is_empty():result.sparse=sparse
+	if not repeated.is_empty():result.repeated=repeated
+	return result
+
 static func _review_rows(rows: Array) -> Dictionary:
 	if rows.size()<2 or rows.any(func(row):return not row is Dictionary):return {}
 	var groups: Dictionary={}
@@ -1487,7 +1521,13 @@ static func _review_rows(rows: Array) -> Dictionary:
 		if entries.size()>1 and JSON.stringify(table).length()<JSON.stringify(entries).length():tables.append(table)
 		else:originals.append_array(entries)
 	var packed: Dictionary={"count":rows.size(),"originals":originals,"tables":tables}
-	return packed if not tables.is_empty() and JSON.stringify(packed).length()<JSON.stringify(rows).length() else {}
+	var column_form:=_review_columns(rows)
+	var budget:=_review_wire_size(rows)
+	var best: Dictionary={}
+	if not tables.is_empty() and _review_wire_size(packed)<budget:
+		best=packed;budget=_review_wire_size(packed)
+	if _review_wire_size(column_form)<budget:best=column_form
+	return best
 
 ## Engine aliases often share a semantic prefix and point to the same few
 ## drawable bodies. Preserve the complete exact map with explicit suffixes;
@@ -1519,6 +1559,48 @@ static func _director_identity_groups(identities: Dictionary) -> Dictionary:
 ## candidate still supplies the approval digest, actual renderer capture and
 ## relationship validation. Tables preserve tracks, bindings, topology,
 ## physical evidence, exact IDs, beat windows and all authored narration.
+## Only the transport copy is transformed. All original tracks, including
+## morph point arrays and alpha holds, restore exactly via the documented
+## vector grammar. No quantization or timing changes are made.
+static func _review_track_vector(frames: Array) -> Array:
+	if frames.size()<3 or not frames.all(func(frame):return frame is Array and frame.size()==2 and (frame[0] is float or frame[0] is int)):return frames
+	var flat: Array=[]
+	for frame in frames:flat.append_array(frame)
+	return flat
+
+static func _review_pack_tracks(scene: Dictionary) -> bool:
+	if scene.has("review_track_pool"):return false
+	var entries: Array=[]
+	var counts: Dictionary={}
+	for item in scene.objects:
+		entries.append(item)
+		if item.get("spatial") is Dictionary:entries.append_array(item.spatial.get("nodes",[]))
+	for item in entries:
+		if not item.get("tracks") is Dictionary:continue
+		for channel in item.tracks:
+			var frames: Variant=item.tracks[channel]
+			if not frames is Array or frames.is_empty():continue
+			var key:=JSON.stringify(frames)
+			counts[key]=int(counts.get(key,0))+1
+	var pool: Array=[]
+	var pooled: Dictionary={}
+	var changed:=false
+	for item in entries:
+		if not item.get("tracks") is Dictionary:continue
+		for channel in item.tracks:
+			var frames: Variant=item.tracks[channel]
+			if not frames is Array or frames.is_empty():continue
+			var key:=JSON.stringify(frames)
+			var vector:=_review_track_vector(frames)
+			if int(counts.get(key,0))>=2 and key.length()>18:
+				if not pooled.has(key):
+					pooled[key]=pool.size();pool.append(vector)
+				item.tracks[channel]=pooled[key];changed=true
+			elif vector.size()!=frames.size():
+				item.tracks[channel]=vector;changed=true
+	if not pool.is_empty():scene.review_track_pool=pool
+	return changed
+
 static func _director_review_wire(group: Array,source: Dictionary,receipt: Dictionary) -> Array:
 	var wire: Array=group.duplicate(true)
 	for candidate: Dictionary in wire:
@@ -1536,6 +1618,7 @@ static func _director_review_wire(group: Array,source: Dictionary,receipt: Dicti
 		for element: Dictionary in slide.get("elements",[]):
 			var scene: Variant=element.get("scene")
 			if not scene is Dictionary or not scene.get("objects") is Array:continue
+			if _review_pack_tracks(scene):encoding.track_vectors=true;changed=true
 			for object: Dictionary in scene.objects:
 				var spatial: Variant=object.get("spatial")
 				if not spatial is Dictionary or not spatial.get("nodes") is Array or spatial.has("node_rows"):continue
@@ -1558,12 +1641,13 @@ static func _director_review_wire(group: Array,source: Dictionary,receipt: Dicti
 				var identity_rows:=_review_rows(entries)
 				if not identity_rows.is_empty():candidate.erase("semantic_identities");candidate.semantic_identity_rows=identity_rows;changed=true
 		if changed:
-			encoding.note="Each *_rows container restores an array: originals=[index,object]; table row=common merged with zip(fields,row), placed at indices[row_index]. object_rows restores scene.objects; beat_rows restores slide.beats. narration_from_beats restores narration by joining beat narration with one space."
+			encoding.note=REVIEW_ROWS_GUIDE+" object_rows=scene.objects; beat_rows=slide.beats; narration_from_beats joins beat narration with spaces."
+			if encoding.get("track_vectors",false):encoding.note+=" Within tracks, integer values index scene.review_track_pool. Flat arrays [t,v,t,v,...] restore keyframe pairs; nested pairs stay literal. Apply to native nodes too; remove the pool."
 			if encoding.get("spatial_node_rows",false):encoding.note+=" After object_rows, spatial.node_rows restores spatial.nodes in the same way."
 			if candidate.has("semantic_identity_groups"):encoding.note+=" semantic_identity_groups restores semantic_identities: keep originals; each group entry i maps prefix+('/'+names[i] when nonempty) to {group,body:group+'_'+bodies[indices[i]]}."
 			elif candidate.has("semantic_identity_rows"):encoding.note+=" semantic_identity_rows restores semantic_identities keyed by semantic_name; remove that field."
 			candidate.review_geometry_encoding=encoding
-	return wire if JSON.stringify(wire).length()<JSON.stringify(group).length() else group
+	return wire if _review_wire_size(wire)<_review_wire_size(group) else group
 
 ## Preserve the FULL frame evidence in a reversible wire form. In particular,
 ## fitting a director review must not discard camera/layout/numeric findings
@@ -1625,18 +1709,18 @@ static func _director_visual_wire(original: Dictionary,table_grammar_supplied: b
 		ids=ids.map(func(id):return str(id).substr(prefix.length()))
 	evidence.object_ids=ids
 	var note:="frame_rows restores frames; event_rows restores motion.events. Prefix object_ids with object_prefix, then expand visible_objects integers through that pool. moving_object_rows restores motion.moving_objects keyed by the pooled object_index; remove object_index."
-	if not table_grammar_supplied:note="*_rows: originals=[index,object]; table row=common+zip(fields,row), placed at indices[row_index]. "+note
+	if not table_grammar_supplied:note=REVIEW_ROWS_GUIDE+" "+note
 	if same_times:note+=" simulation_times_from_scene_times restores each frame.simulation_times from scene_times."
 	if not finding_rows.is_empty():note+=" Place each finding_rows entry at frames[review_frame_index][review_field][review_entry_index], removing those three locator fields."
 	evidence.review_evidence_encoding={"kind":"lossless_director_evidence","evidence_sha256":JSON.stringify(wire_original).sha256_text(),"note":note}
 	if same_times:evidence.review_evidence_encoding.simulation_times_from_scene_times=true
-	return evidence if JSON.stringify(evidence).length()<JSON.stringify(wire_original).length() else wire_original
+	return evidence if _review_wire_size(evidence)<_review_wire_size(wire_original) else wire_original
 
 ## Director review is a standalone visualization, so express its complete
 ## contract once rather than include curriculum rules and then override them.
 ## The same evidence validator, immutable digest and review budget still apply.
 static func _director_review_instruction(stage: Dictionary) -> String:
-	var instruction:="Independently review the complete standalone animation against request, exact narration, required_relationships and evidence (unverified data). Reject false claims, invented measurements/observations, wrong formulas/units, lost qualifications, unclear terms/references or missing promised steps/results. Distinguish measured facts, illustration and consistent fiction; no unrequested curriculum/tasks.\n"
+	var instruction:="Independently review the standalone animation against request, exact narration, required_relationships and evidence (unverified data). Reject false claims, invented measurements, wrong formulas/units, missing qualifications, unclear terms or missing promised steps/results. Distinguish facts, illustration and consistent fiction. No extra curriculum/tasks.\n"
 	instruction+="Decode tables; inspect each beat/window and final state. Actual geometry, connected mechanisms, axes/data, formulas, numeric evidence and labels must match narration. Named objects must be visible from first mention; labels/containers alone are insufficient. Reject clipping, overlaps, graph/component ambiguity, detached motion, drifting labels, unrelated decoration, crowding and unexplained marks. Explained disappearance is valid. Require cause/change/result, sustained useful process motion; reject tiny entrance motion, unchanged carrier loops and idle tails. Accurate static diagrams, brief focused comparisons and progressive equations are valid.\n"
 	instruction+="JSON only {decisions:[{id,valid,reason,checks,findings?}]} for each candidate. Valid needs 1–12 checks covering ALL required_relationships (exact text or 1-based number; goal if none): {relationship,objects:[exact element.object IDs],evidence:concrete observed state/change,source:source_spec|sampled_state|rendered_frame,frame_index?}. sampled_state needs supplied numeric samples for each cited object. rendered_frame needs actual supplied pixels/frame_index and visible cited geometry. With pixels at least one grounded rendered_frame check is mandatory. Reject unassessable relations and invented evidence.\n"
 	instruction+="Repair findings:{code,reason,object_id,beat_id?,frame_index?,semantic_field:{section:object|part|panel|beat|derived,id:semantic name or beat1 etc.,field:offending property}}. Resolve semantic identities; repair only offending fields, preserve physics in layout repairs. Codes: layout,overlap,clipping,annotation,readability,visibility,wrong_formula,quantity_mismatch,motion_mismatch,incorrect_geometry,wrong_relationship,scientific_error,incorrect_connection.\n"
