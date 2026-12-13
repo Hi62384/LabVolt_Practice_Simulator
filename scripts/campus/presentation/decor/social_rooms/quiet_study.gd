@@ -16,11 +16,16 @@ var workspace: Control
 const Share=preload("res://scripts/campus/study/study_desk_share.gd")
 var share:=Share.new()
 var share_button: Button
-var pass_button: Button
 var share_notice: Label
 var share_table:=""
 var share_revision:=0
-var share_editor:=0
+var share_base: Array=[]
+var share_pending: Dictionary={}
+var share_inbox: Dictionary={}
+var share_ack: Dictionary={}
+var share_sequence:=0
+var share_scope:=""
+var share_draft:=""
 var share_clock:=0.0
 var share_last_save: Dictionary={}
 var private_identity:=""
@@ -151,8 +156,6 @@ func _build_panel() -> void:
  share_notice=Label.new();share_notice.text="";share_notice.hide();header.add_child(share_notice)
  share_button=Button.new();share_button.text="Shared desk";share_button.tooltip_text="Join a separate shared desk. Only content created here is visible to players at this table.";header.add_child(share_button)
  share_button.pressed.connect(_toggle_shared)
- pass_button=Button.new();pass_button.text="Pass editing turn";pass_button.hide();header.add_child(pass_button)
- pass_button.pressed.connect(_pass_shared_turn)
  header.add_child(close_button)
  close_button.pressed.connect(close_panel)
 
@@ -176,7 +179,9 @@ func panel_open() -> bool:
 func close_panel(resume: bool=true) -> void:
  if not panel_open():return
  if resume and workspace.close_expanded():return
+ _checkpoint_shared_draft()
  workspace.close()
+ _checkpoint_shared_draft()
  _leave_shared()
  panel_layer.hide()
  active_table=null
@@ -187,50 +192,60 @@ func _update_share_controls() -> void:
  share_button.visible=game.session.online
  share_button.text="Personal desk" if not share_table.is_empty() else "Shared desk"
  share_notice.visible=not share_table.is_empty()
- share_notice.text=("Shared · editing" if share_editor==multiplayer.get_unique_id() else "Shared · viewing") if workspace.shared_mode else "Joining shared desk…"
- pass_button.visible=workspace.shared_mode and workspace.shared_editable and not share_table.is_empty()
+ share_notice.text="Shared · live" if workspace.shared_mode else "Joining shared desk…"
 
 func _toggle_shared() -> void:
  if not panel_open() or not game.session.online:return
  if not share_table.is_empty():
+  _checkpoint_shared_draft()
   workspace.close()
+  _checkpoint_shared_draft()
   _leave_shared()
   workspace.open(private_identity)
   _update_share_controls()
   return
  share_table=str(active_table.name)
- share_revision=0;share_editor=0
+ share_revision=0
+ share_base=[];share_pending={};share_inbox={};share_ack={}
  _update_share_controls()
- _send_share("join",share_table,0,[])
+ _send_share("join",share_table,0,[],0)
+
+func _checkpoint_shared_draft() -> void:
+ if share_table.is_empty() or share_draft.is_empty() or not is_instance_valid(workspace) or not workspace.shared_mode:return
+ if workspace.opened:workspace._flush_all(true)
+ if workspace.model.items!=share_base:
+  Share.save_draft(share_draft,share_base,workspace.model.items)
+ elif share_pending.is_empty():Share.clear_draft(share_draft)
 
 func _leave_shared() -> void:
  if share_table.is_empty():return
  var old:=share_table
- share_table="";share_revision=0;share_editor=0
- if game.session.online:_send_share("leave",old,0,[])
-
-func _pass_shared_turn() -> void:
- if share_table.is_empty() or not workspace.shared_editable:return
- workspace._flush_all(true)
- workspace._save()
- if workspace.dirty:return
- _send_share("pass",share_table,share_revision,[])
+ share_table="";share_revision=0;share_base=[];share_pending={};share_inbox={};share_ack={};share_draft="";share_scope=""
+ if game.session.online:_send_share("leave",old,0,[],0)
 
 func _publish_shared(items: Array) -> bool:
- if share_table.is_empty() or not game.session.online or share_editor!=multiplayer.get_unique_id():return false
- var expected:=share_revision
- share_revision+=1
- return _send_share("save",share_table,expected,items)
-
-func _send_share(op: String,table: String,revision: int,items: Array) -> bool:
- if not game.session.online:return false
- if multiplayer.is_server():return _apply_share(multiplayer.get_unique_id(),op,table,revision,items)
- _request_share.rpc_id(1,op,table,revision,items)
+ if share_table.is_empty() or not game.session.online or not workspace.shared_mode:return false
+ if items==share_base and share_pending.is_empty():
+  Share.clear_draft(share_draft)
+  return true
+ if not Share.save_draft(share_draft,share_base,items):
+  workspace.status.text="Could not save local shared draft.";return false
+ if not share_pending.is_empty():return false
+ share_sequence+=1
+ share_pending={"sequence":share_sequence,"items":items.duplicate(true),"base":share_base.duplicate(true)}
+ if not _send_share("save",share_table,share_revision,items,share_sequence):
+  share_pending={}
+  return false
  return true
 
+func _send_share(op: String,table: String,revision: int,items: Array,sequence: int=0) -> bool:
+ if not game.session.online:return false
+ if multiplayer.is_server():return _apply_share(multiplayer.get_unique_id(),op,table,revision,items,sequence)
+ return _request_share.rpc_id(1,op,table,revision,items,sequence)==OK
+
 @rpc("any_peer","call_remote","reliable",6)
-func _request_share(op: String,table: String,revision: int,items: Array) -> void:
- if multiplayer.is_server():_apply_share(multiplayer.get_remote_sender_id(),op,table,revision,items)
+func _request_share(op: String,table: String,revision: int,items: Array,sequence: int) -> void:
+ if multiplayer.is_server():_apply_share(multiplayer.get_remote_sender_id(),op,table,revision,items,sequence)
 
 func _share_allowed(peer: int,table: String) -> bool:
  if not game.session.online or not game.session.roster.has(peer) or not game.session.peer_connected_now(peer):return false
@@ -241,78 +256,131 @@ func _share_allowed(peer: int,table: String) -> bool:
  var point: Vector3=game.player.global_position if peer==multiplayer.get_unique_id() else game.session.poses.get(peer,{}).get("position",Vector3.INF)
  return point.is_finite() and game.campus.registry.room_contains("study",point) and point.distance_to(target.global_position)<=4.5
 
-func _apply_share(peer: int,op: String,table: String,revision: int,items: Array) -> bool:
+func _apply_share(peer: int,op: String,table: String,revision: int,items: Array,sequence: int=0) -> bool:
  if not multiplayer.is_server() or op.length()>16 or table.length()>32:return false
  if op=="leave":
   if share.leave(peer,table):_broadcast_shared(table)
   share_last_save.erase(peer)
   return true
  if not _share_allowed(peer,table):
-  _reject_share(peer,table,"You must remain beside this study table.");return false
+  _reject_share(peer,table,sequence,"You must remain beside this study table.");return false
+ var owner:=str(game.school.local_identity)
+ if owner.is_empty():
+  _reject_share(peer,table,sequence,"Host profile is not ready.");return false
+ if share.owner_identity!=owner:
+  share.configure(tables.map(func(target):return str(target.name)),owner)
+  share_last_save.clear()
  var accepted:=false
+ var conflicts: Array=[]
+ var problem: String="Shared desk request rejected."
  if op=="join" and items.is_empty():
   var old:=share.table_for(peer)
   accepted=share.join(peer,table)
   if not old.is_empty() and old!=table:_broadcast_shared(old)
- elif op=="save":
-  # A single editor sends bounded snapshots; reject abusive bursts.
+ elif op=="save" and sequence>0:
   var now:=Time.get_ticks_msec()
   if now-int(share_last_save.get(peer,-1000))<80:
-   _reject_share(peer,table,"Shared desk updates are arriving too quickly.");return false
+   _reject_share(peer,table,sequence,"Shared desk updates are arriving too quickly.");return false
   share_last_save[peer]=now
   accepted=share.publish(peer,table,revision,items)
- elif op=="pass" and items.is_empty():
-  accepted=share.pass_turn(peer,table)
- if accepted:_broadcast_shared(table)
- else:_reject_share(peer,table,"Shared edit rejected: stale turn, invalid content or no other participant.")
+  conflicts=share.last_conflicts.duplicate()
+  problem=share.last_error
+ if accepted:_broadcast_shared(table,peer if op=="save" else 0,sequence,conflicts)
+ else:_reject_share(peer,table,sequence,problem)
  return accepted
 
-func _broadcast_shared(table: String) -> void:
+func _broadcast_shared(table: String,ack_peer: int=0,sequence: int=0,conflicts: Array=[]) -> void:
  var data:=share.snapshot(table)
  if data.is_empty():return
  for peer in data.members:
   if not game.session.peer_connected_now(int(peer)):continue
-  if int(peer)==multiplayer.get_unique_id():_receive_shared(table,data)
-  else:_shared_snapshot.rpc_id(int(peer),table,data)
+  var packet:=data.duplicate(true)
+  packet.ack=sequence if int(peer)==ack_peer else 0
+  packet.conflicts=conflicts if int(peer)==ack_peer else []
+  if int(peer)==multiplayer.get_unique_id():_receive_shared(table,packet)
+  else:_shared_snapshot.rpc_id(int(peer),table,packet)
 
 @rpc("authority","call_remote","reliable",6)
 func _shared_snapshot(table: String,data: Dictionary) -> void:
  if multiplayer.get_remote_sender_id()==1:_receive_shared(table,data)
 
 func _receive_shared(table: String,data: Dictionary) -> void:
- if table!=share_table or not panel_open() or not SharedAuthorityValid(data):return
- var previous:=share_editor
- share_editor=int(data.editor)
- var editable:=share_editor==multiplayer.get_unique_id()
- share_revision=maxi(share_revision,int(data.revision)) if editable and previous==share_editor else int(data.revision)
+ if table!=share_table or not panel_open() or not _valid_shared(data):return
  if not workspace.shared_mode:
-  workspace.open("shared:"+table,data.items,editable,_publish_shared)
- elif not editable or previous!=share_editor:
-  workspace.install_shared_snapshot(data.items,editable)
- _update_share_controls()
+  share_scope=str(data.scope)
+  share_revision=int(data.revision);share_base=data.items.duplicate(true)
+  share_draft=Share.draft_path(private_identity,share_scope,table)
+  workspace.open("shared:"+share_scope+":"+table,data.items,true,_publish_shared)
+  var draft:=Share.load_draft(share_draft)
+  if not draft.is_empty():
+   var recovered:=Share.merge_items(draft.base,draft.items,share_base)
+   if recovered.ok:
+    workspace.install_shared_snapshot(recovered.items,true)
+    workspace.dirty=recovered.items!=share_base
+    if not workspace.dirty:Share.clear_draft(share_draft)
+    else:workspace.status.text="Recovered unsent shared edits"
+   else:workspace.status.text="Unsaved draft exceeds desk capacity; retained on this computer."
+  _update_share_controls()
+  return
+ if str(data.scope)!=share_scope or int(data.revision)<share_revision:return
+ if share_inbox.is_empty() or int(data.revision)>=int(share_inbox.revision):share_inbox=data
+ if not share_pending.is_empty() and int(data.get("ack",0))==int(share_pending.sequence):share_ack=data
 
-func SharedAuthorityValid(data: Dictionary) -> bool:
- return data.get("editor") is int and data.get("revision") is int and data.get("items") is Array and Share.valid_items(data.items)
+func _valid_shared(data: Dictionary) -> bool:
+ return data.get("revision") is int and data.get("scope") is String and data.scope.length()==64 and data.get("items") is Array and Share.valid_items(data.items)
 
-func _reject_share(peer: int,table: String,reason: String) -> void:
- var revision:=int(share.snapshot(table).get("revision",0)) if share.table_for(peer)==table else 0
- if peer==multiplayer.get_unique_id():_receive_share_error(table,revision,reason)
- elif game.session.peer_connected_now(peer):_shared_error.rpc_id(peer,table,revision,reason)
+func _reconcile_shared() -> void:
+ if not panel_open() or share_table.is_empty() or not workspace.shared_mode or workspace.shared_busy():return
+ if share_inbox.is_empty() and share_ack.is_empty():return
+ if not share_pending.is_empty() and share_ack.is_empty():return
+ var remote: Dictionary=share_inbox if not share_inbox.is_empty() else share_ack
+ var base: Array=share_base
+ var conflicts: Array=[]
+ if not share_ack.is_empty():
+  conflicts=share_ack.get("conflicts",[])
+  if not share_pending.is_empty():base=share_pending.items
+ workspace._flush_all(false)
+ var local: Array=workspace.model.items.duplicate(true)
+ var merged:=Share.merge_items(base,local,remote.items)
+ if not merged.ok:
+  # Preserve the draft; never replace a user's edits with a capacity error.
+  workspace.status.text="Shared merge exceeds capacity; local draft retained."
+  Share.save_draft(share_draft,share_base,local)
+  share_pending={};share_ack={};share_inbox={}
+  workspace.dirty=true
+  return
+ share_revision=int(remote.revision);share_base=remote.items.duplicate(true)
+ share_pending={};share_ack={};share_inbox={}
+ workspace.install_shared_snapshot(merged.items,true)
+ workspace.dirty=merged.items!=share_base
+ if workspace.dirty:Share.save_draft(share_draft,share_base,merged.items)
+ else:Share.clear_draft(share_draft)
+ conflicts.append_array(merged.conflicts)
+ if not conflicts.is_empty():workspace.status.text="Concurrent edits preserved as conflict copies where needed."
+
+func _reject_share(peer: int,table: String,sequence: int,reason: String) -> void:
+ var state:=share.snapshot(table) if share.table_for(peer)==table else {}
+ if peer==multiplayer.get_unique_id():_receive_share_error(table,sequence,reason,state)
+ elif game.session.peer_connected_now(peer):_shared_error.rpc_id(peer,table,sequence,reason,state)
 
 @rpc("authority","call_remote","reliable",6)
-func _shared_error(table: String,revision: int,reason: String) -> void:
- if multiplayer.get_remote_sender_id()==1:_receive_share_error(table,revision,reason)
+func _shared_error(table: String,sequence: int,reason: String,state: Dictionary) -> void:
+ if multiplayer.get_remote_sender_id()==1:_receive_share_error(table,sequence,reason,state)
 
-func _receive_share_error(table: String,revision: int,reason: String) -> void:
+func _receive_share_error(table: String,sequence: int,reason: String,state: Dictionary) -> void:
  if table!=share_table or not panel_open():return
- share_revision=revision
  if not workspace.shared_mode:
-  share_table="";share_editor=0;_update_share_controls()
- elif workspace.shared_editable:workspace.dirty=true
+  share_table="";_update_share_controls()
+ elif not share_pending.is_empty() and int(share_pending.sequence)==sequence:
+  share_pending={};share_ack={}
+  workspace.dirty=true
+  if not state.is_empty() and _valid_shared(state):share_inbox=state
  workspace.status.text=reason
 
 func _process(delta: float) -> void:
- if not is_instance_valid(game) or not multiplayer.is_server() or not game.session.online:return
+ if not is_instance_valid(game) or not game.session.online:return
+ _reconcile_shared()
+ if not multiplayer.is_server():return
  share_clock+=delta
  if share_clock>=.5:share_clock=0.0;_prune_shared()
 
@@ -323,6 +391,7 @@ func _prune_shared() -> void:
   for peer in share.tables[table].members.duplicate():
    if not _share_allowed(int(peer),str(table)):
     share.leave(int(peer),str(table));share_last_save.erase(peer);changed=true
+    _reject_share(int(peer),str(table),0,"You have left this study table.")
   if changed:_broadcast_shared(str(table))
 
 func _reset_shared_session() -> void:

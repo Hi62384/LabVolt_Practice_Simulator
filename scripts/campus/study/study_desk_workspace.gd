@@ -1211,7 +1211,9 @@ func _mount_calculator(id: String) -> void:
 	calc.minimum_size_changed.connect(fit_calculator)
 	fit_calculator.call_deferred()
 	card.calculator=calc
-	var saved: Dictionary=card.item.state
+	_restore_calculator(calc,card.item.state)
+
+func _restore_calculator(calc: Control,saved: Dictionary) -> void:
 	if not saved.is_empty():
 		calc.display.text=str(saved.get("text",""))
 		calc.result.text=str(saved.get("result","0"))
@@ -1291,18 +1293,68 @@ func _save() -> void:
 		status.text="Saved locally"
 	else:status.text="Save failed — desk retained in memory"
 
+# Never replace controls during a drag, an unfinished stroke or a text edit.
+func shared_busy() -> bool:
+	if not drag_id.is_empty() or not resize_id.is_empty() or not tray_drag.is_empty() or panning:return true
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):return true
+	for card in cards.values():
+		if card.has("page"):
+			var page: Control=card.page
+			if not page.ink.current.is_empty() or page.annotations.dragging or not page.annotations.transform_drag.is_empty() or is_instance_valid(page.annotations.inline_editor):return true
+	var focus:=get_viewport().gui_get_focus_owner()
+	return focus is LineEdit and focus.has_focus() and focus.editable and focus.has_selection()
+
 func install_shared_snapshot(items: Array,editable: bool) -> void:
 	if not opened or not shared_mode:return
-	close_expanded()
-	for id in cards.keys():_unmount(id)
-	model.items=items.duplicate(true)
-	tray_images.clear()
+	# Keep unchanged objects and their existing editor/solver nodes alive.
+	# Preserve dictionary references captured by page and toolbar callbacks.
+	var desired: Dictionary={}
+	for item in items:desired[str(item.id)]=item
+	for old in model.items.duplicate():
+		var id: String=old.id
+		if desired.has(id):continue
+		if expanded_id==id:close_expanded()
+		if cards.has(id):_unmount(id)
+		model.items.erase(old)
+		tray_images.erase(id)
+	var ordered: Array=[]
+	for incoming in items:
+		var id: String=incoming.id
+		var old:=model.find(id)
+		if old.is_empty():
+			old=incoming.duplicate(true)
+			model.items.append(old)
+			if not old.stored:_mount(old)
+		elif old!=incoming:
+			var previous: Dictionary=old.duplicate(true)
+			if incoming.stored and cards.has(id):
+				if expanded_id==id:close_expanded()
+				_unmount(id)
+			old.clear();old.merge(incoming.duplicate(true),true)
+			tray_images.erase(id)
+			if not old.stored and not cards.has(id):_mount(old)
+			elif cards.has(id):
+				var card: Dictionary=cards[id]
+				card.title.text=_description(old)
+				_layout_card(id)
+				if card.has("page") and (old.page!=previous.page or old.page_count!=previous.page_count or old.page_rulings!=previous.page_rulings or old.strokes!=previous.strokes or old.annotations!=previous.annotations):_load_page(card)
+				elif card.has("calculator") and old.state!=previous.state:_restore_calculator(card.calculator,old.state)
+				elif card.has("board") and old.state.get("board",{})!=previous.state.get("board",{}):
+					var design: Dictionary=old.state.get("board",BoardModel.empty())
+					card.board.board=design.duplicate(true)
+					card.board_dirty=true
+					_fit_board(card.board)
+					if is_instance_valid(card.get("editor")):
+						card.editor.canvas.reset_interaction()
+						card.editor.canvas.board=design.duplicate(true)
+						card.editor.canvas.refresh_selection()
+						card.editor.canvas.queue_redraw()
+		ordered.append(old)
+	model.items=ordered
 	shared_editable=editable
-	dirty=false;drag_id="";resize_id="";tray_drag="";tool="answer"
-	for item in model.items:
-		if not item.stored:_mount(item)
+	dirty=false
 	_refresh_tools();_refresh_backlog()
-	status.text="Shared desk · editing" if editable else "Shared desk · viewing"
+	status.text="Shared desk · synchronized"
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and opened:
@@ -1348,7 +1400,7 @@ func _process(delta: float) -> void:
 		for child in header.get_children():
 			if child is Control:child.mouse_filter=Control.MOUSE_FILTER_STOP if hovered else Control.MOUSE_FILTER_IGNORE
 	elapsed+=delta
-	if elapsed>=2.0:
+	if elapsed>=(.5 if shared_mode else 2.0):
 		elapsed=0.0
 		_flush_all(false)
 		_save()

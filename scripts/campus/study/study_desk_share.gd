@@ -1,15 +1,29 @@
 extends RefCounted
-## Session-only, table-scoped collaboration. Private desks are never imported
-## into this authority. One editing turn at a time avoids concurrent ink,
-## circuit and layout transactions overwriting each other.
+## A durable, table-scoped collaboration authority. Each submission is a
+## three-way merge against a bounded history of authoritative revisions.
+## Independent changes combine; conflicting edits retain a separate copy.
 const Store=preload("res://scripts/campus/study/study_desk_store.gd")
 const MAX_BYTES:=512*1024
+const HISTORY_LIMIT:=24
 const PUBLIC_KINDS:=["paper","notebook","pencil_case","calculator","breadboard"]
 var tables: Dictionary={}
+var owner_identity:=""
+var last_conflicts: Array=[]
+var last_error:=""
 
-func configure(ids: Array) -> void:
+func configure(ids: Array,owner: String="") -> void:
 	tables.clear()
-	for id in ids:tables[str(id)]={"members":[],"editor":0,"revision":0,"items":[]}
+	owner_identity=owner
+	for id in ids:
+		var items: Array=[]
+		if not owner.is_empty():
+			var store:=Store.new()
+			store.open(storage_identity(owner,str(id)))
+			if valid_items(store.items):items=store.items
+		tables[str(id)]={"members":[],"revision":0,"items":items,"history":{0:items.duplicate(true)}}
+
+static func storage_identity(owner: String,table: String) -> String:
+	return "shared-campus/v2/"+owner.sha256_text()+"/"+table
 
 func table_for(peer: int) -> String:
 	for id in tables:
@@ -17,7 +31,9 @@ func table_for(peer: int) -> String:
 	return ""
 
 func snapshot(table: String) -> Dictionary:
-	return tables.get(table,{}).duplicate(true)
+	if not tables.has(table):return {}
+	var row: Dictionary=tables[table]
+	return {"members":row.members.duplicate(),"revision":row.revision,"items":row.items.duplicate(true),"scope":owner_identity.sha256_text()}
 
 func join(peer: int,table: String) -> bool:
 	if peer<=0 or not tables.has(table):return false
@@ -25,37 +41,141 @@ func join(peer: int,table: String) -> bool:
 	if not old.is_empty() and old!=table:leave(peer,old)
 	var row: Dictionary=tables[table]
 	if peer not in row.members:row.members.append(peer)
-	if int(row.editor)==0:
-		row.editor=peer
-		row.revision+=1
 	return true
 
 func leave(peer: int,table: String) -> bool:
 	if not tables.has(table) or peer not in tables[table].members:return false
-	var row: Dictionary=tables[table]
-	row.members.erase(peer)
-	if int(row.editor)==peer:
-		row.editor=0 if row.members.is_empty() else int(row.members[0])
-		row.revision+=1
-	return true
-
-func pass_turn(peer: int,table: String) -> bool:
-	if not tables.has(table):return false
-	var row: Dictionary=tables[table]
-	if int(row.editor)!=peer or row.members.size()<2:return false
-	var index: int=row.members.find(peer)
-	row.editor=int(row.members[(index+1)%row.members.size()])
-	row.revision+=1
+	tables[table].members.erase(peer)
 	return true
 
 func publish(peer: int,table: String,revision: int,items: Array) -> bool:
-	if not tables.has(table):return false
+	last_conflicts=[];last_error=""
+	if not tables.has(table) or peer not in tables[table].members:
+		last_error="Not a member of this study table.";return false
 	var row: Dictionary=tables[table]
-	if peer not in row.members or int(row.editor)!=peer or int(row.revision)!=revision:return false
-	if not valid_items(items):return false
-	row.items=items.duplicate(true)
+	if not row.history.has(revision):
+		last_error="The shared desk changed too far ahead. Rebase your local draft.";return false
+	if not valid_items(items):
+		last_error="Invalid or oversized desk contents.";return false
+	var merged:=merge_items(row.history[revision],items,row.items)
+	if not merged.ok:
+		last_error="The merged desk exceeds its capacity. Your local draft is retained.";return false
+	last_conflicts=merged.conflicts
+	if merged.items==row.items:return true
+	# Publish only after the durable host save succeeds.
+	if not owner_identity.is_empty():
+		var store:=Store.new()
+		store.identity=storage_identity(owner_identity,table)
+		store.items=merged.items
+		if not store.save():
+			last_error="Host could not save the shared desk.";return false
+	row.items=merged.items
 	row.revision+=1
+	row.history[row.revision]=row.items.duplicate(true)
+	while row.history.size()>HISTORY_LIMIT:row.history.erase(row.history.keys().front())
 	return true
+
+static func _map(items: Array) -> Dictionary:
+	var out: Dictionary={}
+	for item in items:out[str(item.id)]=item
+	return out
+
+static func _prefix(a: Array,b: Array) -> bool:
+	if a.size()>b.size():return false
+	for index in a.size():
+		if a[index]!=b[index]:return false
+	return true
+
+# Ink arrays are append-only mergeable when both users add strokes. An
+# erasure or rewrite racing another edit is a genuine conflict.
+static func _merge_value(base: Variant,local: Variant,remote: Variant,path: String) -> Dictionary:
+	if local==remote or local==base:return {"ok":true,"value":remote}
+	if remote==base:return {"ok":true,"value":local}
+	if path=="page":
+		# A view change alone does not create a second notebook.
+		return {"ok":true,"value":remote}
+	if path.begins_with("strokes/") and local is Array and remote is Array and (base is Array or base==null):
+		var original: Array=base if base is Array else []
+		if _prefix(original,local) and _prefix(original,remote):
+			var combined: Array=remote.duplicate(true)
+			var remote_tail: Array=remote.slice(original.size())
+			for stroke in local.slice(original.size()):
+				var at:=remote_tail.find(stroke)
+				if at>=0:remote_tail.remove_at(at)
+				else:combined.append(stroke)
+			return {"ok":true,"value":combined}
+	if local is Dictionary and remote is Dictionary and (base is Dictionary or base==null) and path!="state" and not path.begins_with("state/"):
+		var before: Dictionary=base if base is Dictionary else {}
+		var result: Dictionary={}
+		var keys:=local.keys()
+		for key in remote:
+			if key not in keys:keys.append(key)
+		for key in keys:
+			var next:=_merge_value(before.get(key),local.get(key),remote.get(key),path+"/"+str(key) if not path.is_empty() else str(key))
+			if not next.ok:return next
+			if next.value!=null:result[key]=next.value
+		return {"ok":true,"value":result}
+	return {"ok":false}
+
+static func merge_items(base: Array,local: Array,remote: Array) -> Dictionary:
+	var before:=_map(base)
+	var changed:=_map(local)
+	var current:=_map(remote)
+	var result: Array=[]
+	var conflicts: Array=[]
+	var keys:=current.keys()
+	for key in changed:
+		if key not in keys:keys.append(key)
+	for key in keys:
+		var b: Variant=before.get(key)
+		var l: Variant=changed.get(key)
+		var r: Variant=current.get(key)
+		var merged: Dictionary
+		# Page deletion shifts indices; never merge that with another
+		# edit to the same notebook unless only one branch changed it.
+		if b is Dictionary and l is Dictionary and r is Dictionary and l!=b and r!=b and l!=r and (int(l.page_count)<int(b.page_count) or int(r.page_count)<int(b.page_count)):
+			merged={"ok":false}
+		else:merged=_merge_value(b,l,r,"")
+		if merged.ok:
+			if merged.value!=null:result.append(merged.value.duplicate(true))
+			continue
+		if r!=null:result.append(r.duplicate(true))
+		conflicts.append(str(l.get("name",key) if l is Dictionary else r.get("name",key) if r is Dictionary else key))
+		if l is Dictionary:
+			var copy: Dictionary=l.duplicate(true)
+			copy.id=Crypto.new().generate_random_bytes(16).hex_encode()
+			copy.name=("Conflict copy · "+str(l.name)).left(80)
+			result.append(copy)
+	if not valid_items(result):
+		return {"ok":false,"items":remote.duplicate(true),"conflicts":conflicts}
+	return {"ok":true,"items":result,"conflicts":conflicts}
+
+# A client keeps an atomic local journal until the host acknowledges its
+# edits. Rejoining the same host/table rebases this draft, not a blind upload.
+static func draft_path(identity: String,scope: String,table: String) -> String:
+	return "user://study_shared_draft_"+(identity+"|"+scope+"|"+table).sha256_text().left(32)+".cfg"
+
+static func save_draft(path: String,base: Array,items: Array) -> bool:
+	if path.is_empty() or not valid_items(base) or not valid_items(items):return false
+	var cfg:=ConfigFile.new()
+	cfg.set_value("draft","base",base);cfg.set_value("draft","items",items)
+	if cfg.save(path+".tmp")!=OK:return false
+	if FileAccess.file_exists(path) and DirAccess.copy_absolute(path,path+".bak")!=OK:return false
+	return DirAccess.rename_absolute(path+".tmp",path)==OK
+
+static func load_draft(path: String) -> Dictionary:
+	for file in [path,path+".bak"]:
+		var cfg:=ConfigFile.new()
+		if cfg.load(file)!=OK:continue
+		var base: Variant=cfg.get_value("draft","base",null)
+		var items: Variant=cfg.get_value("draft","items",null)
+		if base is Array and items is Array and valid_items(base) and valid_items(items):return {"base":base,"items":items}
+	return {}
+
+static func clear_draft(path: String) -> void:
+	if path.is_empty():return
+	for file in [path,path+".bak",path+".tmp"]:
+		if FileAccess.file_exists(file):DirAccess.remove_absolute(file)
 
 static func _number(value: Variant,lo: float,hi: float) -> bool:
 	return (value is int or value is float) and is_finite(float(value)) and float(value)>=lo and float(value)<=hi
