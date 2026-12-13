@@ -106,7 +106,7 @@ func apply_state(inputs: Array,time: float) -> void:
 		var paint:=Color(str(node.get("color","82c8dc")));paint.a*=float(entry.alpha)
 		if node.get("material","solid")=="glass":paint.a*=.30
 		if node.get("material","solid")=="water":paint.a*=.65
-		if (node.has("morph_vertices") or node.has("morph_path")) and entry.drawable is MeshInstance3D and entry.drawable.mesh!=null and entry.drawable.mesh.get_blend_shape_count()>0:
+		if (node.has("morph_vertices") or node.has("morph_path") or node.has("morph_surface")) and entry.drawable is MeshInstance3D and entry.drawable.mesh!=null and entry.drawable.mesh.get_blend_shape_count()>0:
 			entry.drawable.set_blend_shape_value(0,clampf(Spec.sample(node,programs,"deform",inputs,time,float(node.get("deform",0.))),0.,1.))
 		if entry.drawable is Label3D:
 			var label: Label3D=entry.drawable;label.modulate=paint

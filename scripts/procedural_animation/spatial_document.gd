@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips","follow_path"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","morph_surface","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips","follow_path"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -288,6 +288,49 @@ static func follow_transform(node: Dictionary,compiled: Dictionary,inputs: Array
 			base_basis=Basis.looking_at(tangent,Vector3.UP if absf(tangent.y)<.999 else Vector3.FORWARD,true)*base_basis
 	return Transform3D(base_basis,point)
 
+## The destination uses the base surface's exact parameter grid. The
+## compiled lattice has fixed topology and is shared by framing and meshes.
+static func surface_grid(spec: Dictionary,axes: Array) -> PackedVector3Array:
+	var resolution: Array=spec.get("resolution",[16,16])
+	var nu:=int(resolution[0]);var nv:=int(resolution[1])
+	var grid:=PackedVector3Array()
+	for i in range(nu+1):
+		for j in range(nv+1):
+			var inputs: Array=[lerpf(float(spec.u[0]),float(spec.u[1]),float(i)/nu),lerpf(float(spec.v[0]),float(spec.v[1]),float(j)/nv),PI,TAU]
+			var point:=Vector3(Formula.value(axes[0],inputs,NAN),Formula.value(axes[1],inputs,NAN),Formula.value(axes[2],inputs,NAN))
+			if not point.is_finite() or maxf(absf(point.x),maxf(absf(point.y),absf(point.z)))>100.:return PackedVector3Array()
+			grid.append(point)
+	return grid
+
+static func surface_faces(resolution: Array) -> Array:
+	var faces: Array=[]
+	var nv:=int(resolution[1])
+	for i in int(resolution[0]):
+		for j in nv:
+			var k:=i*(nv+1)+j
+			faces.append([k,k+nv+1,k+nv+2])
+			faces.append([k,k+nv+2,k+1])
+	return faces
+
+static func _surface_morph_grid(spec: Dictionary,axes: Array,destination: Variant) -> Dictionary:
+	if not destination is Dictionary or destination.size()!=3 or not known(destination,["x","y","z"]):return failure("A surface morph needs destination x/y/z expressions on its existing parameter grid.")
+	var target_axes: Array[Expression]=[]
+	for axis in ["x","y","z"]:
+		var program:=Formula.compile(destination.get(axis),PackedStringArray(["u","v","pi","tau"]))
+		if program==null:return failure("Invalid destination surface expression.")
+		target_axes.append(program)
+	var first:=surface_grid(spec,axes)
+	var last:=surface_grid(spec,target_axes)
+	if first.is_empty() or last.size()!=first.size():return failure("Surface morph coordinates must be finite and bounded.")
+	var faces:=surface_faces(spec.get("resolution",[16,16]))
+	for face in faces:
+		for weight in [0.,.25,.5,.75,1.]:
+			var a:=first[face[0]].lerp(last[face[0]],weight)
+			var b:=first[face[1]].lerp(last[face[1]],weight)
+			var c:=first[face[2]].lerp(last[face[2]],weight)
+			if (b-a).cross(c-a).length_squared()<.00000001:return failure("A surface morph collapses a sampled triangle; keep a nondegenerate common grid.")
+	return {"ok":true,"base":first,"target":last,"faces":faces}
+
 static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Dictionary:
 	if not raw is Dictionary or not known(raw,["nodes","camera","background","callouts"]):return failure("Invalid spatial region fields.")
 	if not color_valid(raw.get("background","0b2030")):return failure("Invalid spatial background.")
@@ -313,6 +356,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 	var indexed: Dictionary={}
 	var programs: Dictionary={}
 	var surfaces: Dictionary={}
+	var surface_morphs: Dictionary={}
 	var paths: Dictionary={}
 	var triangles:=0
 	var motion: bool=camera_channels.motion
@@ -344,6 +388,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 			if node.has(field) and node.type!="shell":return failure("Spatial node "+str(node.id)+"."+field+" is only supported on shell geometry.")
 		if node.has("morph_vertices") and node.type!="mesh":return failure("Only custom meshes support vertex morphs.")
 		if node.has("morph_path") and node.type not in ["tube","particles"]:return failure("Path morph requires a tube or particles.")
+		if node.has("morph_surface") and node.type!="surface":return failure("Parametric morph requires a surface.")
 		if not number(node.get("deform",0.),0.,1.):return failure("Invalid deformation weight.")
 		var checked:=channels(node,NODE_CHANNELS,names,duration)
 		if not checked.ok:return checked
@@ -425,6 +470,10 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 					if expression==null:return failure("Invalid parametric surface expression.")
 					axes.append(expression)
 				surfaces[node.id]=axes
+				if node.has("morph_surface"):
+					var morph:=_surface_morph_grid(spec,axes,node.morph_surface)
+					if not morph.ok:return morph
+					surface_morphs[node.id]=morph
 				triangles+=2*int(resolution[0])*int(resolution[1])
 		if triangles>12000:return failure("Spatial triangle budget exceeded at "+str(node.id)+": "+str(triangles)+"/12000 estimated triangles. Simplify repeated geometry or reduce particle counts.")
 		indexed[node.id]=node
@@ -442,7 +491,7 @@ static func compile(raw: Variant,names: PackedStringArray,duration: float) -> Di
 	if not callouts.is_empty() and (camera.get("projection","orthographic")!="orthographic" or camera.has("frame_ids")):return failure("Native callout framing requires an explicit orthographic camera.")
 	var arranged:=order_nodes(nodes,indexed)
 	if not arranged.ok:return arranged
-	var compiled: Dictionary={"ok":true,"spec":raw,"order":arranged.order,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"paths":paths,"triangles":triangles,"motion":motion,"repeat_instances":expanded.instances}
+	var compiled: Dictionary={"ok":true,"spec":raw,"order":arranged.order,"indexed":indexed,"programs":programs,"camera_programs":camera_channels.programs,"surfaces":surfaces,"surface_morphs":surface_morphs,"paths":paths,"triangles":triangles,"motion":motion,"repeat_instances":expanded.instances}
 	var metrics: Dictionary={}
 	for id in paths:metrics[id]=path_metrics(paths[id])
 	compiled.path_metrics=metrics

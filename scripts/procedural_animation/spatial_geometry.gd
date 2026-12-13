@@ -14,7 +14,7 @@ static var mesh_bytes:=0
 
 static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 	var shape: Dictionary={"type":node.type}
-	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","vertices","triangles","morph_vertices","morph_path","surface"]:
+	for key in ["radius","inner_radius","angle_start","angle_span","segments","caps","profile","outline","vertices","triangles","morph_vertices","morph_path","surface","morph_surface"]:
 		if node.has(key):shape[key]=node[key]
 	if node.type=="tube":shape.path=compiled.paths[node.id]
 	var key:=JSON.stringify([1,shape]).sha256_text()
@@ -32,7 +32,7 @@ static func primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 		var vertex_count: int=arrays[Mesh.ARRAY_VERTEX].size()
 		var index_count: int=arrays[Mesh.ARRAY_INDEX].size() if arrays[Mesh.ARRAY_INDEX]!=null else 0
 		bytes+=vertex_count*64+index_count*4
-		if node.has("morph_vertices") or node.has("morph_path"):bytes+=vertex_count*32
+		if node.has("morph_vertices") or node.has("morph_path") or node.has("morph_surface"):bytes+=vertex_count*32
 	if bytes>0 and bytes<=MESH_CACHE_BYTES:
 		while not mesh_order.is_empty() and (mesh_order.size()>=48 or mesh_bytes+bytes>MESH_CACHE_BYTES):
 			var old: String=mesh_order.pop_front()
@@ -75,8 +75,23 @@ static func _primitive(node: Dictionary,compiled: Dictionary) -> Mesh:
 			var tool:=builder()
 			for face in node.triangles:triangle(tool,Spec.v3(node.vertices[int(face[0])]),Spec.v3(node.vertices[int(face[1])]),Spec.v3(node.vertices[int(face[2])]))
 			return finish(tool)
-		"surface":return surface(node.surface,compiled.surfaces[node.id])
+		"surface":
+			if node.has("morph_surface"):return morph_surface(compiled.surface_morphs[node.id])
+			return surface(node.surface,compiled.surfaces[node.id])
 	return null
+
+static func _grid_arrays(points: PackedVector3Array,faces: Array) -> Array:
+	var tool:=builder()
+	for face in faces:triangle(tool,points[face[0]],points[face[1]],points[face[2]])
+	tool.generate_normals()
+	return tool.commit_to_arrays()
+
+static func morph_surface(data: Dictionary) -> ArrayMesh:
+	var mesh:=ArrayMesh.new()
+	mesh.add_blend_shape("deform")
+	mesh.blend_shape_mode=Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,_grid_arrays(data.base,data.faces),[_grid_arrays(data.target,data.faces)])
+	return mesh
 
 static func _mesh_arrays(vertices: Array,faces: Array) -> Array:
 	var tool:=builder()

@@ -110,6 +110,12 @@ static func _bounds(node: Dictionary,compiled: Dictionary) -> AABB:
 			for point in node.vertices:points.append(Spec.v3(point))
 			for point in node.get("morph_vertices",[]):points.append(Spec.v3(point))
 		"surface":
+			if compiled.get("surface_morphs",{}).has(node.id):
+				var morph: Dictionary=compiled.surface_morphs[node.id]
+				var bounds:=AABB(morph.base[0],Vector3.ZERO)
+				for point in morph.base:bounds=bounds.expand(point)
+				for point in morph.target:bounds=bounds.expand(point)
+				return bounds
 			var surface: Dictionary=node.surface
 			var axes: Array=compiled.surfaces[node.id]
 			var resolution: Array=surface.get("resolution",[16,16])

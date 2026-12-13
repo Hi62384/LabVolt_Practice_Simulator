@@ -77,7 +77,7 @@ static func _resolve(parts: Array) -> Dictionary:
 	for index in parts.size():
 		var raw: Variant=parts[index]
 		var field:="parts[%d]"%index
-		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","skin","petals","wings","offset","pivot","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]):return fail(field,"Unknown part field.")
+		if not raw is Dictionary or not Spec.known(raw,["id","shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","skin","petals","wings","offset","pivot","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]):return fail(field,"Unknown part field.")
 		if not _name(raw.get("id")) or records.has(raw.id) or raw.get("shape") not in TYPES:return fail(field,"Use a unique part name and supported shape.")
 		var relation:=""
 		for key in ["inside","attach","beside"]:
@@ -249,6 +249,7 @@ static func _mesh(row: Dictionary) -> Dictionary:
 			node.outline=outline.duplicate(true)
 		"surface":
 			node.surface=raw.get("surface",{})
+			if raw.has("morph_surface"):node.morph_surface=raw.morph_surface.duplicate(true) if raw.morph_surface is Dictionary else raw.morph_surface
 		"mesh":
 			node.vertices=raw.get("vertices",[]);node.triangles=raw.get("triangles",[])
 			if raw.has("morph_vertices"):node.morph_vertices=raw.morph_vertices.duplicate(true)
@@ -427,6 +428,8 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 	var grip_events: Array=[]
 	var exploded: Dictionary={}
 	var flows: Dictionary={}
+	var flow_started: Dictionary={}
+	var spin_started: Dictionary={}
 	# Flow on a tube constructs moving tracers on exactly its own route.
 	# The path and any deformation are shared; no invented fluid solver.
 	for beat in beats:
@@ -464,7 +467,7 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 		for action in beat.get("actions",[]):
 			if not action is Dictionary or not action.get("target") is String or not action.target.begins_with(prefix):continue
 			var name: String=action.target.trim_prefix(prefix)
-			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface","cycles","sustain","turns","rate","text","path","from","orient"]):return fail(owner,"Invalid spatial action.")
+			if not targets.has(name) or not Spec.known(action,["op","target","axis","by","factor","direction","distance","to","carrier","surface","cycles","sustain","turns","rate","text","path","from","orient","hide_tracers"]):return fail(owner,"Invalid spatial action.")
 			var node: Dictionary=targets[name]
 			var axis: String=str(action.get("axis","y"))
 			if axis not in AXES:return fail(owner,"Action axis is x, y or z.")
@@ -475,16 +478,22 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					pass # Presentation only, resolved by named focus.
 				"spin":
 					var rate: Variant=action.get("rate",90.)
-					if not Spec.number(rate,-720.,720.) or absf(float(rate))<.01:return fail(owner,"Spin needs a nonzero illustrative degrees/second rate.")
+					if not Spec.number(rate,-720.,720.) or absf(float(rate))<.01 or not action.get("sustain",true) is bool:return fail(owner,"Spin needs a nonzero illustrative degrees/second rate and optional sustain.")
 					var channel: String="r"+axis
 					var stop:=end
 					if action.get("sustain",true):
 						stop=float(beats.size())*beat_seconds
 						for following in range(index+1,beats.size()):
-							if beats[following].get("actions",[]).any(func(next):return next is Dictionary and next.get("target")==action.target and next.get("op") in ["spin","rotate","hinge","oscillate"] and next.get("axis","y")==axis):
+							if beats[following].get("actions",[]).any(func(next):return next is Dictionary and next.get("target")==action.target and next.get("op") in ["spin","stop_spin","rotate","hinge","oscillate"] and next.get("axis","y")==axis):
 								stop=float(following)*beat_seconds;break
 					if not _track(node,channel,at,stop,_base(node,channel)+float(rate)*(stop-at)):return fail(owner,"Spin conflicts with an existing rotation channel.")
 					node.get_or_add("track_easing",{})[channel]="linear"
+					spin_started[name+":"+channel]=true
+				"stop_spin":
+					if not spin_started.has(name+":r"+axis):return fail(owner,"Stop spin requires a previously started rotation on this axis.")
+					# The preceding sustained track already ends at this exact
+					# cue; the terminal angle remains the next operation's base.
+					spin_started.erase(name+":r"+axis)
 				"follow":
 					if not records.has(name) or node.has("parent") or node.type!="group" or node.has("pivot") or not action.get("path") is String or not action.path.begins_with(prefix):return fail(owner,"Follow needs an independent object and a named tube in the same assembly.")
 					var path_name: String=action.path.trim_prefix(prefix)
@@ -618,12 +627,19 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					var channels: Array=["s"+axis] if action.has("axis") else ["sx","sy","sz"]
 					for channel in channels:
 						if not _track(node,channel,at,end,_base(node,channel)*float(action.factor)):return fail(owner,"Conflicting spatial scale.")
+				"stop_flow":
+					var mesh: Dictionary=flows.get(name,meshes.get(name,{}))
+					if mesh.get("type")!="particles" or not flow_started.has(name) or not action.get("hide_tracers",false) is bool:return fail(owner,"Stop flow requires a previously started particle stream.")
+					if action.get("hide_tracers",false) and not _visibility(mesh,at,0.):return fail(owner,"Conflicting tracer visibility.")
+					flow_started.erase(name)
 				"flow","deform","section":
 					var mesh: Dictionary=meshes.get(name,{})
 					var op: String=action.op
-					if op=="flow" and flows.has(name):
-						mesh=flows[name]
+					if op=="flow":
+						if flows.has(name):mesh=flows[name]
+						if mesh.get("type")!="particles" or not action.get("sustain",true) is bool:return fail(owner,"Flow requires particle or tube geometry and optional sustain.")
 						if not _visibility(mesh,at,1.):return fail(owner,"Conflicting flow visibility.")
+						flow_started[name]=true
 					var channel: String={"flow":"progress","deform":"deform","section":"cut_offset"}[op]
 					var value: Variant=action.get("to")
 					var finish:=end
@@ -632,10 +648,10 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 						if not Spec.number(rate,-4.,4.) or absf(float(rate))<.001:return fail(owner,"Flow rate must be nonzero and bounded.")
 						finish=float(beats.size())*beat_seconds if action.get("sustain",true) else end
 						for following in range(index+1,beats.size()):
-							if beats[following].get("actions",[]).any(func(next):return next is Dictionary and next.get("target")==action.target and next.get("op")=="flow"):
+							if beats[following].get("actions",[]).any(func(next):return next is Dictionary and next.get("target")==action.target and next.get("op") in ["flow","stop_flow"]):
 								finish=float(following)*beat_seconds;break
 						value=_base(mesh,"progress")+float(rate)*(finish-at)
-					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices") and not mesh.has("morph_path")) or (op=="section" and not mesh.has("cut")) or not Spec.number(value,-10000. if op=="flow" else (-10. if op=="section" else 0.),10000. if op=="flow" else (10. if op=="section" else 1.)) or not _track(mesh,channel,at,finish,float(value)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
+					if mesh.is_empty() or (op=="flow" and mesh.type!="particles") or (op=="deform" and not mesh.has("morph_vertices") and not mesh.has("morph_path") and not mesh.has("morph_surface")) or (op=="section" and not mesh.has("cut")) or not Spec.number(value,-10000. if op=="flow" else (-10. if op=="section" else 0.),10000. if op=="flow" else (10. if op=="section" else 1.)) or not _track(mesh,channel,at,finish,float(value)):return fail(owner,"This action needs compatible particle, morph or cutaway geometry.")
 					if op=="flow":mesh.get_or_add("track_easing",{})[channel]="linear"
 					if op=="deform" and flows.has(name) and not _track(flows[name],channel,at,finish,float(value)):return fail(owner,"Tracer deformation conflicts with the shared route.")
 				_:return fail(owner,"Unsupported spatial action "+str(action.get("op","")))

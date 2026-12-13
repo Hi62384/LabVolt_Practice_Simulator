@@ -351,7 +351,57 @@ func test_native_callouts() -> void:
 	check(not Semantic.compile(invalid).get("ok",false),"An undeclared native numerical readout is rejected")
 	captures.append({"name":"native_callouts","built":built})
 
+func test_switching_flow() -> void:
+	var source: Dictionary={"title":"A branching transport route","director":{"panels":[{"id":"network","tool":"assembly","options":{"view":"top","parts":[{"id":"old","shape":"tube","radius":.12,"material":"liquid","offset":[0,0,0],"path_spec":{"kind":"polyline","points":[[-2,0,0],[0,0,1.5],[2,0,0]]}},{"id":"new","shape":"tube","radius":.12,"material":"liquid","offset":[0,0,0],"path_spec":{"kind":"line","from":[-2,0,0],"to":[2,0,0]}}]}}]},"beats":[{"say":"Particles initially travel along the longer curved route.","focus":["network/old"],"intent":"continuous","actions":[{"op":"flow","target":"network/old","rate":.4}]},{"say":"Flow switches to the short route while the old channel remains.","focus":["network/old","network/new"],"intent":"process","actions":[{"op":"stop_flow","target":"network/old","hide_tracers":true},{"op":"flow","target":"network/new","rate":.5}]},{"say":"Flow stops on the new route and particles remain visible.","focus":["network/new"],"intent":"result","actions":[{"op":"stop_flow","target":"network/new"}]},{"say":"Flow resumes along the same short channel.","focus":["network/new"],"intent":"continuous","actions":[{"op":"flow","target":"network/new","rate":.5}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Independent connected routes can start, stop and restart: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Flow-switch scene is admitted")
+	if not player.compiled.spatial_scenes.has("d1_native"):return
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var old: Dictionary=native.indexed.p1_flow;var fresh: Dictionary=native.indexed.p2_flow
+	check(native.indexed.has("p1_mesh") and native.indexed.has("p2_mesh"),"Changing flow preserves both actual channel meshes")
+	player.seek(3.9)
+	check(Spec.world_states(native,player.inputs,player.clock)[old.id].visible,"First branch is active")
+	player.seek(5.)
+	var state:=Spec.world_states(native,player.inputs,player.clock)
+	check(not state[old.id].visible and state[fresh.id].visible and state.p1_mesh.visible,"Stopped tracer stream disappears without deleting the old physical channel")
+	player.seek(8.1);var stopped:=Spec.sample(fresh,native.programs[fresh.id],"progress",player.inputs,player.clock,0.)
+	player.seek(11.9)
+	check(is_equal_approx(stopped,Spec.sample(fresh,native.programs[fresh.id],"progress",player.inputs,player.clock,0.)) and Spec.world_states(native,player.inputs,player.clock)[fresh.id].visible,"Stop holds its exact phase with stationary visible particles")
+	player.seek(13.)
+	check(Spec.sample(fresh,native.programs[fresh.id],"progress",player.inputs,player.clock,0.)>stopped,"Restart advances from the stopped phase")
+	player.seek(9.)
+	check(is_equal_approx(stopped,Spec.sample(fresh,native.programs[fresh.id],"progress",player.inputs,player.clock,0.)),"Stopped phase is deterministic on a backward seek")
+	captures.append({"name":"switching_flow","built":built})
+
+func test_parametric_surface_morph() -> void:
+	var source: Dictionary={"title":"A changing curved surface","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"isometric","parts":[{"id":"sheet","shape":"surface","size":[1,1,1],"material":"liquid","surface":{"x":"u","y":"0","z":"v","u":[-2,2],"v":[-1,1],"resolution":[12,8]},"morph_surface":{"x":"u","y":"0.3*sin(u*2)*cos(v*2)","z":"v"}}]}}]},"beats":[{"say":"The initially flat sheet bends into a curved surface.","focus":["model/sheet"],"intent":"transform","actions":[{"op":"deform","target":"model/sheet","to":1}]},{"say":"The sheet returns to the flat reference surface.","focus":["model/sheet"],"intent":"transform","actions":[{"op":"deform","target":"model/sheet","to":0}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Compact parametric deformation compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new();check(player.load_scene(built.slide.elements[0].scene),"Parametric deformation is admitted by canonical scene validation")
+	if not player.compiled.spatial_scenes.has("d1_native"):return
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var node: Dictionary=native.indexed.p1_mesh
+	var geometry: Dictionary=native.surface_morphs[node.id]
+	check(geometry.base.size()==117 and geometry.target.size()==117 and geometry.faces.size()==192,"Both surfaces share a bounded fixed topology")
+	var mesh: Mesh=preload("res://scripts/procedural_animation/spatial_geometry.gd").primitive(node,native)
+	check(mesh!=null and mesh.get_blend_shape_count()==1,"Native surface geometry is a real blend-shape mesh")
+	player.seek(2.)
+	var middle:=Spec.sample(node,native.programs[node.id],"deform",player.inputs,player.clock,0.)
+	check(middle>0. and middle<1.,"Surface deformation has actual intermediate geometry")
+	player.seek(7.95)
+	check(is_zero_approx(Spec.sample(node,native.programs[node.id],"deform",player.inputs,player.clock,0.)),"Reverse motion returns to its exact original shape")
+	check(built.receipt.director_quality.ok,"Physical deformation passes visible motion audit")
+	var invalid:=source.duplicate(true)
+	invalid.director.panels[0].options.parts[0].morph_surface={"x":"0","y":"0","z":"0"}
+	check(not Semantic.compile(invalid).get("ok",false),"Collapsing the shared surface grid is rejected")
+	captures.append({"name":"parametric_surface_morph","built":built})
+
 func run() -> void:
+	test_switching_flow()
+	test_parametric_surface_morph()
 	test_native_callouts()
 	test_native_route_follower()
 	test_hidden_motion_not_credit()

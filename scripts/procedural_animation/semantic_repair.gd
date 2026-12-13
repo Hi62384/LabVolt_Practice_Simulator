@@ -11,7 +11,7 @@ const ModelNames=preload("res://scripts/procedural_animation/semantic_model_name
 const FluxStates=preload("res://scripts/procedural_animation/semantic_flux_states.gd")
 const MAX_PATCH_FIELDS:=8
 const OBJECT_FIELDS=Contract.OBJECT_FIELDS
-const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","bindings","cut","pivot","skin","petals","wings","offset","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]
+const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","pivot","skin","petals","wings","offset","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]
 const BEAT_FIELDS=Contract.BEAT_FIELDS
 const LAYOUT_CODES:=["layout","overlap","unintended_overlap","geometry_clipping","clipping","label_overlap","label_ink_obstruction","annotation","readability","graph_plot_size","graph_annotation_overflow","rendered_text_size","label_clipping","visibility"]
 const CONTENT_CODES:=["physical_accuracy","wrong_formula","quantity_mismatch","motion_mismatch","missing_visual","incorrect_geometry","wrong_relationship","incorrect_motion","incorrect_quantity","scientific_error","model_mismatch","graph_mismatch","incorrect_connection"]
@@ -357,7 +357,39 @@ static func prompt(source: Dictionary,allowed: Array,exact_narration: String) ->
 	for panel in source.get("director",{}).get("panels",[]):
 		if panel is Dictionary:names.append({"id":panel.get("id"),"tool":panel.get("tool")})
 	var context: Dictionary={"allowed":excerpts,"available_objects":names,"model":source.get("model",{}),"narration":exact_narration}
-	var result: String="Repair only the explicitly allowed semantic fields; fix related allowed defects together. Native curves use path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed} with local 3D geometry. A deforming curve needs a matching morph_path_spec. Use parent groups, offset and pivot to preserve joint axes. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link|panel\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Panel values are numbers without unit suffixes or exact declared quantity names; qualitative:true is required for a circuit without numerical measurements. Keep every operation's target visible in focus. When focus and actions are both allowed, repair that dependency together; do not delete the mechanism or its requested physical operation to make validation pass. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+Contract.operation_guidance(source)+"\n"+JSON.stringify(context)
+	# Exact neighboring geometry and original cue order matter for route
+	# repairs and named joints. Include a compact inventory of the affected
+	# assemblies, never a second full unscoped composition request.
+	var native_ids: Array=[]
+	for row in allowed:
+		var target: Dictionary=row.target
+		if target.section=="part":
+			var panel_id: String=target.id.get_slice("/",0)
+			if panel_id not in native_ids:native_ids.append(panel_id)
+		elif target.section=="beat":
+			var beat:=_find(source,"beat",target.id)
+			for focus in beat.get("focus",[]):
+				var panel_id: String=str(focus).get_slice("/",0)
+				if _find(source,"panel",panel_id).get("tool")=="assembly" and panel_id not in native_ids:native_ids.append(panel_id)
+	var native_context: Array=[]
+	for id in native_ids:
+		var panel:=_find(source,"panel",id)
+		if panel.get("tool")!="assembly":continue
+		var parts: Array=[]
+		for part in panel.get("options",{}).get("parts",[]):
+			if not part is Dictionary:continue
+			var descriptor: Dictionary={}
+			for key in ["id","shape","size","inside","attach","beside","side","offset","pivot","rotation","radius","path_spec","morph_path_spec","surface","morph_surface","bindings"]:
+				if part.has(key):descriptor[key]=part[key]
+			parts.append(descriptor)
+		var cues: Array=[]
+		for i in source.get("beats",[]).size():
+			var beat: Dictionary=source.beats[i]
+			if beat.get("focus",[]).any(func(focus):return str(focus).get_slice("/",0)==id) or beat.get("actions",[]).any(func(action):return action is Dictionary and str(action.get("target","")).get_slice("/",0)==id):
+				cues.append({"id":"beat"+str(i+1),"say":beat.get("say",""),"focus":beat.get("focus",[]),"actions":beat.get("actions",[])})
+		native_context.append({"panel":id,"parts":parts,"cues":cues})
+	if not native_context.is_empty() and JSON.stringify(native_context).length()<=6500:context.native_dependencies=native_context
+	var result: String="Repair only the explicitly allowed semantic fields; fix related allowed defects together. Native curves use path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed} with local 3D geometry. A deforming curve needs matching morph_path_spec; surfaces use morph_surface:{x,y,z} on the existing grid. Supply explicit geometry, not a size-only path. Use parent groups, offset and pivot to preserve joint axes. Return one JSON object {\"semantic_patch\":[{\"section\":\"object|part|beat|derived|annotation|link|panel\",\"id\":\"exact allowed id\",\"field\":\"exact allowed field\",\"value\":replacement}]}. Do not change unrelated values, narration, identities, or invent intentional contact to bypass layout. Beat IDs are beat1, beat2, etc.; annotation IDs are beat1/annotation1; link IDs are link1, link2, etc. Use the allowed canonical field names. Numeric annotations require exact declared model names. Panel values are numbers without unit suffixes or exact declared quantity names; qualitative:true is required for a circuit without numerical measurements. Keep every operation's target visible in focus. When focus and actions are both allowed, repair that dependency together; do not delete the mechanism or its requested physical operation to make validation pass. Set an optional annotation quantity or unit to null to remove that field; never invent numbers. Use semantic fields, not renderer coordinates. If impossible, return an empty semantic_patch. No Markdown. The host recompiles and independently reviews every change.\n"+Contract.operation_guidance(source)+"\n"+JSON.stringify(context)
 	return result if result.length()<=18000 else ""
 
 static func apply(source: Dictionary,allowed: Array,reply: Variant) -> Dictionary:

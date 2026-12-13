@@ -5,7 +5,7 @@ extends RefCounted
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
 const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","shot","intent","observation_reason"]
 const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
-const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label","spin"]
+const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label","spin","stop_spin","stop_flow"]
 # The operation matrix is used by the authoring prompt, preflight, and
 # repair prompt. Common visibility cues are deliberately tool-independent.
 const TOOL_OPERATIONS: Dictionary={
@@ -14,7 +14,7 @@ const TOOL_OPERATIONS: Dictionary={
 	"series_circuit":["connect","demonstrate_flow","transfer_energy","increase_resistance","measure_between","reverse_probes"],
 	"flux_meter":["demonstrate_flow"],
 	"ratio":[],
-	"assembly":["move","slide","follow","rotate","spin","scale","expand","compress","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","deform","wave","flap"],
+	"assembly":["move","slide","follow","rotate","spin","stop_spin","scale","expand","compress","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","stop_flow","deform","wave","flap"],
 	"graph":["draw"],
 	"transmission":["operate"],
 	"piston":["operate"],
@@ -615,6 +615,10 @@ static func preflight(source: Dictionary) -> Array:
 							if not beat is Dictionary or not beat.get("actions",[]) is Array:continue
 							if beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="deform" and action.get("target")==qualified):needs_morph=true
 						if needs_morph:issues.append({"field":field+".morph_path_spec","code":"missing_native_morph","message":"Deformation needs an explicit destination curve with the same sample count as the original."})
+					if part.get("shape")=="surface" and not part.has("morph_surface"):
+						for beat in source.get("beats",[]):
+							if beat is Dictionary and beat.get("actions",[]) is Array and beat.get("actions",[]).any(func(action):return action is Dictionary and action.get("op")=="deform" and action.get("target")==qualified):
+								issues.append({"field":field+".morph_surface","code":"missing_surface_morph","message":"Give destination x/y/z expressions on the base surface's existing parameter grid."});break
 	var objects: Variant=source.get("objects")
 	if objects is Array:
 		for index in objects.size():
@@ -689,7 +693,7 @@ static func response_format() -> Dictionary:
 	var operations: Array=DIRECTOR_ACTIONS.duplicate()
 	for op in SEMANTIC_ACTIONS:
 		if op not in operations:operations.append(op)
-	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"path":string,"from":number,"orient":{"type":"boolean"},"quantity":string,"to":number,"turns":number,"rate":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
+	var action: Dictionary={"type":"object","properties":{"op":_enum(operations),"target":string,"path":string,"from":number,"orient":{"type":"boolean"},"hide_tracers":{"type":"boolean"},"quantity":string,"to":number,"turns":number,"rate":number,"mode":_enum(["dc","ac"]),"axis":_enum(["x","y","z"]),"direction":string,"cycles":{"type":"integer"},"sustain":{"type":"boolean"},"by":number,"distance":number,"factor":number,"carrier":string,"surface":string,"text":string},"required":["op"]}
 	var beat:=_object({"say":string,"focus":_array(string),"intent":_enum(INTENTS),"show":_array(string),"hide":_array(string),"actions":_array(action),"annotations":_array(annotation),"view":_enum(["auto","overview","closeup"]),"shot":_enum(["front","side","top","isometric"]),"observation_reason":string},["say","focus","intent"])
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
 	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])
