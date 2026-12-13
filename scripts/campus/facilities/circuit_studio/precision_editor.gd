@@ -2071,6 +2071,15 @@ func _simulation_inspector() -> void:
 	var schema:=Electrical.input_schema(part,_definitions())
 	var input_record: Dictionary=last_snapshot.get("inputs",{}).get(part.id,{})
 	_input_controls(inspector,part.id,input_record.get("schema",schema),input_record)
+	if part.get("type","")=="physical_input":
+		_label(inspector,"Maximum grab force (N)")
+		var limit:=SpinBox.new()
+		limit.min_value=.01;limit.max_value=10000.0;limit.step=.01
+		limit.value=float(last_snapshot.get("measurements",{}).get(part.id,{}).get("max_force",part.parameters.max_force))
+		limit.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+		inspector.add_child(limit)
+		var part_id:=str(part.id)
+		limit.value_changed.connect(func(value):_simulation_input(part_id,{"max_force":value}))
 	if str(part.get("type","")) in Mechanics.ROTARY:
 		preload("res://scripts/campus/facilities/circuit_studio/precision_input_controls.gd").rotary(inspector,part.id,_simulation_input)
 	var entry:=Electrical.entry(part,_definitions())

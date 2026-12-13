@@ -340,15 +340,12 @@ func _upper_hall_extension() -> void:
 	var end := float(registry.data.corridor.upper_z_max)
 	var length := end-68.0
 	var mid := 68.0+length*.5
-	box(self,Vector3(13,4.88,mid),Vector3(6,.24,length),"879996")
-	box(self,Vector3(13,9.15,mid),Vector3(6,.2,length),"d5d9e2")
-	box(self,Vector3(13,7.04,end),Vector3(6,4.08,.16),"a6b9b4")
-	var fixtures := preload("res://scripts/campus/presentation/fixture_light.gd")
-	for z in [70.5,75.0,79.5,84.0,88.5,93.0,98.5,103.0,107.5]:
-		if z>=end:break
-		box(self,Vector3(13,8.94,z),Vector3(1.68,.04,.45),"fff0d8",false).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fixtures.ceiling_omni(self,Vector3(13,8.91,z),1.25,6.4,false).distance_fade_shadow=9.0
-		fixtures.ceiling_spill(self,Vector3(13,8.76,z))
+	box(self,Vector3(13,4.88,mid),Vector3(6,.24,length),HallwayFinish.FLOOR_A)
+	box(self,Vector3(13,9.15,mid),Vector3(6,.2,length),HallwayFinish.CEILING)
+	box(self,Vector3(13,7.04,end),Vector3(6,4.08,.16),HallwayFinish.UPPER)
+	box(self,Vector3(13,5.55,end-.09),Vector3(5.98,1.10,.018),HallwayFinish.LOWER,false)
+	box(self,Vector3(13,5.06,end-.105),Vector3(5.98,.12,.028),HallwayFinish.TRIM,false)
+
 
 func _close_hallway_voids() -> void:
 	# Room shells intentionally own their doors. These sections cover only the

@@ -80,9 +80,10 @@ func configure(design: Dictionary,custom_library: Dictionary={}) -> String:
 	return ""
 
 var _grabs: Dictionary={}
+var _grab_force_limits: Dictionary={}
 
 func close() -> void:
-	_grabs.clear();open_fluid.clear();_payload_cache_generation=-1;_payload_cache.clear()
+	_grabs.clear();_grab_force_limits.clear();open_fluid.clear();_payload_cache_generation=-1;_payload_cache.clear()
 	if is_instance_valid(electrical):electrical.close()
 	if is_instance_valid(_environment):_environment.release_native()
 	if is_instance_valid(mechanical):mechanical.release_native()
@@ -191,6 +192,10 @@ func _gravity(delta: float) -> void:
 func set_input(id: String,values: Dictionary) -> bool:
 	if _closed or values.size()>8 or var_to_bytes(values).size()>2048:return false
 	if mechanical.parts.has(id) and mechanical.parts[id].type=="physical_input":
+		if values.size()==1 and values.has("max_force"):
+			var value: Variant=values.max_force
+			if not (value is int or value is float) or not is_finite(float(value)) or float(value)<.01 or float(value)>10000.0:return false
+			_grab_force_limits[id]=float(value);_last_snapshot.clear();return true
 		if values.size()==1 and values.get("grab_release",false)==true:
 			_grabs.erase(id);return true
 		if values.size()!=1 or not P.valid_vector(values.get("grab_target"),-P.MAX_POSITION,P.MAX_POSITION):return false
@@ -267,7 +272,7 @@ func _apply_grabs(dt: float) -> void:
 		if not params.allow_x:force.x=0.0
 		if not params.allow_y:force.y=0.0
 		if not params.allow_z:force.z=0.0
-		force=(pose.basis*force).limit_length(float(params.max_force))
+		force=(pose.basis*force).limit_length(float(_grab_force_limits.get(id,params.max_force)))
 		_environment.grab_loads[id]={"force":force,"torque":Vector3.ZERO}
 		if not owner.is_empty():mechanical.apply_impulse(owner,axis.dot((pose.origin-pivot).cross(force))*dt)
 		if not body.fixed:
@@ -313,6 +318,10 @@ func snapshot() -> Dictionary:
 			measurements[part.id].merge(reading,true)
 			measurements[part.id].angle_degrees=rad_to_deg(float(reading.get("angle",0.0)))
 			measurements[part.id].mass=Mechanical.mass(part)
+			if part.type=="physical_input":
+				measurements[part.id].max_force=float(_grab_force_limits.get(part.id,part.parameters.max_force))
+				var applied: Vector3=_environment.grab_loads.get(part.id,{}).get("force",Vector3.ZERO)
+				measurements[part.id].force=applied.length()
 	for id in fluid.readings:
 		if not measurements.has(id):measurements[id]={}
 		measurements[id].merge(fluid.readings[id],true)

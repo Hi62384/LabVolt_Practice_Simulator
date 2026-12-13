@@ -128,7 +128,7 @@ func _discard(peer: int,source: Dictionary,point: Vector3,allow_held_kit := fals
 				var paper: Dictionary = game.school.papers[id]
 				if paper.owner==peer and Transfer.Dorm.paper_supply(paper)==supply and not paper.get("supply_released",false):game.school.papers.erase(id)
 			game.school.broadcast()
-	var token := "" if cable else track_ground(peer,parcel,label)
+	var token := "" if cable else track_ground(peer,parcel,label,true)
 	drops[next_id]={"position":floor_point,"expires":Time.get_ticks_msec()+Lifetime,"label":label,"parcel":parcel,"owner":peer,"token":token}
 	next_id+=1
 	_publish()
@@ -153,8 +153,8 @@ func _discard_usb(peer: int,identity: String,profile: Dictionary,source: Diction
 		return
 	var label: String=drive.name
 	var parcel: Dictionary={"usb":{"id":id,"owner":identity,"name":label,"capacity_mb":int(drive.capacity_mb)}}
-	if peer==multiplayer.get_unique_id():cache_ground(id,parcel,label)
-	else:cache_ground.rpc_id(peer,id,parcel,label)
+	if peer==multiplayer.get_unique_id():cache_ground(id,parcel,label,true)
+	else:cache_ground.rpc_id(peer,id,parcel,label,true)
 	drops[next_id]={"position":point,"expires":Time.get_ticks_msec()+Lifetime,"label":label,"parcel":parcel,"owner":peer,"token":id}
 	next_id+=1
 	_publish()
@@ -640,22 +640,12 @@ func _process(_delta: float) -> void:
 	var now := Time.get_ticks_msec()+clock_offset
 	var changed := false
 	if multiplayer.is_server():
-		var owner_counts := {}
 		for id in drops.keys():
 			var drop: Dictionary=drops[id]
 			var expires:=int(drop.expires)
 			if expires==0 or now<expires or _pickup_pending(id,drop):continue
-			var owner := int(drop.owner)
-			var token := str(drop.token)
-			if not token.is_empty() and not _is_cable_parcel(drop.parcel) and game.session.roster.has(owner):
-				if not owner_counts.has(owner):owner_counts[owner]=_personal_count(owner)
-				if owner_counts[owner]>=PERSONAL_LIMIT or queued_entries.size()>=96:
-					if expires>0:
-						drop.expires=-1
-						changed=true
-					continue
-				queued_entries["%d:%s" % [owner,token]]={"owner":owner,"token":token,"entry":{"label":drop.label,"parcel":drop.parcel}}
-				owner_counts[owner]+=1
+			# Timed drops are explicit discards, never lost-and-found deliveries.
+			forget_ground(int(drop.owner),str(drop.token))
 			drops.erase(id)
 			changed=true
 	if changed:
@@ -830,11 +820,11 @@ func _local_entries() -> Dictionary:
 	var entries: Variant=local_store.value.get("entries",{})
 	return entries.duplicate(true) if entries is Dictionary else {}
 
-func track_ground(peer: int,parcel: Dictionary,label: String) -> String:
+func track_ground(peer: int,parcel: Dictionary,label: String,discarded := false) -> String:
 	if _is_cable_parcel(parcel):return ""
 	var token := Crypto.new().generate_random_bytes(16).hex_encode()
-	if peer==multiplayer.get_unique_id():cache_ground(token,parcel,label)
-	else:cache_ground.rpc_id(peer,token,parcel,label)
+	if peer==multiplayer.get_unique_id():cache_ground(token,parcel,label,discarded)
+	else:cache_ground.rpc_id(peer,token,parcel,label,discarded)
 	return token
 
 func _personal_count(peer: int) -> int:
@@ -850,10 +840,10 @@ static func _is_cable_parcel(parcel: Dictionary) -> bool:
 	return parcel.has("wire") or (item is Dictionary and item.get("kind") in CABLE_KINDS)
 
 @rpc("authority","call_remote","reliable",6)
-func cache_ground(token: String,parcel: Dictionary,label: String) -> void:
+func cache_ground(token: String,parcel: Dictionary,label: String,discarded := false) -> void:
 	if not _valid_entry(token,{"parcel":parcel,"label":label}):return
 	var entries := _local_entries()
-	unsaved_ground[token]={"parcel":parcel.duplicate(true),"label":label.left(80),"ground":true}
+	unsaved_ground[token]={"parcel":parcel.duplicate(true),"label":label.left(80),"ground":true,"discarded":discarded}
 	_save_available_ground(entries)
 
 func _save_available_ground(entries: Dictionary, leaving := false, changed := false) -> bool:
@@ -947,7 +937,7 @@ func _import_local(peer: int) -> bool:
 	for token in entries.keys():
 		var entry: Variant=entries[token]
 		if not entry is Dictionary:continue
-		if entry.get("parcel") is Dictionary and _is_cable_parcel(entry.parcel):
+		if entry.get("discarded",false) or (entry.get("parcel") is Dictionary and _is_cable_parcel(entry.parcel)):
 			entries.erase(token)
 		else:
 			entry.ground=false
@@ -1034,6 +1024,7 @@ func _import_entries(peer: int,entries: Dictionary) -> void:
 func _import_entry(peer: int,token: String,entry: Dictionary) -> void:
 	if not game.session.roster.has(peer):return
 	if not _valid_entry(token,entry):_ack_import(peer,token,"invalid");return
+	if entry.get("discarded",false):_ack_import(peer,token,"claimed");return
 	if entry.parcel.has("usb") and str(entry.parcel.usb.owner)!=game.dorm_interactions.authenticated_identity(peer):_ack_import(peer,token,"invalid");return
 	var key:=str(peer)+":"+token
 	if checking_imports.has(key):return
