@@ -233,7 +233,51 @@ func test_camera_shot_and_graph() -> void:
 	check(absf(player.sample_point(a.id,.75).y-.25)<.001 and absf(player.sample_point(b.id,.75).y-1.75)<.001,"Graph values follow the declared mathematical model")
 	captures.append({"name":"camera_and_graph","built":built})
 
+func test_long_sustained_cadence() -> void:
+	var beats: Array=[{"say":"The slider oscillates along its straight guide.","focus":["model/slider"],"intent":"continuous","actions":[{"op":"reciprocate","target":"model/slider","axis":"x","distance":.5,"cycles":2,"sustain":true}]}]
+	for index in range(1,6):
+		var beat: Dictionary={"say":"The slider continues its repeated motion.","focus":["model/slider"],"intent":"continuous"}
+		if index==2:beat.actions=[{"op":"highlight","target":"model/slider"},{"op":"move","target":"model/marker","direction":"above","distance":.2}]
+		beats.append(beat)
+	beats.append({"say":"The slider now moves to its new position.","focus":["model/slider"],"intent":"process","actions":[{"op":"move","target":"model/slider","direction":"right","distance":1.}]})
+	var source: Dictionary={"title":"Independent motions","director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"front","parts":[{"id":"slider","shape":"box","size":[1.,.4,.5],"material":"metal"},{"id":"marker","shape":"sphere","size":[.2,.2,.2],"offset":[0.,1.,0.]}]}}]},"beats":beats}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Long repeated motion with an independent action compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Sustained scene loads through the native renderer")
+	if not player.compiled.spatial_scenes.has("d1_native"):return
+	var native: Dictionary=player.compiled.spatial_scenes.d1_native
+	var id: String=built.receipt.identities["model/slider"].spatial_part
+	var marker: String=built.receipt.identities["model/marker"].spatial_part
+	var node: Dictionary=native.indexed[id]
+	check(node.has("track_repeats"),"Multi-cue oscillation stores a compact closed period")
+	if not node.has("track_repeats"):return
+	var window: Array=node.track_repeats.x[0]
+	var period: float=float(window[1])-float(window[0])
+	check(absf(period-1.9733333333)<.001 and is_equal_approx(float(window[2]),23.68),"Twelve cycles preserve their cadence across six cues")
+	check(node.tracks.x.size()<12,"Long cycles do not exhaust the 24-key channel budget")
+	for cycle in [0,3,6,11]:
+		player.seek(float(cycle)*period+period*.25)
+		var right: float=Spec.world_states(native,player.inputs,player.clock)[id].transform.origin.x
+		player.seek(float(cycle)*period+period*.75)
+		var left: float=Spec.world_states(native,player.inputs,player.clock)[id].transform.origin.x
+		check(is_equal_approx(right,.5) and is_equal_approx(left,-.5),"Repeated motion keeps its amplitude and phase even after unrelated operations")
+	player.seek(0.);var first: Dictionary=Spec.world_states(native,player.inputs,player.clock)
+	player.seek(23.9);var rest: Dictionary=Spec.world_states(native,player.inputs,player.clock)
+	check(is_equal_approx(rest[id].transform.origin.x,0.) and is_equal_approx(rest[marker].transform.origin.y-first[marker].transform.origin.y,.2),"Cycle rests and the independent physical action still executes")
+	player.seek(27.9)
+	check(is_equal_approx(Spec.world_states(native,player.inputs,player.clock)[id].transform.origin.x,1.),"A later explicit command begins at the exact rest pose")
+	check(Spec.repeat_key_times(node,16.,20.).size()>=6,"Camera fitting receives extrema during later repeated periods")
+	var invalid: Dictionary=node.duplicate(true)
+	invalid.track_repeats.x[0][2]=23.1
+	check(not Spec.channels(invalid,Spec.NODE_CHANNELS,PackedStringArray(),28.).get("ok",false),"Incomplete repeat periods cannot enter the native renderer")
+	var quality: Array=built.receipt.director_quality.beats
+	check(quality.size()==7 and quality.slice(0,6).all(func(row):return int(row.get("moving_intervals",0))>0),"Actual sampled motion is reported through the sustained narration")
+	captures.append({"name":"long_sustained_cadence","built":built})
+
 func run() -> void:
+	test_long_sustained_cadence()
 	test_camera_shot_and_graph()
 	test_composable_route();test_continuous_spin()
 	create_timer(120.).timeout.connect(func():quit(1))

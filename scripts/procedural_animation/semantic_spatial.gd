@@ -282,6 +282,34 @@ static func _track(node: Dictionary,channel: String,at: float,end: float,value: 
 	keys.append([end,value])
 	return true
 
+## Sustained cycles retain their cadence while related narration continues.
+## Attention cues and operations on independent parts must not stop them.
+## A competing physical command or explicit hide takes precedence.
+static func _sustain_last(beats: Array,index: int,owner: String,target: String) -> int:
+	var last:=index
+	for following in range(index+1,beats.size()):
+		var beat: Dictionary=beats[following]
+		if beat.get("intent")!="continuous" or not beat.get("focus",[]).any(func(focus):return focus==owner or str(focus).begins_with(owner+"/")):break
+		var conflict:=false
+		for hidden in beat.get("hide",[]):
+			if hidden==owner or hidden==target or target.begins_with(str(hidden)+"."):conflict=true
+		for action in beat.get("actions",[]):
+			if not action is Dictionary:continue
+			var other:=str(action.get("target",""))
+			var op:=str(action.get("op",""))
+			if op in ["show","highlight","label","sweep"]:continue
+			if other==owner or other==target or other.begins_with(target+".") or target.begins_with(other+"."):conflict=true
+			if op in ["explode","reassemble"] and other.begins_with(owner+"/"):conflict=true
+		if conflict:break
+		last=following
+	return last
+
+static func _repeat_template(node: Dictionary,channel: String,begin: float,template_end: float,finish: float,rest: float) -> bool:
+	if is_equal_approx(template_end,finish):return true
+	if not _track(node,channel,template_end,finish,rest):return false
+	node.get_or_add("track_repeats",{}).get_or_add(channel,[]).append([begin,template_end,finish])
+	return true
+
 static func _visibility(node: Dictionary,at: float,value: float) -> bool:
 	if at<=0.:node.alpha=value;return true
 	return _track(node,"alpha",at-.001,at,value)
@@ -509,7 +537,10 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 				"flap":
 					if recipes.get(name)!="illustrative_winged_insect_v1":return fail(owner,"Flap targets a winged insect assembly.")
 					var angle: Variant=action.get("by",30.)
-					if not Spec.number(angle,5.,65.):return fail(owner,"Illustrative wing excursion is 5–65 degrees.")
+					if not Spec.number(angle,5.,65.) or not action.get("sustain",false) is bool:return fail(owner,"Illustrative wing excursion is 5–65 degrees and sustain is optional.")
+					var stop_index:=_sustain_last(beats,index,owner,str(action.target)) if action.get("sustain",false) else index
+					var finish: float=(float(stop_index)+.92)*beat_seconds
+					var template_end: float=at+(finish-at)/float(stop_index-index+1)
 					for joint_name in targets:
 						if not str(joint_name).begins_with(name+".") or not "_wing" in str(joint_name):continue
 						var wing: Dictionary=targets[joint_name]
@@ -517,10 +548,11 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 						var initial:=_base(wing,"rz")
 						var last:=at
 						for stroke_index in range(6):
-							var finish: float=lerpf(at,end,float(stroke_index+1)/6.)
+							var next_time: float=lerpf(at,template_end,float(stroke_index+1)/6.)
 							var wing_angle: float=initial+sign_value*float(angle) if stroke_index%2==0 else initial
-							if not _track(wing,"rz",last,finish,wing_angle):return fail(owner,"Conflicting wing motion.")
-							last=finish
+							if not _track(wing,"rz",last,next_time,wing_angle):return fail(owner,"Conflicting wing motion.")
+							last=next_time
+						if not _repeat_template(wing,"rz",at,template_end,finish,initial):return fail(owner,"Conflicting sustained wing motion.")
 				"wave":
 					if not (name.ends_with(".left_arm") or name.ends_with(".right_arm")):return fail(owner,"Wave targets a reusable human's left_arm or right_arm.")
 					var actor:=name.get_slice(".",0)
@@ -546,22 +578,22 @@ static func compile(raw: Dictionary,owner: String,beats: Array,beat_seconds: flo
 					var amplitude: Variant=action.get("by") if angular else action.get("distance")
 					var cycles: Variant=action.get("cycles",2)
 					if not Spec.number(amplitude,.01,180. if angular else 4.) or not Spec.number(cycles,1.,4.) or float(int(cycles))!=float(cycles) or not action.get("sustain",false) is bool:return fail(owner,"Oscillation requires a bounded amplitude, 1–4 cycles, and optional sustain.")
-					var stop_index: int=index
-					if action.get("sustain",false):
-						for following in range(index+1,mini(beats.size(),index+5)):
-							var next_beat: Dictionary=beats[following]
-							if next_beat.get("intent")!="continuous" or not next_beat.get("focus",[]).any(func(focus):return focus==owner or str(focus).begins_with(prefix)):break
-							if not next_beat.get("actions",[]).is_empty() or not next_beat.get("hide",[]).is_empty() or not next_beat.get("show",[]).is_empty():break
-							stop_index=following
+					var stop_index:=_sustain_last(beats,index,owner,str(action.target)) if action.get("sustain",false) else index
 					var finish: float=(float(stop_index)+.92)*beat_seconds
 					var channel: String=("r" if angular else "")+axis
 					var rest: float=_base(node,channel)
 					var last: float=at
-					for step in range(1,int(cycles)*4+1):
-						var next_time: float=lerpf(at,finish,float(step)/float(int(cycles)*4))
+					# cycles specifies the cadence of one normal cue, not the
+					# total number of swings over an arbitrarily long explanation.
+					# Reuse a single closed period when sustaining several cues.
+					var template_cycles: int=int(cycles) if stop_index==index else 1
+					var template_end: float=finish if stop_index==index else at+(finish-at)/float(int(cycles)*(stop_index-index+1))
+					for step in range(1,template_cycles*4+1):
+						var next_time: float=lerpf(at,template_end,float(step)/float(template_cycles*4))
 						var next_value: float=rest+float(amplitude)*[0.,1.,0.,-1.][step%4]
 						if not _track(node,channel,last,next_time,next_value):return fail(owner,"Cyclic motion conflicts with a physical channel or exceeds its track budget.")
 						last=next_time
+					if not _repeat_template(node,channel,at,template_end,finish,rest):return fail(owner,"Sustained cycle exceeds its track budget.")
 				"rotate","hinge":
 					if not Spec.number(action.get("by"),-1440.,1440.) or not _track(node,"r"+axis,at,end,_base(node,"r"+axis)+float(action.by)):return fail(owner,"Invalid or conflicting spatial rotation.")
 				"move","slide":

@@ -32,7 +32,7 @@ static func prompt(request: String) -> String:
 	if ["pendulum","spring","oscillat","vibration","harmonic","period","frequency","restoring"].any(func(word):return word in text):result+="oscillator {mode:pendulum/spring_mass,cycles_per_second:0.15..1,amplitude:3..15 degrees for small-angle pendulum or 0.05..0.25 of equilibrium spring length,label?}; connected components oscillate together. Use continuous intent, no actions. "
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
 	result+="Keep one detailed recipe per view; assembly + graph may share a full-size mechanism/plot view using the same model. Use panel/role focus names for relevant parts; the engine stages cues. On native beats use shot:front/side/top/isometric to inspect the same model; view:closeup frames named parts. Native part relative_size with inside/attach/beside avoids absolute scale guessing. For custom joint hierarchies use group and attach with offset:[x,y,z], pivot:[x,y,z]; native spin(axis,rate:degrees/sec,sustain:true) persists across cues. A tube or particles can use path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; points are 3D. morph_path_spec uses equal sample count; deform(to:0..1) changes tube and tracers together. flow(target:tube,rate:cycles/sec,sustain:true) constructs tracers locally. "
-	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Native named joints lever.pivot and hinged_door.hinge; hinge(axis,by), oscillate(axis,by,cycles:1..4,sustain?:true), reciprocate(axis,distance,cycles,sustain?:true) keep attached parts together; sustain spans following continuous cues. "
+	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Native named joints lever.pivot and hinged_door.hinge; hinge(axis,by), oscillate(axis,by,cycles:1..4,sustain?:true), reciprocate(axis,distance,cycles,sustain?:true) keep attached parts together; sustain keeps the same cyclic cadence through following continuous cues, even with attention cues or independent actions; flap(by,sustain:true) sustains wing motion. "
 	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
 	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
 	if ["slide","surface","contact","rub","roll"].any(func(word):return word in text):result+="Native surface_slide(target:part attached to a box face,surface:qualified supporting part,direction:tangent direction,distance:.01..12) retains surface contact. "
@@ -1000,6 +1000,7 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 		var begin:=float(i)*BEAT_SECONDS
 		var before: Dictionary={};var changed: Dictionary={};var geometry_count:=0
 		var visible_counts: Dictionary={};var presentation_events:=0;var last_appearance: Array=[]
+		var sampled_intervals:=0;var moving_intervals:=0;var static_tail:=0;var has_previous:=false
 		for fraction in [.08,.34,.62,.88]:
 			player.seek(begin+float(fraction)*BEAT_SECONDS)
 			var layout:=InkLayout.sample(player,Transform2D.IDENTITY,allowed)
@@ -1039,12 +1040,18 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 			peak_annotations=maxi(peak_annotations,annotations)
 			if not last_appearance.is_empty() and appearance!=last_appearance:presentation_events+=1
 			last_appearance=appearance
-			if not before.is_empty():
+			if has_previous:
 				# Appearance/disappearance, opacity and presentation framing
 				# alone are staging, not physical motion. Compare actual
 				# geometry while the same object remains visible.
+				sampled_intervals+=1
+				var interval_moving:=false
 				for id in snapshot:
-					if before.has(id) and before[id]!=snapshot[id]:changed[id]=true
+					if before.has(id) and before[id]!=snapshot[id]:
+						changed[id]=true;interval_moving=true
+				if interval_moving:moving_intervals+=1;static_tail=0
+				else:static_tail+=1
+			has_previous=true
 			for name in active[i]:
 				for bound in model_checks.get(name,[]):
 					var v: float=Formula.value(bound.program,player.inputs,NAN)
@@ -1093,7 +1100,7 @@ static func _quality(scene: Dictionary,beats: Array,records: Dictionary,recipes:
 		else:repeated=0
 		longest_repeat=maxi(longest_repeat,repeated)
 		prior_visible=selected
-		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"presentation_changes":presentation_events,"focus_geometry":selected,"panels":active[i]})
+		samples.append({"beat":i+1,"visible_non_line_geometry":geometry_count,"changing_objects":changed.size(),"moving_intervals":moving_intervals,"sampled_intervals":sampled_intervals,"static_tail_intervals":static_tail,"presentation_changes":presentation_events,"focus_geometry":selected,"panels":active[i]})
 	for measurement in expected:
 		player.seek(float(measurement.at))
 		var actual: float=float(player.measurements.get(measurement.measurement,NAN))

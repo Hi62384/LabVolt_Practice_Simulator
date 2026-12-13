@@ -154,6 +154,8 @@ static func fit(player: RefCounted,id: String,beats: Array,records: Dictionary,b
 				for key in node.tracks[channel]:
 					var at:=float(key[0])
 					if at>=start and at<=finish and at not in candidates:candidates.append(at)
+			for at in Spec.repeat_key_times(node,start,finish):
+				if at not in candidates:candidates.append(at)
 		var low:=Vector3(INF,INF,INF)
 		var high:=-low
 		var found:=false

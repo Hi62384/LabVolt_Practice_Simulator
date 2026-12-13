@@ -2,7 +2,7 @@ extends RefCounted
 ## Strict, bounded spatial scene contract. Nothing here evaluates model code.
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const TYPES:=["group","box","sphere","cylinder","cone","torus","shell","tube","lathe","extrusion","mesh","surface","particles","vector","label"]
-const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips"]
+const NODE_FIELDS:=["id","type","parent","position","rotation","scale","size","pivot","sockets","attach","color","material","alpha","start","end","tracks","bindings","easing","track_easing","track_repeats","path","path_spec","radius","profile","outline","vertices","triangles","surface","count","progress","text","cut","cut_offset","morph_vertices","morph_path","deform","focus_windows","inner_radius","angle_start","angle_span","segments","caps","repeat","grips"]
 const NODE_CHANNELS:=["x","y","z","rx","ry","rz","sx","sy","sz","alpha","progress","cut_offset","deform"]
 const CAMERA_CHANNELS:=["x","y","z","tx","ty","tz","size","fov"]
 
@@ -50,7 +50,63 @@ static func channels(raw: Dictionary,allowed: Array,names: PackedStringArray,dur
 		for frame in frames:
 			if not frame is Array or frame.size()!=2 or not number(frame[0],0.,duration) or not number(frame[1],-10000.,10000.) or float(frame[0])<=last:return failure("Invalid or unordered 3D keyframes.")
 			last=float(frame[0])
+	var repeat_error:=_track_repeat_error(raw,tracks,duration)
+	if not repeat_error.is_empty():return failure(repeat_error)
 	return {"ok":true,"programs":programs,"motion":not tracks.is_empty() or not programs.is_empty()}
+
+## A repeat window [start,template_end,end] reuses one closed keyframe
+## period. No extrapolation, accumulated simulation state or duplicated
+## frames. The terminal rest key makes later ordinary tracks unambiguous.
+static func _track_repeat_error(raw: Dictionary,tracks: Dictionary,duration: float) -> String:
+	var repeats: Variant=raw.get("track_repeats",{})
+	if not repeats is Dictionary or repeats.size()>6:return "Invalid native track repeats."
+	for channel in repeats:
+		var windows: Variant=repeats[channel]
+		if channel not in ["x","y","z","rx","ry","rz"] or not tracks.has(channel) or not windows is Array or windows.is_empty() or windows.size()>4:return "Repeat windows require an animated spatial transform channel."
+		var frames: Array=tracks[channel]
+		var previous_end:=-1.
+		for window in windows:
+			if not vector(window,3,0.,duration):return "Invalid native repeat window."
+			var begin: float=window[0]
+			var template_end: float=window[1]
+			var end: float=window[2]
+			var period:=template_end-begin
+			if begin<previous_end or period<.05 or end<=template_end:return "Overlapping or nonpositive native repeat period."
+			var count: float=(end-begin)/period
+			if count<2.-.0001 or count>160.+.0001 or absf(count-roundf(count))>.0001:return "Repeat duration must contain 2–160 complete periods."
+			var start_index:=-1
+			var template_index:=-1
+			var end_index:=-1
+			for i in frames.size():
+				var stamp: float=frames[i][0]
+				if is_equal_approx(stamp,begin):start_index=i
+				if is_equal_approx(stamp,template_end):template_index=i
+				if is_equal_approx(stamp,end):end_index=i
+			if start_index<0 or template_index<=start_index+1 or end_index!=template_index+1:return "A repeat needs a complete template followed by exactly one terminal key."
+			if not is_equal_approx(float(frames[start_index][1]),float(frames[template_index][1])) or not is_equal_approx(float(frames[start_index][1]),float(frames[end_index][1])):return "Repeated native motion must return to its initial pose."
+			previous_end=end
+	return ""
+
+## Frame the physical extrema of every repeated period, not just the first
+## template. Only enumerate periods intersecting the requested visual cue.
+static func repeat_key_times(node: Dictionary,start: float,finish: float) -> Array:
+	var times: Array=[]
+	for channel in node.get("track_repeats",{}):
+		for window in node.track_repeats[channel]:
+			var begin: float=window[0]
+			var template_end: float=window[1]
+			var end: float=window[2]
+			if end<start or begin>finish:continue
+			var period:=template_end-begin
+			var first:=maxi(0,floori((start-begin)/period))
+			var last:=mini(roundi((end-begin)/period)-1,floori((finish-begin)/period))
+			for cycle in range(first,last+1):
+				for key in node.tracks[channel]:
+					var stamp: float=key[0]
+					if stamp<begin or stamp>template_end:continue
+					var at:=stamp+float(cycle)*period
+					if at>=start and at<=finish and at not in times:times.append(at)
+	return times
 
 static func path_valid(raw: Variant,maximum_points: int=64) -> bool:
 	if not raw is Array or raw.size()<2 or raw.size()>maximum_points:return false
@@ -444,6 +500,11 @@ static func sample(raw: Dictionary,programs: Dictionary,key: String,inputs: Arra
 	if programs.has(key):return Formula.value(programs[key],inputs,base)
 	var frames: Array=raw.get("tracks",{}).get(key,[])
 	if frames.is_empty():return base
+	for window in raw.get("track_repeats",{}).get(key,[]):
+		var begin: float=window[0]
+		if time>=begin and time<float(window[2]):
+			time=begin+fposmod(time-begin,float(window[1])-begin)
+			break
 	if time<=float(frames[0][0]):return float(frames[0][1])
 	for i in range(1,frames.size()):
 		if time>float(frames[i][0]):continue
