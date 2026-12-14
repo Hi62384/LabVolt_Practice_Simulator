@@ -31,6 +31,7 @@ func recovery_position() -> Vector3:
 	return last_safe_position if has_safe_position else spawn_position
 
 static func is_known_walkable(point: Vector3) -> bool:
+	if point.y >= GROUND_Y_MIN and point.y <= GROUND_Y_MAX and registry.is_plaza_position(point): return true
 	var in_site := point.x >= -10.0 and point.x <= 36.0 and point.z >= -25.0
 	if not in_site:
 		return false
