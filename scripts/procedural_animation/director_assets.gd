@@ -304,7 +304,7 @@ static func series_diagram(root: String,opt: Dictionary) -> Dictionary:
 		for j in 2:
 			var marker:=disc(str(row[1])+str(j),circuit,0.,0.,7.,row[3],row[3],10)
 			marker.alpha=0.
-			marker.anchor={"to":source if j==0 else load,"socket":row[2],"side":"center"}
+			marker.anchor={"to":source if j==0 else load,"socket":row[2]}
 			objects.append(marker)
 	objects.append({"id":route_id,"type":"path","parent":circuit,"connection_chain":[{"id":top},{"id":bottom,"reverse":true}],"closed":true,"color":"00000000","stroke":1.,"layer":1})
 	objects.append(particles(flow,root,route_id,12,float(opt.get("flow_rate",.22)),"packet",CYAN))

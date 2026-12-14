@@ -68,7 +68,24 @@ func test_stated_examples() -> void:
 		check(player.objects.d1_current.get("unit","")=="A" and absf(player.property(player.objects.d1_current,"value")-sqrt(8.))<.001,"Sinusoidal 2 A RMS uses correct peak and actual ampere readout")
 		check(player.objects.d1_voltage.get("unit","")!="V","No unsupported voltage measurement is invented")
 
+func test_policy_survives_recipe_lowering() -> void:
+	var archived: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_director_failures_20261211.json"))
+	if not archived is Array:
+		check(false,"Archived original plans available");return
+	var original: Dictionary={}
+	for recording in archived:
+		if "23-21-15" not in str(recording.get("id","")):continue
+		original=recording.attempts[0].source.duplicate(true);break
+	check(not original.is_empty(),"Original source requiring recipe lowering is present")
+	if original.is_empty():return
+	original.visual_story=true
+	var normalized:=Repair.normalize(original)
+	check(normalized.source.get("visual_story",false) and normalized.source.has("director"),"Visual-first policy survives lowering to an engine-owned recipe")
+	var invalid:=original.duplicate(true);invalid.visual_story="yes"
+	check(not Semantic.compile(invalid).get("ok",false),"Recipe lowering cannot erase a malformed quality-policy field")
+
 func run() -> void:
+	test_policy_survives_recipe_lowering()
 	test_stated_examples()
 	test_general_progression()
 	var source: Dictionary={"title":"Reading a Circuit Diagram","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"label":"Source and resistor","load":"resistor","qualitative":true}}]},"beats":[{"actions":[{"op":"connect","target":"circuit"},{"op":"show","target":"circuit"}],"focus":["circuit"],"intent":"introduce","say":"Before we start connecting meters to our circuits, we need to understand how to read a circuit diagram. Look at this wire connecting the power source to a resistor."},{"actions":[{"op":"label","target":"circuit","text":"Ideal wire"}],"focus":["circuit"],"intent":"inspect","say":"We can bend the wire, make it longer on our drawing, or move the resistor to a different position, but electrically, nothing has changed in our ideal circuit."},{"actions":[{"op":"label","target":"circuit","text":"Same potential: one node"}],"focus":["circuit"],"intent":"name_parts","say":"All points connected directly together by ideal wires have the same electrical potential. We call this connected collection of points a node."},{"actions":[{"op":"label","target":"circuit","text":"Trace terminal connections"}],"focus":["circuit"],"intent":"result","say":"Instead of worrying about where components are drawn on the page, we should pay attention to which nodes their terminals connect to."}]}

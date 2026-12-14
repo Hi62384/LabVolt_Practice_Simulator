@@ -306,7 +306,7 @@ func run() -> void:
 	ui.input_field.text=SCRIPT;ui.input_field.text_changed.emit()
 	ui.submit_button.pressed.emit()
 	check(ui._generating and not ui.input_field.editable and not ui.stop_button.disabled,"Submitting shows cancellable generation state")
-	check(ui.length_choice.disabled and ui._generation_job.options.animation_length_mode=="standard" and is_equal_approx(ui._generation_job.options.voice_speed,.85) and ui._generation_job.options.get("semantic_authoring",false),"Generation snapshots the chosen length and voice speed and locks the selection")
+	check(ui.length_choice.disabled and ui._generation_job.options.animation_length_mode=="standard" and is_equal_approx(ui._generation_job.options.voice_speed,.85) and ui._generation_job.options.get("semantic_authoring",false) and ui._generation_job.options.get("visual_first",false),"Generation snapshots the chosen length and voice speed and locks the selection")
 	check(ui.progress_panel.visible and not ui.renderer.visible and "Narration" in ui.progress_body.text,"Active preview immediately shows readable progress and input narration")
 	for label in ["AC example","Any-topic example"]:
 		var example:=button(ui,label)

@@ -188,6 +188,10 @@ static func normalize(source: Dictionary) -> Dictionary:
 	result=Blueprints.normalize(result,changes)
 	Contract.normalize_director_actions(result,changes)
 	Contract.normalize_comparable_graphs(result,changes)
+	# Recipe lowering can replace the root dictionary. Preserve the
+	# caller's quality policy even when its geometry is compiled into a
+	# different representation; invalid non-boolean values still fail.
+	if source.has("visual_story"):result.visual_story=source.visual_story
 	VisualStory.normalize(result,changes)
 	return {"source":result,"changes":changes}
 
