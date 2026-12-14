@@ -4,10 +4,10 @@
   "created_at": "2026-12-14T03:06:59.194277445Z",
   "description": "a furniture shop in campus with good decorations and stuff, make sure it looks good. make it so at the counter you can buy different furnitures of different categories. make the ui and buying very good looking and user friendly and easy to manager, and add lots of furntures available for buying",
   "id": "eb1f8e5f501bdc3745ec78cac84b12a8",
-  "latest_commit": "e11a0faad322b3c7be39086bc8ebb8f8a097c8d2",
+  "latest_commit": "ded5579b20a1dd6af5f9efc5deca99bb1c3531b1",
   "name": "Furniture shop",
-  "notes": "Pushed M215 showroom with 20 displays, 36-product counter checkout with search, filters, quantity, 3D preview and confirmation, dorm catalog scrolling and regression tests. Required Godot import, furniture regression and Singleplayer/Host startup checks not yet verified.",
+  "notes": "Pushed scrollable preview with pinned checkout, inventory-ready guard and additional purchase/placement/migration/rejection tests plus campus world regression. Godot import, furniture/world regressions and required Singleplayer/Host startup checks not yet verified. Furniture is decorative; existing functional dorm fixtures remain separate.",
   "order": "1797217619194277445",
   "status": "working_on",
-  "updated_at": "2026-12-14T08:16:41.816Z"
+  "updated_at": "2026-12-14T08:18:46.270Z"
 }
