@@ -24,8 +24,8 @@ static func prompt(request: String) -> String:
 	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
 	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?,color?:hex,bindings?:{channel:expression}}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell,gear,spring,tube,particles,lathe,extrusion,vector,mesh,surface,human,flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Attach to named joints (person.right_hand). Qualified targets: rotate/hinge(axis,by),move/slide(direction:above/below/left/right/front/behind,distance),wave,flap,show/hide. Graph {quantity OR traces:[{quantity,label},...],argument,range:[min,max],x_label,y_label} uses shared model and one common scale; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
-	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. measure_between and reverse_probes show polarity or stated voltage. For ideal circuit drawings use diagram:true; bend_wire,stretch_wire,move_load(direction,distance),trace_node,compare_nodes transform the same connected diagram. "
-	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current","dc-to-ac","dc to ac","ac-to-dc","ac to dc"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
+	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. measure_between and reverse_probes show polarity or stated voltage. replacement:true enables replace_load. For ideal circuit drawings use diagram:true; bend_wire,stretch_wire,move_load(direction,distance),trace_node,compare_nodes transform the same connected diagram. "
+	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current","dc-to-ac","dc to ac","ac-to-dc","ac to dc"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,rms_current?:stated A,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
 	if ["beam","cantilever","bend","deflect","structur","balcony"].any(func(word):return word in text):result+="cantilever {material?,deflection_fraction:illustrative small tip deflection/span,label?}; operate(target,to:0..1) deforms fixed beam and moves its tip load together. "
@@ -401,6 +401,16 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 							_set_channel(index[id],"progress",at,0.)
 							_animate(index[id],"progress",at,at+1.35*pace,1.)
 					_show(index,str(roles.get("flow","")),at+1.35*pace,not recipe.get("diagram",false))
+				"replace_load":
+					if motion_state.has(name+"_replaced"):continue
+					motion_state[name+"_replaced"]=true
+					var old: Dictionary=index[roles.old_load];var replacement: Dictionary=index[roles.new_load]
+					_show(index,str(roles.flow),at,false)
+					_animate(old,"x",at,at+1.3*pace,-110.)
+					_animate(old,"alpha",at+.8*pace,at+1.45*pace,0.)
+					_animate(replacement,"alpha",at+1.45*pace,at+1.85*pace,1.)
+					_animate(replacement,"y",at+1.45*pace,at+3.1*pace,0.)
+					_show(index,str(roles.flow),at+3.2*pace,true)
 				"increase_resistance":
 					var parameter: String=str(recipe.get("resistance_parameter",""))
 					if parameter.is_empty() or not recipe.get("display_resistance_only",false):return _fail("beats[%d].actions"%i,"Use a declared resistance sweep for a numerical circuit.")
@@ -928,7 +938,7 @@ static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,ind
 ## persist alongside them without allocating a second demonstration.
 static func _action_schedule(actions: Array,begin: float) -> Array:
 	var result: Array=[]
-	var operations:=["set_mode","operate","sweep","increase_resistance","connect","reveal_interior","measure_between","reverse_probes","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"]
+	var operations:=["set_mode","operate","sweep","replace_load","increase_resistance","connect","reveal_interior","measure_between","reverse_probes","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"]
 	var transitions:=0
 	for action in actions:
 		if action is Dictionary and action.get("op") in operations:transitions+=1

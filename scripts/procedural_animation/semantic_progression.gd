@@ -7,7 +7,7 @@ const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Spec=preload("res://scripts/procedural_animation/spatial_document.gd")
 const Motion=preload("res://scripts/procedural_animation/motion_math.gd")
 const FRACTIONS:=[.005,.15,.30,.45,.60,.75,.90,.995]
-const ADVANCE_OPS:=["move","slide","follow","rotate","hinge","scale","expand","compress","deform","morph","surface_slide","explode","reassemble","section","connect","bend_wire","stretch_wire","move_load","trace_node","compare_nodes","draw","sweep","increase_resistance","reverse_probes","set_mode","reveal_interior","operate"]
+const ADVANCE_OPS:=["move","slide","follow","rotate","hinge","scale","expand","compress","deform","morph","surface_slide","explode","reassemble","section","connect","bend_wire","stretch_wire","move_load","trace_node","compare_nodes","draw","sweep","increase_resistance","reverse_probes","set_mode","reveal_interior","operate","replace_load"]
 const CHANGE_WORDS:="\\b(?:bend(?:s|ing)?|stretch(?:es|ing)?|reshape(?:s|d|ing)?|reposition(?:s|ed|ing)?|deform(?:s|ed|ing)?|expand(?:s|ed|ing)?|compress(?:es|ed|ing)?|swap(?:s|ped|ping)?|separat(?:e|es|ed|ing)|displac(?:e|es|ed|ing))\\b"
 const MAX_STAGNANT_SECONDS:=8.5
 

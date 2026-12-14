@@ -12,10 +12,53 @@ const DRAWING_CUES:=[
 
 static func _cue(text: String,pattern: String) -> String:
 	var found:=RegEx.create_from_string(pattern).search(text.to_lower())
-	return text.substr(found.get_start(),found.get_end()-found.get_start()) if found!=null else ""
+	if found==null:return ""
+	var phrase:=text.substr(found.get_start(),found.get_end()-found.get_start())
+	return phrase if text.to_lower().count(phrase.to_lower())==1 else ""
+
+static func _literal_number(raw: String) -> float:
+	var words: Array=["zero","one","two","three","four","five","six","seven","eight","nine","ten"]
+	return float(words.find(raw)) if raw in words else raw.to_float()
+
+static func _stated_examples(source: Dictionary,changes: Array) -> void:
+	var number: String="([0-9]+(?:[.][0-9]+)?|one|two|three|four|five|six|seven|eight|nine|ten)"
+	for panel in source.director.panels:
+		if not panel is Dictionary or not panel.get("options") is Dictionary or not panel.get("id") is String:continue
+		var opt: Dictionary=panel.options
+		var related: Array=source.beats.filter(func(beat):return beat is Dictionary and beat.get("say") is String and beat.get("focus",[]) is Array and beat.get("focus",[]).any(func(id):return id is String and id.get_slice("/",0)==panel.id))
+		if panel.get("tool")=="series_circuit" and not opt.get("diagram",false):
+			for beat in related:
+				var spoken: String=beat.say.to_lower()
+				var energy:=RegEx.create_from_string("each coulomb (?:gains|receives|gets) "+number+" joules?").search(spoken)
+				var volts:=RegEx.create_from_string("(?:voltage difference|voltage) is "+number+" volts?").search(spoken)
+				if opt.get("qualitative",false) and energy!=null and volts!=null:
+					var v:=_literal_number(volts.get_string(1))
+					var e:=_literal_number(energy.get_string(1))
+					if v>0. and is_equal_approx(v,e) and (not opt.has("voltage") or opt.voltage==v) and (not opt.has("energy") or opt.energy==e) and (not opt.has("charge") or opt.charge==1):
+						var prior:=opt.duplicate(true)
+						opt.qualitative=false;opt.voltage=v;opt.energy=e;opt.charge=1.
+						changes.append({"kind":"explicit_energy_charge_example","panel":panel.id,"before":prior,"after":opt.duplicate(true)})
+				if opt.get("load","resistor")!="resistor" or not beat.get("actions",[]) is Array:continue
+				var phrase:=_cue(beat.say,"replace (?:our |the |a )?resistor with one that has a higher resistance")
+				if not phrase.is_empty() and not beat.get("actions",[]).any(func(a):return a is Dictionary and a.get("op")=="replace_load"):
+					opt.replacement=true
+					beat.get_or_add("actions",[]).append({"op":"replace_load","target":panel.id,"cue":phrase})
+					changes.append({"kind":"spoken_resistor_replacement","panel":panel.id,"cue":phrase})
+		elif panel.get("tool")=="ac_circuit" and opt.get("qualitative",false) and not opt.has("rms_current"):
+			for beat in related:
+				var spoken: String=beat.say.to_lower()
+				var ac:=RegEx.create_from_string(number+" (?:amps?|amperes?) rms").search(spoken)
+				var dc:=RegEx.create_from_string("steady dc current of "+number+" (?:amps?|amperes?)").search(spoken)
+				if ac==null or dc==null:continue
+				var amount:=_literal_number(ac.get_string(1))
+				if amount<=0. or not is_equal_approx(amount,_literal_number(dc.get_string(1))):continue
+				opt.rms_current=amount
+				changes.append({"kind":"explicit_equal_rms_dc_current","panel":panel.id,"current_A":amount})
+				break
 
 static func normalize(source: Dictionary,changes: Array) -> void:
 	if source.has("raw_scene") or not source.get("director") is Dictionary or not source.director.get("panels") is Array or not source.get("beats") is Array:return
+	_stated_examples(source,changes)
 	for panel in source.director.panels:
 		if not panel is Dictionary or panel.get("tool")!="series_circuit" or not panel.get("id") is String or not panel.get("options") is Dictionary:continue
 		var name: String=panel.id

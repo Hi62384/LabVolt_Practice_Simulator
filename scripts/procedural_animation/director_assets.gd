@@ -123,7 +123,7 @@ static func particle_structure(root: String,opt: Dictionary) -> Dictionary:
 ## carrier route passes through both device terminals; probes switch polarity
 ## without rotating the instrument. Quantities are supplied by the author.
 static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=false) -> Dictionary:
-	if not _known(opt,["voltage","current","resistance","energy","charge","qualitative","label","flow_rate","load","diagram"]) or opt.get("load","resistor") not in ["resistor","led","motor"] or not opt.get("qualitative",false) is bool or not _number(opt.get("flow_rate",.22),.03,2.):return _fail("Circuit needs supported load and bounded flow rate.")
+	if not _known(opt,["voltage","current","resistance","energy","charge","qualitative","label","flow_rate","load","diagram","replacement"]) or opt.get("load","resistor") not in ["resistor","led","motor"] or not opt.get("qualitative",false) is bool or not _number(opt.get("flow_rate",.22),.03,2.):return _fail("Circuit needs supported load and bounded flow rate.")
 	var qualitative: bool=opt.get("qualitative",false)
 	if not qualitative and not _quantity(opt.get("voltage")):return _fail("Circuit voltage must be a stated number or declared quantity; use qualitative:true for a conceptual circuit.")
 	for field in ["voltage","current","resistance","energy","charge"]:
@@ -136,6 +136,8 @@ static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=fa
 	if opt.has("voltage") and opt.has("energy") and opt.has("charge") and [opt.voltage,opt.energy,opt.charge].all(func(v):return v is float or v is int):
 		if absf(float(opt.voltage)-float(opt.energy)/float(opt.charge))>maxf(.0001,absf(float(opt.voltage))*.0001):return _fail("Stated energy per charge must agree with the voltage.")
 	if not opt.get("diagram",false) is bool:return _fail("Circuit diagram option must be boolean.")
+	if not opt.get("replacement",false) is bool:return _fail("Replacement must be a boolean.")
+	if opt.get("replacement",false) and opt.get("load","resistor")!="resistor":return _fail("Resistor replacement requires a resistor load.")
 	if opt.get("diagram",false):return series_diagram(root,opt)
 	var voltage:=str(opt.get("voltage",1.))
 	var title: String=str(opt.get("label","Closed circuit"))
@@ -180,6 +182,21 @@ static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=fa
 	var circuit_group:=root+"_circuit"
 	for item in objects:
 		if item.get("parent","")==root and item.id not in [root+"_title",root+"_note"]:item.parent=circuit_group
+	if opt.get("replacement",false):
+		# Actual resistor art leaves the terminals before its replacement enters.
+		var old_art:=group(root+"_old_load",circuit_group)
+		var new_art:=group(root+"_new_load",circuit_group,0.);new_art.y=105.;new_art.alpha=0.
+		var copies: Array=[]
+		for item in objects:
+			if not str(item.id).begins_with(root+"_resistor_"):continue
+			item.parent=old_art.id
+			var copy: Dictionary=item.duplicate(true)
+			copy.id=root+"_new_"+str(item.id).trim_prefix(root+"_resistor_")
+			copy.parent=new_art.id
+			if item.id==load_body:
+				copy.fill="779eaf";copy.paint={"kind":"linear","color":"c6dce5","angle":0.}
+			copies.append(copy)
+		objects.append(old_art);objects.append(new_art);objects.append_array(copies)
 	var circuit_body:=group(circuit_group,root,128.)
 	circuit_body.presentation_group=true;objects.insert(1,circuit_body)
 	var probe_group:=root+"_probes";var forward:=root+"_forward";var reverse:=root+"_reverse";var reading:=root+"_reading"
@@ -261,7 +278,8 @@ static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=fa
 	var operations: Array=["demonstrate_flow","transfer_energy"]
 	if not generated_parameters.is_empty():operations.append("increase_resistance")
 	if has_probes:operations.append_array(["measure_between","reverse_probes"])
-	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"probes":probe_group if has_probes else "","forward":forward if has_probes else "","reverse":reverse if has_probes else "","reading":reading if has_probes else "","energy":energy_group,"state":state_group,"units":units_group,"relative_resistance":relative_resistance,"relative_flow":relative_flow},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"relative_bar_width":246.,"cue_visibility":[state_group,units_group],"cue_reveals":[root+"_voltage_unit",root+"_current_unit",root+"_resistance_unit"],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case",root+"_battery_label"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group,root+"_load_label"],"resistance":[load_body,state_group,root+"_resistance_unit"]+([relative_resistance] if qualitative else []),"flow":[flow],"current":[flow,state_group,root+"_current_unit"]+([relative_flow] if qualitative else []),"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case",root+"_voltage_unit"],"units":[units_group],"quantities":[units_group],"volt":[units_group,root+"_voltage_unit"],"ampere":[units_group,root+"_current_unit"],"amp":[units_group,root+"_current_unit"],"ohm":[units_group,root+"_resistance_unit"],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
+	if opt.get("replacement",false):operations.append("replace_load")
+	return {"ok":true,"objects":objects,"main":root+"_battery_case","roles":{"circuit":circuit_group,"flow":flow,"source":root+"_battery_case","load":load_body,"resistance":load_body,"old_load":root+"_old_load" if opt.get("replacement",false) else "","new_load":root+"_new_load" if opt.get("replacement",false) else "","probes":probe_group if has_probes else "","forward":forward if has_probes else "","reverse":reverse if has_probes else "","reading":reading if has_probes else "","energy":energy_group,"state":state_group,"units":units_group,"relative_resistance":relative_resistance,"relative_flow":relative_flow},"features":["physical_source_housing","connected_source","connected_load","closed_route","energy_transfer","derived_current"],"operations":operations,"topology":{"closed":true,"components":[battery,load],"connections":[first,second]},"voltage":voltage,"derived":definitions,"parameters":generated_parameters,"resistance_parameter":display_resistance if not generated_parameters.is_empty() else "","display_resistance_only":not generated_parameters.is_empty(),"qualitative":qualitative,"relative_bar_width":246.,"cue_visibility":[state_group,units_group],"cue_reveals":[root+"_voltage_unit",root+"_current_unit",root+"_resistance_unit"],"cues":{"source":[root+"_battery_case",root+"_battery_label"],"battery":[root+"_battery_case",root+"_battery_label"],"load":[load_body,root+"_load_label"],"resistor":[load_body,state_group,root+"_load_label"],"resistance":[load_body,state_group,root+"_resistance_unit"]+([relative_resistance] if qualitative else []),"flow":[flow],"current":[flow,state_group,root+"_current_unit"]+([relative_flow] if qualitative else []),"charge":[flow],"energy":[energy_group,load_body],"heat":[energy_group,heat_group],"voltage":[root+"_battery_case",root+"_voltage_unit"],"units":[units_group],"quantities":[units_group],"volt":[units_group,root+"_voltage_unit"],"ampere":[units_group,root+"_current_unit"],"amp":[units_group,root+"_current_unit"],"ohm":[units_group,root+"_resistance_unit"],"joule":[energy_group],"coulomb":[energy_group],"closed":[first,second],"circuit":[first,second]}}
 
 ## Composable ideal-circuit view. Components retain identity and both
 ## terminal connections; every wire and tracer is evaluated from live sockets.
@@ -530,7 +548,7 @@ static func oscillator(root: String,opt: Dictionary,at: float) -> Dictionary:
 ## single phase/voltage/current model; electron displacement is its
 ## opposite-direction integral up to an illustrative display factor.
 static func ac_circuit(root: String,opt: Dictionary,at: float,teach_rms: bool=false) -> Dictionary:
-	if not _known(opt,["peak_voltage","resistance","period","label","qualitative","mode"]) or not opt.get("qualitative",false) is bool or opt.get("mode","ac") not in ["ac","dc"] or not _number(opt.get("period",8.),2.,8.):return _fail("Circuit needs ac/dc mode and a 2–8 second display cycle.")
+	if not _known(opt,["peak_voltage","resistance","period","label","qualitative","mode","rms_current"]) or not opt.get("qualitative",false) is bool or opt.get("mode","ac") not in ["ac","dc"] or not _number(opt.get("period",8.),2.,8.):return _fail("Circuit needs ac/dc mode and a 2–8 second display cycle.")
 	var qualitative: bool=opt.get("qualitative",false)
 	if not qualitative and (not _number(opt.get("peak_voltage"),.1,240.) or not _number(opt.get("resistance"),1.,10000.)):return _fail("Resistive AC needs stated positive peak voltage and resistance; use qualitative:true for a normalized conceptual signal.")
 	for key in ["peak_voltage","resistance"]:
@@ -543,6 +561,9 @@ static func ac_circuit(root: String,opt: Dictionary,at: float,teach_rms: bool=fa
 	# Physical V/A labels are never attached to the normalized model.
 	var peak: float=1. if qualitative else float(opt.peak_voltage)
 	var resistance: float=1. if qualitative else float(opt.resistance)
+	if opt.has("rms_current") and (not teach_rms or not _number(opt.rms_current,.01,100.) or (not qualitative and not is_equal_approx(float(opt.rms_current),peak/resistance/sqrt(2.)))):return _fail("RMS current must be stated for a sinusoidal RMS lesson and agree with any supplied circuit values.")
+	var numeric_current: bool=not qualitative or opt.has("rms_current")
+	var current_peak: float=float(opt.rms_current)*sqrt(2.) if qualitative and opt.has("rms_current") else peak/resistance
 	var mode_name:=root+"_mode"
 	var phase:=root+"_ac_phase";var voltage:=root+"_ac_v";var current:=root+"_ac_i"
 	var definitions: Dictionary={}
@@ -551,7 +572,7 @@ static func ac_circuit(root: String,opt: Dictionary,at: float,teach_rms: bool=fa
 	var dc_level:=root+"_dc_level"
 	if teach_rms:definitions[dc_level]={"expression":"1","unit":"relative"}
 	definitions[voltage]={"expression":str(peak)+"*((1-"+mode_name+")"+("*"+dc_level if teach_rms else "")+"+"+mode_name+"*cos(tau*"+phase+"/"+str(period)+"))","unit":"relative" if qualitative else "V"}
-	definitions[current]={"expression":voltage+"/"+str(resistance),"unit":"relative" if qualitative else "A"}
+	definitions[current]={"expression":voltage+"*"+str(current_peak/peak),"unit":"A" if numeric_current else "relative"}
 	var circuit:=root+"_circuit";var plot_group:=root+"_waveform";var source:=root+"_source";var load:=root+"_load"
 	var objects: Array=[label(root+"_title",root,title,42,43,32),group(circuit,root),group(plot_group,root)]
 	objects[1].presentation_group=true
@@ -582,14 +603,14 @@ static func ac_circuit(root: String,opt: Dictionary,at: float,teach_rms: bool=fa
 	objects.append(label(root+"_dc_source_label",circuit,"DC source",45,307,25,GOLD));objects[-1].bindings={"alpha":"1-"+mode_name}
 	objects.append(label(root+"_load_label",circuit,"Resistor",246,307,25,INK))
 	objects.append(value(root+"_voltage",circuit,45,352,voltage,"rel. V" if qualitative else "V",27,GOLD));objects[-1].zero_tolerance=peak*1e-12
-	objects.append(value(root+"_current",circuit,220,352,current,"rel. I" if qualitative else "A",27,CYAN));objects[-1].zero_tolerance=peak/resistance*1e-12
+	objects.append(value(root+"_current",circuit,220,352,current,"A" if numeric_current else "rel. I",27,CYAN));objects[-1].zero_tolerance=current_peak*1e-12
 	var arrow: Dictionary=line(root+"_direction",circuit,170,102,225,102,GOLD,3.,6);arrow.type="arrow";arrow.bindings={"width":"55*("+voltage+")/"+str(peak)}
 	objects.append(arrow)
 	objects.append(label(root+"_direction_label",circuit,"Conventional current",142,82,22,GOLD))
-	objects.append({"id":root+"_graph","type":"graph","parent":plot_group,"x":390.,"y":50.,"width":430./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":current,"argument":phase,"auto_y":true},"x_min":0.,"x_max":period,"x_label":"Cycle (s)","y_label":"Relative current" if qualitative else "Current (A)","color":CYAN,"stroke":4./1.5})
+	objects.append({"id":root+"_graph","type":"graph","parent":plot_group,"x":390.,"y":50.,"width":430./1.5,"height":320./1.5,"scale":1.5,"model":{"quantity":current,"argument":phase,"auto_y":true},"x_min":0.,"x_max":period,"x_label":"Cycle (s)","y_label":"Current (A)" if numeric_current else "Relative current","color":CYAN,"stroke":4./1.5})
 	var heat:=root+"_heat";objects.append(group(heat,circuit));objects[-1].alpha=0.
 	var power:=root+"_power"
-	definitions[power]={"expression":current+"*"+current+"*"+str(resistance),"unit":"relative" if qualitative else "W","meaning":"Instantaneous resistive power, I squared times R"}
+	definitions[power]={"expression":current+"*"+current+"*"+str(1./(current_peak*current_peak) if qualitative else resistance),"unit":"relative" if qualitative else "W","meaning":"Instantaneous resistive power, I squared times R"}
 	for j in 3:
 		var hx:=286.+float(j)*15.
 		var ray:=route(root+"_heat_ray"+str(j),heat,[[hx,143.],[hx-5.,133.],[hx+5.,123.],[hx,113.]],GOLD,2.2)
@@ -598,7 +619,7 @@ static func ac_circuit(root: String,opt: Dictionary,at: float,teach_rms: bool=fa
 		objects.append(ray)
 	objects.append(label(root+"_note",root,"Normalized signals • not measurements" if qualitative else "Illustrative cycle • resistive load",43,389,27,MUTED))
 	var rms: Dictionary={}
-	if teach_rms:rms=_rms_views(root,objects,definitions,phase,period,peak,resistance,qualitative)
+	if teach_rms:rms=_rms_views(root,objects,definitions,phase,period,current_peak,1.,not numeric_current)
 	return {"ok":true,"objects":objects,"rms":rms,"dc_level_name":dc_level if teach_rms else "","main":source,"roles":{"waveform":plot_group,"circuit":circuit,"source":source,"dc_source":root+"_dc_source","ac_source":source,"dc_flow":dc_flow,"ac_flow":ac_flow,"load":root+"_resistor_body","flow":flow_group,"heat":heat},"features":["connected_ac_circuit" if mode=="ac" else "connected_dc_circuit","alternating_terminal_polarity" if mode=="ac" else "fixed_terminal_polarity","oscillating_electrons" if mode=="ac" else "directed_electrons","shared_voltage_current","synchronized_graph_cursor","staged_waveform","current_direction"],"operations":["show_waveform","demonstrate_flow","set_mode"],"mode_name":mode_name,"derived":definitions,"topology":{"closed":true,"components":[source,load],"connections":wires},"qualitative":qualitative,"cues":{"source":[source,root+"_dc_source",root+"_source_label",root+"_dc_source_label"],"polarity":[source,root+"_dc_source"],"voltage":[source,root+"_voltage"],"load":[root+"_resistor_body"],"resistor":[root+"_resistor_body"],"resistance":[root+"_resistor_body"],"electron":[flow,root+"_dc_electrons"],"flow":[flow,root+"_dc_electrons"],"direction":[root+"_direction",root+"_direction_label"],"conventional_current":[root+"_direction",root+"_direction_label"],"current":[root+"_direction",root+"_current"],"waveform":[root+"_graph"],"wave":[root+"_graph"],"graph":[root+"_graph"],"heat":[root+"_resistor_body",heat],"heating":[root+"_resistor_body",heat],"energy":[root+"_resistor_body",heat],"power":[root+"_resistor_body",heat]}}
 
 ## Actual sinusoidal RMS: retain signed current, square the same phase,
@@ -638,6 +659,7 @@ static func _rms_views(root: String,objects: Array,definitions: Dictionary,phase
 	for j in 2:
 		var y:=144.+float(j)*89.
 		objects.append(label(root+"_e_label"+str(j),equal_group,"AC (RMS)" if j==0 else "Equivalent DC",406,y,27,CYAN if j==0 else GOLD))
+		if not qualitative:objects.append(value(root+"_e_value"+str(j),equal_group,690,y,rms,"A",27,CYAN if j==0 else GOLD))
 		var track:=rect(root+"_e_bar"+str(j),equal_group,406,y+12.,365,18,"344e61",MUTED,3,5.)
 		objects.append(track)
 		var fill:=rect(root+"_e_fill"+str(j),equal_group,406,y+12.,182.5,18,CYAN if j==0 else GOLD,CYAN if j==0 else GOLD,4,5.)

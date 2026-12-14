@@ -5,13 +5,13 @@ extends RefCounted
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
 const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","shot","intent","observation_reason"]
 const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
-const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label","spin","stop_spin","stop_flow","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"]
+const DIRECTOR_ACTIONS: Array=["reveal_interior","demonstrate_flow","transfer_energy","measure_between","reverse_probes","show_waveform","operate","sweep","show","hide","set_mode","increase_resistance","highlight","oscillate","reciprocate","connect","label","spin","stop_spin","stop_flow","bend_wire","stretch_wire","move_load","trace_node","compare_nodes","replace_load"]
 # The operation matrix is used by the authoring prompt, preflight, and
 # repair prompt. Common visibility cues are deliberately tool-independent.
 const TOOL_OPERATIONS: Dictionary={
 	"material_section":["reveal_interior","demonstrate_flow"],
 	"particle_structure":[],
-	"series_circuit":["connect","demonstrate_flow","transfer_energy","increase_resistance","measure_between","reverse_probes","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"],
+	"series_circuit":["connect","demonstrate_flow","transfer_energy","increase_resistance","measure_between","reverse_probes","bend_wire","stretch_wire","move_load","trace_node","compare_nodes","replace_load"],
 	"flux_meter":["demonstrate_flow"],
 	"ratio":[],
 	"assembly":["move","slide","follow","rotate","spin","stop_spin","scale","expand","compress","hinge","oscillate","reciprocate","explode","reassemble","section","grab","release","surface_slide","flow","stop_flow","deform","wave","flap"],
@@ -44,10 +44,11 @@ static func operations_for(tool: String,options: Dictionary={}) -> Array:
 	result.append_array(TOOL_OPERATIONS.get(tool,[]))
 	if tool=="series_circuit":
 		if options.get("diagram",false):
-			for op in ["transfer_energy","increase_resistance","measure_between","reverse_probes"]:result.erase(op)
+			for op in ["transfer_energy","increase_resistance","measure_between","reverse_probes","replace_load"]:result.erase(op)
 		else:
 			for op in ["bend_wire","stretch_wire","move_load","trace_node","compare_nodes"]:result.erase(op)
 			if not bool(options.get("qualitative",false)) or options.has("resistance"):result.erase("increase_resistance")
+			if not options.get("replacement",false):result.erase("replace_load")
 	return result
 
 static func operation_guidance(source: Dictionary={}) -> String:
