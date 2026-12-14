@@ -6,8 +6,8 @@
   "order": "1797217619194277418",
   "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277418Z",
-  "updated_at": "2026-12-14T10:52:20.367Z",
+  "updated_at": "2026-12-14T10:53:24.184Z",
   "branch": "dev/inventions-integration-20261214",
-  "latest_commit": "b62d48d29892ac6b3aa2896f91638470c7884764",
-  "notes": "Physics, construction and rope/guide improvements merged (PR #53, 302a0c0). Strict CI 49250953142 passed on 8ff1a22 (dev/nonclass-native-lifecycle-20261213): build/import, all 16 regression cases including previously crashing native teardown paths, isolated Singleplayer and Host Game startup. Integrating only verified invention and shared native-lifecycle fixes from that checkpoint onto latest primary in a dedicated branch; unrelated study desk feature changes remain separate. Final integrated checks and merge pending."
+  "latest_commit": "4322b824ef50637ddef1526fcae0c1ede96b3b04",
+  "notes": "Physics, construction and rope/guide improvements merged (PR #53, 302a0c0). Strict CI 49250953142 passed on 8ff1a22: all 16 regression cases, build/import and isolated Singleplayer/Host Game startup. Scoped integration 4322b82 is pushed and verified: 16 exact tested code/test blobs plus existing CI workflow with integration trigger, based on primary b62d48d. No overlapping source edits; unrelated study desk changes excluded. Combined-code CI and final merge pending."
 }
