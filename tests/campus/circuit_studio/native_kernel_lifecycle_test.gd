@@ -38,7 +38,7 @@ func _board_cache_lifecycle() -> void:
 	if not is_instance_valid(board.occupied_bounds):
 		board.free()
 		return
-	var first:=weakref(board.occupied_bounds)
+	var first: WeakRef=weakref(board.occupied_bounds)
 	var first_center: Vector2=board.external_board_objects[0].position if not board.external_board_objects.is_empty() else Vector2.ZERO
 	paper.revision=2
 	paper.board_lines.append(PackedVector2Array([Vector2(.75,.6),Vector2(.85,.7)]))
@@ -50,20 +50,28 @@ func _board_cache_lifecycle() -> void:
 	board.reserve_external_ink(next_paper)
 	check(first.get_ref()==null and is_instance_valid(board.occupied_bounds),"Paper switch disposes the previous native cache")
 	check(board.external_board_objects.size()==3 and board.external_board_objects.all(func(region: Dictionary):return region.position.distance_to(first_center)>50.),"Paper switch must not retain old ink reservations")
-	var second:=weakref(board.occupied_bounds)
+	var second: WeakRef=weakref(board.occupied_bounds)
 	root.remove_child(board)
 	check(second.get_ref()==null and board.occupied_bounds==null,"Removing board from tree releases native ownership")
 	root.add_child(board)
 	board.reserve_external_ink(next_paper)
 	check(is_instance_valid(board.occupied_bounds) and board.external_board_objects.size()==3,"Re-entered board rebuilds identical paper revision")
-	var third:=weakref(board.occupied_bounds)
+	var third: WeakRef=weakref(board.occupied_bounds)
 	board.reserve_external_ink({"id":2,"revision":4,"board_lines":[],"board_notes":[]})
 	check(third.get_ref()==null and board.occupied_bounds==null and board.external_board_objects.is_empty(),"Erasing the last mark releases the cache")
 	board.reserve_external_ink({"id":2,"revision":5,"board_lines":[],"board_notes":[{"text":"Notes"}]})
 	check(is_instance_valid(board.occupied_bounds) and board.external_board_objects.size()==1,"Notes-only paper retains its reserved panel")
-	var final_cache:=weakref(board.occupied_bounds)
+	var final_cache: WeakRef=weakref(board.occupied_bounds)
 	board.free()
 	check(final_cache.get_ref()==null,"Board destruction releases its active cache")
+	var detached:=TeachingBoard.new()
+	detached.reserve_external_ink(next_paper)
+	check(is_instance_valid(detached.occupied_bounds),"Detached geometry reservation is safe before viewport setup")
+	if is_instance_valid(detached.occupied_bounds):
+		var detached_cache: WeakRef=weakref(detached.occupied_bounds)
+		detached.free()
+		check(detached_cache.get_ref()==null,"Detached board destruction releases the native cache")
+	else:detached.free()
 
 func _run() -> void:
 	_board_cache_lifecycle()

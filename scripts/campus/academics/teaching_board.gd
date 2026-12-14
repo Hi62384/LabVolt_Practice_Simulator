@@ -516,7 +516,8 @@ func reserve_external_ink(paper: Dictionary) -> void:
 	var stamp: Array=[paper.get("id",0),paper.get("revision",0),physical_size,writing_size]
 	if stamp==external_board_signature:return
 	var paths: Array=paper.get("board_lines",[])
-	var has_notes:=not paper.get("board_notes",[]).is_empty()
+	var notes: Array=paper.get("board_notes",[])
+	var has_notes: bool=not notes.is_empty()
 	if (not external_board_signature.is_empty() and stamp[0]!=external_board_signature[0]) or (paths.is_empty() and not has_notes):
 		_release_occupied_bounds()
 	external_board_signature=stamp
@@ -527,7 +528,7 @@ func reserve_external_ink(paper: Dictionary) -> void:
 	external_board_objects.clear()
 	for rect: Rect2 in rects:
 		external_board_objects.append({"id":"external:"+str(external_board_objects.size()),"kind":"external_ink","position":rect.get_center(),"size":rect.size})
-	if projector_root.visible:
+	if is_instance_valid(projector_root) and projector_root.visible:
 		_layout_page()
 		if projection_kind in ["event","focus"] and not measured_source.is_empty():_show_measured_event()
 		elif projection_kind=="slide" and not slide_state.is_empty() and not slide_state.get("automatic",false):show_presentation_slide(slide_state,true)
