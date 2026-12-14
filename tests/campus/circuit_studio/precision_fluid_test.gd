@@ -268,13 +268,18 @@ func run() -> void:
 	var a:=M.component("attachment_hook",Vector3(0,.427,0))
 	var b:=M.component("attachment_hook",Vector3(.22,.427,0))
 	a.parameters.link_length=.1
+	# Deliberately preload a short rope. Use a rating above the initial
+	# constraint impulse so this test isolates tension from failure.
+	a.parameters.break_force=100000.0
 	var rope:=fixture([anchor,payload,a,b],[link(anchor,a,"fixed"),link(payload,b,"fixed"),link(a,b,"rope")])
 	issue=runtime.configure(rope)
 	check(issue.is_empty(),"Taut rope with mounted hooks validates: "+issue)
 	if issue.is_empty():
+		check(absf(float(runtime._environment.flexible_links[0].rest)-.1)<1e-8,"Explicit installed length is not stretched by configuration")
+		runtime.advance(.002)
+		check(float(runtime.snapshot().measurements[a.id].link_force)>0.0,"Taut rope reports force during the loaded step")
 		for i in 5:runtime.advance(.008)
 		check(P.center(runtime.snapshot().parts[1]).x<.219,"Tension moves a free body toward its anchor")
-		check(float(runtime.snapshot().measurements[a.id].link_force)>0.0,"Taut rope reports force")
 		runtime.close()
 	rope.parts[2].parameters.link_length=.4
 	issue=runtime.configure(rope)
@@ -283,6 +288,15 @@ func run() -> void:
 		for i in 5:runtime.advance(.008)
 		check(absf(P.center(runtime.snapshot().parts[1]).x-.22)<1e-6,"Slack rope does not pull or push")
 		check(absf(float(runtime.snapshot().measurements[a.id].link_force))<1e-6,"Slack rope reports zero tension")
+		runtime.close()
+	var fitted:=rope.duplicate(true)
+	fitted.parts[2].parameters.link_length=0.0
+	issue=runtime.configure(fitted)
+	check(issue.is_empty(),"Automatic rope length validates")
+	if issue.is_empty():
+		for i in 5:runtime.advance(.008)
+		check(absf(P.center(runtime.snapshot().parts[1]).x-.22)<1e-6,"A newly fitted rope does not spontaneously move the unloaded body")
+		check(absf(float(runtime.snapshot().measurements[a.id].link_force))<1e-6,"An unloaded fitted rope generates no tension")
 		runtime.close()
 	var Rope=preload("res://scripts/campus/facilities/circuit_studio/precision_rope_route.gd")
 	var guide:=M.component("pulley",Vector3(.11,.427,-.02))
@@ -300,8 +314,8 @@ func run() -> void:
 	issue=runtime.configure(P.with_contacts(guided_fixture))
 	check(issue.is_empty(),"Routed rope simulation configures: "+issue)
 	if issue.is_empty():
-		runtime.advance(.008)
-		check(float(runtime.snapshot().measurements[guide.id].link_force)>0.0,"Pulley carries real rope reaction")
+		runtime.advance(.002)
+		check(float(runtime.snapshot().measurements[guide.id].link_force)>0.0,"Pulley carries real rope reaction during the loaded step")
 		runtime.close()
 	var break_fixture:=rope.duplicate(true)
 	break_fixture.parts[2].parameters.link_length=.01

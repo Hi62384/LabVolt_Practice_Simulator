@@ -117,8 +117,10 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		var route:=RopeRoute.solve(P.center(hook),P.center(other),route_guides)
 		var rest:=float(hook.parameters.link_length)
 		var taut:=float(route.get("length",P.center(hook).distance_to(P.center(other))))
+		# A zero-length request means fit the installed route. Positive values
+		# are the authored inextensible length, even if the user has moved an
+		# anchor after installation. Never silently stretch the saved rope.
 		if rest<=0.0:rest=taut
-		if joint.kind=="rope":rest=maxf(rest,taut)
 		var link: Dictionary={"a":joint.a,"b":joint.b,"kind":joint.kind,"rest":rest,"stiffness":float(hook.parameters.spring),"damping":float(hook.parameters.damping),"limit":float(hook.parameters.max_force),"breaking":float(hook.parameters.get("break_force",250.0)),"guides":guide_ids,"active_guides":guide_ids.duplicate(),"signs":route.get("signs",[]),"broken":false}
 		var strand_id: String="rope:"+str(joint.a)+":"+str(joint.b)
 		if strand_enabled and joint.kind=="rope" and guide_ids.is_empty() and rest>.001:

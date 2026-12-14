@@ -44,5 +44,9 @@ func run():
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://standalone_review.png")
+	game.queue_free()
+	await process_frame
+	await process_frame
+	assert(station.solver.linear_kernel==null,"Permanent scene exit must dispose the retained bench kernel")
 	print("PASS: owned standalone PCB, named physical pins, actual external supply current, wired movement lock, stow and inspector")
 	quit()

@@ -11,6 +11,10 @@ public partial class WhiteboardOccupiedBounds : RefCounted
     private bool coarse;
     private static readonly Rect2 Canvas = new(20, 20, 1560, 660);
 
+    // The owning GDScript board releases the native wrapper while Mono is
+    // still running, including when a different document replaces the cache.
+    public void Release() => Dispose();
+
     public Godot.Collections.Array<Rect2> Reservations(Godot.Collections.Array paths, int nextRevision,
         Vector2 physicalSize, Vector2 writingSize, bool hasNotes)
     {
