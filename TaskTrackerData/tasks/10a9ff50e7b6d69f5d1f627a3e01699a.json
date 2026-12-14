@@ -6,8 +6,8 @@
   "id": "10a9ff50e7b6d69f5d1f627a3e01699a",
   "latest_commit": "46bf7da0fad6f1995227c90025b218864489f938",
   "name": "Campus plaza containing all stores",
-  "notes": "Pushed plaza storefront polish, shared-wall fixes, floor routing, physical plaza tests, relocated retail startup checks and visual capture views. GitHub Actions workflow added to branch for full Godot import, plaza/world tests and isolated Singleplayer/Host Game relay smoke. Required automated checks are not yet verified; generic six shops are display interiors, not new transaction systems.",
+  "notes": "Pushed plaza storefront polish, shared-wall fixes, floor routing, physical plaza tests, relocated retail startup checks and visual capture views. GitHub Actions workflow added to branch for full Godot import, plaza/world tests and isolated Singleplayer/Host Game relay smoke. Required automated checks are not yet verified; generic six shops are display interiors, not new transaction systems. Static registry validation: 11/11 passed, including non-overlapping rooms, valid door/approach positions and unchanged original non-retail rooms. Primary changes since branch base are tracker-only with no overlapping code files. Local Godot Mono/.NET runtime unavailable; GitHub Actions run 49242864416 is queued. Runtime and visual verification remain pending; do not merge before required checks pass.",
   "order": "1797217619194277450",
   "status": "working_on",
-  "updated_at": "2026-12-14T08:18:32.636Z"
+  "updated_at": "2026-12-14T08:20:58.368Z"
 }
