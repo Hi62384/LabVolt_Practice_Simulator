@@ -215,7 +215,9 @@ func _toggle_shared() -> void:
  share_revision=0
  share_base=[];share_pending={};share_inbox={};share_ack={};share_blocked=[];share_recovery_available=false
  _update_share_controls()
- _send_share("join",share_table,0,[],0)
+ if not _send_share("join",share_table,0,[],0) and not workspace.shared_mode:
+  share_table="";_update_share_controls()
+  workspace.status.text="Could not join the shared desk. Your personal desk is unchanged."
 
 func _checkpoint_shared_draft() -> void:
  if share_table.is_empty() or share_draft.is_empty() or not is_instance_valid(workspace) or not workspace.shared_mode or not workspace.shared_editable:return
@@ -233,9 +235,9 @@ func _leave_shared() -> void:
  if game.session.online:_send_share("leave",old,0,[],0)
 
 func _publish_shared(items: Array) -> bool:
- if share_table.is_empty() or not game.session.online or not workspace.shared_mode:return false
+ if share_table.is_empty() or not workspace.shared_mode:return false
  if items==share_base and share_pending.is_empty():
-  Share.clear_draft(share_draft)
+  if not share_recovery_available:Share.clear_draft(share_draft)
   return true
  if not share_blocked.is_empty() and items==share_blocked:return false
  if not Share.save_draft(share_draft,share_base,items):
@@ -245,7 +247,8 @@ func _publish_shared(items: Array) -> bool:
   workspace.status.text="Shared capacity exceeded or unsupported content. Draft saved locally."
   _update_share_controls()
   return false
- if not share_pending.is_empty():return false
+ # Save the local draft even when connectivity is already gone.
+ if not game.session.online or not share_pending.is_empty():return false
  share_blocked=[]
  share_sequence+=1
  share_pending={"sequence":share_sequence,"items":items.duplicate(true),"base":share_base.duplicate(true)}

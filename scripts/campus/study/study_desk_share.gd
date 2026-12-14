@@ -110,7 +110,7 @@ static func _merge_value(base: Variant,local: Variant,remote: Variant,path: Stri
 		var left:=_map(local)
 		var right:=_map(remote)
 		var combined: Array=[]
-		var keys:=right.keys()
+		var keys: Array=right.keys()
 		for key in left:
 			if key not in keys:keys.append(key)
 		for key in keys:
@@ -121,7 +121,7 @@ static func _merge_value(base: Variant,local: Variant,remote: Variant,path: Stri
 	if local is Dictionary and remote is Dictionary and (base is Dictionary or base==null) and path!="state" and not path.begins_with("state/"):
 		var before: Dictionary=base if base is Dictionary else {}
 		var result: Dictionary={}
-		var keys:=local.keys()
+		var keys: Array=local.keys()
 		for key in remote:
 			if key not in keys:keys.append(key)
 		for key in keys:
@@ -132,12 +132,16 @@ static func _merge_value(base: Variant,local: Variant,remote: Variant,path: Stri
 	return {"ok":false}
 
 static func merge_items(base: Array,local: Array,remote: Array) -> Dictionary:
+	# Local recovery drafts may exceed transport capacity or contain invalid
+	# page data. Never walk their annotations until all inputs are validated.
+	if not valid_items(base) or not valid_items(local) or not valid_items(remote):
+		return {"ok":false,"items":remote.duplicate(true),"conflicts":[]}
 	var before:=_map(base)
 	var changed:=_map(local)
 	var current:=_map(remote)
 	var result: Array=[]
 	var conflicts: Array=[]
-	var keys:=current.keys()
+	var keys: Array=current.keys()
 	for key in changed:
 		if key not in keys:keys.append(key)
 	for key in keys:
@@ -286,8 +290,10 @@ static func valid_items(items: Array) -> bool:
 					if not _point(point):return false
 		for page in item.annotations.values():
 			if not page is Array or page.size()>256:return false
+			var note_ids: Dictionary={}
 			for note in page:
-				if not note is Dictionary or not note.get("id") is String or note.id.length()!=32 or not note.id.is_valid_hex_number(false):return false
+				if not note is Dictionary or not note.get("id") is String or note.id.length()!=32 or not note.id.is_valid_hex_number(false) or note_ids.has(note.id):return false
+				note_ids[note.id]=true
 				if note.get("kind","") not in ["text","equation"] or not note.get("text") is String or note.text.length()>2048:return false
 				if not _point(note.get("position"),-2,3) or not _number(note.get("angle",0),-TAU,TAU) or not _number(note.get("font_size",0),8,96) or not _color(note.get("color","")):return false
 				if note.get("font","Sans") not in ["Sans","Serif","Mono"]:return false

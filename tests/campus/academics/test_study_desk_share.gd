@@ -4,7 +4,35 @@ const Store=preload("res://scripts/campus/study/study_desk_store.gd")
 func _initialize() -> void:call_deferred("run")
 func stroke(at: float) -> Dictionary:
  return {"points":[Vector2(at,.2),Vector2(at,.4)],"color":"263743","width":2.0,"hardness":.8,"opacity":1.0}
+func note(id: String,contents: String) -> Dictionary:
+ return {"id":id,"kind":"text","text":contents,"position":Vector2(.2,.3),"angle":0.0,"font_size":18,"color":"263743","font":"Sans","opacity":1.0}
+func test_annotation_merge() -> void:
+ var model:=Store.new()
+ var paper:=model.spawn("paper")
+ var first:=note("11111111111111111111111111111111","Original")
+ var second:=note("22222222222222222222222222222222","Independent")
+ paper.annotations["0"]=[first]
+ var base: Array=model.items.duplicate(true)
+ var left: Array=base.duplicate(true)
+ var right: Array=base.duplicate(true)
+ left[0].annotations["0"][0].text="Edited"
+ right[0].annotations["0"].append(second)
+ var result:=Share.merge_items(base,left,right)
+ assert(result.ok and result.conflicts.is_empty(),"Independent annotation changes merge")
+ assert(result.items[0].annotations["0"].size()==2 and result.items[0].annotations["0"][0].text=="Edited")
+ var invalid: Array=left.duplicate(true)
+ invalid[0].annotations["0"].append(first.duplicate(true))
+ assert(not Share.valid_items(invalid),"Duplicate annotation IDs cannot silently overwrite each other")
+ result=Share.merge_items(base,invalid,right)
+ assert(not result.ok and result.items==right,"Invalid draft must retain the remote state without destructive merging")
+ invalid=left.duplicate(true)
+ invalid[0].annotations["0"]=[{"text":"Missing annotation identity"}]
+ assert(Store.valid(invalid) and not Share.valid_items(invalid),"Private draft validation alone does not establish transport validity")
+ result=Share.merge_items(base,invalid,right)
+ assert(not result.ok and result.items==right,"Malformed local draft never reaches annotation indexing")
+
 func run() -> void:
+ test_annotation_merge()
  var owner: String="study-share-test-"+Crypto.new().generate_random_bytes(8).hex_encode()
  var host:=Share.new()
  host.configure(["StudyTable_01","StudyTable_02"],owner)
