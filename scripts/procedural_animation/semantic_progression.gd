@@ -175,6 +175,12 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 				if moved:foreground+=1
 				if looping:background+=1
 			prior=snapshot.states;old_ambient=snapshot.ambient
+		# Slow but substantial deformations must not disappear merely
+		# because every neighboring sample is below the per-frame threshold.
+		for id in envelope:
+			var range_state: Dictionary=envelope[id]
+			if _different(range_state.low,range_state.high):changed[id]=true
+		if not changed.is_empty():foreground=maxi(1,foreground)
 		var visible: Array=envelope.keys()
 		var added: Array=visible.filter(func(id):return id not in previous_visible)
 		var removed: Array=previous_visible.filter(func(id):return id not in visible)

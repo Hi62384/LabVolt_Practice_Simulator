@@ -280,6 +280,17 @@ static func scope(source: Dictionary,receipt: Dictionary,outcome: Dictionary) ->
 		_add(allowed,source,{"section":"beat","id":id,"field":"actions"},false,reason)
 		_add(allowed,source,{"section":"beat","id":id,"field":"focus"},false,"Keep the changed geometry visible during its spoken cue.")
 		if issue.get("code")=="stagnant_visual_story":_add(allowed,source,{"section":"beat","id":id,"field":"view"},false,"Use a relevant new view only when it reveals actual geometry; do not replace physical changes with zoom.")
+		# A static assembly may actually lack a part or deformation
+		# needed by the requested demonstration. Give one bounded repair
+		# authority over its geometry rather than retrying impossible actions.
+		var beat: Dictionary=source.beats[index]
+		for reference in beat.get("focus",[]):
+			if not reference is String:continue
+			var panel_id: String=reference.get_slice("/",0)
+			var panel:=_find(source,"panel",panel_id)
+			if panel.get("tool")=="assembly":
+				_add(allowed,source,{"section":"panel","id":panel_id,"field":"options"},false,"Add or revise only the necessary physical parts, bindings or morph geometry. Preserve existing part identities, attachments, narration and supplied measurements.")
+				break
 	for entry in outcome.get("review_findings",[]):
 		if not entry is Dictionary or not entry.get("finding") is Dictionary:continue
 		var finding: Dictionary=entry.finding

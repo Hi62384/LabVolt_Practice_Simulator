@@ -27,6 +27,7 @@ func test_general_progression() -> void:
 		check(not audit.ok and audit.issues.any(func(issue):return issue.code=="undemonstrated_change" or issue.code=="stagnant_visual_story"),"Changing labels and constant particle flow do not satisfy new physical concepts")
 		var scope:=Repair.scope(weak.semantic_source,weak.receipt,{})
 		check(scope.any(func(row):return row.target.section=="beat" and row.target.field=="actions"),"Local failure grants exact authored beat repair before a paid review")
+		check(scope.any(func(row):return row.target.section=="panel" and row.target.id=="model" and row.target.field=="options"),"Missing demonstration can repair the affected native geometry instead of only adding labels")
 
 func test_stated_examples() -> void:
 	var voltage: Dictionary={"title":"Voltage energy per charge","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"voltage":3.,"qualitative":true,"load":"resistor","label":"Battery, wire, resistor"}}]},"beats":[{"say":"For example, if each coulomb gains three joules of energy, the voltage difference is three volts.","intent":"inspect","focus":["circuit"],"actions":[{"op":"transfer_energy","target":"circuit"}]}]}

@@ -346,7 +346,7 @@ static func expand(source: Dictionary) -> Dictionary:
 			# An exact-cue split may isolate a genuine invitation before
 			# its first action. Do not treat "let's look ... when we" as
 			# a claim that the replacement has already occurred.
-			if ordinal==0 and parts.size()>1 and not spans.is_empty() and scheduled[ordinal].all(func(action):return action is Dictionary and action.get("op") in ["show","label","highlight"]) and RegEx.create_from_string("^let.s (?:look at|see) what happens when we$").search(str(beat.say).to_lower())!=null:
+			if ordinal==0 and parts.size()>1 and not spans.is_empty() and scheduled[ordinal].all(func(action):return action is Dictionary and action.get("op") in ["show","label","highlight"]) and spans.all(func(span):return int(span.start)>=int(part.end)) and (int(part.end)-int(part.start)<=4 or RegEx.create_from_string("^let.s (?:look at|see) what happens when we$").search(str(beat.say).to_lower())!=null):
 				beat.intent="introduce"
 			var selected: Dictionary={"ok":true,"focus":focus.duplicate(),"reason":"authored_focus"}
 			if parts.size()>1 or director:
