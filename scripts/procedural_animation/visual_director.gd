@@ -405,11 +405,12 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					if motion_state.has(name+"_replaced"):continue
 					motion_state[name+"_replaced"]=true
 					var old: Dictionary=index[roles.old_load];var replacement: Dictionary=index[roles.new_load]
+					for card in ["state","units","energy","probes"]:_show(index,str(roles.get(card,"")),at,false)
 					_show(index,str(roles.flow),at,false)
 					_animate(old,"x",at,at+1.3*pace,-110.)
 					_animate(old,"alpha",at+.8*pace,at+1.45*pace,0.)
 					_animate(replacement,"alpha",at+1.45*pace,at+1.85*pace,1.)
-					_animate(replacement,"y",at+1.45*pace,at+3.1*pace,0.)
+					_animate(replacement,"x",at+1.45*pace,at+3.1*pace,0.)
 					_show(index,str(roles.flow),at+3.2*pace,true)
 				"increase_resistance":
 					var parameter: String=str(recipe.get("resistance_parameter",""))

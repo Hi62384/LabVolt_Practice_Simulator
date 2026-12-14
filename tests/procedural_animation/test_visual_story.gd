@@ -28,7 +28,47 @@ func test_general_progression() -> void:
 		var scope:=Repair.scope(weak.semantic_source,weak.receipt,{})
 		check(scope.any(func(row):return row.target.section=="beat" and row.target.field=="actions"),"Local failure grants exact authored beat repair before a paid review")
 
+func test_stated_examples() -> void:
+	var voltage: Dictionary={"title":"Voltage energy per charge","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"voltage":3.,"qualitative":true,"load":"resistor","label":"Battery, wire, resistor"}}]},"beats":[{"say":"For example, if each coulomb gains three joules of energy, the voltage difference is three volts.","intent":"inspect","focus":["circuit"],"actions":[{"op":"transfer_energy","target":"circuit"}]}]}
+	var normalized:=Repair.normalize(voltage)
+	var opt: Dictionary=normalized.source.director.panels[0].options
+	check(not opt.qualitative and opt.voltage==3. and opt.energy==3. and opt.charge==1.,"Recorded voltage example preserves 3 J / 1 C = 3 V without inventing resistance or current")
+	var built:=Semantic.compile(voltage)
+	check(built.get("ok",false),"Explicit numerical voltage example compiles: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Numerical voltage scene loads")
+		player.seek(2.)
+		check(absf(player.property(player.objects.d1_energy_result,"value")-3.)<.001,"Rendered numerical example is 3 volts")
+	var resistance: Dictionary={"title":"Replace a resistor","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"qualitative":true,"load":"resistor"}}]},"beats":[{"say":"Let's look at what happens when we replace our resistor with one that has a higher resistance.","intent":"process","focus":["circuit"],"actions":[{"op":"connect","target":"circuit"}]},{"say":"With the same voltage supplied to the circuit, less current flows through the new resistor.","intent":"comparison","focus":["circuit"],"actions":[{"op":"increase_resistance","target":"circuit"}]}]}
+	var swap:=Semantic.compile(resistance)
+	check(swap.get("ok",false),"Replacement example compiles: "+str(swap.get("error","")))
+	if swap.get("ok",false):
+		var player:=Player.new()
+		check(player.load_scene(swap.slide.elements[0].scene),"Replacement scene loads")
+		var cues: Array=swap.receipt.pacing.aligned_action_cues.filter(func(row):return row.operation=="replace_load")
+		check(cues.size()==1,"Actual replacement follows its spoken phrase")
+		if cues.size()==1:
+			var at:=float(cues[0].compiled_index)*4.
+			player.seek(at+.05)
+			check(float(player.object_pose(player.objects.d1_old_load).alpha)>.9,"Original resistor visible at swap start")
+			player.seek(at+3.7)
+			check(float(player.object_pose(player.objects.d1_old_load).alpha)<.01 and float(player.object_pose(player.objects.d1_new_load).alpha)>.9,"Original leaves and new resistor is installed")
+		check(swap.receipt.layout_check.ok,"Swap stays clear of text: "+JSON.stringify(swap.receipt.layout_check.issues))
+	var rms: Dictionary={"title":"RMS current","director":{"panels":[{"id":"circuit","tool":"ac_circuit","options":{"qualitative":true,"mode":"ac","period":4.}}]},"beats":[{"say":"For example, an AC current of two amps RMS produces the same average heating as a steady DC current of two amps through the same resistor.","intent":"inspect","focus":["circuit"],"actions":[{"op":"show_waveform","target":"circuit"}]}]}
+	var explicit:=Repair.normalize(rms)
+	check(explicit.source.director.panels[0].options.get("rms_current",0.)==2.,"Recorded RMS example retains two amps, not 0.71 relative current")
+	var rms_scene:=Semantic.compile(rms)
+	check(rms_scene.get("ok",false),"Current-only numerical RMS scene compiles: "+str(rms_scene.get("error","")))
+	if rms_scene.get("ok",false):
+		var player:=Player.new()
+		check(player.load_scene(rms_scene.slide.elements[0].scene),"RMS scene loads")
+		player.seek(0.)
+		check(player.objects.d1_current.get("unit","")=="A" and absf(player.property(player.objects.d1_current,"value")-sqrt(8.))<.001,"Sinusoidal 2 A RMS uses correct peak and actual ampere readout")
+		check(player.objects.d1_voltage.get("unit","")!="V","No unsupported voltage measurement is invented")
+
 func run() -> void:
+	test_stated_examples()
 	test_general_progression()
 	var source: Dictionary={"title":"Reading a Circuit Diagram","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"label":"Source and resistor","load":"resistor","qualitative":true}}]},"beats":[{"actions":[{"op":"connect","target":"circuit"},{"op":"show","target":"circuit"}],"focus":["circuit"],"intent":"introduce","say":"Before we start connecting meters to our circuits, we need to understand how to read a circuit diagram. Look at this wire connecting the power source to a resistor."},{"actions":[{"op":"label","target":"circuit","text":"Ideal wire"}],"focus":["circuit"],"intent":"inspect","say":"We can bend the wire, make it longer on our drawing, or move the resistor to a different position, but electrically, nothing has changed in our ideal circuit."},{"actions":[{"op":"label","target":"circuit","text":"Same potential: one node"}],"focus":["circuit"],"intent":"name_parts","say":"All points connected directly together by ideal wires have the same electrical potential. We call this connected collection of points a node."},{"actions":[{"op":"label","target":"circuit","text":"Trace terminal connections"}],"focus":["circuit"],"intent":"result","say":"Instead of worrying about where components are drawn on the page, we should pay attention to which nodes their terminals connect to."}]}
 	var exact: String=" ".join(source.beats.map(func(beat):return beat.say))

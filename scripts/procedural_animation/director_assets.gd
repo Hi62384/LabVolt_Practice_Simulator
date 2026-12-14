@@ -185,7 +185,7 @@ static func series_circuit(root: String,opt: Dictionary,symbolic_probes: bool=fa
 	if opt.get("replacement",false):
 		# Actual resistor art leaves the terminals before its replacement enters.
 		var old_art:=group(root+"_old_load",circuit_group)
-		var new_art:=group(root+"_new_load",circuit_group,0.);new_art.y=105.;new_art.alpha=0.
+		var new_art:=group(root+"_new_load",circuit_group,105.);new_art.alpha=0.
 		var copies: Array=[]
 		for item in objects:
 			if not str(item.id).begins_with(root+"_resistor_"):continue
@@ -311,7 +311,7 @@ static func series_diagram(root: String,opt: Dictionary) -> Dictionary:
 	objects[-1].alpha=0.
 	var title:=label(root+"_title",root,str(opt.get("label","Circuit connections")),42,43,32)
 	objects.append(title)
-	return {"ok":true,"objects":objects,"main":source,"roles":{"circuit":circuit,"source":source,"battery":source,"load":load,"resistor":load,"wire":top,"top_wire":top,"bottom_wire":bottom,"flow":flow,"node":trace_a,"node_a":trace_a,"node_b":trace_b},"features":["connected_source","connected_load","dynamic_connected_geometry","node_trace","closed_route"],"operations":["demonstrate_flow","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"],"topology":{"closed":true,"components":[source,load],"connections":[top,bottom]},"diagram":true,"wire_traces":{top:trace_a,bottom:trace_b},"cues":{"source":[source],"battery":[source],"resistor":[load],"load":[load],"wire":[top,bottom],"node":[top,bottom],"connection":[top,bottom],"terminal":[source,load]}}
+	return {"ok":true,"objects":objects,"main":source,"roles":{"circuit":circuit,"source":source,"battery":source,"source terminals":source,"load":load,"resistor":load,"resistor terminals":load,"wire":top,"top_wire":top,"bottom_wire":bottom,"flow":flow,"node":trace_a,"node_a":trace_a,"node_b":trace_b},"features":["connected_source","connected_load","dynamic_connected_geometry","node_trace","closed_route"],"operations":["demonstrate_flow","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"],"topology":{"closed":true,"components":[source,load],"connections":[top,bottom]},"diagram":true,"wire_traces":{top:trace_a,bottom:trace_b},"cues":{"source":[source],"battery":[source],"resistor":[load],"load":[load],"wire":[top,bottom],"node":[top,bottom],"connection":[top,bottom],"terminal":[source,load]}}
 
 ## A measurement section is driven by the actual particle crossing detector.
 ## Each explicit rate is one fixed experiment; changing experiment means
