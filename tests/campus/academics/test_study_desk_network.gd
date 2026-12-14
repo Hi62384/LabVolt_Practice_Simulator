@@ -131,6 +131,23 @@ func run() -> void:
  assert(host.workspace.model.items.size()==2 and host.workspace.model.find(second.id).is_empty())
  var saved:=Share.new();saved.configure(["StudyTable_01","StudyTable_02"],identity)
  assert(saved.snapshot("StudyTable_01").items.size()==2 and saved.snapshot("StudyTable_02").items.size()==1,"Durable host state survives a fresh authority")
+ client.close_panel(false)
+ client.game.player.enabled=true
+ client.game.player.position=Vector3(-2.2,0,0)
+ host.game.session.poses[id].position=Vector3(-2.2,0,0)
+ assert(client.interact(client.tables[0]));client._toggle_shared()
+ assert(await wait_for(func():return client.workspace.shared_mode and client.workspace.model.items.size()==2))
+ var circuit: Dictionary=host.workspace.spawn_item("breadboard")
+ host.workspace._save()
+ if not require(await wait_for(func():return not client.workspace.model.find(circuit.id).is_empty() and host.share_pending.is_empty()),"Breadboard spawn reaches guest",host,client):return
+ var client_board: Control=client.workspace.cards[circuit.id].board
+ var design: Dictionary=client_board.board.duplicate(true)
+ design.parts=[{"id":"source","type":"debug_source","a":"A1","b":"F1"},{"id":"resistor","type":"r1000","a":"B1","b":"G1"}]
+ client_board.board=design
+ client_board.design_changed.emit(design)
+ client.workspace._save()
+ if not require(await wait_for(func():return host.workspace.model.find(circuit.id).state.get("board",{}).get("parts",[]).size()==2 and client.share_pending.is_empty()),"Guest circuit changes reach host",host,client):return
+ if not require(host.workspace.cards[circuit.id].board.board==design,"Host live board updates",host,client):return
  client.close_panel(false);host.close_panel(false)
  cp.close();hp.close()
  for table in ["StudyTable_01","StudyTable_02"]:

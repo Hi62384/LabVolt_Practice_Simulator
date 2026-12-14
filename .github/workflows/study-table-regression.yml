@@ -9,6 +9,7 @@ on:
       - 'tests/campus/academics/test_study_desk_store.gd'
       - 'tests/campus/academics/test_study_desk_network.gd'
       - 'tests/campus/academics/test_study_desk_share.gd'
+      - 'tests/campus/academics/test_study_desk_import.gd'
       - 'tests/campus/academics/test_study_pdf.gd'
       - 'tests/campus/academics/verify_study_pdf.py'
       - 'assets/campus/decor/social_rooms/study_desk_overhead.svg'
@@ -70,7 +71,7 @@ jobs:
           @'
           import os, pathlib, subprocess, tempfile
           logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "study-logs"
-          for script, marker in [("test_study_desk_share", "STUDY_DESK_SHARE PASS"), ("test_study_desk_network", "STUDY_DESK_NETWORK PASS"), ("test_study_context", "STUDY_CONTEXT PASS")]:
+          for script, marker in [("test_study_desk_import", "STUDY_DESK_IMPORT PASS"), ("test_study_desk_share", "STUDY_DESK_SHARE PASS"), ("test_study_desk_network", "STUDY_DESK_NETWORK PASS"), ("test_study_context", "STUDY_CONTEXT PASS")]:
               with tempfile.TemporaryDirectory(prefix="study-network-") as data:
                   env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, XDG_DATA_HOME=data)
                   env.pop("OPENAI_API_KEY", None)

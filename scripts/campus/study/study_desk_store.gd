@@ -41,8 +41,8 @@ func active_count() -> int:
 		if not item.stored:count += 1
 	return count
 
-func spawn(kind: String, ruling := "lined", pages := 16) -> Dictionary:
-	if kind not in KINDS or items.size() >= MAX_ITEMS or active_count() >= MAX_ACTIVE:return {}
+func spawn(kind: String, ruling := "lined", pages := 16, stored := false) -> Dictionary:
+	if kind not in KINDS or items.size() >= MAX_ITEMS or (not stored and active_count() >= MAX_ACTIVE):return {}
 	if ruling not in Equipment.NOTEBOOK_PAGE_TYPES and not (kind == "notebook" and ruling == "hybrid"):return {}
 	var count := clampi(pages,1,MAX_PAGES) if kind == "notebook" else 1
 	var id := Crypto.new().generate_random_bytes(16).hex_encode()
@@ -50,7 +50,7 @@ func spawn(kind: String, ruling := "lined", pages := 16) -> Dictionary:
 	var number := 1
 	var title := kind.replace("_"," ").capitalize()
 	while items.any(func(existing):return existing.name=="%s %02d"%[title,number]):number+=1
-	var item := {"id":id,"kind":kind,"name":"%s %02d"%[title,number],"stored":false,"position":position,"ruling":ruling,"page":0,"page_count":count,"page_rulings":{},"strokes":{},"annotations":{},"state":{}}
+	var item := {"id":id,"kind":kind,"name":"%s %02d"%[title,number],"stored":stored,"position":position,"ruling":ruling,"page":0,"page_count":count,"page_rulings":{},"strokes":{},"annotations":{},"state":{}}
 	items.append(item)
 	return item
 

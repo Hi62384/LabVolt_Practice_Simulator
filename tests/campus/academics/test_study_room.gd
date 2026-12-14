@@ -219,8 +219,21 @@ func _exercise_workspace(workspace: Control) -> bool:
  if not _check(not board.is_empty() and workspace.cards[board.id].board.physical_surface and not workspace.cards[board.id].has("station"),"empty desk breadboard mounts without creating solver"):return false
  workspace._toggle_focus(board.id)
  if not _check(is_instance_valid(workspace.cards[board.id].get("editor")),"breadboard opens full circuit editor"):return false
+ var editor: Control=workspace.cards[board.id].editor
+ var design: Dictionary=editor.canvas.board.duplicate(true)
+ design.parts=[{"id":"supply","type":"debug_source","a":"A1","b":"F1"},{"id":"load","type":"r1000","a":"B1","b":"G1"}]
+ editor.canvas.board=design
+ editor.canvas.design_changed.emit(design)
+ editor.simulation_button.button_pressed=true
+ workspace._step_desk_board(board.id,.01,40)
+ var station: RefCounted=workspace.cards[board.id].get("station")
+ if not _check(is_instance_valid(station) and station.result.get("ok",false) and absf(absf(float(station.result.get("i",{}).get("board/load",0.0)))-.005)<.00002,"real circuit editor drives a 5V/1k load"):return false
  workspace.close_expanded()
- if not _check(not workspace.cards[board.id].has("editor"),"closing breadboard returns to physical view"):return false
+ if not _check(not workspace.cards[board.id].has("editor") and workspace.cards[board.id].board.board.parts.size()==2,"closing breadboard returns to physical view with edited circuit"):return false
+ if not _check(workspace.store_item(board.id) and not workspace.cards.has(board.id) and workspace.restore_item(board.id),"circuit storage releases and recreates controls"):return false
+ workspace._step_desk_board(board.id,.01,40)
+ station=workspace.cards[board.id].get("station")
+ if not _check(is_instance_valid(station) and station.result.get("ok",false) and absf(absf(float(station.result.get("i",{}).get("board/load",0.0)))-.005)<.00002,"restored physical circuit simulates"):return false
  if not await _capture_native("study-desk-storage"):return false
  for item in workspace.model.items.duplicate():
   if not _check(workspace.delete_item(item.id),"delete each active or stored item"):return false

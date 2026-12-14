@@ -372,6 +372,8 @@ func _browse_document() -> void:
 
 func _begin_document(path: String) -> void:
 	if not opened or shared_mode or not shared_editable or not import_job.is_empty():return
+	if model.items.size()>=Store.MAX_ITEMS:
+		status.text="Desk and storage are full.";return
 	var uid:=Crypto.new().generate_random_bytes(16).hex_encode()
 	import_worker=PrintRenderer.new()
 	var profile: String="study-"+model.identity
@@ -391,18 +393,24 @@ func _poll_document() -> void:
 	if not error.is_empty():
 		status.text=error
 		return
+	# Import finishes asynchronously. If all live card slots are occupied,
+	# preserve the result in storage instead of dropping a rendered document.
+	var item:=model.spawn("document","blank",1,model.active_count()>=Store.MAX_ACTIVE)
+	if item.is_empty():
+		status.text="Desk and storage are full; import not added.";return
 	if not DocumentStore.commit(job.profile,job.uid,job.title,int(result.pages),str(result.mode)):
+		model.remove(item.id)
 		status.text="Could not save imported pages"
 		return
-	var item:=model.spawn("document","blank",1)
-	if item.is_empty():status.text="Desk is full; import not added";return
 	item.state={"document_uid":job.uid}
 	item.name=str(job.title).left(80)
 	item.page_count=int(result.pages)
-	_place_in_view(item,desk_area.get_global_rect().get_center())
-	_mount(item)
+	if not item.stored:
+		_place_in_view(item,desk_area.get_global_rect().get_center())
+		_mount(item)
 	dirty=true
 	_refresh_tools();_refresh_backlog();_save()
+	if item.stored and not dirty:status.text="Imported to storage · desk is full"
 
 func _calculator_menu(menu: PopupMenu) -> void:
 	menu.clear()
@@ -481,6 +489,9 @@ func close() -> void:
 
 func spawn_item(kind: String,ruling := "lined",pages := 16,initial_state: Dictionary={}) -> Dictionary:
 	if not opened or not shared_editable:return {}
+	# Keep the last total item slot available for the in-flight file import.
+	if not import_job.is_empty() and model.items.size()>=Store.MAX_ITEMS-1:
+		status.text="The final storage slot is reserved for the pending import.";return {}
 	if shared_mode and kind not in SharedAuthority.PUBLIC_KINDS:
 		status.text="Imported documents and browsing stay on your personal desk."
 		return {}
@@ -1089,6 +1100,13 @@ func _fit_board(board: Control) -> void:
 func _desk_board_changed(id: String,design: Dictionary) -> void:
 	if not cards.has(id):return
 	var card: Dictionary=cards[id]
+	if shared_mode:
+		var proposed: Dictionary=card.item.duplicate(true)
+		proposed.state.board=design
+		if not SharedAuthority.valid_items([proposed]):
+			card.board.board=card.item.state.get("board",BoardModel.empty()).duplicate(true)
+			card.board.queue_redraw()
+			return
 	card.item.state.board=design.duplicate(true)
 	card.board_dirty=true
 	dirty=true
