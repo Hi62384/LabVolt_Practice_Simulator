@@ -10,7 +10,7 @@ const WALL_THICKNESS := 0.16
 # other corridor-edge span. Keeping this list explicit makes layout changes
 # fail review instead of silently placing a barrier across a real doorway.
 const EDGE_GAPS := [
-	[0, 10.0, 13.0],
+	[0, 10.0, 13.0, 10.0], # east opens into the plaza connector
 	[0, 25.0, 27.0, 10.0],
 	[0, 39.0, 41.0, 10.0],
 	[0, 53.0, 54.0],
@@ -25,8 +25,7 @@ const EDGE_GAPS := [
 	[1, 68.0, 69.0],
 	[1, 81.0, 83.0],
 	[1, 95.0, 97.0, 10.0],
-	[1, 95.0, 97.0, 16.0],
-	[1, 109.0, 110.0, 16.0],
+	[1, 95.0, 110.0, 16.0],
 	[1, 109.0, 110.0, 10.0],
 ]
 

@@ -1,7 +1,7 @@
 extends RefCounted
 ## One authoritative SKU catalog for the counter, dorm inventory and geometry.
 const ROOM_ID := "furniture_store"
-const COUNTER_POSITION := Vector3(20.6,5,99.2)
+const COUNTER_POSITION := Vector3(92.6,0,5.7)
 const MAX_OWNED := 64
 const MAX_PER_SKU := 16
 const MAX_ORDER := 10

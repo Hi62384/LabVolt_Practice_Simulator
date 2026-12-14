@@ -18,7 +18,7 @@
     -25
   ],
   "movement_bounds_max": [
-    36,
+    108,
     10,
     110
   ],
@@ -36,24 +36,201 @@
     "z_max": 62,
     "rise": 5
   },
+  "plaza": {
+    "connector_min": [16, 0, 10],
+    "connector_max": [36, 4, 13],
+    "concourse_min": [36, 0, -8],
+    "concourse_max": [66, 6.2, 32],
+    "junction": [14.5, 0, 11.5],
+    "spine_z": 11.5,
+    "annex_min": [66, 0, 8],
+    "annex_max": [88, 4, 11],
+    "annex_junction": [63, 0, 9.5]
+  },
   "rooms": [
     {
+      "id": "campus_store",
+      "number": "P101",
+      "title": "Campus Store",
+      "kind": "campus_store",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "campus_store",
+      "center": [76, 0, 2],
+      "size": [20, 4, 12],
+      "door": [66, 0, 2],
+      "door_width": 2.4,
+      "approach": [63, 0, 2],
+      "anchor": [76, 0, 2],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [66, 0, -4],
+      "bounds_max": [86, 4, 8],
+      "plaza": true
+    },
+    {
+      "id": "clothing_store",
+      "number": "P102",
+      "title": "Harbor Outfitters",
+      "kind": "clothing_store",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "clothing_store",
+      "center": [74, 0, 20],
+      "size": [16, 4, 18],
+      "door": [66, 0, 20],
+      "door_width": 4,
+      "approach": [63, 0, 20],
+      "anchor": [74, 0, 20],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [66, 0, 11],
+      "bounds_max": [82, 4, 29],
+      "plaza": true
+    },
+    {
       "id": "furniture_store",
-      "number": "M215",
+      "number": "P109",
       "title": "Furniture Shop",
       "kind": "furniture_store",
-      "building": "MAIN",
-      "floor": 1,
+      "building": "PLAZA",
+      "floor": 0,
       "zone": "furniture_store",
-      "center": [26, 5, 103],
+      "center": [98, 0, 9.5],
       "size": [20, 4, 12],
-      "door": [16, 5, 103],
-      "door_width": 3.2,
-      "approach": [13, 5, 103],
-      "anchor": [20, 5, 103],
-      "neighbors": ["hall_f1"],
-      "bounds_min": [16, 5, 97],
-      "bounds_max": [36, 9, 109]
+      "door": [88, 0, 9.5],
+      "door_width": 2.6,
+      "approach": [85, 0, 9.5],
+      "anchor": [92, 0, 9.5],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [88, 0, 3.5],
+      "bounds_max": [108, 4, 15.5],
+      "plaza": true,
+      "annex": true
+    },
+    {
+      "id": "plaza_books",
+      "number": "P103",
+      "title": "Campus Books",
+      "kind": "plaza_shop",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "plaza_books",
+      "center": [41, 0, 37],
+      "size": [10, 4, 10],
+      "door": [41, 0, 32],
+      "door_width": 3.4,
+      "approach": [41, 0, 29],
+      "anchor": [41, 0, 37],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [36, 0, 32],
+      "bounds_max": [46, 4, 42],
+      "plaza": true,
+      "shop_style": "books",
+      "accent": "4a7771"
+    },
+    {
+      "id": "plaza_market",
+      "number": "P104",
+      "title": "Everyday Market",
+      "kind": "plaza_shop",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "plaza_market",
+      "center": [51, 0, 37],
+      "size": [10, 4, 10],
+      "door": [51, 0, 32],
+      "door_width": 3.4,
+      "approach": [51, 0, 29],
+      "anchor": [51, 0, 37],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [46, 0, 32],
+      "bounds_max": [56, 4, 42],
+      "plaza": true,
+      "shop_style": "market",
+      "accent": "8d7051"
+    },
+    {
+      "id": "plaza_tech",
+      "number": "P105",
+      "title": "Tech Accessories",
+      "kind": "plaza_shop",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "plaza_tech",
+      "center": [61, 0, 37],
+      "size": [10, 4, 10],
+      "door": [61, 0, 32],
+      "door_width": 3.4,
+      "approach": [61, 0, 29],
+      "anchor": [61, 0, 37],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [56, 0, 32],
+      "bounds_max": [66, 4, 42],
+      "plaza": true,
+      "shop_style": "tech",
+      "accent": "4b6685"
+    },
+    {
+      "id": "plaza_stationery",
+      "number": "P106",
+      "title": "Paper & Pen",
+      "kind": "plaza_shop",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "plaza_stationery",
+      "center": [41, 0, -13],
+      "size": [10, 4, 10],
+      "door": [41, 0, -8],
+      "door_width": 3.4,
+      "approach": [41, 0, -5],
+      "anchor": [41, 0, -13],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [36, 0, -18],
+      "bounds_max": [46, 4, -8],
+      "plaza": true,
+      "shop_style": "stationery",
+      "accent": "99715d"
+    },
+    {
+      "id": "plaza_gifts",
+      "number": "P107",
+      "title": "Campus Gifts",
+      "kind": "plaza_shop",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "plaza_gifts",
+      "center": [51, 0, -13],
+      "size": [10, 4, 10],
+      "door": [51, 0, -8],
+      "door_width": 3.4,
+      "approach": [51, 0, -5],
+      "anchor": [51, 0, -13],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [46, 0, -18],
+      "bounds_max": [56, 4, -8],
+      "plaza": true,
+      "shop_style": "gifts",
+      "accent": "88677e"
+    },
+    {
+      "id": "plaza_sports",
+      "number": "P108",
+      "title": "Sports & Outdoor",
+      "kind": "plaza_shop",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "plaza_sports",
+      "center": [61, 0, -13],
+      "size": [10, 4, 10],
+      "door": [61, 0, -8],
+      "door_width": 3.4,
+      "approach": [61, 0, -5],
+      "anchor": [61, 0, -13],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [56, 0, -18],
+      "bounds_max": [66, 4, -8],
+      "plaza": true,
+      "shop_style": "sports",
+      "accent": "557b69"
     },
     {
       "id": "printer_room",
@@ -164,100 +341,40 @@
       "bounds_max": [36, 9, 68]
     },
     {
-      "id": "clothing_store",
+      "id": "club_room",
       "number": "M207",
-      "title": "Harbor Outfitters",
-      "kind": "clothing_store",
+      "title": "Student Club Room",
+      "kind": "multipurpose",
       "building": "MAIN",
       "floor": 1,
-      "zone": "clothing_store",
-      "center": [
-        2,
-        5,
-        49
-      ],
-      "size": [
-        16,
-        4,
-        18
-      ],
-      "door": [
-        10,
-        5,
-        49
-      ],
-      "door_width": 4.0,
-      "approach": [
-        13,
-        5,
-        49
-      ],
-      "anchor": [
-        2,
-        5,
-        49
-      ],
-      "neighbors": [
-        "hall_f1"
-      ],
-      "bounds_min": [
-        -6.0,
-        5,
-        40.0
-      ],
-      "bounds_max": [
-        10.0,
-        9,
-        58.0
-      ]
+      "zone": "club_room",
+      "center": [2, 5, 49],
+      "size": [16, 4, 18],
+      "door": [10, 5, 49],
+      "door_width": 4,
+      "approach": [13, 5, 49],
+      "anchor": [2, 5, 49],
+      "neighbors": ["hall_f1"],
+      "bounds_min": [-6, 5, 40],
+      "bounds_max": [10, 9, 58]
     },
     {
-      "id": "campus_store",
+      "id": "project_room",
       "number": "M208",
-      "title": "Campus Store",
-      "kind": "campus_store",
+      "title": "Project Collaboration Room",
+      "kind": "multipurpose",
       "building": "MAIN",
       "floor": 1,
-      "zone": "campus_store",
-      "center": [
-        26,
-        5,
-        47
-      ],
-      "size": [
-        20,
-        4,
-        12
-      ],
-      "door": [
-        16,
-        5,
-        47
-      ],
+      "zone": "project_room",
+      "center": [26, 5, 47],
+      "size": [20, 4, 12],
+      "door": [16, 5, 47],
       "door_width": 2.4,
-      "approach": [
-        13,
-        5,
-        47
-      ],
-      "anchor": [
-        26,
-        5,
-        47
-      ],
-      "neighbors": [
-        "hall_f1"
-      ],
-      "bounds_min": [
-        16.0,
-        5,
-        41.0
-      ],
-      "bounds_max": [
-        36.0,
-        9,
-        53.0
-      ]
+      "approach": [13, 5, 47],
+      "anchor": [26, 5, 47],
+      "neighbors": ["hall_f1"],
+      "bounds_min": [16, 5, 41],
+      "bounds_max": [36, 9, 53]
     },
     {
       "id": "ac_lab",
@@ -928,7 +1045,7 @@
   "composition": {
     "ac_lab": "Preserve original AC world equipment at existing coordinates; replace legacy room shell with this shell.",
     "dc_lab": "Integrator relocates existing DC equipment +Vector3(0,0,13.2) to place baseline z8.8 benches at z22, leaving the z19 room anchor/entry aisle clear; MUST translate cached world-space ports/boards/anchors consistently. Do not merely move dc_lab Node3D.",
-    "shop": "ShopRoom.build_campus(game, campus) mounts workshop builders in M102 and retail stations in M208.",
+    "shop": "ShopRoom.build_campus(game, campus) mounts workshop builders in M102 and retail stations in P101 in the plaza.",
     "dc_bench_centers": [
       [
         -6,
@@ -970,6 +1087,6 @@
     "interact": "Campus.interact(target,player) handles elevator_station; integrator routes interact before generic equipment"
   },
   "source": "Authored campus layout; not a reproduction of course PDF diagrams",
-  "revision": 2,
-  "revision_note": "Room IDs, numbers, positions, doors and anchors unchanged. DC equipment composition corrected to +Z13.2 (bench row Z22) to preserve entry aisle at Z19. Added actual DC bench/board anchors and academic adapter."
+  "revision": 4,
+  "revision_note": "Room IDs, numbers, positions, doors and anchors unchanged. DC equipment composition corrected to +Z13.2 (bench row Z22) to preserve entry aisle at Z19. Added actual DC bench/board anchors and academic adapter. Ground-floor plaza adds an east connector, new storefronts, and relocates retail while preserving academic rooms and the upper-store footprints. P109 furniture shop uses a signed passage between P101 and P102."
 }

@@ -46,11 +46,11 @@ func run() -> void:
 		model.free()
 	var room := Room.new()
 	root.add_child(room)
-	room.position=Vector3(26,5,103)
+	room.position=Vector3(98,0,9.5)
 	room.build()
 	check(room.displays>=18 and is_instance_valid(room.counter),"showroom assembled")
 	check(Catalog.near_counter(room.counter.global_position),"counter matches authority")
-	check(not Catalog.near_counter(Vector3(20.6,0,99.2)),"reject wrong floor")
+	check(not Catalog.near_counter(Vector3(92.6,5,5.7)),"reject wrong floor")
 	await physics_frame
 	await physics_frame
 	var query := PhysicsShapeQueryParameters3D.new()
@@ -59,11 +59,11 @@ func run() -> void:
 	capsule.height=1.7
 	query.shape=capsule
 	query.collision_mask=1
-	query.transform=Transform3D(Basis.IDENTITY,Vector3(17.0,5.9,103.0))
+	query.transform=Transform3D(Basis.IDENTITY,Vector3(89.0,.9,9.5))
 	query.motion=Vector3(3.6,0,0)
 	var space := room.get_world_3d().direct_space_state
 	check(space.cast_motion(query)[0]>.99,"clear showroom entrance aisle")
-	query.transform.origin=Vector3(20.6,5.9,103.0)
+	query.transform.origin=Vector3(92.6,.9,9.5)
 	query.motion=Vector3(0,0,-2.2)
 	check(space.cast_motion(query)[0]>.99,"clear access to front of checkout")
 	var owner := "a".repeat(48)

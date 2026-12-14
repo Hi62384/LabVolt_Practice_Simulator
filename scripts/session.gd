@@ -477,7 +477,10 @@ func accept_pose(id: int,data: Dictionary) -> void:
 			horizontal=horizontal.normalized()*maximum_horizontal
 			pos.x=old.x+horizontal.x;pos.z=old.z+horizontal.y
 	if campus_enabled:
-		pos.x=clampf(pos.x,-9.6,35.6)
+		# The east wing is only reachable on the ground floor; preserve the
+		# old campus limits everywhere else and admit the actual plaza union.
+		if not campus_room_registry.is_plaza_position(pos, .05):
+			pos.x=clampf(pos.x,-9.6,35.6)
 		var dorm_min_x := DormLayout.CORRIDOR_X_MIN - DormLayout.ROOM_WIDTH
 		var dorm_max_x := DormLayout.CORRIDOR_X_MAX + DormLayout.ROOM_WIDTH
 		var dorm_path := pos.x >= dorm_min_x and pos.x <= dorm_max_x

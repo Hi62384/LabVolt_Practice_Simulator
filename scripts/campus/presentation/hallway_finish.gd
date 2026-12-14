@@ -17,6 +17,7 @@ static func apply(world: Node3D) -> void:
 	world.set_meta("hallway_finish_runs",{})
 	# Structural walls, collisions, and shared materials retain their exact state.
 	for room in world.registry.rooms.values():
+		if room.get("plaza", false): continue
 		var center: Vector3 = world.registry.vector(room.center)
 		var size: Vector3 = world.registry.vector(room.size)
 		var x: float = 10.0 if center.x < 13.0 else 16.0
@@ -59,7 +60,7 @@ static func apply(world: Node3D) -> void:
 	for floor in [0, 1]:
 		for z in [10.7, 27.4, 43.4]:
 			for x in [10.0, 16.0]:
-				if floor == 0 and x == 16.0 and z in [27.4,43.4]: continue
+				if floor == 0 and x == 16.0 and z in [10.7,27.4,43.4]: continue
 				if floor == 1 and x == 10.0 and z == 43.4: continue
 				_sconce(world, x, float(floor) * 5, z)
 

@@ -6,8 +6,8 @@
   "order": "1797217619194277489",
   "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277489Z",
-  "updated_at": "2026-12-14T03:18:00Z",
+  "updated_at": "2026-12-14T08:14:26.322Z",
   "branch": "dev/animation-visual-first-20261213",
-  "latest_commit": "343eee4a7e1371bcb2e34aeb6f0979a57d3ac866",
-  "notes": "Animation composable overhaul merged PR #56 after both jobs passed 49069081148 at e005770. New visual-first branch is unmerged: semantic-core passed but Godot generation/UI failed on unknown root field in 49200130702. Fix and rerun; live cheap/fast reference-quality acceptance still outstanding."
+  "latest_commit": "3816ec68f8ae4462bb0dbdb2e65dc478911f6e1e",
+  "notes": "Pushed verified animation checkpoint 3816ec6 (integrated primary b884b73 without file conflicts). Restored structured provider transport; corrected narrated connection-before-bend sequencing; require actual geometry changes rather than visibility for transform evidence; preserved visual-first recovery and added captured-case regressions. Full Godot and live visual quality/cost verification remain pending; no primary code merge."
 }

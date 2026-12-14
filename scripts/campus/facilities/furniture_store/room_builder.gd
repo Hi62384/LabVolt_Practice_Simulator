@@ -24,7 +24,7 @@ func build() -> void:
 	_sign("LIGHTING & DECOR",Vector3(7.2,2.47,-5.76),0.0,32)
 	_sign("STUDY COLLECTION",Vector3(-5.0,2.47,5.76),PI,36)
 	_sign("LIVING COLLECTION",Vector3(3.0,2.47,5.76),PI,36)
-	# Open circulation spine from the M215 doorway; no props in the approach.
+	# Open circulation spine from the P109 doorway; no props in the approach.
 	_show("linen_bed",Vector3(-1.75,0,-3.7))
 	_show("oak_nightstand",Vector3(-.65,0,-4.45))
 	_show("oak_wardrobe",Vector3(1.15,0,-4.85))

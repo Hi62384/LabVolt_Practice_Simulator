@@ -4,10 +4,10 @@
   "created_at": "2026-12-14T03:06:59.194277409Z",
   "description": "",
   "id": "00a731652e372da09018ca43ae0d1fd8",
-  "latest_commit": "75abf24ddfe47815cb12e42bc2d41ee45626332c",
+  "latest_commit": "dc2da8a72d676448821aaba9f995160eee1312c1",
   "name": "File importing",
-  "notes": "Implemented local full-document PDF export for paper, notebooks and imported documents (including stored items), using canonical page renderer and atomic temporary output. Includes handwriting/text/equation, hybrid ruling, cancellation, destination protection and actual PDF parser/render tests. Latest code is pushed and branch head verified. Godot Windows/native PDF and isolated Singleplayer/Host startup checks have not completed; keep working_on until those pass. PDF is rasterized rather than editable/searchable.\nIntegration: prior branch CI now passed (49206735305); combining tested study desk changes on a fresh primary-based branch to avoid unrelated changes and verify combined behavior.",
+  "notes": "Implemented local full-document PDF export for paper, notebooks and imported documents (including stored items), using canonical page renderer and atomic temporary output. Includes handwriting/text/equation, hybrid ruling, cancellation, destination protection and actual PDF parser/render tests. Latest code is pushed and branch head verified. Godot Windows/native PDF and isolated Singleplayer/Host startup checks have not completed; keep working_on until those pass. PDF is rasterized rather than editable/searchable.\nIntegration: prior branch CI now passed (49206735305); combining tested study desk changes on a fresh primary-based branch to avoid unrelated changes and verify combined behavior.\nCombined private document import and previously verified full PDF export with shared-desk workspace. Prior PDF CI 49206735305 passed; combined Windows checks pending.\nAdded real multipage PDF/text import regression including rendered contents, invalid files, profile persistence and full-desk backlog placement; pending combined CI.",
   "order": "1797217619194277409",
   "status": "working_on",
-  "updated_at": "2026-12-14T08:03:29.219Z"
+  "updated_at": "2026-12-14T08:07:56.768Z"
 }

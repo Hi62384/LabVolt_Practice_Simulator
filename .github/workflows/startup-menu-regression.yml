@@ -19,7 +19,7 @@ concurrency:
 jobs:
   startup:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       GODOT_VERSION: 4.5.1
     steps:
@@ -77,6 +77,16 @@ jobs:
           $log = "$env:RUNNER_TEMP/furniture-world.log"
           & $env:GODOT --headless --path . --script res://tests/campus/world/world_tests.gd --log-file $log
           if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'WORLD_TESTS checks=\d+ failures=0' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Campus world regression failed' }
+      - name: Verify plaza passage and storefronts
+        if: ${{ !cancelled() && steps.import.outcome == 'success' && github.ref == 'refs/heads/dev/furniture-shop-eb1f8e5' }}
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/furniture-plaza-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = "$env:RUNNER_TEMP/furniture-plaza.log"
+          & $env:GODOT --headless --path . --script res://tests/campus/world/test_plaza_layout.gd --log-file $log
+          if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'PLAZA_LAYOUT checks=\d+ failures=0' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Plaza regression failed' }
       - name: Verify classic presentation and real menu routes
         if: ${{ !cancelled() && steps.import.outcome == 'success' }}
         shell: pwsh
@@ -93,6 +103,7 @@ jobs:
             ${{ runner.temp }}/startup-import.log
             ${{ runner.temp }}/furniture-store.log
             ${{ runner.temp }}/furniture-world.log
+            ${{ runner.temp }}/furniture-plaza.log
             ${{ runner.temp }}/startup-menu/*.log
             ${{ runner.temp }}/startup-menu/result.json
           if-no-files-found: ignore

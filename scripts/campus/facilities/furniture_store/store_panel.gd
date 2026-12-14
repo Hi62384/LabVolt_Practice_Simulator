@@ -72,7 +72,7 @@ func _build() -> void:
 	var brand := VBoxContainer.new()
 	brand.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(brand)
-	_label(brand,"HARBOR HOME  /  M215","MutedLabel")
+	_label(brand,"HARBOR HOME  /  P109","MutedLabel")
 	_label(brand,"Furniture & interiors","TitleLabel").add_theme_font_size_override("font_size",30)
 	balance=_label(header,"","MutedLabel")
 	_button(header,"Close  [Esc]",func(): close_requested.emit())
