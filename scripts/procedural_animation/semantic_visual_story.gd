@@ -59,7 +59,7 @@ static func _stated_examples(source: Dictionary,changes: Array) -> void:
 ## The story compiler owns timing hints for existing, explicitly narrated
 ## circuit operations. These are exact phrases, not invented state changes.
 static func _align_story_actions(source: Dictionary,changes: Array) -> void:
-	if source.get("visual_story",false)!=true:return
+	if not source.get("visual_story",false) is bool or not bool(source.get("visual_story",false)):return
 	for panel in source.director.panels:
 		if not panel is Dictionary or panel.get("tool") not in ["ac_circuit","series_circuit"] or not panel.get("id") is String or not panel.get("options") is Dictionary:continue
 		if panel.options.get("diagram",false):continue
@@ -80,6 +80,7 @@ static func _align_story_actions(source: Dictionary,changes: Array) -> void:
 					"set_mode":
 						if action.get("mode")=="ac":pattern="\\b(?:switch(?:es|ing)? (?:its|the) polarity|alternating current)\\b"
 						elif action.get("mode")=="dc":pattern="\\b(?:steady dc|equivalent dc|direct current)\\b"
+					"demonstrate_flow":pattern="\\b(?:current (?:therefore )?flows|current begins flowing|charge is moving|electrons (?:begin to )?move)\\b"
 					"measure_between":pattern="\\b(?:difference in electrical potential|voltage difference is|measured between two points)\\b"
 					"transfer_energy":pattern="\\b(?:energy is transferred|energy transfers|resistor still heats up|produces heat|each coulomb (?:gains|receives|gets))\\b"
 					"show_waveform":pattern="\\b(?:equal amount of time|same polarity|direct current|current on a graph|on a graph|waveform|positive part|negative part)\\b"
@@ -88,7 +89,8 @@ static func _align_story_actions(source: Dictionary,changes: Array) -> void:
 				if not phrase.is_empty():action.cue=phrase
 			if panel.tool=="ac_circuit":
 				var existing: bool=actions.any(func(action):return action is Dictionary and action.get("op")=="show_waveform" and str(action.get("target","")).get_slice("/",0)==name)
-				var graph_phrase:=_cue(beat.say,"\\b(?:same polarity|same direction|direct current|equal amount of time|average signed value|positive part|negative part|positive half|negative half)\\b")
+				var graph_phrase:=_cue(beat.say,"\\bdirect current\\b")
+				if graph_phrase.is_empty():graph_phrase=_cue(beat.say,"\\b(?:same polarity|same direction|equal amount of time|average signed value|positive part|negative part|positive half|negative half)\\b")
 				if not waveform_seen and not existing and not graph_phrase.is_empty():
 					actions.append({"op":"show_waveform","target":name,"cue":graph_phrase})
 					existing=true
@@ -169,7 +171,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 					op=existing
 					if not op.has("cue"):op.cue=phrase
 				added.append(op)
-			if source.get("visual_story",false)==true and added.any(func(op):return op.op=="compare_nodes") and not prior.any(func(op):return op is Dictionary and op.get("op") in ["move","move_load"]):
+			if source.get("visual_story",false) is bool and bool(source.get("visual_story",false)) and added.any(func(op):return op.op=="compare_nodes") and not prior.any(func(op):return op is Dictionary and op.get("op") in ["move","move_load"]):
 				var position_phrase:=_cue(beat.say,"\\bwhere components are drawn\\b")
 				if not position_phrase.is_empty():
 					var direction: String="right"

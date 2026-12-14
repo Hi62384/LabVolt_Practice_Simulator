@@ -248,7 +248,7 @@ static func _field_allowed(source: Dictionary,target: Dictionary,layout_only: bo
 	var row:=_find(source,section,id)
 	if row.is_empty():return false
 	if section=="director":
-		return not layout_only and field=="append_panel" and id=="story" and source.get("visual_story",false)==true and row.get("panels") is Array and row.panels.size()<4
+		return not layout_only and field=="append_panel" and id=="story" and source.get("visual_story",false) is bool and bool(source.get("visual_story",false)) and row.get("panels") is Array and row.panels.size()<4
 	if section=="panel":return not layout_only and field in ["options","tool"]
 	if section=="beat":
 		if field not in BEAT_FIELDS:return false
@@ -280,7 +280,7 @@ static func scope(source: Dictionary,receipt: Dictionary,outcome: Dictionary) ->
 	# Real local progression findings are mapped back to the original
 	# authored clause, not the expanded playback beat or a guessed object.
 	var progression_issues: Array=receipt.get("visual_progression",{}).get("issues",[]).duplicate(true)
-	if source.get("visual_story",false)==true:
+	if source.get("visual_story",false) is bool and bool(source.get("visual_story",false)):
 		# Map actual local motion failures to original authored cues.
 		var segments: Array=receipt.get("pacing",{}).get("segments",[])
 		for issue in receipt.get("director_quality",{}).get("issues",[]):

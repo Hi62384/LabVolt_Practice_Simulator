@@ -144,15 +144,18 @@ static func _build(root: String,panel: Dictionary,beats: Array,first: int,durati
 		"oscillator":return Assets.oscillator(root,opt,float(first)*BEAT_SECONDS)
 		"ac_circuit":
 			var teach_rms: bool=beats.any(func(beat):return beat.get("focus",[]).any(func(id):return str(id).get_slice("/",0)==panel.id) and RegEx.create_from_string("\\b(rms|root mean square)\\b").search(str(beat.get("say","")).to_lower())!=null)
-			var signs: Array=[]
+			var signs: Array=[];var details: Array=[]
 			if visual_story:
 				for beat in beats:
 					if not beat.get("focus",[]).any(func(id):return str(id).get_slice("/",0)==panel.id):continue
-					for event in _signed_cues(str(beat.get("say","")).to_lower()):
+					var spoken: String=str(beat.get("say","")).to_lower()
+					for kind in ["coupled","power"]:
+						if kind not in details and _signal_fraction(spoken,kind)>=0.:details.append(kind)
+					for event in _signed_cues(spoken):
 						if event.kind=="clear":continue
 						for sign_name in event.signs:
 							if sign_name not in signs:signs.append(sign_name)
-			return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS,teach_rms,signs,visual_story)
+			return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS,teach_rms,signs,visual_story,details)
 	return _fail("director.tool","Unknown tool.")
 
 static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
@@ -277,6 +280,17 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			for id in made.get("topology",{}).get("connections",[]):
 				if index.has(id):_set_channel(index[id],"progress",0.,0.)
 		made.deferred_connection="connect" in operations
+		# In an explicit narrated DC/AC sequence, introduce illustrative
+		# carriers on the first flow clause, not during the source introduction.
+		# Never defer a counted experiment or change the circuit model.
+		if source.get("visual_story",false)==true and panels[name].tool=="ac_circuit":
+			var connected_at: int=-1;var flow_at: int=-1
+			for j in beats.size():
+				for action in beats[j].get("actions",[]):
+					if not action is Dictionary or str(action.get("target","")).get_slice("/",0)!=name:continue
+					if action.get("op")=="connect" and connected_at<0:connected_at=j
+					if action.get("op") in ["demonstrate_flow","transfer_energy"] and flow_at<0:flow_at=j
+			made.deferred_flow=connected_at>=0 and flow_at>connected_at
 		_show(index,str(roles.get("probes","")),0.,false)
 		_show(index,str(roles.get("reverse","")),0.,false)
 		_show(index,str(roles.get("energy","")),0.,false)
@@ -407,7 +421,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 						if index.has(id):
 							_set_channel(index[id],"progress",at,0.)
 							_animate(index[id],"progress",at,at+1.35*pace,1.)
-					_show(index,str(roles.get("flow","")),at+1.35*pace,not recipe.get("diagram",false))
+					_show(index,str(roles.get("flow","")),at+1.35*pace,not recipe.get("diagram",false) and not recipe.get("deferred_flow",false))
 				"replace_load":
 					if motion_state.has(name+"_replaced"):continue
 					motion_state[name+"_replaced"]=true
@@ -949,6 +963,17 @@ static func _signed_cues(spoken: String) -> Array:
 	result.sort_custom(func(a,b):return float(a.fraction)<float(b.fraction))
 	return result
 
+## A second representation is only built for a literal physical relationship.
+## The two signed levels and the power curve evaluate the same live model.
+static func _signal_fraction(spoken: String,kind: String) -> float:
+	var pattern: String=""
+	match kind:
+		"coupled":pattern="\\b(?:voltage (?:increases|decreases|rises|falls)|current (?:increases|decreases|rises|falls))\\b"
+		"power":pattern="\\b(?:resistor still heats up|produces heat|regardless of which direction|instantaneous power|heat is produced)\\b"
+		"waveform":pattern="\\b(?:reverses its polarity|opposite direction|on a graph|positive part|negative part|every point)\\b"
+	if pattern.is_empty():return -1.
+	return _spoken_fraction(spoken,pattern)
+
 static func _stage_story_details(beats: Array,recipes: Dictionary,active: Array,index: Dictionary) -> Array:
 	var receipts: Array=[]
 	for name in recipes:
@@ -956,10 +981,36 @@ static func _stage_story_details(beats: Array,recipes: Dictionary,active: Array,
 		var signed: Dictionary=recipe.get("signed_views",{})
 		var shown: Dictionary={}
 		var example_done:=false
+		var detail_views: Dictionary=recipe.get("detail_views",{})
+		var current_view: String=""
 		for i in beats.size():
 			if name not in active[i]:continue
 			var text: String=str(beats[i].get("say","")).to_lower()
 			var begin:=float(i)*BEAT_SECONDS
+			var detail_events: Array=[]
+			for kind in ["coupled","power","waveform"]:
+				if kind=="waveform" and detail_views.is_empty():continue
+				if kind!="waveform" and not detail_views.has(kind):continue
+				var fraction:=_signal_fraction(text,kind)
+				if fraction>=0.:detail_events.append({"kind":kind,"fraction":fraction})
+			detail_events.sort_custom(func(a,b):return float(a.fraction)<float(b.fraction))
+			for event in detail_events:
+				var kind: String=event.kind
+				if kind=="waveform" and current_view.is_empty():continue
+				if kind==current_view:continue
+				var at:=begin+clampf(float(event.fraction)*3.,.25,2.5)
+				at=_detail_time(index,recipe.roles,at)
+				for id in detail_views.values():_show(index,str(id),at,false)
+				_show(index,str(recipe.roles.get("waveform","")),at,kind=="waveform")
+				current_view="" if kind=="waveform" else kind
+				if not current_view.is_empty():
+					var id: String=detail_views[current_view]
+					_show(index,id,at,true)
+					if kind=="power":
+						var plot: Dictionary=index[recipe.root+"_power_graph"]
+						_set_channel(plot,"progress",at,0.)
+						_animate(plot,"progress",at,minf(begin+3.8,at+1.25),1.)
+					receipts.append({"beat":i+1,"panel":name,"cue_names":["model_"+kind],"object_ids":[id],"label_ids":[],"at":at,"physical_motion_credit":false})
 			for event in _signed_cues(text) if not signed.is_empty() else []:
 				var at:=begin+clampf(float(event.fraction)*3.,.25,2.2)
 				if event.kind=="clear":
@@ -1022,6 +1073,7 @@ static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,ind
 				if absf(_channel_at(circuit,"x",at))>.01:
 					_animate(circuit,"x",at,at+.35,0.);at+=.35
 				_show(index,recipe.roles.waveform,at,false)
+				for id in recipe.get("detail_views",{}).values():_show(index,str(id),at,false)
 				for j in rms.groups.size():_show(index,rms.groups[j],at,j==next)
 				if visual_story and next==0:
 					var graph: Dictionary=index[rms.square_graph]

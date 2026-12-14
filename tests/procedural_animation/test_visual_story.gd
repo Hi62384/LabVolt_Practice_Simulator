@@ -92,6 +92,9 @@ func test_policy_survives_recipe_lowering() -> void:
 	check(normalized.source.get("visual_story",false) and normalized.source.has("director"),"Visual-first policy survives lowering to an engine-owned recipe")
 	var invalid:=original.duplicate(true);invalid.visual_story="yes"
 	check(not Semantic.compile(invalid).get("ok",false),"Recipe lowering cannot erase a malformed quality-policy field")
+	for value in [1,[],{},null]:
+		invalid.visual_story=value
+		check(not Semantic.compile(invalid).get("ok",false),"Malformed visual-first flag is rejected safely: "+str(value))
 
 func test_repeated_rotation() -> void:
 	var source: Dictionary={"title":"Recurring motion without new concepts","visual_story":true,"director":{"panels":[{"id":"mechanism","tool":"assembly","options":{"view":"front","parts":[{"id":"wheel","shape":"box","size":[1.5,.6,.5],"offset":[0,0,0]},{"id":"mark","shape":"sphere","size":[.2,.2,.2],"attach":"wheel","side":"center","offset":[.65,0,0]}]}}]},"beats":[]}
@@ -211,7 +214,7 @@ func replay_live_exports() -> void:
 				check(framed_player.load_scene(assessed.slide.elements[0].scene),"Adaptive framing survives canonical document validation")
 				for view in framing.views:
 					check(framed_player.objects[view.root].presentation_group and float(view.scale)>=1.,"Adaptive framing changes only presentation transforms")
-			print("LIVE_VISUAL_STORY "+JSON.stringify({"id":recording.id,"cues":assessed.slide.beats.size(),"compile_ms":assessed.receipt.compile_ms,"layout_ok":assessed.receipt.layout_check.ok,"director_ok":assessed.receipt.director_quality.ok,"progression_ok":progression.ok,"framing":framing.get("applied",false),"issues":progression.issues,"max_stagnant_seconds":progression.max_stagnant_seconds}))
+			print("LIVE_VISUAL_STORY "+JSON.stringify({"id":recording.id,"cues":assessed.slide.beats.size(),"compile_ms":assessed.receipt.compile_ms,"layout_ok":assessed.receipt.layout_check.ok,"director_ok":assessed.receipt.director_quality.ok,"director_issues":assessed.receipt.director_quality.get("issues",[]),"layout_issues":assessed.receipt.layout_check.get("issues",[]),"progression_ok":progression.ok,"framing":framing.get("applied",false),"issues":progression.issues,"max_stagnant_seconds":progression.max_stagnant_seconds}))
 			captures.append({"id":recording.id,"built":assessed})
 
 func capture_live_frames() -> void:
