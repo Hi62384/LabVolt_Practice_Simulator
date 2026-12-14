@@ -6,8 +6,8 @@
   "order": "1797217619194277414",
   "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277414Z",
-  "updated_at": "2026-12-14T03:18:00Z",
-  "branch": "dev/collected-81-fixes-20261212",
+  "updated_at": "2026-12-14T08:03:33.662Z",
+  "branch": "dev/study-desk-integration-20261214",
   "latest_commit": "419fd6c03f9d05b46792b074b36f4e3495f84380",
-  "notes": "Shared desk authority and RPC implementation exists on development branch; local desk-share tests passed, but real ENet desk-network failed concurrent spawn convergence in 49189300734. Shared workspace, chat and networking changes were excluded from primary integration 302a0c0. Fix and rerun real host/guest sync."
+  "notes": "Shared desk authority and RPC implementation exists on development branch; local desk-share tests passed, but real ENet desk-network failed concurrent spawn convergence in 49189300734. Shared workspace, chat and networking changes were excluded from primary integration 302a0c0. Fix and rerun real host/guest sync.\nIntegration: prior branch CI now passed (49199988142); combining tested study desk changes on a fresh primary-based branch to avoid unrelated changes and verify combined behavior."
 }
