@@ -1,0 +1,13 @@
+{
+  "id": "ce6d569c010bf38b67459f485ef79fd7",
+  "category_id": "6337b57b27d36ed15b458731c3329ce2",
+  "name": "Dynamic teaching animations",
+  "description": "",
+  "order": "1797217619194277489",
+  "status": "working_on",
+  "created_at": "2026-12-14T03:06:59.194277489Z",
+  "updated_at": "2026-12-14T03:06:59.194277489Z",
+  "branch": "",
+  "latest_commit": "",
+  "notes": "Imported mixed legacy marker: CCCCCCCCCCCCCCCCCCCB. Review/fix required."
+}

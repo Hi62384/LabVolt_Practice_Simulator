@@ -1,0 +1,13 @@
+{
+  "id": "46851c8264c15f6f10a961b777ff69db",
+  "category_id": "deede893375a3742069d917d7730e7a1",
+  "name": "Integrated ChatGPT with text and microphone interaction",
+  "description": "",
+  "order": "1797217619194277410",
+  "status": "needs_testing",
+  "created_at": "2026-12-14T03:06:59.194277410Z",
+  "updated_at": "2026-12-14T03:06:59.194277410Z",
+  "branch": "",
+  "latest_commit": "",
+  "notes": ""
+}

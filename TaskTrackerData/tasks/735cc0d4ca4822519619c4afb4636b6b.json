@@ -1,0 +1,13 @@
+{
+  "id": "735cc0d4ca4822519619c4afb4636b6b",
+  "category_id": "deede893375a3742069d917d7730e7a1",
+  "name": "Custom breadboard circuits inside study desk",
+  "description": "",
+  "order": "1797217619194277413",
+  "status": "working_on",
+  "created_at": "2026-12-14T03:06:59.194277413Z",
+  "updated_at": "2026-12-14T03:06:59.194277413Z",
+  "branch": "",
+  "latest_commit": "",
+  "notes": "Imported mixed legacy marker: BBBBBBBBBBBBBBBBBBBC. Review/fix required."
+}
