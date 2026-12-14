@@ -361,6 +361,8 @@ func run() -> void:
 	var report: Dictionary=JSON.parse_string(ui.report_text())
 	check(report.input_text==SCRIPT and report.status=="completed" and report.generation.ok,"Report identifies submitted input and completed pipeline")
 	check(report.generation.diagnostics.requests.size()==2 and report.generation.diagnostics.pipeline=="semantic_animation_v1" and report.generation.diagnostics.has("semantic_compilation") and report.playback.completed_audio_seconds>0.,"Report contains model requests plus actual audio evidence")
+	var progression: Dictionary=report.generation.diagnostics.get("semantic_compilation",{}).get("visual_progression",{})
+	check(report.generation.diagnostics.get("visual_first",false) and progression.get("ok",false) and progression.get("beats",[]).any(func(row):return row.get("foreground_intervals",0)>0),"Actual submitted workbench animation passes sampled physical progression, not just transport and playback")
 	check(report.validation.layers.narration_playback.status=="passed" and report.validation.layers.narration_playback.evidence.cue_alignment=="independent_pcm_boundaries" and report.validation_status=="playable_with_limitations","Semantic playback uses measured independent cue boundaries and preserves within-cue timing limitations")
 	if DisplayServer.get_name()!="headless" and client.supports_lecture_frames():
 		check(report.generation.diagnostics.requests.any(func(row):return row.purpose=="segment_review" and row.get("review_input","")=="rendered_frames"),"Native animation review sends actual bounded rendered frames through the provider")

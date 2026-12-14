@@ -130,6 +130,7 @@ func run() -> void:
 	var fixture:=Fixture.new();root.add_child(fixture)
 	var prompt:=Generation.semantic_prompt("Explain an atom.","topic","brief",.9)
 	check(prompt.length()<6500,"Compact semantic authoring prompt: "+str(prompt.length()))
+	check(prompt.begins_with(Generation.SemanticContract.SEMANTIC_PLAN_PREFIX),"Authoring uses the structured transport contract marker")
 	check("visual_story:true" in prompt and "unique exact words from say" in prompt and "repeated carrier loops do not count" in prompt and "annotations:{target,text,quantity?,unit?}" in prompt,"Compact prompt retains visual-first, cue alignment, anti-stagnation and annotation rules")
 	var novel_prompt:=Generation.semantic_prompt("Explain how a moving biological structure changes shape.","topic","standard",.9)
 	check("oscillate(axis,by,cycles:1..4,sustain:true)" in novel_prompt and "reciprocate(axis,distance,cycles,sustain:true)" in novel_prompt and "morph_path_spec" in novel_prompt,"General-purpose motion and deformation are discoverable without subject-specific keywords")

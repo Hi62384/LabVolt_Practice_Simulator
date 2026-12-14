@@ -321,6 +321,12 @@ func run() -> void:
 	var electrons: Dictionary=await Generation.generate(client,electron_script,"segment",Callable(),Callable(),{"semantic_authoring":true})
 	check(electrons.get("ok",false),"Generated plural electron carrier compiles and passes fixture review: "+str(electrons.get("error","")))
 	var electron_report: Dictionary=electrons.get("diagnostics",{})
+	var electron_http: Array=(await requests()).slice(request_count)
+	var compositions: Array=electron_http.filter(func(row):return row.get("path","")=="/v1/responses" and row.get("body",{}).get("input") is String and electron_script in row.body.input)
+	check(compositions.size()==1,"Semantic generation sends exactly one primary HTTP composition")
+	if compositions.size()==1:
+		var format: Dictionary=compositions[0].body.get("text",{}).get("format",{})
+		check(format.get("type")=="json_schema" and format.get("name")=="animation_semantic_v2" and format.get("schema",{}).get("properties",{}).has("visual_story"),"Actual semantic provider request uses the animation schema including visual-first policy")
 	check(electron_report.get("semantic_compile_attempts",[]).size()==1 and electron_report.get("requests",[]).map(func(row):return row.purpose)==["teaching_content","segment_review"],"Electron vocabulary normalization avoids a second composition request")
 	if electrons.get("ok",false):
 		check(electrons.narration==electron_script,"Electron animation preserves exact submitted narration")

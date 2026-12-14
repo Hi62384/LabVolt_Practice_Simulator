@@ -542,7 +542,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 ## The production workbench composes a compact semantic story in one document
 ## request. Existing curriculum and manual V2 consumers retain their contract.
 static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
-	var prompt:="Return ONE compact JSON plan. Visual demonstrations FIRST, narration second. Each idea needs visible geometry, motion, comparison or construction; sustain relevant motion. No invented measurements.\n"
+	var prompt:="%s. Visual demonstrations FIRST, narration second. Each idea needs visible geometry, motion, comparison or construction; sustain relevant motion. No invented measurements.\n"%SemanticContract.SEMANTIC_PLAN_PREFIX
 	prompt+="{title,visual_story:true,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panel/part],intent,actions:[{op,target,cue:unique exact words from say,...}]}],model?}. 1–4 panels, 1–12 beats; 6–12 words per visible development. Preserve object identities across changes. Labels and repeated carrier loops do not count.\n"
 	prompt+=SemanticContract.director_guidance()+"\n"
 	prompt+=Semantic.Director.prompt(request)+"\n"

@@ -2,6 +2,9 @@ extends RefCounted
 ## Canonical vocabulary shared by the source compiler, repair scope and
 ## authoring prompt. Normalize only understood equivalents; never erase
 ## unknown physical constraints or infer a numerical measurement.
+## Stable host-owned document protocol marker. Keep the transport and prompt
+## builder on one contract even when the authoring guidance changes.
+const SEMANTIC_PLAN_PREFIX:="Return ONE compact JSON animation plan"
 const OBJECT_FIELDS: Array=["shape","size","relative_size","inside","around","attach","beside","above","below","left","right","side","clearance","rotation","material","label","count","pattern","teeth","turns","points","symbol","geometry","quantity","model","argument","range","x_label","y_label","function","y_range","motion","carrier","rate","route","bindings","overlap","pivot","drive","overlay","legend"]
 const BEAT_FIELDS: Array=["focus","show","hide","actions","annotations","view","shot","intent","observation_reason"]
 const DIRECTOR_TOOLS: Array=["material_section","particle_structure","series_circuit","flux_meter","ratio","assembly","graph","transmission","piston","comparison","cantilever","wave","oscillator","ac_circuit"]
