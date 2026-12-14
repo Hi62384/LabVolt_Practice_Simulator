@@ -4,10 +4,10 @@
   "created_at": "2026-12-14T03:06:59.194277445Z",
   "description": "a furniture shop in campus with good decorations and stuff, make sure it looks good. make it so at the counter you can buy different furnitures of different categories. make the ui and buying very good looking and user friendly and easy to manager, and add lots of furntures available for buying",
   "id": "eb1f8e5f501bdc3745ec78cac84b12a8",
-  "latest_commit": "50480afb706675aca721b652843a0800a8030bb2",
+  "latest_commit": "38b4a03e90c8d33770b841d548dad4eed673b0f9",
   "name": "Furniture shop",
-  "notes": "CI 49242906496: C# build and Godot import passed, furniture test failed on native Panel name collision. Fixed test alias, added actual showroom aisle/counter collision sweep and diagnostic guards, and made world and both menu startup checks run independently after import. New CI verification pending.",
+  "notes": "Merged latest primary plaza layout into development branch; relocated showroom to P109 through signed east passage between P101/P102 without replacing existing shops. Updated room registry, floor map, routing, movement bounds, actual counter, and world/plaza/menu test fixtures. Parser test fixed in 50480af; integrated Godot, furniture, plaza, world and menu verification pending.",
   "order": "1797217619194277445",
   "status": "working_on",
-  "updated_at": "2026-12-14T08:49:14.231Z"
+  "updated_at": "2026-12-14T08:54:41.649Z"
 }
