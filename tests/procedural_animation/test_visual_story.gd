@@ -194,7 +194,7 @@ func test_complementary_repair() -> void:
 	check(not Repair.apply(source,scope,unrelated).ok,"Cannot modify narration stages outside the diagnosed scope")
 	var full:=source.duplicate(true)
 	for i in 3:
-		var extra:=source.director.panels[0].duplicate(true);extra.id="extra"+str(i);full.director.panels.append(extra)
+		var extra: Dictionary=source.director.panels[0].duplicate(true);extra.id="extra"+str(i);full.director.panels.append(extra)
 	check(not Repair.scope(full,receipt,{}).any(func(row):return row.target.section=="director"),"The four-panel resource bound remains enforced")
 
 func run() -> void:

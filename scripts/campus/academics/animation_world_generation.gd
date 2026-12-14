@@ -542,16 +542,16 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 ## The production workbench composes a compact semantic story in one document
 ## request. Existing curriculum and manual V2 consumers retain their contract.
 static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
-	var prompt:="Return ONE compact JSON animation plan. PLAN VISUAL DEMONSTRATIONS FIRST, then narration. Show changes as real geometry, motion, comparisons or construction, not captions on one looping illustration. Every new idea needs visible development; keep relevant motion active. No invented measurements.\n"
-	prompt+="Plan: {title,visual_story:true,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panel/part],intent,actions:[{op,target,cue:exact unique words from say,...}]}],model?}. 1–4 panels, 1–12 beats. Use short clauses (6–12 words per visible development). Keep the same identities while moving, revealing, deforming and comparing them. A label or repeated carrier loop is NOT a new demonstration.\n"
-	prompt+=SemanticContract.director_guidance()+"Only request supported tool operations.\n"
+	var prompt:="Return ONE compact JSON plan. Visual demonstrations FIRST, narration second. Each idea needs visible geometry, motion, comparison or construction; sustain relevant motion. No invented measurements.\n"
+	prompt+="{title,visual_story:true,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panel/part],intent,actions:[{op,target,cue:unique exact words from say,...}]}],model?}. 1–4 panels, 1–12 beats; 6–12 words per visible development. Preserve object identities across changes. Labels and repeated carrier loops do not count.\n"
+	prompt+=SemanticContract.director_guidance()+"\n"
 	prompt+=Semantic.Director.prompt(request)+"\n"
-	prompt+="Model: parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. Lowercase IDs. sweep(quantity,to) changes bounded parameters; share model quantities across views.\n"
-	prompt+="For unfamiliar subjects compose assembly parts. Alternative (never both): {title,objects:[{id,shape,label?,material?,size?:[w,h],inside?|attach?|beside?|above?|below?|left?|right?:id}],beats,links?,model?,circuit?}. 2D size .06–6; count/pattern:row/grid/radial; paths 2–64 local points. Circuit symbols: terminal_a/b links, circuit:true. Particles: route:path/link,count:1–48,carrier:electron/packet/particle,motion:flow/oscillate/thermal. Actions: move(direction,distance),approach(to),follow(path,to:0..1),rotate/hinge(by),scale(factor),draw,sweep(quantity,to). annotations:{target,text,quantity?,unit?}.\n"
+	prompt+="Model: parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. Lowercase IDs; share quantities across views.\n"
+	prompt+="Unfamiliar subjects: compose assemblies. OR use 2D (not both): {title,visual_story:true,objects:[{id,shape,label?,material?,size?:[w,h],inside?|attach?|beside?|above?|below?|left?|right?:id}],beats,links?,model?,circuit?}. Size .06–6; count/pattern:row/grid/radial; paths 2–64 local points. circuit:true, terminal_a/b links. Particles: route:path/link,count:1–48,carrier:electron/packet/particle,motion:flow/oscillate/thermal. Ops: move(direction,distance),approach(to),follow(path,to:0..1),rotate/hinge(by),scale(factor),draw,sweep(quantity,to). annotations:{target,text,quantity?,unit?}.\n"
 	var limits:=Length.profile(length_mode,voice_speed)
-	if mode=="segment":prompt+="Preserve every submitted narration word in order; the supplied script overrides length preference.\n"
-	else:prompt+="Aim for %d–%d words, maximum %d words and %d characters. Cover cause, change and result without padding.\n"%[limits.target_words_min,limits.target_words_max,limits.max_words,limits.max_chars]
-	if not feedback.is_empty():prompt+="Correct the exact issue without discarding the mechanism: "+feedback.left(850)+"\n"
+	if mode=="segment":prompt+="Preserve every submitted narration word in order, regardless of length.\n"
+	else:prompt+="Aim for %d–%d words; max %d words, %d characters. Show cause, change, result.\n"%[limits.target_words_min,limits.target_words_max,limits.max_words,limits.max_chars]
+	if not feedback.is_empty():prompt+="Correct the issue, preserve the mechanism: "+feedback.left(850)+"\n"
 	prompt+=JSON.stringify({"request":request,"mode":mode})
 	return prompt
 
