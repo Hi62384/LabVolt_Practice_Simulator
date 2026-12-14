@@ -1,13 +1,13 @@
 {
-  "id": "4cd52886a41e33d7460fd999c90a5f1d",
-  "category_id": "65bc0e5cf5b4aefd165ff6c72cd62fe4",
-  "name": "NPC students and teachers walking around campus",
-  "description": "",
-  "order": "1797217619194277440",
-  "status": "working_on",
-  "created_at": "2026-12-14T03:06:59.194277440Z",
-  "updated_at": "2026-12-14T03:18:00Z",
   "branch": "dev/npc-personality-diversity-20261209",
+  "category_id": "65bc0e5cf5b4aefd165ff6c72cd62fe4",
+  "created_at": "2026-12-14T03:06:59.194277440Z",
+  "description": "",
+  "id": "4cd52886a41e33d7460fd999c90a5f1d",
   "latest_commit": "faf0667afcb3596c5e6044d8acda57d419739685",
-  "notes": "NPC population, identity, schedules and classroom social behavior exist; personality native regressions passed 48407221776. Full free-roaming student and teacher movement throughout campus is not verified; keep open until traversal, schedules and interactions are checked."
+  "name": "NPC students and teachers walking around campus",
+  "notes": "NPC population, identity, schedules and classroom social behavior exist; personality native regressions passed 48407221776. Full free-roaming student and teacher movement throughout campus is not verified; keep open until traversal, schedules and interactions are checked.",
+  "order": "1797217619194277440",
+  "status": "not_started",
+  "updated_at": "2026-12-14T07:18:38.382082400Z"
 }
