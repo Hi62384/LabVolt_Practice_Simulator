@@ -72,7 +72,8 @@ var note_tween: Tween
 var board_objects: Dictionary={}
 var external_board_objects: Array[Dictionary]=[]
 var external_board_signature: Array=[]
-var occupied_bounds=OccupiedBounds.new()
+## Only boards with external ink or notes need a managed geometry cache.
+var occupied_bounds: RefCounted
 var document_note: Dictionary={}
 var document_finished:=false
 var document_target: Control
@@ -490,6 +491,23 @@ func mount_on_whiteboard(center: Vector3,normal: Vector3,size: Vector2) -> void:
 	var placement:=Transform3D(Basis.looking_at(-direction,Vector3.UP),center+direction*.006)
 	if global_transform!=placement:global_transform=placement
 
+func _release_occupied_bounds() -> void:
+	if is_instance_valid(occupied_bounds):occupied_bounds.Release()
+	occupied_bounds=null
+
+func _exit_tree() -> void:
+	# Dispose before Mono shutdown even if a script still retains this board.
+	# The next reservation after re-entry must rebuild the revision cache.
+	_release_occupied_bounds()
+	external_board_signature.clear()
+	external_board_objects.clear()
+
+func _notification(what: int) -> void:
+	# Also cover an allocated board freed while detached from the scene tree.
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(occupied_bounds):
+		occupied_bounds.Release()
+		occupied_bounds=null
+
 ## Student marks and activity notes stay on their authoritative paper. Their
 ## actual physical bounds participate in the same layout without duplicating
 ## geometry into the teaching document or exposing it to the AI.
@@ -497,9 +515,15 @@ func reserve_external_ink(paper: Dictionary) -> void:
 	var physical_size: Vector2=paper.get("board_size",Vector2(5.4,1.62))
 	var stamp: Array=[paper.get("id",0),paper.get("revision",0),physical_size,writing_size]
 	if stamp==external_board_signature:return
-	if not external_board_signature.is_empty() and stamp[0]!=external_board_signature[0]:occupied_bounds=OccupiedBounds.new()
+	var paths: Array=paper.get("board_lines",[])
+	var has_notes:=not paper.get("board_notes",[]).is_empty()
+	if (not external_board_signature.is_empty() and stamp[0]!=external_board_signature[0]) or (paths.is_empty() and not has_notes):
+		_release_occupied_bounds()
 	external_board_signature=stamp
-	var rects: Array=occupied_bounds.Reservations(paper.get("board_lines",[]),int(paper.get("revision",0)),physical_size,writing_size,not paper.get("board_notes",[]).is_empty())
+	var rects: Array=[]
+	if not paths.is_empty() or has_notes:
+		if not is_instance_valid(occupied_bounds):occupied_bounds=OccupiedBounds.new()
+		rects=occupied_bounds.Reservations(paths,int(paper.get("revision",0)),physical_size,writing_size,has_notes)
 	external_board_objects.clear()
 	for rect: Rect2 in rects:
 		external_board_objects.append({"id":"external:"+str(external_board_objects.size()),"kind":"external_ink","position":rect.get_center(),"size":rect.size})

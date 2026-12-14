@@ -51,6 +51,14 @@ jobs:
           logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "collected-logs"
           tests = [
               ("native-kernels", "tests/campus/circuit_studio/native_kernel_lifecycle_test.gd", "NATIVE_KERNEL_LIFECYCLE PASS"),
+              ("rope-guide", "tests/campus/circuit_studio/precision_rope_guide_regression.gd", "PRECISION_ROPE_GUIDE PASS"),
+              ("fluid-rope", "tests/campus/circuit_studio/precision_fluid_test.gd", "PRECISION_FLUID_PASS"),
+              ("mechanics", "tests/campus/circuit_studio/precision_mechanics_test.gd", "PRECISION_MECHANICS_PASS"),
+              ("solid-material", "tests/campus/circuit_studio/precision_solid_material_test.gd", "PRECISION_SOLID_MATERIAL_PASS"),
+              ("magnetic-material", "tests/campus/circuit_studio/precision_magnetic_material_test.gd", "PRECISION_MAGNETIC_MATERIAL_PASS"),
+              ("environment", "tests/campus/circuit_studio/precision_environment_test.gd", "PRECISION_ENVIRONMENT_PASS"),
+              ("environment-parity", "tests/campus/circuit_studio/precision_environment_performance_test.gd", "PRECISION_ENVIRONMENT_PERFORMANCE_PASS"),
+              ("catalogue", "tests/campus/circuit_studio/precision_catalogue_art_test.gd", "PRECISION_CATALOGUE_ART PASS"),
               ("calculator-graphing", "tests/electronics/test_calculator_graphing.gd", "CALCULATOR_GRAPHING PASS"),
               ("invention-editor", "tests/campus/circuit_studio/invention_editor_test.gd", "INVENTION_EDITOR PASS"),
               ("editor-ui", "tests/workers/editor/test_editor_ui.gd", "checks passed"),

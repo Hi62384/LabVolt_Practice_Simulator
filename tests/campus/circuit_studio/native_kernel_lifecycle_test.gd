@@ -12,6 +12,7 @@ const DCLab=preload("res://scripts/dc_lab.gd")
 const ElectronicsUI=preload("res://scripts/electronics_ui.gd")
 const ACBridge=preload("res://scripts/ac_supply_bridge.gd")
 const State=preload("res://scripts/lab_state.gd")
+const TeachingBoard=preload("res://scripts/campus/academics/teaching_board.gd")
 var failures:=0
 
 func _initialize() -> void:call_deferred("_run")
@@ -23,7 +24,49 @@ func activate(solver: RefCounted) -> void:
 	var result: Dictionary=solver.solve([{"id":"s","kind":"V","a":"p","b":"g","value":5.0},{"id":"r","kind":"R","a":"p","b":"g","value":1000.0}],[],.001)
 	check(result.get("ok",false) and is_instance_valid(solver.linear_kernel),"Real native circuit solve")
 
+func _board_cache_lifecycle() -> void:
+	var board:=TeachingBoard.new()
+	root.add_child(board)
+	check(board.occupied_bounds==null,"Unused teaching board must not allocate a native geometry cache")
+	var paper: Dictionary={"id":1,"revision":0,"board_lines":[],"board_notes":[]}
+	board.reserve_external_ink(paper)
+	check(board.occupied_bounds==null and board.external_board_objects.is_empty(),"Blank paper needs no native cache")
+	paper.revision=1
+	paper.board_lines=[PackedVector2Array([Vector2(.15,.3),Vector2(.25,.4)])]
+	board.reserve_external_ink(paper)
+	check(is_instance_valid(board.occupied_bounds) and board.external_board_objects.size()==1,"Ink allocates a cache and reserves physical bounds")
+	if not is_instance_valid(board.occupied_bounds):
+		board.free()
+		return
+	var first:=weakref(board.occupied_bounds)
+	var first_center: Vector2=board.external_board_objects[0].position if not board.external_board_objects.is_empty() else Vector2.ZERO
+	paper.revision=2
+	paper.board_lines.append(PackedVector2Array([Vector2(.75,.6),Vector2(.85,.7)]))
+	board.reserve_external_ink(paper)
+	check(first.get_ref()==board.occupied_bounds and board.external_board_objects.size()==2,"Appending ink reuses the revision cache")
+	# Same next revision and a larger path count on a different document would
+	# otherwise be treated as an append to the previous document's geometry.
+	var next_paper: Dictionary={"id":2,"revision":3,"board_lines":[PackedVector2Array([Vector2(.65,.3),Vector2(.75,.4)]),PackedVector2Array([Vector2(.65,.65)]),PackedVector2Array([Vector2(.85,.6)])],"board_notes":[]}
+	board.reserve_external_ink(next_paper)
+	check(first.get_ref()==null and is_instance_valid(board.occupied_bounds),"Paper switch disposes the previous native cache")
+	check(board.external_board_objects.size()==3 and board.external_board_objects.all(func(region: Dictionary):return region.position.distance_to(first_center)>50.),"Paper switch must not retain old ink reservations")
+	var second:=weakref(board.occupied_bounds)
+	root.remove_child(board)
+	check(second.get_ref()==null and board.occupied_bounds==null,"Removing board from tree releases native ownership")
+	root.add_child(board)
+	board.reserve_external_ink(next_paper)
+	check(is_instance_valid(board.occupied_bounds) and board.external_board_objects.size()==3,"Re-entered board rebuilds identical paper revision")
+	var third:=weakref(board.occupied_bounds)
+	board.reserve_external_ink({"id":2,"revision":4,"board_lines":[],"board_notes":[]})
+	check(third.get_ref()==null and board.occupied_bounds==null and board.external_board_objects.is_empty(),"Erasing the last mark releases the cache")
+	board.reserve_external_ink({"id":2,"revision":5,"board_lines":[],"board_notes":[{"text":"Notes"}]})
+	check(is_instance_valid(board.occupied_bounds) and board.external_board_objects.size()==1,"Notes-only paper retains its reserved panel")
+	var final_cache:=weakref(board.occupied_bounds)
+	board.free()
+	check(final_cache.get_ref()==null,"Board destruction releases its active cache")
+
 func _run() -> void:
+	_board_cache_lifecycle()
 	var lab:=DCLab.new()
 	var bench:=Station.new()
 	var ac:=ACBridge.new(State.new())
