@@ -6,6 +6,8 @@ const Runtime=preload("res://scripts/campus/facilities/circuit_studio/precision_
 const Mechanics=preload("res://scripts/campus/facilities/circuit_studio/precision_mechanics.gd")
 const Solver=preload("res://scripts/electronics_solver.gd")
 const Station=preload("res://scripts/dc_station.gd")
+const AssemblyWindow=preload("res://scripts/campus/facilities/circuit_studio/assembly_window.gd")
+const PCBRun=preload("res://scripts/campus/facilities/circuit_studio/assembly_pcb_runtime.gd")
 const DCLab=preload("res://scripts/dc_lab.gd")
 const ElectronicsUI=preload("res://scripts/electronics_ui.gd")
 const ACBridge=preload("res://scripts/ac_supply_bridge.gd")
@@ -48,6 +50,21 @@ func _run() -> void:
 	ui.set_process(false)
 	ui.free()
 	check(preview.solver.linear_kernel==null,"Editor exit releases its preview solver")
+	var window:=AssemblyWindow.new()
+	root.add_child(window)
+	window.set_process(false)
+	for i in 2:
+		var mounted:=PCBRun.new()
+		var station:=Station.new()
+		mounted.station=station
+		activate(station.solver)
+		window.test_pcb=mounted
+		if i==0:
+			window._release_test_pcb()
+			window._release_test_pcb()
+			check(window.test_pcb==null,"Returning to editor clears the test PCB")
+		else:window.free()
+		check(mounted.station==null and station.solver.linear_kernel==null,"Legacy test preview releases its retained circuit kernel")
 	var runtime:=Runtime.new()
 	# The visual demo is now an active structural assembly. Complex FEM bodies
 	# deliberately bypass the rigid-body batch, so that demo cannot guarantee

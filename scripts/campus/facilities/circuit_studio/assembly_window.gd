@@ -137,6 +137,7 @@ func _close() -> void:
 		_close_now()
 
 func _close_now() -> void:
+	_release_test_pcb()
 	hide();queue_free()
 	if is_instance_valid(game) and game.front.in_game:game.capture()
 
@@ -225,7 +226,15 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_history(redo_stack,undo_stack) if event.shift_pressed else _history(undo_stack,redo_stack)
 		elif event.ctrl_pressed and event.keycode==KEY_Y:_history(redo_stack,undo_stack)
 
+func _release_test_pcb() -> void:
+	if is_instance_valid(test_pcb):test_pcb.close()
+	test_pcb=null
+
+func _exit_tree() -> void:
+	_release_test_pcb()
+
 func _ui(title_text: String) -> void:
+	_release_test_pcb()
 	for child in get_children():remove_child(child);child.queue_free()
 	var panel:=PanelContainer.new();panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);add_child(panel)
 	var column:=VBoxContainer.new();panel.add_child(column)
@@ -295,7 +304,6 @@ func _library() -> void:
 	undo_stack.clear()
 	redo_stack.clear()
 	camera_state={}
-	test_pcb=null
 	var toolbar:=HFlowContainer.new();body.add_child(toolbar)
 	var search:=LineEdit.new();search.name="InventionSearch";search.placeholder_text="Search inventions...";search.text=library_query;search.size_flags_horizontal=Control.SIZE_EXPAND_FILL;toolbar.add_child(search)
 	var sort:=OptionButton.new();sort.add_item("Name");sort.add_item("Part count");sort.add_item("Available copies");sort.select(library_sort);toolbar.add_child(sort)
@@ -774,7 +782,7 @@ func _test_draft() -> void:
 	if not draft.has("drive"):draft.drive={"A":"manual","B":"manual"}
 	page="test"
 	_ui("Test invention")
-	_button(header,"Back to editor",func():test_pcb=null;_editor())
+	_button(header,"Back to editor",func():_editor())
 	notice.text="Temporary test copy · The saved blueprint is not changed."
 	var layout:=_row(body);layout.size_flags_vertical=Control.SIZE_EXPAND_FILL
 	var viewport_column:=VBoxContainer.new();viewport_column.size_flags_horizontal=Control.SIZE_EXPAND_FILL;viewport_column.size_flags_vertical=Control.SIZE_EXPAND_FILL;layout.add_child(viewport_column)
@@ -794,7 +802,6 @@ func _test_draft() -> void:
 	test_switches={"A":false,"B":false}
 	test_touch_active.clear()
 	test_output={"A":0.0,"B":0.0}
-	test_pcb=null
 	var controls:=HFlowContainer.new();test_controls.add_child(controls)
 	_label(test_controls,"Operate the switches below to test the assembly.").autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	for channel in ["A","B"]:
@@ -822,7 +829,7 @@ func _test_draft() -> void:
 		test_pcb=PCBRun.new()
 		if not test_pcb.configure(part.ref,test_view.pcbs,part.pin_map):
 			notice.text="The mounted PCB could not start."
-			test_pcb=null
+			_release_test_pcb()
 			return
 		var inputs:=VBoxContainer.new()
 		_section(test_controls,"PCB inputs")
