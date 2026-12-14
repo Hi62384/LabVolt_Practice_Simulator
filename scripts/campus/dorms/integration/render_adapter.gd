@@ -1,5 +1,7 @@
 extends RefCounted
 const Dorm=preload("res://scripts/campus/dorms/authority/persistent_dorm.gd")
+const FurnitureCatalog=preload("res://scripts/campus/facilities/furniture_store/catalog.gd")
+const FurnitureModel=preload("res://scripts/campus/facilities/furniture_store/product_model.gd")
 const Rules=preload("res://scripts/campus/dorms/customization/placement_rules.gd")
 static func mark(node: Node,label: String) -> void:
 	var groups := {"BedFrame":"bed","Headboard":"bed","Mattress":"bed","Duvet":"bed","Pillow":"bed","Bedside":"bedside","StudyDesk":"study_desk","DeskLeg":"study_desk","Notebook":"study_desk","Chair":"study_chair","Wardrobe":"wardrobe","StorageCabinet":"storage_cabinet","Shelf":"shelf","Rug":"rug","Plant":"plant","bedside_lamp":"bedside_lamp","desk_lamp":"desk_lamp"}
@@ -30,6 +32,14 @@ static func apply(room: Node3D,contract: Dictionary,saved: Dictionary) -> void:
 		node.rotation.y+=angle
 	for item in items.values():
 		var kind: String=item.kind
+		if str(item.id).begins_with("furn:"):
+			var product := FurnitureCatalog.instance_product(str(item.id))
+			if product.is_empty() or product.kind!=kind:continue
+			var furnishing := FurnitureModel.make(str(product.sku),true)
+			furnishing.position=contract.center+Vector3(float(item.x)*mirror,0,float(item.z))
+			furnishing.rotation.y=float(item.rotation)*PI*.5*mirror
+			room.add_child(furnishing)
+			continue
 		if kind=="display":
 			var display := MeshInstance3D.new();var mesh := BoxMesh.new();mesh.size=Vector3(.3,.04,.25);display.mesh=mesh
 			var material := StandardMaterial3D.new();material.albedo_color=Color("39775b");material.roughness=.9;display.material_override=material
