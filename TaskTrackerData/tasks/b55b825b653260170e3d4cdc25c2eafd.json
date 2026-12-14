@@ -1,13 +1,13 @@
 {
-  "id": "b55b825b653260170e3d4cdc25c2eafd",
-  "category_id": "ea1065f8009314700ba4160edc811856",
-  "name": "Course completion tracking on player profiles",
-  "description": "",
-  "order": "1797217619194277432",
-  "status": "working_on",
-  "created_at": "2026-12-14T03:06:59.194277432Z",
-  "updated_at": "2026-12-14T03:18:00Z",
   "branch": "windows-launcher",
+  "category_id": "ea1065f8009314700ba4160edc811856",
+  "created_at": "2026-12-14T03:06:59.194277432Z",
+  "description": "",
+  "id": "b55b825b653260170e3d4cdc25c2eafd",
   "latest_commit": "302a0c036dd3a2c252815271a1a876b3c056dca0",
-  "notes": "Current primary contains profile-scoped immutable course progression, weighted attempts, completion/pass marks and course browser adapter with focused test fixture. End-to-end current profile display and latest complete verification not established; verify before marking ready."
+  "name": "Course completion tracking on player profiles",
+  "notes": "Current primary contains profile-scoped immutable course progression, weighted attempts, completion/pass marks and course browser adapter with focused test fixture. End-to-end current profile display and latest complete verification not established; verify before marking ready.",
+  "order": "1797217619194277432",
+  "status": "not_started",
+  "updated_at": "2026-12-14T07:18:03.915240200Z"
 }
