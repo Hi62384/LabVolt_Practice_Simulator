@@ -6,8 +6,8 @@
   "order": "1797217619194277489",
   "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277489Z",
-  "updated_at": "2026-12-14T09:15:28.097Z",
+  "updated_at": "2026-12-14T09:22:56.484Z",
   "branch": "dev/animation-visual-first-20261213",
-  "latest_commit": "1387f9ab25cc15fb1bff251333c8b2cb2a0aa207",
-  "notes": "Verified pushed checkpoint 1387f9a. Compacted the authoring prompt by 186 source characters; added exact cue timing, signed-current model projections, staged energy/charge tiles, geometric RMS square-root demonstration, alternate ideal drawing and multi-beat scoped repair. Added playback and recorded-case regressions. Local mathematical sign-partition simulation passed; actual Godot tests and live reference-quality/cost/speed checks remain outstanding. No primary code merge."
+  "latest_commit": "47d387c56996887db0227f535131b3c046e4972a",
+  "notes": "Pushed and verified 47d387c: fix malformed visual-first flag handling; align flow and DC cues, stage model-linked voltage/current levels and power curves, add invalid-input regressions and detailed replay diagnostics. Prior run 49252180119 verified four of six recorded progression cases (both diagram cases, voltage, resistance); AC/RMS still need verification; prior semantic job detected a flag-type runtime error now patched. Fresh CI pending, including Godot HTTP/UI and startup routes. Live provider quality, cost and latency acceptance outstanding; no primary code merge."
 }
