@@ -28,7 +28,11 @@ func run() -> void:
 	tiny.fill(Color.RED)
 	if not check(writer.append_page(tiny) and not writer.finish() and FileAccess.get_file_as_string(guarded_pdf)=="original","partial document does not replace destination"):return
 	if not check(writer.begin(guarded_pdf,1) and writer.append_page(tiny) and writer.finish(),"complete document replaces existing destination"):return
-	if not check(FileAccess.get_file_as_string(guarded_pdf).begins_with("%PDF-1.4"),"PDF header"):return
+	var completed := FileAccess.open(guarded_pdf,FileAccess.READ)
+	if not check(completed!=null,"open completed PDF"):return
+	var header := completed.get_buffer(8).get_string_from_ascii()
+	completed.close()
+	if not check(header=="%PDF-1.4","PDF header"):return
 	if DisplayServer.get_name()=="headless":
 		print("STUDY_PDF_WRITER PASS")
 		quit()
@@ -47,7 +51,7 @@ func run() -> void:
 	sheet.ink.pencil_width=24.0
 	sheet.ink.current=[Vector2(.15,.2),Vector2(.85,.2)]
 	sheet.ink.finish()
-	sheet.annotations.items=[{"id":"text","kind":"text","text":"STUDY PDF","position":Vector2(.2,.42),"angle":0.0,"font_size":64,"font":"Sans","color":"141414","box_width":480.0}]
+	sheet.annotations.items=[{"id":"text","kind":"text","text":"STUDY PDF","position":Vector2(.2,.42),"angle":0.0,"font_size":64,"font":"Sans","color":"141414","box_width":480.0},{"id":"math","kind":"equation","text":"1/2","position":Vector2(.22,.63),"angle":0.0,"font_size":52,"font":"Sans","color":"141414"}]
 	if not check(workspace.turn_page(book.id,1),"flush first notebook page"):return
 	if not check(workspace.model.set_page_ruling(book.id,"grid"),"hybrid second page ruling"):return
 	sheet.ink.pencil_color=Color.BLUE

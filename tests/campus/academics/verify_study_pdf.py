@@ -19,6 +19,12 @@ with fitz.open(root / "notebook.pdf") as pdf:
     pix = a.get_pixmap(matrix=fitz.Matrix(780 / a.rect.width, 1100 / a.rect.height), alpha=False)
     dark = sum(max(pix.pixel(x, y)[:3]) < 90 for y in range(450, 570, 2) for x in range(150, 600, 2))
     assert dark > 50, dark
+    equation_dark = sum(max(pix.pixel(x, y)[:3]) < 90 for y in range(690, 840, 2) for x in range(170, 330, 2))
+    assert equation_dark > 25, equation_dark
+    # The second hybrid page has a vertical grid line where page one does not.
+    grid = pixel(b, 12 / 780, .45)
+    lined = pixel(a, 12 / 780, .45)
+    assert sum(grid) + 20 < sum(lined), (grid, lined)
     assert all(abs(page.rect.width / page.rect.height - 780 / 1100) < .001 for page in pdf)
 with fitz.open(root / "document.pdf") as pdf:
     assert len(pdf) == 1

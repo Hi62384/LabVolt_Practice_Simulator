@@ -266,7 +266,10 @@ func _begin_export(path: String) -> void:
 	var item := model.find(id)
 	if item.is_empty():return
 	if cards.has(id):_flush_card(id,true)
-	if path.get_extension().to_lower()!="pdf":path+=".pdf"
+	# Never silently change a path after the save dialog has confirmed overwrite.
+	if path.get_extension().to_lower()!="pdf":
+		status.text="Choose a filename ending in .pdf."
+		return
 	var session := export_session
 	status.text="Exporting PDF…"
 	var error: String=await exporter.export_pdf(item,model.identity,path)
