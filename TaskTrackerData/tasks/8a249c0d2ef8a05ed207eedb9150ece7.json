@@ -1,0 +1,13 @@
+{
+  "id": "8a249c0d2ef8a05ed207eedb9150ece7",
+  "category_id": "deede893375a3742069d917d7730e7a1",
+  "name": "Multiplayer study desk",
+  "description": "",
+  "order": "1797217619194277414",
+  "status": "working_on",
+  "created_at": "2026-12-14T03:06:59.194277414Z",
+  "updated_at": "2026-12-14T08:08:01.751Z",
+  "branch": "dev/study-desk-integration-20261214",
+  "latest_commit": "dc2da8a72d676448821aaba9f995160eee1312c1",
+  "notes": "Shared desk authority and RPC implementation exists on development branch; local desk-share tests passed, but real ENet desk-network failed concurrent spawn convergence in 49189300734. Shared workspace, chat and networking changes were excluded from primary integration 302a0c0. Fix and rerun real host/guest sync.\nIntegration: prior branch CI now passed (49199988142); combining tested study desk changes on a fresh primary-based branch to avoid unrelated changes and verify combined behavior.\nPorted tested shared authority/RPCs, desk UI, persistence and collaboration regression from passing 49199988142, with private imports isolated. Combined real ENet and startup tests pending.\nAdded real ENet guest-to-host circuit synchronization regression and centralized shared-board validation; pending combined CI."
+}

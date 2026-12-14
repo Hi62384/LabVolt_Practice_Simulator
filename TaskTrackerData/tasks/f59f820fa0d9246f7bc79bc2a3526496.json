@@ -1,0 +1,13 @@
+{
+  "branch": "dev/invention-simulation-scalability-20261212",
+  "category_id": "bf59264aee731df65bb9403d1a642f4d",
+  "created_at": "2026-12-14T03:06:59.194277419Z",
+  "description": "",
+  "id": "f59f820fa0d9246f7bc79bc2a3526496",
+  "latest_commit": "d81a1d94f2d68be0e791de23c2ae6ebfd1ac0364",
+  "name": "Using inventions in-game",
+  "notes": "Merged PR #53; focused and Windows integration jobs passed 49036167301, including per-copy deploy/retrieve persistence and world simulation. Test deploying, running, saving, stowing and retrieving supported inventions in gameplay. Full arbitrary-device behavior is not established; separate editor teardown regression remains open.",
+  "order": "1797217619194277419",
+  "status": "not_started",
+  "updated_at": "2026-12-14T07:17:18.569700900Z"
+}

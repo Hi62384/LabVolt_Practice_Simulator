@@ -98,6 +98,15 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 			changes.append({"field":"director."+name+".options.diagram","kind":"explicit_ideal_drawing","before":false,"after":true})
 		for i in relevant:
 			var beat: Dictionary=source.beats[i]
+			# Connect on the spoken description of the wire, before its
+			# geometry is bent. Otherwise keyword pacing can place connection
+			# at the later mention of the circuit while the bend is invisible.
+			var connection_phrase:=_cue(beat.say,"\\bwire connecting\\b")
+			if not connection_phrase.is_empty():
+				for action in beat.get("actions",[]):
+					if action is Dictionary and action.get("op")=="connect" and str(action.get("target","")).get_slice("/",0)==name and not action.has("cue"):
+						action.cue=connection_phrase
+						changes.append({"kind":"spoken_drawing_connection","field":"beats[%d].actions"%i,"cue":connection_phrase})
 			var prior: Array=beat.get("actions",[]).duplicate(true)
 			var next: Array=[]
 			var added: Array=[]

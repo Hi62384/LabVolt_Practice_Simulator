@@ -9,6 +9,10 @@ const Motion=preload("res://scripts/procedural_animation/motion_math.gd")
 const FRACTIONS:=[.005,.15,.30,.45,.60,.75,.90,.995]
 const ADVANCE_OPS:=["move","slide","follow","rotate","hinge","scale","expand","compress","deform","morph","surface_slide","explode","reassemble","section","connect","bend_wire","stretch_wire","move_load","trace_node","compare_nodes","draw","sweep","increase_resistance","reverse_probes","set_mode","reveal_interior","operate","replace_load"]
 const CHANGE_WORDS:="\\b(?:bend(?:s|ing)?|stretch(?:es|ing)?|reshape(?:s|d|ing)?|reposition(?:s|ed|ing)?|deform(?:s|ed|ing)?|expand(?:s|ed|ing)?|compress(?:es|ed|ing)?|swap(?:s|ped|ping)?|separat(?:e|es|ed|ing)|displac(?:e|es|ed|ing))\\b"
+# A visibility reveal is valid for construction and inspection, not proof
+# that a named part actually moved or changed shape.
+const TRANSFORM_OPS:=["move","slide","follow","rotate","hinge","scale","expand","compress","deform","morph","surface_slide","explode","reassemble","bend_wire","stretch_wire","move_load"]
+const GEOMETRY_WORDS:="\\b(?:bend(?:s|ing)?|stretch(?:es|ing)?|reshape(?:s|d|ing)?|reposition(?:s|ed|ing)?|deform(?:s|ed|ing)?|expand(?:s|ed|ing)?|compress(?:es|ed|ing)?|displac(?:e|es|ed|ing))\\b"
 const MAX_STAGNANT_SECONDS:=8.5
 const DISTINCT_STEPS:=["move","slide","follow","rotate","hinge","scale","expand","compress","deform","morph","surface_slide","explode","reassemble","section","bend_wire","stretch_wire","move_load","trace_node","compare_nodes","draw","sweep","increase_resistance","reverse_probes","set_mode","reveal_interior","operate","replace_load"]
 
@@ -201,7 +205,8 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 		var added: Array=visible.filter(func(id):return id not in previous_visible)
 		var removed: Array=previous_visible.filter(func(id):return id not in visible)
 		var advances:=_advanced(demonstrated_envelope,envelope)
-		var affected: Array=changed.keys()
+		var actual_changes: Array=changed.keys()
+		var affected: Array=actual_changes.duplicate()
 		for id in reveals:
 			if id not in affected:affected.append(id)
 		for id in added:
@@ -209,7 +214,8 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 		var demonstrated_steps: Array=[]
 		for step in scheduled:
 			if int(step.compiled_index)!=i or step.operation not in DISTINCT_STEPS:continue
-			if _target_changed(str(step.get("target","")),affected,owners,receipt.get("identities",{})):demonstrated_steps.append(step.operation)
+			var evidence: Array=actual_changes if step.operation in TRANSFORM_OPS else affected
+			if _target_changed(str(step.get("target","")),evidence,owners,receipt.get("identities",{})):demonstrated_steps.append(step.operation)
 		# Meaningful new physical commands can return to previous geometry.
 		# A different phase of an existing loop cannot grant this credit.
 		var development: bool=not advances.is_empty() or not added.is_empty() or not removed.is_empty() or not demonstrated_steps.is_empty()
@@ -221,12 +227,19 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 		var narration: String=str(beat.get("narration","")).to_lower()
 		var shape_claim: bool=RegEx.create_from_string(CHANGE_WORDS).search(narration)!=null
 		var semantic_focus: Array=segments[i].get("semantic_focus",[]) if i<segments.size() else []
-		var focus_changes: bool=not affected.is_empty() if semantic_focus.is_empty() else semantic_focus.any(func(target):return _target_changed(str(target),affected,owners,receipt.get("identities",{})))
+		var geometry_claim: bool=RegEx.create_from_string(GEOMETRY_WORDS).search(narration)!=null
+		var focus_evidence: Array=actual_changes if geometry_claim else affected
+		var focus_changes: bool=not focus_evidence.is_empty() if semantic_focus.is_empty() else semantic_focus.any(func(target):return _target_changed(str(target),focus_evidence,owners,receipt.get("identities",{})))
+		# A literal operation can name a more precise subject than the
+		# narration's broad focus, such as the other wire of a circuit.
+		if geometry_claim and not focus_changes:
+			focus_changes=cues.any(func(cue):return int(cue.compiled_index)==i and cue.operation in TRANSFORM_OPS and _target_changed(str(cue.get("target","")),actual_changes,owners,receipt.get("identities",{})))
 		if shape_claim and not focus_changes:
 			_issue(issues,seen,"undemonstrated_change",source_index,i,"Beat %d describes changing geometry but the visible physical subject does not change. Animate the actual named part or connected path, not its label."%(i+1))
 		for cue in cues:
 			if int(cue.compiled_index)!=i or cue.operation not in ADVANCE_OPS:continue
-			if not _target_changed(str(cue.get("target","")),affected,owners,receipt.get("identities",{})):
+			var evidence: Array=actual_changes if cue.operation in TRANSFORM_OPS else affected
+			if not _target_changed(str(cue.get("target","")),evidence,owners,receipt.get("identities",{})):
 				_issue(issues,seen,"unrealized_spoken_action",source_index,i,"Beat %d promises '%s' but its target has no sampled physical change or reveal. Keep that exact spoken cue and change the visible target."%[i+1,str(cue.cue)])
 		var motion_gap:=seconds*float(longest_idle)/float(FRACTIONS.size()-1)
 		if beat.get("intent") in ["continuous","transform"] and motion_gap>4.5 and affected.is_empty():

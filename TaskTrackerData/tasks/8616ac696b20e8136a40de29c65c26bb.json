@@ -1,0 +1,13 @@
+{
+  "id": "8616ac696b20e8136a40de29c65c26bb",
+  "category_id": "65bc0e5cf5b4aefd165ff6c72cd62fe4",
+  "name": "NPC personalities and memory",
+  "description": "",
+  "order": "1797217619194277436",
+  "status": "needs_testing",
+  "created_at": "2026-12-14T03:06:59.194277436Z",
+  "updated_at": "2026-12-14T03:18:00Z",
+  "branch": "dev/npc-timestamped-encounters-20261209",
+  "latest_commit": "7c6e2cb85cc6b3232171bfe57689c41f919c410c",
+  "notes": "Merged personality diversity PR #36 (11 native suites passed, 48407221776) and timestamped memory PR #39 (17/17 passed, 48447011983). Test shy/talkative/hostile variation, remembered encounters and fresh dialogue after rejoin/class change. Live AI quality still requires playtesting."
+}

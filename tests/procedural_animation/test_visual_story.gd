@@ -21,6 +21,13 @@ func test_general_progression() -> void:
 		var audit: Dictionary=built.receipt.visual_progression
 		check(audit.ok,"Actual independent physical transformations satisfy progression: "+JSON.stringify(audit.issues))
 		check(audit.beats.any(func(row):return row.foreground_intervals>0 and row.changed_objects.size()>0),"The audit records physical changes, not only captions")
+	# First visibility alone must not validate a narrated deformation.
+	var static_source:=source.duplicate(true)
+	static_source.beats=[{"say":"The block stretches vertically while keeping its position.","focus":["model/block"],"intent":"inspect","actions":[{"op":"label","target":"model/block","text":"Stretching"}]}]
+	var still:=Semantic.compile(static_source)
+	check(still.get("ok",false),"A static illustration remains playable for diagnosis: "+str(still.get("error","")))
+	if still.get("ok",false):
+		check(still.receipt.visual_progression.issues.any(func(issue):return issue.code=="undemonstrated_change"),"Newly visible static geometry does not satisfy a spoken stretching claim")
 	var stalled: Dictionary={"title":"Static mechanism with moving tracers","visual_story":true,"director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"front","parts":[{"id":"body","shape":"box","size":[1,1,1],"offset":[0,0,0]},{"id":"route","shape":"tube","radius":.04,"offset":[0,1,0],"path_spec":{"kind":"line","from":[-1,0,0],"to":[1,0,0]}}]}}]},"beats":[{"say":"Particles travel along the fixed route.","focus":["model/route"],"intent":"continuous","actions":[{"op":"flow","target":"model/route","rate":.4}]},{"say":"The body now bends and stretches as the mechanism changes.","focus":["model/body"],"intent":"inspect","actions":[{"op":"label","target":"model/body","text":"Bending"}]},{"say":"The body continues changing shape while the explanation develops.","focus":["model/body"],"intent":"inspect","actions":[{"op":"label","target":"model/body","text":"Another state"}]},{"say":"The two shapes now become a different connected physical arrangement.","focus":["model/body"],"intent":"result"}]}
 	var weak:=Semantic.compile(stalled)
 	check(weak.get("ok",false),"A weak visual story remains available as a safe preview: "+str(weak.get("error","")))
@@ -140,6 +147,21 @@ func replay_live_exports() -> void:
 		if assessed.get("ok",false):
 			check(assessed.receipt.has("visual_progression"),"Strict visual progression cannot be skipped")
 			var progression: Dictionary=assessed.receipt.visual_progression
+			if recording.id in ["diagram_failed","diagram_retry"]:
+				var aligned: Array=assessed.receipt.pacing.aligned_action_cues
+				var connects: Array=aligned.filter(func(row):return row.operation=="connect")
+				var bends: Array=aligned.filter(func(row):return row.operation=="bend_wire")
+				check(connects.size()==1 and bends.size()==1 and int(connects[0].compiled_index)<int(bends[0].compiled_index),"Recorded circuit connects before its spoken bend: "+recording.id)
+				if not bends.is_empty():
+					var drawing:=Player.new()
+					if drawing.load_scene(assessed.slide.elements[0].scene):
+						var bend_window: Array=assessed.slide.beats[int(bends[0].compiled_index)].animation_windows.visual
+						drawing.seek(lerpf(float(bend_window[0]),float(bend_window[1]),.005))
+						var start_length: float=drawing.path_geometry("d1_w1",false).length
+						check(drawing.property(drawing.objects.d1_w1,"progress")>.9,"Wire is already drawn when bending begins: "+recording.id)
+						drawing.seek(lerpf(float(bend_window[0]),float(bend_window[1]),.995))
+						check(drawing.path_geometry("d1_w1",false).length>start_length+20.,"Recorded wire visibly changes length during the bend: "+recording.id)
+					else:check(false,"Recorded drawing loads: "+recording.id)
 			var framing: Dictionary=assessed.receipt.get("visual_story_framing",{})
 			if framing.get("applied",false):
 				var framed_player:=Player.new()

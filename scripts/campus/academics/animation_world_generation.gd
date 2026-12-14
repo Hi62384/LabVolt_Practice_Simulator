@@ -543,7 +543,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 ## request. Existing curriculum and manual V2 consumers retain their contract.
 static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
 	var prompt:="%s. Visual demonstrations FIRST, narration second. Each idea needs visible geometry, motion, comparison or construction; sustain relevant motion. No invented measurements.\n"%SemanticContract.SEMANTIC_PLAN_PREFIX
-	prompt+="{title,visual_story:true,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panel/part],intent,actions:[{op,target,cue:unique exact words from say,...}]}],model?}. 1–4 panels, 1–12 beats; 6–12 words per visible development. Preserve object identities across changes. Labels and repeated carrier loops do not count.\n"
+	prompt+="{title,visual_story:true,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panel/part],intent,actions:[{op,target,cue:unique exact words from say,...}]}],model?}. 1–4 panels, 1–12 beats; 6–12 words per visible development. Preserve object identities across changes. Labels and repeated carrier loops do not count. Connect before bending; add a distinct view when one demonstration is exhausted.\n"
 	prompt+=SemanticContract.director_guidance()+"\n"
 	prompt+=Semantic.Director.prompt(request)+"\n"
 	prompt+="Model: parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. Lowercase IDs; share quantities across views.\n"
@@ -763,6 +763,7 @@ static func _recover_semantic_preview(sources: Array,exact: String,report: Dicti
 	session.semantic_authoring=true;session.run_id=run_id;session.mode=mode;session.input_text=input_text;session.title=best.title;session.active=true
 	session.stage=stage_for_text(best.narration,run_id,kind)
 	session.stage.animation_length_mode=length_mode;session.stage.animation_voice_speed=voice_speed
+	session.stage.animation_visual_first=bool(report.get("visual_first",false))
 	session.stage.generation_deadline_ms=capture.deadline_ms
 	session.state={"presentation_session_id":run_id,"lecture_taught_facts":{}}
 	for section: Dictionary in best.scenes:

@@ -322,7 +322,7 @@ func run() -> void:
 	check(electrons.get("ok",false),"Generated plural electron carrier compiles and passes fixture review: "+str(electrons.get("error","")))
 	var electron_report: Dictionary=electrons.get("diagnostics",{})
 	var electron_http: Array=(await requests()).slice(request_count)
-	var compositions: Array=electron_http.filter(func(row):return row.get("path","")=="/v1/responses" and row.get("body",{}).get("input") is String and electron_script in row.body.input)
+	var compositions: Array=electron_http.filter(func(row):return row.get("path","")=="/v1/responses" and row.get("body",{}).get("input") is String and str(row.body.input).begins_with(Generation.SemanticContract.SEMANTIC_PLAN_PREFIX) and electron_script in row.body.input)
 	check(compositions.size()==1,"Semantic generation sends exactly one primary HTTP composition")
 	if compositions.size()==1:
 		var format: Dictionary=compositions[0].body.get("text",{}).get("format",{})

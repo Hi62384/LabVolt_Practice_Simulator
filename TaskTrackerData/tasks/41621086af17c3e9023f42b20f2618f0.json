@@ -1,0 +1,13 @@
+{
+  "branch": "dev/voice-diagnostics-reply-recovery-20261203",
+  "category_id": "65bc0e5cf5b4aefd165ff6c72cd62fe4",
+  "created_at": "2026-12-14T03:06:59.194277437Z",
+  "description": "",
+  "id": "41621086af17c3e9023f42b20f2618f0",
+  "latest_commit": "fb938875815984d2ca88f6bbdd50b95f0e0bb528",
+  "name": "Improved text-to-speech",
+  "notes": "Merged PR #21; voice-specific native, ENet audio, local CPU Kokoro recovery and personality checks passed per merge 3de11d9. Test real NPC conversations, voice quality, latency and fallback with live provider/hardware. Separate classroom regressions remain.",
+  "order": "1797217619194277437",
+  "status": "not_started",
+  "updated_at": "2026-12-14T07:18:24.391243700Z"
+}

@@ -1,0 +1,13 @@
+{
+  "branch": "dev/classroom-regression-repair-20261206",
+  "category_id": "6337b57b27d36ed15b458731c3329ce2",
+  "created_at": "2026-12-14T03:06:59.194277483Z",
+  "description": "",
+  "id": "16b072b894de8b6369d2b71e923412cd",
+  "latest_commit": "26c92d1c054cfde39d19d18d6048d8af1f2f9936",
+  "name": "Events and mini-events",
+  "notes": "Dynamic classroom event selection, practice/discussion/demonstration and lifecycle code and fixtures exist. Classroom reconnect/native CI is failing (47679872205, PR #45); verify complete event selection, delivery and reconnection.",
+  "order": "1797217619194277483",
+  "status": "not_started",
+  "updated_at": "2026-12-14T07:20:07.941164300Z"
+}

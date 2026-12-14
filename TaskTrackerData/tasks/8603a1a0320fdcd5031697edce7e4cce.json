@@ -1,0 +1,13 @@
+{
+  "branch": "dev/classroom-regression-repair-20261206",
+  "category_id": "6337b57b27d36ed15b458731c3329ce2",
+  "created_at": "2026-12-14T03:06:59.194277487Z",
+  "description": "",
+  "id": "8603a1a0320fdcd5031697edce7e4cce",
+  "latest_commit": "26c92d1c054cfde39d19d18d6048d8af1f2f9936",
+  "name": "Lab classes",
+  "notes": "Lab teaching/runtime, lab practice and lab assessment fixtures exist. Current classroom native regression and rejoin work is unresolved (PR #45, 47679872205). Test complete lab sessions with host and guest.",
+  "order": "1797217619194277487",
+  "status": "not_started",
+  "updated_at": "2026-12-14T07:19:36.373116900Z"
+}

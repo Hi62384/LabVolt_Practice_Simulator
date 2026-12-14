@@ -1,0 +1,13 @@
+{
+  "id": "2cca6abaed1dfb0cee6437fd6f4d0500",
+  "category_id": "49cae9418887c8662d2ae27ebdedaf40",
+  "name": "Test rewards based on marks, difficulty and week number",
+  "description": "",
+  "order": "1797217619194277449",
+  "status": "needs_testing",
+  "created_at": "2026-12-14T03:06:59.194277449Z",
+  "updated_at": "2026-12-14T03:18:00Z",
+  "branch": "dev/collected-campus-invention-20261212",
+  "latest_commit": "26cb8b972333470c20bac2dc44b7d3b03084cec0",
+  "notes": "Merged reward policy; PASS lecture reward policy in 49189300734 and combined CI passed 49055911588. Uses marks, selected difficulty and course/week-indexed topic difficulty (not an automatic later-week bonus), with official lecture-result eligibility. Test actual awarding, duplicate protection and balances."
+}
