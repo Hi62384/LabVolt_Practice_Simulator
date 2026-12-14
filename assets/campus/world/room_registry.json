@@ -38,6 +38,24 @@
   },
   "rooms": [
     {
+      "id": "furniture_store",
+      "number": "M215",
+      "title": "Furniture Shop",
+      "kind": "furniture_store",
+      "building": "MAIN",
+      "floor": 1,
+      "zone": "furniture_store",
+      "center": [26, 5, 103],
+      "size": [20, 4, 12],
+      "door": [16, 5, 103],
+      "door_width": 3.2,
+      "approach": [13, 5, 103],
+      "anchor": [20, 5, 103],
+      "neighbors": ["hall_f1"],
+      "bounds_min": [16, 5, 97],
+      "bounds_max": [36, 9, 109]
+    },
+    {
       "id": "printer_room",
       "number": "M214",
       "title": "Printer Room",

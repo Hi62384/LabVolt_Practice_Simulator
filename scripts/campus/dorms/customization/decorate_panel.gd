@@ -137,11 +137,17 @@ func _build() -> void:
 	for child in get_children(): child.queue_free()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	custom_minimum_size = Vector2(0, 164)
+	custom_minimum_size = Vector2(0, 310)
+	offset_top = -310
+	offset_bottom = 0
 	var box := PanelContainer.new(); add_child(box)
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var row := HBoxContainer.new(); box.add_child(row)
-	catalog_grid = GridContainer.new(); catalog_grid.columns = 8; row.add_child(catalog_grid)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	row.add_child(scroll)
+	catalog_grid = GridContainer.new(); catalog_grid.columns = 5; scroll.add_child(catalog_grid)
 	var controls := VBoxContainer.new(); row.add_child(controls)
 	status = Label.new(); status.text = "Choose an owned item"; controls.add_child(status)
 	var arrows := HBoxContainer.new(); controls.add_child(arrows)
@@ -156,7 +162,7 @@ func _build() -> void:
 	var cancel_button := Button.new(); cancel_button.text = "Cancel"; controls.add_child(cancel_button); cancel_button.pressed.connect(cancel)
 	var undo_button := Button.new(); undo_button.text = "Undo"; controls.add_child(undo_button); undo_button.pressed.connect(undo_last)
 	var close_button := Button.new(); close_button.text = "Done"; controls.add_child(close_button); close_button.pressed.connect(close_room)
-	var styles := HBoxContainer.new(); row.add_child(styles)
+	var styles := VBoxContainer.new(); row.add_child(styles)
 	for category in Edits.STYLE_CHOICES:
 		var choice := OptionButton.new(); choice.tooltip_text = str(category).capitalize(); styles.add_child(choice)
 		for variant in Edits.STYLE_CHOICES[category]: choice.add_item(str(variant).replace("_", " "))
@@ -164,12 +170,16 @@ func _build() -> void:
 
 func _refresh_catalog() -> void:
 	if not is_instance_valid(catalog_grid): return
-	for child in catalog_grid.get_children(): child.queue_free()
+	for child in catalog_grid.get_children():
+		catalog_grid.remove_child(child)
+		child.queue_free()
 	for option in owned_options:
 		var kind := str(option.get("kind", ""))
 		if not Rules.FOOTPRINTS.has(kind): continue
 		var button := Button.new(); button.custom_minimum_size = Vector2(72, 72)
-		button.icon = _thumbnail(kind); button.expand_icon = true
+		var furniture := preload("res://scripts/campus/facilities/furniture_store/catalog.gd").instance_product(str(option.get("id","")))
+		button.icon = _thumbnail(kind) if furniture.is_empty() else preload("res://scripts/campus/facilities/furniture_store/product_art.gd").texture(str(furniture.sku))
+		button.expand_icon = true
 		button.tooltip_text = str(option.get("name", kind))
 		catalog_grid.add_child(button)
 		button.pressed.connect(func(): select_owned(option))

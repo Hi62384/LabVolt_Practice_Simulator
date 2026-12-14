@@ -12,8 +12,11 @@ func _initialize() -> void:
 
 func run() -> void:
 	var registry=preload("res://scripts/campus/world/room_registry.gd").new()
-	check(registry.rooms.size()==24,"24 uniquely registered purpose-built rooms")
+	check(registry.rooms.size()==25,"25 uniquely registered purpose-built rooms")
 	check(registry.get_room("printer_room").number=="M214","dedicated printer room")
+	check(registry.get_room("furniture_store").number=="M215","dedicated furniture showroom")
+	check(registry.locate(Vector3(26,5,103))=="furniture_store","furniture showroom in east upper annex")
+	check(registry.route("exterior","furniture_store").has(Vector3(13,5,103)),"furniture route reaches upper hallway")
 	check(registry.locate(Vector3(0,5,103))=="printer_room","printer room in separate upper annex")
 	check(registry.locate(Vector3(0,5,75))=="lecture_north_west","existing upper classroom preserved")
 	check(registry.route("exterior","printer_room").has(Vector3(13,5,103)),"printer room route reaches new hallway")

@@ -1,11 +1,13 @@
 name: Classic startup menu verification
 on:
   push:
-    branches: [fix/restore-classic-startup-menu]
+    branches: [fix/restore-classic-startup-menu, dev/furniture-shop-eb1f8e5]
     paths:
       - 'scripts/front_menu.gd'
       - 'scripts/campus/presentation/menu_flythrough/**'
       - 'tests/menu_startup/**'
+      - 'scripts/campus/facilities/furniture_store/**'
+      - 'tests/campus/furniture_store/**'
       - '.github/workflows/startup-menu-regression.yml'
   workflow_dispatch:
 permissions:
@@ -53,6 +55,15 @@ jobs:
           $log = "$env:RUNNER_TEMP/startup-import.log"
           & $env:GODOT --headless --path . --import --log-file $log
           if ($LASTEXITCODE -or !(Test-Path $log) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Godot import failed' }
+      - name: Verify furniture purchase and showroom
+        if: github.ref == 'refs/heads/dev/furniture-shop-eb1f8e5'
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/furniture-test-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = "$env:RUNNER_TEMP/furniture-store.log"
+          & $env:GODOT --headless --path . --script res://tests/campus/furniture_store/test_store.gd --log-file $log
+          if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'FURNITURE STORE PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Furniture regression failed' }
       - name: Verify classic presentation and real menu routes
         shell: pwsh
         run: |
@@ -66,6 +77,7 @@ jobs:
           name: startup-menu-results
           path: |
             ${{ runner.temp }}/startup-import.log
+            ${{ runner.temp }}/furniture-store.log
             ${{ runner.temp }}/startup-menu/*.log
             ${{ runner.temp }}/startup-menu/result.json
           if-no-files-found: ignore

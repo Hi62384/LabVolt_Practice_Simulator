@@ -546,6 +546,11 @@ func open_carried_calculator(item := "", equipment_options: Dictionary = {}) -> 
 	window.popup(Rect2i(window.position,window.size))
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(campus_services) and is_instance_valid(campus_services.furniture_panel) and campus_services.furniture_panel.visible:
+		if event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
+			campus_services.furniture_panel.close_requested.emit()
+			get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(campus_services) and is_instance_valid(campus_services.printer_room) and campus_services.printer_room.panel_open():
 		if event is InputEventKey and event.pressed and not event.echo and (event.keycode==KEY_ESCAPE or event.physical_keycode==KEY_ESCAPE):
 			if not campus_services.printer_room.picker_open():campus_services.printer_room.close_panel();get_viewport().set_input_as_handled()
@@ -1104,6 +1109,8 @@ func _physics_process(delta: float) -> void:
 			var prop := str(current_target.get_meta("kind",""))
 			var name := str({"storage":"Drawer","study_chair":"Study chair","bed":"Bed","wardrobe":"Wardrobe","bedside_lamp":"Bedside lamp","desk_lamp":"Desk lamp"}.get(prop,current_target.get_meta("label","")))
 			hint="%s - %s" % [key_name,name]
+		elif role=="furniture_shop":
+			hint="%s - Browse furniture" % key_name
 		elif role=="clothing_shop":
 			hint="%s - %s" % [key_name,str(current_target.get_meta("label","Clothing rack"))]
 		elif role=="elevator_control":

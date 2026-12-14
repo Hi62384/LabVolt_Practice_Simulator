@@ -21,7 +21,7 @@ var solid_count := 0
 var elevator_geometry: Node3D
 var viewer_actor: Node3D
 var viewer_clock := 0.0
-const WINDOW_ROOMS := ["elm253_lecture", "ety155_lecture", "clothing_store", "ac_lab", "dc_lab", "circuit_studio", "campus_store", "shop", "computer", "study", "library"]
+const WINDOW_ROOMS := ["elm253_lecture", "ety155_lecture", "clothing_store", "furniture_store", "ac_lab", "dc_lab", "circuit_studio", "campus_store", "shop", "computer", "study", "library"]
 const OPEN_FOOD_ROOMS := ["tim_hortons", "subway"]
 @export var enable_occlusion := true
 

@@ -20,6 +20,10 @@ var study_finishes := {}
 var clothing_room: Node3D
 var clothing_panel: Control
 var clothing_pending := ""
+const FurnitureCatalog = preload("res://scripts/campus/facilities/furniture_store/catalog.gd")
+var furniture_room: Node3D
+var furniture_panel: Control
+var furniture_pending := ""
 var m101_environment: Node3D
 var teaching_finish: Node3D
 var service_decor: Node3D
@@ -216,6 +220,7 @@ func build(owner_game: Node) -> void:
 	facility_panel.direct_error.connect(game.ui.log_message)
 	if is_instance_valid(sandwich_counter): facility_panel.sandwich_builder_requested.connect(sandwich_counter.begin)
 	_install_clothing_store(layer)
+	_install_furniture_store(layer)
 	facility_panel.position=Vector2(60,60);facility_panel.hide()
 	facility_panel.visibility_changed.connect(func():
 		if not facility_panel.visible and game.front.in_game:game.capture())
@@ -424,6 +429,8 @@ func route_event(event: InputEvent) -> bool:
 		clothing_panel.hide();game.capture();return true
 	if event is InputEventKey and event.pressed and not event.echo and game.player.enabled and Input.mouse_mode==Input.MOUSE_MODE_CAPTURED and event.physical_keycode==game.player.keys.interact:
 		var target = game.current_target
+		if is_instance_valid(target) and target.get_meta("role","")=="furniture_shop":
+			_open_furniture_store();return true
 		if is_instance_valid(target) and target.get_meta("role","")=="clothing_shop":
 			game.release_mouse();clothing_panel.show()
 			var profile = game.electronics.profile
@@ -493,6 +500,62 @@ func _install_clothing_store(layer: CanvasLayer) -> void:
 	game.electronics_trade.authority.operation_result.connect(func(op: String,result: Dictionary):
 		if op in ["cosmetic_purchase","avatar_cosmetic"] and clothing_pending!="":
 			clothing_panel.accept_purchase(clothing_pending,result,game.electronics.profile.data);clothing_pending="")
+
+func _furniture_economy() -> Dictionary:
+	if game.session.online: return game.electronics.profile.get_meta("economy_display",{})
+	return preload("res://scripts/economy/temporary_playtest/policy.gd").display_snapshot(true)
+
+func _install_furniture_store(layer: CanvasLayer) -> void:
+	furniture_room=preload("res://scripts/campus/facilities/furniture_store/room_builder.gd").new()
+	furniture_room.name="FurnitureShowroom"
+	furniture_room.position=Vector3(26,5,103)
+	game.campus.add_child(furniture_room)
+	furniture_room.build()
+	game.campus.register_content(FurnitureCatalog.ROOM_ID,furniture_room)
+	furniture_panel=preload("res://scripts/campus/facilities/furniture_store/store_panel.gd").new()
+	furniture_panel.theme=preload("res://scripts/ui/design_system/theme.gd").create()
+	layer.add_child(furniture_panel)
+	furniture_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	furniture_panel.hide()
+	furniture_panel.close_requested.connect(func():
+		furniture_panel.hide()
+		if game.front.in_game: game.capture())
+	furniture_panel.purchase_requested.connect(_purchase_furniture)
+	game.electronics_trade.authority.operation_result.connect(func(op: String,result: Dictionary):
+		if op=="dorm" and not furniture_pending.is_empty() and str(result.get("request_id",""))==furniture_pending:
+			furniture_pending=""
+			furniture_panel.accept_result(result,game.electronics.profile.data,_furniture_economy()))
+	game.session.restarted.connect(func():
+		furniture_pending=""
+		furniture_panel.reset_session())
+
+func _open_furniture_store() -> void:
+	if game.school.formal_active() or not FurnitureCatalog.near_counter(game.player.global_position):
+		game.ui.log_message("Visit the furniture counter outside class.")
+		return
+	if not game.electronics.profile.data.get("dorm",{}) is Dictionary or game.electronics.profile.data.get("dorm",{}).is_empty():
+		game.ui.log_message("Your dorm inventory is not ready.")
+		return
+	game.release_mouse()
+	furniture_panel.open_profile(game.electronics.profile.data,_furniture_economy())
+
+func _purchase_furniture(sku: String, quantity: int) -> void:
+	var profile = game.electronics.profile
+	if not furniture_pending.is_empty(): return
+	if game.school.formal_active() or not FurnitureCatalog.near_counter(game.player.global_position):
+		furniture_panel.accept_result({"ok":false,"error":"Move closer to the counter."},profile.data,_furniture_economy())
+		return
+	var intent := {"op":"buy_furniture","sku":sku,"quantity":quantity,"revision":int(profile.data.get("dorm",{}).get("revision",-1))}
+	furniture_pending=Crypto.new().generate_random_bytes(16).hex_encode()
+	if game.session.online:
+		var queued: String=game.electronics_trade.authority.submit("dorm",[intent],furniture_pending)
+		if queued.is_empty():
+			furniture_pending=""
+			furniture_panel.accept_result({"ok":false,"error":"Inventory request could not be queued."},profile.data,_furniture_economy())
+	else:
+		var result: Dictionary=game.dorm_interactions.submit_intent(furniture_pending,intent)
+		furniture_pending=""
+		furniture_panel.accept_result(result,profile.data,_furniture_economy())
 
 func _activity_spawn(entrance: Vector3) -> void:
 	if not multiplayer.is_server():return
