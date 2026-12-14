@@ -64,6 +64,7 @@ func run() -> void:
 	check(bought.get("ok",false),"purchase")
 	var profile: Dictionary=ledger.state.accounts[owner].profile
 	check(int(profile.dorm.get("furnishings",{}).get("sand_rug",0))==2,"ownership persisted")
+	check(int(profile.dollars)==137,"playtest purchase preserves stored balance")
 	check(ledger.transact(7,"buy-furn","dorm",[intent]).get("ok",false),"idempotent replay")
 	check(int(ledger.state.accounts[owner].profile.dorm.get("furnishings",{}).get("sand_rug",0))==2,"replay does not duplicate")
 	check(not ledger.transact(7,"stale-furn","dorm",[intent]).get("ok",false),"stale revision rejected")
@@ -82,6 +83,21 @@ func run() -> void:
 	check(Catalog.options(profile.dorm).size()==2,"two stable owned instances")
 	check(Catalog.owned_kind(profile.dorm,Catalog.instance_id("sand_rug",1))=="rug","owned instance recognized")
 	check(Catalog.owned_kind(profile.dorm,Catalog.instance_id("sand_rug",3)).is_empty(),"unowned copy rejected")
+	# Real dorm-edit transaction validates ownership and persists the exact SKU instance.
+	var item := {"id":Catalog.instance_id("sand_rug",1),"kind":"rug","x":0.0,"z":0.0,"rotation":0}
+	var place := {"op":"edit","revision":int(profile.dorm.revision),"edit":{"op":"place","item":item}}
+	var placed: Dictionary=ledger.transact(7,"place-rug","dorm",[place])
+	check(placed.get("ok",false),"purchased rug can be placed")
+	profile=ledger.state.accounts[owner].profile
+	check(profile.dorm.customization.items.any(func(entry: Dictionary): return entry.id==item.id),"placed instance persisted")
+	check(Dorm.migrate(profile,owner).get("ok",false),"purchased furnishing survives migration")
+	var forged: Dictionary=place.duplicate(true)
+	forged.revision=int(profile.dorm.revision)
+	forged.edit.item.id=Catalog.instance_id("sand_rug",3)
+	check(not ledger.transact(7,"unowned-rug","dorm",[forged]).get("ok",false),"unowned placement rejected")
+	forged.edit.item.id=Catalog.instance_id("sand_rug",2)
+	forged.edit.item.kind="sofa"
+	check(not ledger.transact(7,"wrong-kind","dorm",[forged]).get("ok",false),"forged kind rejected")
 	var panel := Panel.new()
 	root.add_child(panel)
 	panel.size=Vector2(1280,720)

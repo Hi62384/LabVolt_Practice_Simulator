@@ -120,10 +120,19 @@ func _build() -> void:
 	title_label=_label(info,"Select furniture","TitleLabel")
 	title_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	title_label.custom_minimum_size.x=260
+	var preview_scroll := ScrollContainer.new()
+	preview_scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	preview_scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	preview_scroll.custom_minimum_size.y=80
+	info.add_child(preview_scroll)
+	var preview_info := VBoxContainer.new()
+	preview_info.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	preview_info.add_theme_constant_override("separation",8)
+	preview_scroll.add_child(preview_info)
 	var stage := SubViewportContainer.new()
 	stage.stretch=true
-	stage.custom_minimum_size=Vector2(260,205)
-	info.add_child(stage)
+	stage.custom_minimum_size=Vector2(250,170)
+	preview_info.add_child(stage)
 	var viewport := SubViewport.new()
 	viewport.own_world_3d=true
 	viewport.render_target_update_mode=SubViewport.UPDATE_WHEN_VISIBLE
@@ -150,10 +159,10 @@ func _build() -> void:
 	preview_camera.look_at(Vector3(0,.6,0))
 	preview_camera.current=true
 	var rotate := HBoxContainer.new()
-	info.add_child(rotate)
+	preview_info.add_child(rotate)
 	_button(rotate,"↶ Rotate",func(): _rotate(-PI/4))
 	_button(rotate,"Rotate ↷",func(): _rotate(PI/4))
-	description=_label(info,"","MutedLabel")
+	description=_label(preview_info,"","MutedLabel")
 	description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var row := HBoxContainer.new()
 	info.add_child(row)
@@ -171,7 +180,7 @@ func _build() -> void:
 	buy.custom_minimum_size.y=44
 	status=_label(column,"","MutedLabel")
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	for filter in [category,sorting,ownership]: filter.item_selected.connect(func(_index: int): _refresh())
+	for selector in [category,sorting,ownership]: selector.item_selected.connect(func(_index: int): _refresh())
 	search.text_changed.connect(func(_text: String): _refresh())
 	qty.value_changed.connect(func(_value: float):
 		confirming=false
@@ -188,8 +197,8 @@ func _owned() -> Dictionary:
 func _refresh() -> void:
 	if not built: return
 	var owned := _owned()
-	var filter := "" if category.selected==0 else category.get_item_text(category.selected)
-	var rows := Catalog.browse(filter,search.text)
+	var category_filter := "" if category.selected==0 else category.get_item_text(category.selected)
+	var rows := Catalog.browse(category_filter,search.text)
 	if ownership.selected==1: rows=rows.filter(func(row: Dictionary): return int(owned.get(row.sku,0))>0)
 	elif ownership.selected==2: rows=rows.filter(func(row: Dictionary): return int(owned.get(row.sku,0))==0)
 	match sorting.selected:
@@ -208,6 +217,7 @@ func _refresh() -> void:
 		card.custom_minimum_size=Vector2(190,90)
 		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 		card.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		card.clip_text=true
 		card.icon=Art.texture(str(row.sku))
 		card.expand_icon=true
 		card.add_theme_constant_override("icon_max_width",76)

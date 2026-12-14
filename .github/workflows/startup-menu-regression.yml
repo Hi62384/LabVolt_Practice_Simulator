@@ -8,6 +8,7 @@ on:
       - 'tests/menu_startup/**'
       - 'scripts/campus/facilities/furniture_store/**'
       - 'tests/campus/furniture_store/**'
+      - 'tests/campus/world/**'
       - '.github/workflows/startup-menu-regression.yml'
   workflow_dispatch:
 permissions:
@@ -64,6 +65,15 @@ jobs:
           $log = "$env:RUNNER_TEMP/furniture-store.log"
           & $env:GODOT --headless --path . --script res://tests/campus/furniture_store/test_store.gd --log-file $log
           if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'FURNITURE STORE PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Furniture regression failed' }
+      - name: Verify campus room and doorway regression
+        if: github.ref == 'refs/heads/dev/furniture-shop-eb1f8e5'
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/furniture-world-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = "$env:RUNNER_TEMP/furniture-world.log"
+          & $env:GODOT --headless --path . --script res://tests/campus/world/world_tests.gd --log-file $log
+          if ($LASTEXITCODE -or !(Test-Path $log) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Campus world regression failed' }
       - name: Verify classic presentation and real menu routes
         shell: pwsh
         run: |
@@ -78,6 +88,7 @@ jobs:
           path: |
             ${{ runner.temp }}/startup-import.log
             ${{ runner.temp }}/furniture-store.log
+            ${{ runner.temp }}/furniture-world.log
             ${{ runner.temp }}/startup-menu/*.log
             ${{ runner.temp }}/startup-menu/result.json
           if-no-files-found: ignore

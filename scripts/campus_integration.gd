@@ -533,6 +533,9 @@ func _open_furniture_store() -> void:
 	if game.school.formal_active() or not FurnitureCatalog.near_counter(game.player.global_position):
 		game.ui.log_message("Visit the furniture counter outside class.")
 		return
+	if game.session.online and not game.electronics_trade.authority.bound:
+		game.ui.log_message("Waiting for your inventory to connect.")
+		return
 	if not game.electronics.profile.data.get("dorm",{}) is Dictionary or game.electronics.profile.data.get("dorm",{}).is_empty():
 		game.ui.log_message("Your dorm inventory is not ready.")
 		return
