@@ -4,10 +4,10 @@
   "created_at": "2026-12-14T03:06:59.194277445Z",
   "description": "a furniture shop in campus with good decorations and stuff, make sure it looks good. make it so at the counter you can buy different furnitures of different categories. make the ui and buying very good looking and user friendly and easy to manager, and add lots of furntures available for buying",
   "id": "eb1f8e5f501bdc3745ec78cac84b12a8",
-  "latest_commit": "",
+  "latest_commit": "27ef9d92e151d6b7310115029ccb07c46ef2cd53",
   "name": "Furniture shop",
-  "notes": "Starting campus furniture shop: inspect campus/store integration, furniture catalog and purchase flow; implement showroom and counter UI, then run required startup checks.",
+  "notes": "Pushed 36-SKU catalog, host-priced quantity purchases, bounded persistent ownership, dorm placement validation and matching 3D furniture models. Showroom, counter UI and regression checks remain.",
   "order": "1797217619194277445",
   "status": "working_on",
-  "updated_at": "2026-12-14T08:05:39.082Z"
+  "updated_at": "2026-12-14T08:09:35.610Z"
 }
