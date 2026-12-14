@@ -4,6 +4,8 @@ const Repair=preload("res://scripts/procedural_animation/semantic_repair.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const Pacing=preload("res://scripts/procedural_animation/semantic_pacing.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
+const Canvas=preload("res://scripts/procedural_animation/canvas.gd")
+var captures: Array=[]
 var checks:=0
 var failures: Array[String]=[]
 func _initialize() -> void:call_deferred("run")
@@ -84,7 +86,88 @@ func test_policy_survives_recipe_lowering() -> void:
 	var invalid:=original.duplicate(true);invalid.visual_story="yes"
 	check(not Semantic.compile(invalid).get("ok",false),"Recipe lowering cannot erase a malformed quality-policy field")
 
+func test_repeated_rotation() -> void:
+	var source: Dictionary={"title":"Recurring motion without new concepts","visual_story":true,"director":{"panels":[{"id":"mechanism","tool":"assembly","options":{"view":"front","parts":[{"id":"wheel","shape":"box","size":[1.5,.6,.5],"offset":[0,0,0]},{"id":"mark","shape":"sphere","size":[.2,.2,.2],"attach":"wheel","side":"center","offset":[.65,0,0]}]}}]},"beats":[]}
+	for i in 8:
+		var beat: Dictionary={"say":"Watch the same rotating part while the explanation continues.","focus":["mechanism/wheel"],"intent":"continuous"}
+		if i==0:beat.actions=[{"op":"spin","target":"mechanism/wheel","axis":"z","rate":137.,"sustain":true}]
+		else:beat.actions=[{"op":"label","target":"mechanism/wheel","text":"Stage "+str(i+1)}]
+		source.beats.append(beat)
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Recurring rotation remains a playable diagnostic scene: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var audit: Dictionary=built.receipt.visual_progression
+	check(audit.beats.any(func(row):return row.foreground_intervals>0),"Real ongoing rotation is measured")
+	check(not audit.ok and audit.issues.any(func(issue):return issue.code=="stagnant_visual_story"),"Different sampled phases of the same rotating object do not count as new explanatory developments")
+
+func replay_live_exports() -> void:
+	var recordings: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_visual_story_20261213.json"))
+	check(recordings is Array and recordings.size()==6,"Six actual first-response exports retained without provider metadata")
+	if not recordings is Array:return
+	for recording: Dictionary in recordings:
+		var source: Dictionary=recording.source.duplicate(true)
+		var exact: String=" ".join(source.beats.map(func(beat):return beat.say))
+		var original:=JSON.stringify(source)
+		var built:=Semantic.compile(source,exact)
+		check(JSON.stringify(source)==original,"Actual provider plan remains unchanged: "+recording.id)
+		check(built.get("ok",false),"Actual first response compiles: "+recording.id+" / "+str(built.get("error","")))
+		if not built.get("ok",false):continue
+		check(built.narration==exact,"Actual export keeps every spoken word")
+		var player:=Player.new()
+		check(player.load_scene(built.slide.elements[0].scene),"Actual export loads in renderer")
+		for beat in built.slide.beats:
+			var window: Array=beat.animation_windows.visual
+			player.seek(lerpf(float(window[0]),float(window[1]),.5))
+			check(player.numeric_errors.is_empty(),"Actual export's sampled visual state is finite")
+		var opt: Dictionary=built.semantic_source.director.panels[0].options
+		match recording.id:
+			"voltage":
+				check(opt.get("voltage")==3. and opt.get("energy")==3. and opt.get("charge")==1. and not opt.get("qualitative",true),"Actual recorded energy/charge example has physical units")
+				check(built.receipt.pacing.aligned_action_cues.any(func(row):return row.operation=="reverse_probes" and "reverse which point" in row.cue.to_lower()),"Actual probe reversal aligns with the literal spoken reference change")
+			"resistance":
+				check(opt.get("replacement",false) and player.objects.has("d1_new_load"),"Actual recorded resistor replacement produces a second physical resistor")
+			"rms":
+				check(opt.get("rms_current",0.)==2. and player.objects.d1_current.unit=="A","Actual recorded RMS example uses stated amperes")
+			"diagram_failed","diagram_retry":
+				check(opt.get("diagram",false),"Both recorded circuit diagram attempts use the composable connected geometry")
+				var cues: Array=built.receipt.pacing.aligned_action_cues
+				check(["bend_wire","stretch_wire","move_load","trace_node","compare_nodes"].all(func(op):return cues.any(func(row):return row.operation==op)),"Both recorded attempts contain all five narrated demonstrations")
+		# Do not grant approval to the original provider output merely because
+		# it compiles. Record the actual stricter local quality findings.
+		var strict:=source.duplicate(true);strict.visual_story=true
+		var assessed:=Semantic.compile(strict,exact)
+		check(assessed.get("ok",false),"Visual-first replay compiles the same actual source: "+str(assessed.get("error","")))
+		if assessed.get("ok",false):
+			check(assessed.receipt.has("visual_progression"),"Strict visual progression cannot be skipped")
+			var progression: Dictionary=assessed.receipt.visual_progression
+			print("LIVE_VISUAL_STORY "+JSON.stringify({"id":recording.id,"cues":assessed.slide.beats.size(),"compile_ms":assessed.receipt.compile_ms,"layout_ok":assessed.receipt.layout_check.ok,"director_ok":assessed.receipt.director_quality.ok,"progression_ok":progression.ok,"issues":progression.issues,"max_stagnant_seconds":progression.max_stagnant_seconds}))
+			captures.append({"id":recording.id,"built":assessed})
+
+func capture_live_frames() -> void:
+	if OS.get_environment("LABVOLT_CAPTURE_VISUALS")!="1" or DisplayServer.get_name()=="headless":return
+	var path:=OS.get_environment("LABVOLT_GEOMETRY_OUTPUT")
+	if path.is_empty():return
+	for case in captures:
+		var built: Dictionary=case.built
+		var player:=Player.new()
+		if not player.load_scene(built.slide.elements[0].scene):continue
+		var viewport:=SubViewport.new();viewport.size=Vector2i(960,520);viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		root.add_child(viewport)
+		var canvas:=Canvas.new();canvas.size=Vector2(960,520);canvas.show_progress=false;viewport.add_child(canvas)
+		for i in built.slide.beats.size():
+			var window: Array=built.slide.beats[i].animation_windows.visual
+			player.seek(lerpf(float(window[0]),float(window[1]),.85));player.playing=false
+			canvas.show_checkpoint("visual_story",player.snapshot())
+			for frame in 3:await process_frame
+			await RenderingServer.frame_post_draw
+			var image:=viewport.get_texture().get_image()
+			check(not image.is_empty(),"Actual source replay produces a native rendered frame")
+			if not image.is_empty():check(image.save_png(path.path_join("visual_story_%s_%02d.png"%[case.id,i+1]))==OK,"Native frame is saved")
+		viewport.queue_free();await process_frame
+
 func run() -> void:
+	test_repeated_rotation()
+	replay_live_exports()
 	test_policy_survives_recipe_lowering()
 	test_stated_examples()
 	test_general_progression()
@@ -134,5 +217,6 @@ func run() -> void:
 	bad.beats[1].actions.append({"op":"label","target":"circuit","text":"Invalid","cue":"not present in narration"})
 	check(not Semantic.compile(bad).get("ok",false),"Invalid literal cues are rejected instead of silently mistimed")
 	check(Pacing.cue_span("Turn the wheel. Now turn the wheel again.","turn the wheel").is_empty(),"Ambiguous repeated cues require a unique phrase")
+	await capture_live_frames()
 	print("VISUAL_STORY "+("PASS" if failures.is_empty() else "FAIL")+" checks="+str(checks)+" failures="+JSON.stringify(failures))
 	quit(0 if failures.is_empty() else 1)

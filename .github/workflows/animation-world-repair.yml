@@ -102,6 +102,9 @@ jobs:
           LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/semantic-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$SEMANTIC_GODOT" --path "$SEMANTIC_PROJECT" --rendering-method gl_compatibility --script res://tests/procedural_animation/test_director_generalist.gd 2>&1 | tee "$RUNNER_TEMP/semantic-logs/generalist-native.log"
           grep -q 'DIRECTOR_GENERALIST PASS' "$RUNNER_TEMP/semantic-logs/generalist-native.log"
           if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/generalist-native.log"; then exit 1; fi
+          LABVOLT_CAPTURE_VISUALS=1 LABVOLT_GEOMETRY_OUTPUT="$RUNNER_TEMP/semantic-logs" xvfb-run -a -s "-screen 0 1600x1000x24" "$SEMANTIC_GODOT" --path "$SEMANTIC_PROJECT" --rendering-method gl_compatibility --script res://tests/procedural_animation/test_visual_story.gd 2>&1 | tee "$RUNNER_TEMP/semantic-logs/visual-story-native.log"
+          grep -q 'VISUAL_STORY PASS' "$RUNNER_TEMP/semantic-logs/visual-story-native.log"
+          if grep -E 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' "$RUNNER_TEMP/semantic-logs/visual-story-native.log"; then exit 1; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:

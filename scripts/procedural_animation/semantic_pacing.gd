@@ -275,6 +275,7 @@ static func expand(source: Dictionary) -> Dictionary:
 	var authored_focuses: Array=[]
 	var displaced_cues: Array=[]
 	var aligned_cues: Array=[]
+	var scheduled_steps: Array=[]
 	var catalog:=_catalog(source)
 	var director: bool=source.get("director") is Dictionary and not source.director.is_empty()
 	for unit in _spoken_units(source):
@@ -363,11 +364,16 @@ static func expand(source: Dictionary) -> Dictionary:
 				beat.actions=scheduled[ordinal]
 				beat.annotations=labels[ordinal]
 				if ordinal>0:beat.erase("show");beat.erase("hide")
+			# Save final scheduled commands after conflict resolution, so the
+			# audit can distinguish a new physical operation from ambient motion.
+			for action in beat.get("actions",[]):
+				if action is Dictionary and action.get("op") is String:
+					scheduled_steps.append({"compiled_index":expanded.size(),"source_index":index,"operation":action.op,"target":action.get("target",""),"quantity":action.get("quantity","")})
 			expanded.append(beat)
-			segments.append({"source_index":index,"source_indices":unit.indices.duplicate(),"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason})
+			segments.append({"source_index":index,"source_indices":unit.indices.duplicate(),"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason,"semantic_focus":beat.get("focus",[]).duplicate()})
 	if expanded.size()>MAX_COMPILED_BEATS:return {"ok":false,"field":"beats","error":"beats: Narration exceeds forty bounded visual clauses; split the lesson into shorter scenes."}
 	output.beats=expanded
-	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"displaced_cues":displaced_cues,"aligned_action_cues":aligned_cues,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
+	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"displaced_cues":displaced_cues,"aligned_action_cues":aligned_cues,"scheduled_steps":scheduled_steps,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
 
 static func remap_failure(failure: Dictionary,receipt: Dictionary) -> Dictionary:
 	if failure.get("ok",false):return failure

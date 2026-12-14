@@ -58,6 +58,18 @@ static func _stated_examples(source: Dictionary,changes: Array) -> void:
 
 static func normalize(source: Dictionary,changes: Array) -> void:
 	if source.has("raw_scene") or not source.get("director") is Dictionary or not source.director.get("panels") is Array or not source.get("beats") is Array:return
+	# A provider may use an imprecise semantic operation without a cue.
+	# Attach only a uniquely matched, explicit reversal phrase; do not
+	# confuse a discussion of negative current with swapping meter leads.
+	for i in source.beats.size():
+		var beat: Variant=source.beats[i]
+		if not beat is Dictionary or not beat.get("say") is String or not beat.get("actions",[]) is Array:continue
+		for action in beat.get("actions",[]):
+			if not action is Dictionary or action.has("cue") or action.get("op")!="reverse_probes":continue
+			var phrase:=_cue(beat.say,"\\b(?:reverse|swap|exchange) (?:which point|the (?:probes|leads)|the reference)\\b")
+			if not phrase.is_empty():
+				action.cue=phrase
+				changes.append({"kind":"explicit_probe_reversal_cue","field":"beats[%d].actions"%i,"cue":phrase})
 	_stated_examples(source,changes)
 	for panel in source.director.panels:
 		if not panel is Dictionary or panel.get("tool")!="series_circuit" or not panel.get("id") is String or not panel.get("options") is Dictionary:continue

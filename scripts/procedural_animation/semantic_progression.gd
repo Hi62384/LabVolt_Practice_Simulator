@@ -10,6 +10,7 @@ const FRACTIONS:=[.005,.15,.30,.45,.60,.75,.90,.995]
 const ADVANCE_OPS:=["move","slide","follow","rotate","hinge","scale","expand","compress","deform","morph","surface_slide","explode","reassemble","section","connect","bend_wire","stretch_wire","move_load","trace_node","compare_nodes","draw","sweep","increase_resistance","reverse_probes","set_mode","reveal_interior","operate","replace_load"]
 const CHANGE_WORDS:="\\b(?:bend(?:s|ing)?|stretch(?:es|ing)?|reshape(?:s|d|ing)?|reposition(?:s|ed|ing)?|deform(?:s|ed|ing)?|expand(?:s|ed|ing)?|compress(?:es|ed|ing)?|swap(?:s|ped|ping)?|separat(?:e|es|ed|ing)|displac(?:e|es|ed|ing))\\b"
 const MAX_STAGNANT_SECONDS:=8.5
+const DISTINCT_STEPS:=["move","slide","follow","rotate","hinge","scale","expand","compress","deform","morph","surface_slide","explode","reassemble","section","bend_wire","stretch_wire","move_load","trace_node","compare_nodes","draw","sweep","increase_resistance","reverse_probes","set_mode","reveal_interior","operate","replace_load"]
 
 static func _v2(values: Array,point: Vector2,scale: float) -> void:
 	values.append(point.x*scale);values.append(point.y*scale)
@@ -121,6 +122,15 @@ static func _advanced(previous: Dictionary,next: Dictionary) -> Array:
 				changed.append(id);break
 	return changed
 
+## Accumulate the range of every already-demonstrated subject. A repeating
+## rotation or wave sampled at a different phase is not a new explanation.
+## Explicit new actions can revisit old states (e.g. a mechanism returning).
+static func _remember(history: Dictionary,current: Dictionary) -> void:
+	for id in current:
+		var row: Dictionary=current[id]
+		_extend(history,{id:row.low})
+		_extend(history,{id:row.high})
+
 static func _issue(issues: Array,seen: Dictionary,code: String,source_index: int,beat: int,message: String) -> void:
 	var key:=code+":"+str(source_index)
 	if seen.has(key) or issues.size()>=10:return
@@ -146,7 +156,8 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 	var beats: Array=slide.get("beats",[])
 	var segments: Array=receipt.get("pacing",{}).get("segments",[])
 	var cues: Array=receipt.get("pacing",{}).get("aligned_action_cues",[])
-	var previous_envelope: Dictionary={}
+	var demonstrated_envelope: Dictionary={}
+	var scheduled: Array=receipt.get("pacing",{}).get("scheduled_steps",[])
 	var previous_visible: Array=[]
 	var stagnation:=0.;var max_stagnation:=0.
 	var issues: Array=[];var seen: Dictionary={};var rows: Array=[]
@@ -156,7 +167,8 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 		var source_index: int=int(segments[i].source_index) if i<segments.size() else mini(i,source.beats.size()-1)
 		var envelope: Dictionary={};var owners: Dictionary={};var changed: Dictionary={};var reveals: Dictionary={}
 		var prior: Dictionary={};var old_ambient: Dictionary={}
-		var foreground:=0;var background:=0
+		var foreground:=0;var background:=0;var moving_intervals:=0
+		var idle_intervals:=0;var longest_idle:=0
 		var first_visible: Array=[]
 		for fraction in FRACTIONS:
 			player.seek(lerpf(float(window[0]),float(window[1]),float(fraction)))
@@ -174,6 +186,10 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 					if old_ambient.has(id) and old_ambient[id]!=snapshot.ambient[id]:looping=true
 				if moved:foreground+=1
 				if looping:background+=1
+				if moved or looping:
+					moving_intervals+=1;idle_intervals=0
+				else:
+					idle_intervals+=1;longest_idle=maxi(longest_idle,idle_intervals)
 			prior=snapshot.states;old_ambient=snapshot.ambient
 		# Slow but substantial deformations must not disappear merely
 		# because every neighboring sample is below the per-frame threshold.
@@ -184,10 +200,19 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 		var visible: Array=envelope.keys()
 		var added: Array=visible.filter(func(id):return id not in previous_visible)
 		var removed: Array=previous_visible.filter(func(id):return id not in visible)
-		var advances:=_advanced(previous_envelope,envelope)
-		# A newly revealed or removed physical subject is progression. Repeated
-		# carrier motion or printed text alone cannot reset the stagnant run.
-		var development: bool=not advances.is_empty() or not added.is_empty() or not removed.is_empty() or not reveals.is_empty()
+		var advances:=_advanced(demonstrated_envelope,envelope)
+		var affected: Array=changed.keys()
+		for id in reveals:
+			if id not in affected:affected.append(id)
+		for id in added:
+			if id not in affected:affected.append(id)
+		var demonstrated_steps: Array=[]
+		for step in scheduled:
+			if int(step.compiled_index)!=i or step.operation not in DISTINCT_STEPS:continue
+			if _target_changed(str(step.get("target","")),affected,owners,receipt.get("identities",{})):demonstrated_steps.append(step.operation)
+		# Meaningful new physical commands can return to previous geometry.
+		# A different phase of an existing loop cannot grant this credit.
+		var development: bool=not advances.is_empty() or not added.is_empty() or not removed.is_empty() or not demonstrated_steps.is_empty()
 		var words:=str(beat.get("narration","")).split(" ",false).size()
 		var seconds:=maxf(.5,float(words)/2.5)
 		if development:stagnation=0.
@@ -195,19 +220,19 @@ static func audit(slide: Dictionary,source: Dictionary,receipt: Dictionary) -> D
 		max_stagnation=maxf(max_stagnation,stagnation)
 		var narration: String=str(beat.get("narration","")).to_lower()
 		var shape_claim: bool=RegEx.create_from_string(CHANGE_WORDS).search(narration)!=null
-		if shape_claim and foreground==0 and reveals.is_empty():
+		var semantic_focus: Array=segments[i].get("semantic_focus",[]) if i<segments.size() else []
+		var focus_changes: bool=not affected.is_empty() if semantic_focus.is_empty() else semantic_focus.any(func(target):return _target_changed(str(target),affected,owners,receipt.get("identities",{})))
+		if shape_claim and not focus_changes:
 			_issue(issues,seen,"undemonstrated_change",source_index,i,"Beat %d describes changing geometry but the visible physical subject does not change. Animate the actual named part or connected path, not its label."%(i+1))
-		var affected: Array=changed.keys()
-		for id in reveals:
-			if id not in affected:affected.append(id)
-		for id in added:
-			if id not in affected:affected.append(id)
 		for cue in cues:
 			if int(cue.compiled_index)!=i or cue.operation not in ADVANCE_OPS:continue
 			if not _target_changed(str(cue.get("target","")),affected,owners,receipt.get("identities",{})):
 				_issue(issues,seen,"unrealized_spoken_action",source_index,i,"Beat %d promises '%s' but its target has no sampled physical change or reveal. Keep that exact spoken cue and change the visible target."%[i+1,str(cue.cue)])
+		var motion_gap:=seconds*float(longest_idle)/float(FRACTIONS.size()-1)
+		if beat.get("intent") in ["continuous","transform"] and motion_gap>4.5 and affected.is_empty():
+			_issue(issues,seen,"idle_motion_window",source_index,i,"Beat %d leaves a narrated physical process visibly idle for %.1f seconds. Sustain or animate the relevant subject across this cue."%[i+1,motion_gap])
 		if stagnation>MAX_STAGNANT_SECONDS:
 			_issue(issues,seen,"stagnant_visual_story",source_index,i,"Beat %d continues the same visual state for about %.1f spoken seconds. Add a distinct demonstrated relationship, transformation, construction or comparison instead of more text or repeated motion."%[i+1,stagnation])
-		rows.append({"beat":i+1,"source_index":source_index,"foreground_intervals":foreground,"recurring_intervals":background,"changed_objects":changed.keys(),"new_geometry":added,"removed_geometry":removed,"advanced_geometry":advances,"stagnant_seconds":snappedf(stagnation,.01),"developed":development})
-		previous_envelope=envelope;previous_visible=visible
+		rows.append({"beat":i+1,"source_index":source_index,"foreground_intervals":foreground,"recurring_intervals":background,"changed_objects":changed.keys(),"new_geometry":added,"removed_geometry":removed,"advanced_geometry":advances,"demonstrated_steps":demonstrated_steps,"moving_intervals":moving_intervals,"estimated_longest_idle_seconds":snappedf(motion_gap,.01),"stagnant_seconds":snappedf(stagnation,.01),"developed":development})
+		_remember(demonstrated_envelope,envelope);previous_visible=visible
 	return {"ok":issues.is_empty(),"issues":issues,"beats":rows,"max_stagnant_seconds":snappedf(max_stagnation,.01),"sample_count":beats.size()*FRACTIONS.size(),"policy":"Sampled visible geometry, foreground motion and state envelopes; text, camera-only movement and repeated tracer phase do not count as new concepts. Spoken seconds are estimates, not measured TTS."}
