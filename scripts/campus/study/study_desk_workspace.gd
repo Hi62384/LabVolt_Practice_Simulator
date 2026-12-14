@@ -2,6 +2,7 @@ extends Control
 ## Local, personal desk. Cards are independent live controls; storage unmounts
 ## them so hidden browsers and calculators do not continue running.
 const Store = preload("res://scripts/campus/study/study_desk_store.gd")
+const DeskExport = preload("res://scripts/campus/study/study_desk_export.gd")
 const Page = preload("res://scripts/campus/study/study_desk_page.gd")
 const Calculator = preload("res://scripts/scientific_calculator.gd")
 const Browser = preload("res://scripts/campus/computers/browser_surface.gd")
@@ -14,6 +15,12 @@ const BoardCanvas=preload("res://scripts/breadboard_canvas.gd")
 const Solver=preload("res://scripts/electronics_solver.gd")
 var study_chat: Control
 var import_dialog: FileDialog
+var export_dialog: FileDialog
+var export_menu: MenuButton
+var exporter := DeskExport.new()
+var export_ids: Array[String]=[]
+var pending_export := ""
+var export_session := 0
 var import_worker: RefCounted
 var import_job: Dictionary={}
 var text_defaults: Dictionary={"font":"Sans","font_size":24,"angle":0.0,"equation":false}
@@ -68,6 +75,7 @@ func _ready() -> void:
 	canvas.name="DeskItems"
 	canvas.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(canvas)
+	add_child(exporter)
 	canvas.size=LOGICAL
 	resized.connect(_fit_canvas)
 	_fit_canvas()
@@ -139,6 +147,12 @@ func build_toolbar(parent: Control) -> void:
 		elif i==22:_browse_document())
 	menu.about_to_popup.connect(func():_calculator_menu(calc_menu))
 	calc_menu.id_pressed.connect(func(i):_spawn_calculator_choice(i))
+	export_menu=MenuButton.new()
+	export_menu.name="ExportStudyPdf"
+	export_menu.text="Export PDF"
+	row.add_child(export_menu)
+	export_menu.about_to_popup.connect(_refresh_export_menu)
+	export_menu.get_popup().id_pressed.connect(_select_export)
 	status=Label.new()
 	status.theme_type_variation="MutedLabel"
 	row.add_child(status)
@@ -211,8 +225,53 @@ func build_toolbar(parent: Control) -> void:
 	import_dialog.filters=PackedStringArray(["*.pdf ; PDF","*.doc,*.docx,*.odt,*.rtf,*.ppt,*.pptx,*.odp,*.xls,*.xlsx,*.ods ; Office","*.png,*.jpg,*.jpeg,*.webp,*.bmp ; Images","*.txt,*.md,*.csv,*.tsv,*.log ; Text"])
 	add_child(import_dialog)
 	import_dialog.file_selected.connect(_begin_document)
+	export_dialog=FileDialog.new()
+	export_dialog.title="Export study document as PDF"
+	export_dialog.file_mode=FileDialog.FILE_MODE_SAVE_FILE
+	export_dialog.access=FileDialog.ACCESS_FILESYSTEM
+	export_dialog.use_native_dialog=true
+	export_dialog.filters=PackedStringArray(["*.pdf ; PDF"])
+	add_child(export_dialog)
+	export_dialog.file_selected.connect(_begin_export)
+	export_dialog.canceled.connect(func():pending_export="")
 	_refresh_tools()
 	_refresh_backlog()
+
+func _refresh_export_menu() -> void:
+	var popup := export_menu.get_popup()
+	popup.clear()
+	export_ids.clear()
+	for item in model.items:
+		if item.kind not in ["paper","notebook","document"]:continue
+		var index := export_ids.size()
+		export_ids.append(str(item.id))
+		popup.add_item("%s (%d pages)%s"%[item.name,item.page_count," · stored" if item.stored else ""],index)
+	if export_ids.is_empty() or exporter.active:
+		popup.clear()
+		popup.add_item("Export in progress" if exporter.active else "No study documents")
+		popup.set_item_disabled(0,true)
+
+func _select_export(index: int) -> void:
+	if not opened or exporter.active or index<0 or index>=export_ids.size():return
+	var item := model.find(export_ids[index])
+	if item.is_empty():return
+	pending_export=str(item.id)
+	export_dialog.current_file=str(item.name).get_basename().validate_filename()+".pdf"
+	export_dialog.popup_centered_ratio(.75)
+
+func _begin_export(path: String) -> void:
+	var id := pending_export
+	pending_export=""
+	if not opened or exporter.active or id.is_empty():return
+	var item := model.find(id)
+	if item.is_empty():return
+	if cards.has(id):_flush_card(id,true)
+	if path.get_extension().to_lower()!="pdf":path+=".pdf"
+	var session := export_session
+	status.text="Exporting PDF…"
+	var error: String=await exporter.export_pdf(item,model.identity,path)
+	if opened and export_session==session:
+		status.text="PDF saved: "+path.get_file() if error.is_empty() else error
 
 func _browse_document() -> void:
 	if import_job.is_empty():import_dialog.popup_centered_ratio(.75)
@@ -297,6 +356,10 @@ func close() -> void:
 	_save()
 	for id in cards.keys():_unmount(id)
 	opened=false
+	export_session+=1
+	pending_export=""
+	export_dialog.hide()
+	exporter.cancel()
 	if not import_job.is_empty():import_worker.Cancel();import_job={};import_worker=null
 	drag_id=""
 	focus_id=""
