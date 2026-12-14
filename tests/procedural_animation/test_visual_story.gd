@@ -140,7 +140,13 @@ func replay_live_exports() -> void:
 		if assessed.get("ok",false):
 			check(assessed.receipt.has("visual_progression"),"Strict visual progression cannot be skipped")
 			var progression: Dictionary=assessed.receipt.visual_progression
-			print("LIVE_VISUAL_STORY "+JSON.stringify({"id":recording.id,"cues":assessed.slide.beats.size(),"compile_ms":assessed.receipt.compile_ms,"layout_ok":assessed.receipt.layout_check.ok,"director_ok":assessed.receipt.director_quality.ok,"progression_ok":progression.ok,"issues":progression.issues,"max_stagnant_seconds":progression.max_stagnant_seconds}))
+			var framing: Dictionary=assessed.receipt.get("visual_story_framing",{})
+			if framing.get("applied",false):
+				var framed_player:=Player.new()
+				check(framed_player.load_scene(assessed.slide.elements[0].scene),"Adaptive framing survives canonical document validation")
+				for view in framing.views:
+					check(framed_player.objects[view.root].presentation_group and float(view.scale)>=1.,"Adaptive framing changes only presentation transforms")
+			print("LIVE_VISUAL_STORY "+JSON.stringify({"id":recording.id,"cues":assessed.slide.beats.size(),"compile_ms":assessed.receipt.compile_ms,"layout_ok":assessed.receipt.layout_check.ok,"director_ok":assessed.receipt.director_quality.ok,"progression_ok":progression.ok,"framing":framing.get("applied",false),"issues":progression.issues,"max_stagnant_seconds":progression.max_stagnant_seconds}))
 			captures.append({"id":recording.id,"built":assessed})
 
 func capture_live_frames() -> void:

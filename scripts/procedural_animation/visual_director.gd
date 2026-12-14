@@ -7,6 +7,7 @@ const Spatial=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
+const StoryFraming=preload("res://scripts/procedural_animation/visual_story_framing.gd")
 const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
@@ -662,14 +663,32 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			if guided:_native_focus_windows(item,framing_player.compiled.spatial_scenes[id],beats,records,active,name)
 			break
 		native_views[name]=fitted.views
+	# Enlarge actual visible artwork in standalone visual stories. Do not
+	# touch shared comparison panes or any physical model transforms.
+	var framing: Dictionary={}
+	var baseline: Dictionary={}
+	if source.get("visual_story",false):
+		var fitted_2d:=StoryFraming.fit(normalized.scene,beats,recipes,active,panels,BEAT_SECONDS)
+		if fitted_2d.get("ok",false) and not fitted_2d.get("views",[]).is_empty():
+			baseline=normalized.scene
+			normalized.scene=fitted_2d.scene
+			framing={"views":fitted_2d.views,"policy":fitted_2d.policy,"applied":true}
 	var final_check:=Document.compile(normalized.scene)
+	if not final_check.ok and not baseline.is_empty():
+		normalized.scene=baseline;framing.applied=false;framing.fallback="document_validation"
+		final_check=Document.compile(normalized.scene)
 	if not final_check.ok:return _fail("director.scene",str(final_check.error))
 	var quality:=_quality(normalized.scene,beats,records,recipes,active,expected,cue_receipts)
+	if framing.get("applied",false) and not quality.layout.ok:
+		var previous:=_quality(baseline,beats,records,recipes,active,expected,cue_receipts)
+		# Never trade larger illustrations for a new layout failure.
+		if previous.layout.ok or quality.layout.issues.any(func(issue):return not previous.layout.issues.any(func(old):return old.code==issue.code and old.field==issue.field)):
+			normalized.scene=baseline;quality=previous;framing.applied=false;framing.fallback="sampled_layout_regression"
 	# The ordinary presentation compiler consumes the same source; only the
 	# executable director operations have been expanded away.
 	for beat in beats:
 		beat.erase("actions");beat.erase("show");beat.erase("hide");beat.erase("annotations")
-	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_cues":cue_receipts,"lifecycle":lifecycle,"focus_by_beat":quality.get("focus_by_beat",[]),"pacing":pacing,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected,"native_views":native_views}}
+	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_cues":cue_receipts,"lifecycle":lifecycle,"focus_by_beat":quality.get("focus_by_beat",[]),"pacing":pacing,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected,"native_views":native_views,"visual_story_framing":framing}}
 
 ## Exact integral of display_speed/R over linear parameter ramps. Values here
 ## are path cycles, not measured coulombs. The independent crossing engine
