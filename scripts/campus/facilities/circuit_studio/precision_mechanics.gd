@@ -552,10 +552,11 @@ static func snap_to(part: Dictionary,target: Dictionary) -> Dictionary:
 	var kind:=str(result.type)
 	var target_kind:=str(target.type)
 	if kind=="linear_carriage" and target_kind=="linear_rail":
-		if float(result.parameters.bore)<float(target.parameters.radius) or _width(result)>_width(target):return result
-		var reach:=(_width(target)-_width(result))*.5
+		if float(result.parameters.bore)<float(target.parameters.radius):return result
+		var reach:=(_width(target)+_width(result))*.5
 		var axial:=(_v(part.position)-_v(target.position)).dot(axis(target))
-		result.position=_enc(_v(target.position)+axis(target)*clampf(axial,-reach,reach))
+		if absf(axial)>=reach:return result
+		result.position=_enc(_v(target.position)+axis(target)*axial)
 		result.rotation=target.rotation.duplicate()
 		return result
 	var bore_snap:=_snap_bore(part,target)
@@ -2097,12 +2098,12 @@ func _step_core(id: String,dt: float,signals: Dictionary) -> void:
 static func guide_pair(rail: Dictionary,carriage: Dictionary) -> Dictionary:
 	if rail.type!="linear_rail" or carriage.type!="linear_carriage":return {}
 	if float(carriage.parameters.bore)+.000001<float(rail.parameters.radius):return {}
-	var reach:=(_width(rail)-_width(carriage))*.5
-	if reach<0.0:return {}
+	var reach:=(_width(rail)+_width(carriage))*.5
+	if reach<=0.0:return {}
 	var direction:=axis(rail)
 	var delta:=_v(carriage.position)-_v(rail.position)
 	var axial:=delta.dot(direction)
-	if absf(direction.dot(axis(carriage)))<.999 or absf(axial)>reach+.0001:return {}
+	if absf(direction.dot(axis(carriage)))<.999 or absf(axial)>=reach:return {}
 	if (delta-direction*axial).length()>maxf(.00005,float(carriage.parameters.bore)-float(rail.parameters.radius)):return {}
 	return {"a":rail.id,"b":carriage.id,"kind":"linear_guide","reach":reach}
 

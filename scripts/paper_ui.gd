@@ -462,6 +462,7 @@ func _build_reader() -> void:
 	rendered_grading_pending=bool(paper.get("grading_pending",false))
 	rendered_grading_paused=bool(paper.get("grading_retry_paused",false))
 	var toolbar := HFlowContainer.new();toolbar.name="PaperToolbar";toolbar.add_theme_constant_override("h_separation",8);column.add_child(toolbar)
+	toolbar.z_index=10
 	var document_title := str(paper.project.get("title","Worksheet"))
 	if paper.get("printed",false) and paper.owner==multiplayer.get_unique_id():document_title=preload("res://scripts/campus/items/printed_document_store.gd").title(str(game.characters.selected) if game.characters.selected!="" else "__default__",paper)
 	var document := _label(toolbar, document_title, 18)
@@ -558,7 +559,7 @@ func _build_reader() -> void:
 	workspace_view.name="PaperViewport"
 	workspace_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	workspace_view.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	workspace_view.clip_contents=true
+	workspace_view.clip_contents=false
 	workspace_view.mouse_filter=Control.MOUSE_FILTER_PASS
 	row.add_child(workspace_view)
 	workspace_view.view_changed.connect(func(value: float,_offset: Vector2):
@@ -590,10 +591,6 @@ func _build_reader() -> void:
 		annotation_layer.symbols_open = func(): return is_instance_valid(tool_case.symbol_picker) and tool_case.symbol_picker.is_visible_in_tree()
 		annotation_layer.close_symbols = tool_case.dismiss_symbols
 		tool_case.set_supported_text_actions(["delete"])
-		if _editable(paper):
-			_button(toolbar,"Answer mode",func():
-				annotation_layer.finish_inline_edit()
-				tool_case.set_tool("answer"))
 		_case_properties_changed(tool_case.properties)
 		if tool_case.tool!="answer":page_view.mouse_default_cursor_shape=Control.CURSOR_CROSS
 	ink.eraser_radius=eraser_radius

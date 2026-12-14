@@ -14,6 +14,7 @@ const CEILING := "c6c8cc"
 const FRAME := "253f50"
 
 static func apply(world: Node3D) -> void:
+	world.set_meta("hallway_finish_runs",{})
 	# Structural walls, collisions, and shared materials retain their exact state.
 	for room in world.registry.rooms.values():
 		var center: Vector3 = world.registry.vector(room.center)
@@ -65,6 +66,25 @@ static func apply(world: Node3D) -> void:
 
 static func _add_wall_run(world: Node3D, x: float, y: float, z0: float, z1: float) -> void:
 	if z1 - z0 < 0.05: return
+	var key: String="%.3f:%.3f"%[x,y]
+	var runs: Dictionary=world.get_meta("hallway_finish_runs",{})
+	var occupied: Array=runs.get(key,[])
+	var remaining: Array=[Vector2(z0,z1)]
+	for old in occupied:
+		var next: Array=[]
+		for segment in remaining:
+			if segment.y<=old.x or segment.x>=old.y:next.append(segment);continue
+			if segment.x<old.x:next.append(Vector2(segment.x,old.x))
+			if segment.y>old.y:next.append(Vector2(old.y,segment.y))
+		remaining=next
+	for segment in remaining:
+		if segment.y-segment.x<.05:continue
+		occupied.append(segment)
+		_draw_wall_run(world,x,y,segment.x,segment.y)
+	runs[key]=occupied
+	world.set_meta("hallway_finish_runs",runs)
+
+static func _draw_wall_run(world: Node3D,x: float,y: float,z0: float,z1: float) -> void:
 	var length: float = z1 - z0
 	var z: float = (z0 + z1) * 0.5
 	# Mesh only: structural wall supplies collision. Hall-facing offset prevents z fight.
@@ -93,7 +113,7 @@ static func _add_floor_tiles(world: Node3D, floor: int, z0: float, z1: float) ->
 			var x: float = 10.5 + column
 			# The ramp remains entirely free of flat floor overlays.
 			if floor == 1 and z >= 50.0 and z <= 62.0 and x < 13.0: continue
-			var transform := Transform3D(Basis.IDENTITY.scaled(Vector3(0.982, 0.012, 0.982)), Vector3(x, floor * 5.0 + 0.011, z))
+			var transform := Transform3D(Basis.IDENTITY.scaled(Vector3(0.982, 0.020, 0.982)), Vector3(x, floor * 5.0 + 0.020, z))
 			if column in [0, 5]: transforms_b.append(transform)
 			elif (row + column * 3) % 9 != 0: transforms_a.append(transform)
 			else: transforms_b.append(transform)

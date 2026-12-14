@@ -92,7 +92,6 @@ func run() -> void:
 	for printer in room.printers:
 		check(printer.get_meta("role")=="campus_printer" and printer.get_child_count()>10,"detailed interactable model")
 		check(Store.near_station(registry,printer.global_position),"model/authority positions agree")
-	await _capture_native(campus,room)
 	# Render a real multi-page PDF with a different orientation on its second page.
 	var pdf_uid := "a".repeat(32)
 	var pdf_path := output_root+"/multipage.pdf";write(pdf_path,make_pdf())
@@ -100,6 +99,11 @@ func run() -> void:
 	check(result.get("error","")=="","PDF conversion: "+str(result.get("error","")))
 	check(result.get("pages",0)==2 and result.get("mode")=="layout","PDF produces two layout-preserving pages")
 	check(Store.commit(identity,pdf_uid,"multipage.pdf",2,"layout"),"commit PDF archive")
+	room._present_output(1,identity,Store.read(identity,pdf_uid))
+	var printout: MeshInstance3D=room.outputs[1].mesh
+	check(is_instance_valid(printout.get_node_or_null("PrintedPageSurface")),"physical output uses rendered document content")
+	check(absf(printout.position.y-printout.mesh.size.y*.5-(.285+.035*.5))<.002,"physical output rests on its tray")
+	await _capture_native(campus,room)
 	var first := Image.load_from_file(Store.page_file(identity,pdf_uid,0))
 	var second := Image.load_from_file(Store.page_file(identity,pdf_uid,1))
 	check(first!=null and not first.is_empty() and first.get_width()<first.get_height(),"portrait PDF page rendered")
@@ -154,8 +158,15 @@ func _capture_native(campus: Node3D,room: Node3D) -> void:
 	DirAccess.make_dir_recursive_absolute(output)
 	var camera:=Camera3D.new()
 	campus.add_child(camera)
-	camera.global_position=room.global_position+Vector3(1.5,2.2,2.8)
-	camera.look_at(room.global_position+Vector3(-5.6,1.15,0),Vector3.UP)
+	campus.set_viewer_position(room.global_position+Vector3(0,1.4,0))
+	campus.request_room("printer_room")
+	for i in 30:
+		campus.streamer.advance(0)
+		if room.visible:break
+		await process_frame
+	check(room.visible and room.printers[1].is_visible_in_tree(),"printer room streamed before capture")
+	camera.global_position=room.global_position+Vector3(7.8,2.05,0.0)
+	camera.look_at(room.global_position+Vector3(-5.5,1.35,0),Vector3.UP)
 	camera.fov=76.0
 	var environment:=Environment.new()
 	environment.background_mode=Environment.BG_COLOR
@@ -169,4 +180,19 @@ func _capture_native(campus: Node3D,room: Node3D) -> void:
 	await RenderingServer.frame_post_draw
 	var image:=root.get_texture().get_image()
 	check(image!=null and not image.is_empty() and image.save_png(output.path_join("printer-room.png"))==OK,"Native printer-room screenshot")
+	var palette: Dictionary={}
+	for y in range(0,image.get_height(),8):
+		for x in range(0,image.get_width(),8):
+			var color:=image.get_pixel(x,y)
+			palette[Vector3i(int(color.r*31),int(color.g*31),int(color.b*31))]=true
+	check(palette.size()>40,"Printer screenshot contains actual scene detail, not a blank shell")
+	await create_timer(1.0).timeout
+	var machine: Node3D=room.printers[1]
+	camera.global_position=machine.global_position+Vector3(1.22,1.05,.32)
+	camera.look_at(machine.global_position+Vector3(.37,.29,0),Vector3.UP)
+	camera.fov=56.0
+	for frame in 4:await process_frame
+	await RenderingServer.frame_post_draw
+	var closeup:=root.get_texture().get_image()
+	check(closeup!=null and not closeup.is_empty() and closeup.save_png(output.path_join("printer-output.png"))==OK,"Native printed-document close-up")
 	camera.queue_free()

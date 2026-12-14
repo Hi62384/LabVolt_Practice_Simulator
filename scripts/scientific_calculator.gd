@@ -77,11 +77,6 @@ func _ready() -> void:
 	var header := HBoxContainer.new();body.add_child(header)
 	var brand := Label.new();brand.text=Supplies.TOOLS.get(model,"Scientific calculator");brand.add_theme_font_size_override("font_size",16);header.add_child(brand)
 	brand.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	if not equipment_options.is_empty() and equipment_options.has("decoration"):
-		skin_preview=Button.new();skin_preview.text="Appearance";skin_preview.disabled=true
-		skin_preview.tooltip_text="View the exact front and back of this calculator"
-		skin_preview.pressed.connect(_show_appearance)
-		header.add_child(skin_preview)
 	if show_close:
 		var close := preload("res://scripts/ui/design_system/widgets.gd").action("Close","close",func():close_requested.emit())
 		header.add_child(close)
@@ -158,7 +153,7 @@ func _ready() -> void:
 	var grid := KeyGrid.new()
 	grid.name="Keypad"
 	grid.columns=Equipment.value(Equipment.CALCULATOR,equipment_options,"hardware","columns",6 if advanced_app else 4 if basic else 5)
-	grid.cell_size=Vector2(38 if advanced_app else 44,32 if show_close else 40)
+	grid.cell_size=Vector2(38 if advanced_app else 44,32 if show_close else 38)
 	grid.gap=Vector2(6,4)
 	body.add_child(grid)
 	if basic or financial or campus_style:grid.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -230,18 +225,9 @@ func _ready() -> void:
 	if not equipment_options.is_empty():CalculatorAppearance.request(self,model,equipment_options)
 
 func apply_baked_skin(appearance: Dictionary) -> void:
+	# Retain the exact physical front/back snapshots for product previews, but
+	# never stretch a baked 3D view across live LCD and keypad layout.
 	baked_skin=appearance
-	if appearance.has("shell"):add_theme_stylebox_override("panel",CalculatorAppearance.style(appearance.shell,get_theme_stylebox("panel")))
-	if appearance.has("display") and is_instance_valid(skin_lcd):skin_lcd.add_theme_stylebox_override("panel",CalculatorAppearance.style(appearance.display,skin_lcd.get_theme_stylebox("panel")))
-	for key in skin_keys:
-		if not appearance.get("keys",{}).has(key):continue
-		var button: Button=skin_keys[key]
-		var base:=button.get_theme_stylebox("normal")
-		var texture: Texture2D=appearance.keys[key]
-		button.add_theme_stylebox_override("normal",CalculatorAppearance.style(texture,base))
-		button.add_theme_stylebox_override("hover",CalculatorAppearance.style(texture,base,Color(1.12,1.12,1.12)))
-		button.add_theme_stylebox_override("pressed",CalculatorAppearance.style(texture,base,Color(.77,.77,.77)))
-	if is_instance_valid(skin_preview):skin_preview.disabled=not appearance.has("rear")
 
 func _show_appearance() -> void:
 	if baked_skin.is_empty():return

@@ -54,6 +54,9 @@ static func _frame(viewport: SubViewport,tree: SceneTree) -> Image:
 	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 	await tree.process_frame
 	await RenderingServer.frame_post_draw
+	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+	await tree.process_frame
+	await RenderingServer.frame_post_draw
 	return viewport.get_texture().get_image()
 
 static func _crop(image: Image,camera: Camera3D,node: MeshInstance3D) -> Texture2D:
@@ -70,7 +73,7 @@ static func _bake(tree: SceneTree,model: String,options: Dictionary) -> Dictiona
 	var viewport:=SubViewport.new()
 	var dims:=Model.dimensions(model,options)
 	viewport.size=Vector2i(360,clampi(roundi(360.0*dims.z/maxf(dims.x,.01)),300,900))
-	viewport.own_world_3d=true;viewport.transparent_bg=true
+	viewport.own_world_3d=true;viewport.world_3d=World3D.new();viewport.transparent_bg=true
 	viewport.msaa_3d=Viewport.MSAA_2X
 	viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	tree.root.add_child(viewport)

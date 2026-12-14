@@ -24,6 +24,11 @@ func build_geometry(campus: Node3D) -> bool:
 	var room: Dictionary=campus.registry.get_room(Store.ROOM_ID)
 	if room.is_empty():return false
 	position=campus.registry.vector(room.center)
+	var tile_points: Array=[]
+	for x in range(20):
+		for z in range(12):tile_points.append(Vector3(-9.5+x,0,-5.5+z))
+	var groups: Array=[{"points":tile_points,"color":Color("a4afb8")}]
+	preload("res://scripts/campus/performance/lit_tile_batches.gd").room_floor(self,groups,Vector2(.982,.982),.026,.82)
 	for i in Store.MACHINE_OFFSETS.size():
 		var machine := StaticBody3D.new()
 		machine.name="Printer%02d"%(i+1)
@@ -41,14 +46,18 @@ func build_geometry(campus: Node3D) -> bool:
 		for y in [-.35,-.08,.19]:
 			campus.box(machine,Vector3(.445,y,0),Vector3(.055,.23,.88),"aebdc2",false)
 			campus.box(machine,Vector3(.483,y+.035,0),Vector3(.05,.06,.36),"3b4d55",false)
-		campus.box(machine,Vector3(.13,.365,0),Vector3(.78,.18,.93),"34454e",false)
-		campus.box(machine,Vector3(.34,.30,0),Vector3(.38,.035,.63),"f5f6f0",false)
+		# Recessed output bay, with a supported tray and clear paper path.
+		for side in [-1.0,1.0]:
+			campus.box(machine,Vector3(.13,.365,side*.407),Vector3(.78,.18,.115),"34454e",false)
+		campus.box(machine,Vector3(-.20,.365,0),Vector3(.12,.18,.70),"34454e",false)
+		campus.box(machine,Vector3(.44,.285,0),Vector3(.47,.035,.71),"b6c0c0",false)
+		campus.box(machine,Vector3(.665,.302,0),Vector3(.018,.035,.71),"71838a",false)
 		campus.box(machine,Vector3(-.06,.50,0),Vector3(1.0,.12,1.01),"e7ebea",false)
 		campus.box(machine,Vector3(-.14,.59,0),Vector3(.70,.075,.85),"8fa3ab",false)
 		campus.box(machine,Vector3(.43,.52,-.30),Vector3(.29,.13,.32),"3b515e",false)
 		campus.box(machine,Vector3(.455,.595,-.30),Vector3(.20,.02,.23),"65c6d7",false)
 		campus.box(machine,Vector3(.44,.595,-.12),Vector3(.055,.025,.055),"8adba4",false)
-		campus.sign_text(machine,"%02d"%(i+1),Vector3(.514,.19,.29),PI/2,22)
+		campus.box(machine,Vector3(.503,.19,.29),Vector3(.012,.07,.10),"52636a",false)
 		var roller:=MeshInstance3D.new()
 		var roller_mesh:=CylinderMesh.new()
 		roller_mesh.top_radius=.028;roller_mesh.bottom_radius=.028;roller_mesh.height=.54
@@ -62,8 +71,11 @@ func build_geometry(campus: Node3D) -> bool:
 	campus.box(self,Vector3(-1,.48,-5.28),Vector3(5.6,.96,1.10),"647785")
 	campus.box(self,Vector3(-1,1.00,-5.28),Vector3(5.8,.09,1.17),"d7d9d3")
 	for i in range(5):campus.box(self,Vector3(-3.2+i*.98,1.10,-5.3),Vector3(.72,.13,.51),"f3f4ec",false)
-	campus.box(self,Vector3(-1,.84,5.55),Vector3(5.1,1.68,.70),"637784")
-	for i in range(5):campus.box(self,Vector3(-3+i,1.75,5.55),Vector3(.73,.13,.47),"e9e9e2",false)
+	campus.box(self,Vector3(-.8,.42,5.50),Vector3(7.95,.84,.70),"637784")
+	campus.box(self,Vector3(-.8,.87,5.50),Vector3(8.01,.06,.75),"b7c0be")
+	for x in [-4.3,-2.9,-1.5,-.1,1.3,2.7]:
+		campus.box(self,Vector3(x,.48,5.145),Vector3(1.18,.58,.035),"8d9ca0",false)
+		campus.box(self,Vector3(x,.66,5.105),Vector3(.30,.035,.07),"3b4d55",false)
 	# Organize the room into print, paper supply and collating zones.
 	for side in [-1.0,1.0]:
 		campus.box(self,Vector3(0,.55,side*5.92),Vector3(19.8,1.10,.025),"4e697e",false)
@@ -71,7 +83,7 @@ func build_geometry(campus: Node3D) -> bool:
 	campus.box(self,Vector3(-9.90,.55,0),Vector3(.025,1.10,11.8),"4e697e",false)
 	campus.box(self,Vector3(-9.88,.07,0),Vector3(.04,.14,11.8),"314757",false)
 	for x in [-4.8,-3.2,-1.6,0.0,1.6,3.2]:
-		campus.box(self,Vector3(x,1.42,5.44),Vector3(.035,1.1,.48),"485d68",false)
+		campus.box(self,Vector3(x,1.52,5.44),Vector3(.035,1.24,.48),"485d68",false)
 	for y in [1.10,1.64,2.12]:
 		campus.box(self,Vector3(-.8,y,5.44),Vector3(7.95,.05,.48),"cfb99b",false)
 		for x in [-4.45,-2.85,-1.25,.35,1.95]:
@@ -84,9 +96,24 @@ func build_geometry(campus: Node3D) -> bool:
 		campus.box(self,Vector3(x,1.84,-5.94),Vector3(1.2,.65,.04),"dce4e3",false)
 		for yy in [1.70,1.82,1.94]:
 			campus.box(self,Vector3(x,yy,-5.91),Vector3(.84,.03,.018),"466979",false)
-	campus.sign_text(self,"PRINT  /  COPY  /  SCAN",Vector3(-9.89,2.65,0),PI/2,42)
-	campus.sign_text(self,"PAPER SUPPLIES",Vector3(-.8,2.6,5.90),PI,24)
-	campus.sign_text(self,"SORT  /  RECYCLE",Vector3(-.8,2.6,-5.90),0,24)
+	# Low-key storage and sorting detail; no floating signage.
+	for x in [-3.0,-1.7,-.4,0.9]:
+		campus.box(self,Vector3(x,.50,-4.712),Vector3(1.08,.62,.035),"87989e",false)
+		campus.box(self,Vector3(x,.72,-4.68),Vector3(.28,.035,.055),"354b58",false)
+	# Place toner cartons on the separate sorting counter, not inside
+	# the paper stacks or shelf uprights.
+	for x in [-3.25,-1.85,-.45,.95]:
+		campus.box(self,Vector3(x,1.16,-5.69),Vector3(.28,.24,.21),"a5b7bf",false)
+		campus.box(self,Vector3(x,1.16,-5.574),Vector3(.20,.095,.012),"dce4e3",false)
+	# Physical outlets and cable trunking behind the printer line.
+	for z in [-3.6,0.0,3.6]:
+		campus.box(self,Vector3(-9.805,.77,z),Vector3(.04,.105,.17),"deded6",false)
+		for offset in [-.045,.045]:campus.box(self,Vector3(-9.78,.77,z+offset),Vector3(.014,.043,.035),"57616a",false)
+	# A compact collating island leaves both sides of the printer aisle clear.
+	campus.box(self,Vector3(1.8,.46,1.9),Vector3(2.3,.92,.92),"677986")
+	campus.box(self,Vector3(1.8,.96,1.9),Vector3(2.42,.08,1.04),"d6dcd9")
+	for x in [1.1,1.8,2.5]:
+		campus.box(self,Vector3(x,1.027,1.9),Vector3(.52,.055,.38),"e9e9df",false)
 	if not campus.register_content(Store.ROOM_ID,self):return false
 	for machine in printers:
 		machine.collision_layer=1 if visible else 0
@@ -257,14 +284,58 @@ func _present_output(index: int,profile: String,document: Dictionary) -> void:
 	var paper:=StandardMaterial3D.new();paper.albedo_color=Color("fffef5");paper.roughness=.87
 	sheet.material_override=paper
 	printers[index].add_child(sheet)
-	sheet.position=Vector3(.08,.635,0)
+	var resting_y:=.285+.035*.5+mesh.size.y*.5+.0005
+	sheet.position=Vector3(.30,resting_y,0)
+	_printed_surface(sheet,mesh.size,profile,document)
 	outputs[index]={"document":document,"profile":profile,"mesh":sheet,"ready":false}
 	var tween:=sheet.create_tween()
-	tween.tween_property(sheet,"position",Vector3(.43,.635,0),.85).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(sheet,"position",Vector3(.49,resting_y,0),.85).set_trans(Tween.TRANS_SINE)
 	tween.finished.connect(func():
 		if outputs.has(index):
 			outputs[index].ready=true
 			printers[index].set_meta("label","Printer %02d · Collect printout"%(index+1)))
+
+func _printed_surface(sheet: MeshInstance3D,dimensions: Vector3,profile: String,document: Dictionary) -> void:
+	var path:=Store.page_file(profile,str(document.uid),0)
+	if path.is_empty():return
+	var texture: Texture2D
+	if path.ends_with(".png"):
+		var image:=Image.load_from_file(path)
+		if image==null or image.is_empty():return
+		if maxi(image.get_width(),image.get_height())>1024:
+			var factor:=1024.0/float(maxi(image.get_width(),image.get_height()))
+			image.resize(maxi(1,roundi(image.get_width()*factor)),maxi(1,roundi(image.get_height()*factor)),Image.INTERPOLATE_LANCZOS)
+		texture=ImageTexture.create_from_image(image)
+	else:
+		var viewport:=SubViewport.new()
+		viewport.size=Vector2i(420,594)
+		viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
+		sheet.add_child(viewport)
+		var white:=ColorRect.new();white.color=Color("fffef5")
+		viewport.add_child(white);white.size=Vector2(viewport.size)
+		var label:=Label.new();label.text=FileAccess.get_file_as_string(path).left(6000)
+		label.add_theme_color_override("font_color",Color("26343b"))
+		label.add_theme_font_size_override("font_size",11)
+		label.position=Vector2(20,20);label.size=Vector2(380,554)
+		label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;label.clip_text=true
+		white.add_child(label)
+		texture=viewport.get_texture()
+	var face:=MeshInstance3D.new()
+	face.name="PrintedPageSurface"
+	var plane:=PlaneMesh.new()
+	var image_aspect:=float(texture.get_width())/maxf(1.0,float(texture.get_height()))
+	var face_size:=Vector2(dimensions.x*.92,dimensions.z*.92)
+	var portrait_size:=Vector2(face_size.y,face_size.x)
+	if portrait_size.x/portrait_size.y>image_aspect:portrait_size.x=portrait_size.y*image_aspect
+	else:portrait_size.y=portrait_size.x/image_aspect
+	plane.size=portrait_size
+	face.mesh=plane
+	face.position.y=dimensions.y*.5+.0003
+	face.rotation.y=PI*.5
+	var material:=StandardMaterial3D.new()
+	material.albedo_texture=texture;material.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	face.material_override=material
+	sheet.add_child(face)
 
 func _reset_label(index: int) -> void:
 	if index>=0 and index<printers.size():printers[index].set_meta("label","Printer %02d · Print document"%(index+1))
