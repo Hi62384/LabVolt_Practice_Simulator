@@ -31,7 +31,26 @@ func test_annotation_merge() -> void:
  result=Share.merge_items(base,invalid,right)
  assert(not result.ok and result.items==right,"Malformed local draft never reaches annotation indexing")
 
+func test_ui_keys() -> void:
+ var model:=Store.new()
+ var paper:=model.spawn("paper")
+ paper.state.desk_scale=1.0
+ var book:=model.spawn("notebook","hybrid",3)
+ book.state[&"desk_scale"]=.88
+ assert(Store.valid(model.items),"UI-created items must satisfy the store contract")
+ assert(Share.valid_items(model.items),"Dot and explicit StringName keys must satisfy shared validation")
+ assert(Share.valid_items(bytes_to_var(var_to_bytes(model.items))),"UI item keys survive network serialization")
+ book.state[&"private_payload"]="not public"
+ assert(not Share.valid_items(model.items),"StringName keys cannot bypass the state allowlist")
+ book.state.erase(&"private_payload")
+ book.state[&"desk_scale"]=INF
+ assert(not Share.valid_items(model.items),"Nonfinite layout is rejected")
+ book.state[&"desk_scale"]=.88
+ book.state[1]="not a string key"
+ assert(not Share.valid_items(model.items),"Nontext keys remain forbidden")
+
 func run() -> void:
+ test_ui_keys()
  test_annotation_merge()
  var owner: String="study-share-test-"+Crypto.new().generate_random_bytes(8).hex_encode()
  var host:=Share.new()

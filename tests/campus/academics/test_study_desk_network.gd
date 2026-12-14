@@ -38,7 +38,11 @@ func wait_for(predicate: Callable,seconds: float=8.0) -> bool:
 
 # Emit bounded protocol state, not private document contents, on failure.
 func trace(room: Node3D) -> Dictionary:
- return {"table":room.share_table,"revision":room.share_revision,"count":room.workspace.model.items.size(),"valid":Share.valid_items(room.workspace.shared_snapshot()),"busy":room.workspace.shared_busy(),"dirty":room.workspace.dirty,"pending":room.share_pending.get("sequence",0),"inbox":room.share_inbox.get("revision",-1),"ack":room.share_ack.get("ack",0),"status":room.workspace.status.text,"authority_count":room.share.snapshot(room.share_table).get("items",[]).size(),"authority_revision":room.share.snapshot(room.share_table).get("revision",-1),"authority_error":room.share.last_error}
+ var snapshot: Array=room.workspace.shared_snapshot()
+ var shape: Array=[]
+ for item in snapshot:
+  shape.append({"kind":item.get("kind",""),"position_finite":Vector2(item.position).is_finite(),"scale":item.state.get("desk_scale",0.0),"scale_key_types":item.state.keys().map(func(key):return type_string(typeof(key)))})
+ return {"store_valid":Store.valid(snapshot),"plain":Share._plain(snapshot,0,[0]),"shape":shape,"table":room.share_table,"revision":room.share_revision,"count":room.workspace.model.items.size(),"valid":Share.valid_items(room.workspace.shared_snapshot()),"busy":room.workspace.shared_busy(),"dirty":room.workspace.dirty,"pending":room.share_pending.get("sequence",0),"inbox":room.share_inbox.get("revision",-1),"ack":room.share_ack.get("ack",0),"status":room.workspace.status.text,"authority_count":room.share.snapshot(room.share_table).get("items",[]).size(),"authority_revision":room.share.snapshot(room.share_table).get("revision",-1),"authority_error":room.share.last_error}
 func require(value: bool,label: String,host: Node3D,client: Node3D) -> bool:
  if value:return true
  push_error(label+" HOST "+str(trace(host))+" CLIENT "+str(trace(client)))

@@ -244,7 +244,9 @@ static func _plain(value: Variant,depth: int,count: Array) -> bool:
 	if value is Dictionary:
 		if value.size()>512:return false
 		for key in value:
-			if not key is String or key.length()>256 or not _plain(value[key],depth+1,count):return false
+			# Dictionary dot assignment in GDScript can create StringName keys.
+			# They are equivalent to string keys; still reject other key types.
+			if not (key is String or key is StringName) or str(key).length()>256 or not _plain(value[key],depth+1,count):return false
 		return true
 	return false
 
