@@ -23,7 +23,12 @@ func run() -> void:
   ["shop",Vector3(12,1.65,3),Vector3(26,1.65,3)],
   ["labs",Vector3(14,1.65,3),Vector3(0,1.65,3)],
   ["stairs",Vector3(11.5,1.65,48),Vector3(11.5,5.2,61)],
-  ["upper",Vector3(13,6.65,-2),Vector3(13,6.65,32)]
+  ["upper",Vector3(13,6.65,-2),Vector3(13,6.65,32)],
+  ["plaza_portal",Vector3(13,1.65,11.5),Vector3(30,1.65,11.5)],
+  ["plaza_concourse",Vector3(37.5,1.65,11.5),Vector3(63,2.5,11.5)],
+  ["plaza_north",Vector3(51,1.65,16),Vector3(51,2.5,32)],
+  ["plaza_south",Vector3(51,1.65,8),Vector3(51,2.5,-8)],
+  ["plaza_books",Vector3(41,1.65,30),Vector3(41,1.65,39)]
  ]
  for view in views:
   camera.position=view[1];camera.look_at(view[2]);campus.set_viewer_position(camera.position)
@@ -31,5 +36,5 @@ func run() -> void:
   await RenderingServer.frame_post_draw
   var error:=root.get_texture().get_image().save_png(output+"/"+view[0]+".png")
   if error!=OK:push_error("Could not write screenshot");quit(3);return
- print("WORLD_RENDER_CHECK views=5 ",JSON.stringify(campus.metrics()))
+ print("WORLD_RENDER_CHECK views=",views.size()," ",JSON.stringify(campus.metrics()))
  campus.queue_free();camera.queue_free();environment.queue_free();sun.queue_free();await process_frame;quit(0)

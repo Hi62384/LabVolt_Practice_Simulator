@@ -12,7 +12,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var registry=preload("res://scripts/campus/world/room_registry.gd").new()
-	check(registry.rooms.size()==24,"24 uniquely registered purpose-built rooms")
+	check(registry.rooms.size()==32,"32 uniquely registered rooms, including eight plaza shops")
 	check(registry.get_room("printer_room").number=="M214","dedicated printer room")
 	check(registry.locate(Vector3(0,5,103))=="printer_room","printer room in separate upper annex")
 	check(registry.locate(Vector3(0,5,75))=="lecture_north_west","existing upper classroom preserved")
@@ -72,9 +72,9 @@ func run() -> void:
 		opened_bays[contract.dorm_id]=true
 	dorm.apply_open_doors(opened_bays)
 	await physics_frame
-	check(campus.room_roots.circuit_studio != campus.room_roots.campus_store and registry.search("M208").size()==1, "M208 has one separate retail shell")
-	check(campus.materials.size()<70,"shared materials bounded")
-	check(campus.solid_count<370,"modest static collision count")
+	check(campus.room_roots.circuit_studio != campus.room_roots.campus_store and registry.search("P101").size()==1, "P101 has one separate retail shell")
+	check(campus.materials.size()<105,"shared materials bounded after plaza expansion")
+	check(campus.solid_count<520,"modest static collision count after plaza expansion")
 	# Horizontal body-sized sweeps prove each open door is clear in the built physics world.
 	var capsule := CapsuleShape3D.new()
 	capsule.radius=.27
@@ -87,11 +87,12 @@ func run() -> void:
 	var physics: PhysicsDirectSpaceState3D = campus.get_world_3d().direct_space_state
 	for room in registry.rooms.values():
 		var door: Vector3=registry.vector(room.door)
-		var start: Vector3=door+Vector3(-1 if door.x<13 else 1,.9,0)
+		var inward: Vector3=(registry.vector(room.center)-door).normalized()
+		var start: Vector3=door-inward+Vector3.UP*.9
 		var query := PhysicsShapeQueryParameters3D.new()
 		query.shape=capsule
 		query.transform=Transform3D(Basis.IDENTITY,start)
-		query.motion=Vector3(2 if door.x<13 else -2,0,0)
+		query.motion=inward*2.0
 		query.collision_mask=1
 		var fraction: PackedFloat32Array=physics.cast_motion(query)
 		check(fraction[0]>.99,"walkable door "+str(room.id))

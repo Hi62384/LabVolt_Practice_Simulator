@@ -206,6 +206,10 @@ func _route_plaza(origin: Vector3, from_id: String, to_id: String) -> PackedVect
 			points.append(Vector3(11.5,5,62))
 			points.append(Vector3(11.5,0,50))
 			points.append(Vector3(11.5,0,49))
+		# Align with the existing corridor before taking the ninety-degree turn.
+		# In particular, a courtyard origin may be far to either side.
+		var last: Vector3=points[points.size()-1]
+		points.append(Vector3(junction.x,0,last.z))
 		points.append(junction)
 		points.append(entrance)
 	if target_in_plaza:

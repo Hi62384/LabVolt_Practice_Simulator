@@ -129,7 +129,7 @@ static func build_shop(world: Node3D, root: Node3D, room: Dictionary) -> void:
 	var interior := Node3D.new()
 	interior.name="Storefront"
 	var center: Vector3=world.registry.vector(room.center)
-	var front := (world.registry.vector(room.door)-center).normalized()
+	var front: Vector3 = (world.registry.vector(room.door)-center).normalized()
 	interior.position=center
 	interior.rotation.y=atan2(front.x,front.z)
 	root.add_child(interior)
@@ -142,11 +142,15 @@ static func build_shop(world: Node3D, root: Node3D, room: Dictionary) -> void:
 	world._room_wall(interior,Vector3(0,4.15,0),Vector3(size.x,.2,size.z),CEILING)
 	world._room_wall(interior,Vector3(0,2.04,-half_depth),Vector3(size.x,4.08,.16),STONE)
 	for side in [-1.0,1.0]:
-		world._room_wall(interior,Vector3(side*half_width,2.04,0),Vector3(.16,4.08,size.z),STONE)
+		# Each shared partition belongs to the room on its west side.
+		# Do not build coincident wall faces and duplicate colliders.
+		var neighbor_x: float=center.x+side*half_width*front.z
+		if neighbor_x==36.0 or neighbor_x==66.0 or side*front.z>0:
+			world._room_wall(interior,Vector3(side*half_width,2.04,0),Vector3(.16,4.08,size.z),STONE)
 		# Shopfront display windows with solid low plinths, real glass
 		# collision, slim frames and a permanently open central doorway.
 		var width := half_width-opening*.5
-		var x := side*(opening*.5+width*.5)
+		var x: float = side*(opening*.5+width*.5)
 		world._room_wall(interior,Vector3(x,.45,half_depth),Vector3(width,.9,.16),accent)
 		world._room_wall(interior,Vector3(x,3.54,half_depth),Vector3(width,1.08,.16),FRAME)
 		var pane: MeshInstance3D=world.box(interior,Vector3(x,1.98,half_depth),Vector3(width-.12,2.14,.045),GLASS,true)
@@ -188,13 +192,26 @@ static func _shelf(world: Node3D, parent: Node3D, at: Vector3, style: String, ac
 	var shelf := Node3D.new()
 	shelf.position=at
 	parent.add_child(shelf)
-	world.box(shelf,Vector3(0,.97,0),Vector3(1.32,1.94,.8),accent)
-	world.box(shelf,Vector3(0,.98,.415),Vector3(1.21,1.85,.03),STONE,false)
-	for y in [.23,.75,1.27,1.82]:
-		world.box(shelf,Vector3(0,y,.43),Vector3(1.30,.07,.36),WOOD,false)
+	# One collision hull, separate real shelves and open product bays.
+	var body := StaticBody3D.new()
+	body.collision_layer=1
+	body.collision_mask=0
+	body.position.y=.97
+	var hit := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size=Vector3(1.32,1.94,.8)
+	hit.shape=shape
+	body.add_child(hit)
+	shelf.add_child(body)
+	world.solid_count+=1
+	world.box(shelf,Vector3(0,.97,-.37),Vector3(1.32,1.94,.06),accent,false)
+	for x in [-.63,.63]:
+		world.box(shelf,Vector3(x,.97,0),Vector3(.06,1.94,.8),accent,false)
+	for y in [.23,.75,1.27,1.90]:
+		world.box(shelf,Vector3(0,y,0),Vector3(1.26,.07,.8),WOOD,false)
 	for row in range(3):
 		for col in range(3):
-			_stock(world,shelf,Vector3(-.40+.4*col,.30+.52*row,.49),style,accent,row*3+col)
+			_stock(world,shelf,Vector3(-.40+.4*col,.265+.52*row,.02),style,accent,row*3+col)
 
 static func _stock(world: Node3D, parent: Node3D, at: Vector3, style: String, accent: String, index: int) -> void:
 	var color: String=[accent,"c2a575","6b8795","a66e63","829c79"][index%5]

@@ -1064,6 +1064,6 @@
     "interact": "Campus.interact(target,player) handles elevator_station; integrator routes interact before generic equipment"
   },
   "source": "Authored campus layout; not a reproduction of course PDF diagrams",
-  "revision": 2,
-  "revision_note": "Room IDs, numbers, positions, doors and anchors unchanged. DC equipment composition corrected to +Z13.2 (bench row Z22) to preserve entry aisle at Z19. Added actual DC bench/board anchors and academic adapter."
+  "revision": 3,
+  "revision_note": "Room IDs, numbers, positions, doors and anchors unchanged. DC equipment composition corrected to +Z13.2 (bench row Z22) to preserve entry aisle at Z19. Added actual DC bench/board anchors and academic adapter. Ground-floor plaza adds an east connector, new storefronts, and relocates retail while preserving academic rooms and the upper-store footprints."
 }
