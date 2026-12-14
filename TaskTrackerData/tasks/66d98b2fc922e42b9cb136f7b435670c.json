@@ -6,8 +6,8 @@
   "order": "1797217619194277418",
   "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277418Z",
-  "updated_at": "2026-12-14T09:09:41.108Z",
-  "branch": "dev/nonclass-native-lifecycle-20261213",
-  "latest_commit": "8ff1a22372d9a0fccfba5eba997dff85ca497b64",
-  "notes": "Physics, construction and rope/guide improvements merged (PR #53, 302a0c0). Run 49189300734 passed mechanics/environment/native visual checks. Strict run 49207242124 passed build/import, native kernels, graphing and isolated menu routes; six full-scene tests failed on Mono teardown after functional assertions. Checkpoint 82e97e1 fixes shared teaching-board cache ownership; run 49241584555 then failed import on Variant type inference. New checkpoint 8ff1a22 fixes the reported has_notes declaration, explicitly types weak-reference tests, guards detached board reservation and tests permanent detached disposal. Pushed and verified. Fresh CI run 49250953142 in progress for 8ff1a22: build/import, strict regressions and isolated startup required; shutdown resolution not yet proven. Primary has advanced with campus world/session source changes; no overlapping changed files detected, but final integrated verification remains required."
+  "updated_at": "2026-12-14T10:52:20.367Z",
+  "branch": "dev/inventions-integration-20261214",
+  "latest_commit": "b62d48d29892ac6b3aa2896f91638470c7884764",
+  "notes": "Physics, construction and rope/guide improvements merged (PR #53, 302a0c0). Strict CI 49250953142 passed on 8ff1a22 (dev/nonclass-native-lifecycle-20261213): build/import, all 16 regression cases including previously crashing native teardown paths, isolated Singleplayer and Host Game startup. Integrating only verified invention and shared native-lifecycle fixes from that checkpoint onto latest primary in a dedicated branch; unrelated study desk feature changes remain separate. Final integrated checks and merge pending."
 }
