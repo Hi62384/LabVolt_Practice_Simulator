@@ -257,7 +257,9 @@ func _publish_shared(items: Array) -> bool:
 func _send_share(op: String,table: String,revision: int,items: Array,sequence: int=0) -> bool:
  if not game.session.online:return false
  if multiplayer.is_server():return _apply_share(multiplayer.get_unique_id(),op,table,revision,items,sequence)
- return _request_share.rpc_id(1,op,table,revision,items,sequence)==OK
+ if not multiplayer.has_multiplayer_peer() or multiplayer.multiplayer_peer.get_connection_status()!=MultiplayerPeer.CONNECTION_CONNECTED:return false
+ # Node.rpc_id returns Error, whereas the annotated callable RPC is void.
+ return rpc_id(1,"_request_share",op,table,revision,items,sequence)==OK
 
 @rpc("any_peer","call_remote","reliable",6)
 func _request_share(op: String,table: String,revision: int,items: Array,sequence: int) -> void:
