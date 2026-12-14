@@ -191,8 +191,8 @@ func _row(workspace: Control, source: String) -> void:
 
 func _close_calculator(calculator: Control) -> void:
 	# Retain weak references only: the UI owns and explicitly disposes both engines.
-	var math_ref:=weakref(calculator.math_engine) if is_instance_valid(calculator.math_engine) else null
-	var graph_ref:=weakref(calculator.graph_workspace.plot.engine) if is_instance_valid(calculator.graph_workspace) and is_instance_valid(calculator.graph_workspace.plot.engine) else null
+	var math_ref: WeakRef=weakref(calculator.math_engine) if is_instance_valid(calculator.math_engine) else null
+	var graph_ref: WeakRef=weakref(calculator.graph_workspace.plot.engine) if is_instance_valid(calculator.graph_workspace) and is_instance_valid(calculator.graph_workspace.plot.engine) else null
 	calculator.free()
 	assert(math_ref==null or math_ref.get_ref()==null,"Calculator native engine remained alive after disposal")
 	assert(graph_ref==null or graph_ref.get_ref()==null,"Graph native engine remained alive after disposal")

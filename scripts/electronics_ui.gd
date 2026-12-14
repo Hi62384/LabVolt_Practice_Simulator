@@ -150,6 +150,7 @@ func close() -> void:
 	clear_bundle_reveals()
 	remember_view()
 	active=false
+	_release_design_preview()
 	_flush_kit_names()
 	panel_generation+=1;notebook_pending=false
 	retire_io_canvas();screen.hide()
@@ -206,7 +207,7 @@ func open(page := "shop",index := -1,show_projects := true) -> void:
 	var name_editor_state := _kit_name_editor_state(page)
 	_flush_kit_name_navigation(page,index)
 	panel_generation+=1;notebook_pending=false
-	remember_view();retire_io_canvas();active=true;current_page=page;bench=index;creative=game.school.mode=="Creative Freeplay";designing=page=="design"
+	remember_view();retire_io_canvas();_release_design_preview();active=true;current_page=page;bench=index;creative=game.school.mode=="Creative Freeplay";designing=page=="design"
 	game.release_mouse();game.front.screen.hide()
 	if page=="kit_world":
 		screen.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -1010,8 +1011,7 @@ func _process(_delta: float) -> void:
 	if active and designing and is_instance_valid(canvas):
 		if not canvas.is_visible_in_tree():return
 		if is_instance_valid(workspace) and workspace.maker and not workspace.simulating:
-			preview_signature = ""
-			preview_clock = 0.0
+			if not preview_signature.is_empty():_release_design_preview()
 			return
 		var structural: Dictionary=canvas.board.duplicate(true)
 		# Interactive controls are not topology edits. Retain stored capacitor,
@@ -1248,5 +1248,12 @@ func open_pcb_routing(id: String) -> void:
 	body.add_child(editor);editor.build(profile,bp)
 	editor.saved.connect(func(message: String):status.text=message)
 
-func _exit_tree() -> void:
+func _release_design_preview() -> void:
+	# A stopped or dismissed simulation must not retain its native kernel.
+	# A new run reinitializes the preview from the current editable draft.
 	if is_instance_valid(design_preview):design_preview.release_native()
+	preview_signature=""
+	preview_clock=0.0
+
+func _exit_tree() -> void:
+	_release_design_preview()
