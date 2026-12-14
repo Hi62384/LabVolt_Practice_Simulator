@@ -10,7 +10,7 @@ const Blueprints=preload("res://scripts/procedural_animation/semantic_blueprints
 const ModelNames=preload("res://scripts/procedural_animation/semantic_model_names.gd")
 const FluxStates=preload("res://scripts/procedural_animation/semantic_flux_states.gd")
 const VisualStory=preload("res://scripts/procedural_animation/semantic_visual_story.gd")
-const MAX_PATCH_FIELDS:=8
+const MAX_PATCH_FIELDS:=12
 const COMPLEMENTARY_TOOLS:=["assembly","graph","comparison","ratio","material_section","particle_structure","wave","oscillator","transmission","piston","cantilever"]
 const OBJECT_FIELDS=Contract.OBJECT_FIELDS
 const PART_FIELDS:=["shape","size","relative_size","inside","attach","beside","side","clearance","rotation","material","color","taper","count","axis","radius","profile","outline","points","turns","teeth","wall","opening","surface","vertices","triangles","morph_vertices","morph_surface","bindings","cut","pivot","skin","petals","wings","offset","path_spec","morph_path","morph_path_spec","flow_rate","flow_count","flow_radius"]
@@ -289,6 +289,18 @@ static func scope(source: Dictionary,receipt: Dictionary,outcome: Dictionary) ->
 			if compiled_index<0 or compiled_index>=segments.size():continue
 			var mapped: Dictionary=issue.duplicate(true);mapped.source_index=segments[compiled_index].source_index
 			progression_issues.append(mapped)
+	# First reserve the coupled action/focus fields for each affected
+	# authored beat. Optional panel edits must not starve later defects.
+	var diagnosed: Array=[]
+	for issue in progression_issues:
+		if not issue is Dictionary:continue
+		var index:=int(issue.get("source_index",-1))
+		if index<0 or index>=source.get("beats",[]).size() or index in diagnosed:continue
+		diagnosed.append(index)
+		var id: String="beat"+str(index+1)
+		var reason: String=str(issue.get("message","The visible demonstration does not advance."))
+		_add(allowed,source,{"section":"beat","id":id,"field":"actions"},false,reason)
+		_add(allowed,source,{"section":"beat","id":id,"field":"focus"},false,"Keep the changed geometry visible during its spoken cue.")
 	for issue in progression_issues:
 		if not issue is Dictionary:continue
 		var index:=int(issue.get("source_index",-1))
@@ -297,7 +309,7 @@ static func scope(source: Dictionary,receipt: Dictionary,outcome: Dictionary) ->
 		var reason: String=str(issue.get("message","The visible demonstration does not advance."))
 		_add(allowed,source,{"section":"beat","id":id,"field":"actions"},false,reason)
 		_add(allowed,source,{"section":"beat","id":id,"field":"focus"},false,"Keep the changed geometry visible during its spoken cue.")
-		if issue.get("code") in ["stagnant_visual_story","undemonstrated_change","idle_motion_window","missing_physical_motion","insufficient_visual_structure"] and allowed.any(func(row):return row.target=={"section":"beat","id":id,"field":"focus"}):
+		if issue.get("code") in ["stagnant_visual_story","undemonstrated_change","unrealized_spoken_action","idle_motion_window","missing_physical_motion","insufficient_visual_structure"] and allowed.any(func(row):return row.target=={"section":"beat","id":id,"field":"focus"}):
 			_add(allowed,source,{"section":"director","id":"story","field":"append_panel"},false,"If the existing mechanism cannot explain this concept, append ONE complementary physical assembly, graph or comparison with a new ID; use it in an allowed beat and keep existing panels and their facts intact.")
 		if issue.get("code")=="stagnant_visual_story":_add(allowed,source,{"section":"beat","id":id,"field":"view"},false,"Use a relevant new view only when it reveals actual geometry; do not replace physical changes with zoom.")
 		# A static assembly may actually lack a part or deformation
@@ -397,6 +409,12 @@ static func prompt(source: Dictionary,allowed: Array,exact_narration: String) ->
 		var current:=_find(source,str(target.section),str(target.id))
 		if target.section=="director":
 			current={"existing_panel_ids":current.get("panels",[]).map(func(panel):return panel.get("id","")),"remaining_slots":4-current.get("panels",[]).size()}
+		# For a long authored beat, repeat only its field and spoken
+		# context, not every action/annotation for every allowed target.
+		if target.section=="beat":
+			var excerpt: Dictionary={"say":current.get("say",""),"focus":current.get("focus",[])}
+			excerpt[target.field]=current.get(target.field)
+			current=excerpt
 		excerpts.append({"target":target,"current":current,"reason":row.reason})
 	var names: Array=[]
 	for object in source.get("objects",[]):

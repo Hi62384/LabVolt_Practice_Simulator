@@ -542,15 +542,15 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 ## The production workbench composes a compact semantic story in one document
 ## request. Existing curriculum and manual V2 consumers retain their contract.
 static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
-	var prompt:="%s. Visual demonstrations FIRST, narration second. Each idea needs visible geometry, motion, comparison or construction; sustain relevant motion. No invented measurements.\n"%SemanticContract.SEMANTIC_PLAN_PREFIX
-	prompt+="{title,visual_story:true,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panel/part],intent,actions:[{op,target,cue:unique exact words from say,...}]}],model?}. 1–4 panels, 1–12 beats; 6–12 words per visible development. Preserve object identities across changes. Labels and repeated carrier loops do not count. Connect before bending; add a distinct view when one demonstration is exhausted.\n"
+	var prompt:="%s. Visual demonstrations FIRST; narration follows visible construction, motion or comparison. Sustain relevant motion.\n"%SemanticContract.SEMANTIC_PLAN_PREFIX
+	prompt+="{title,visual_story:true,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panel/part],intent,actions:[{op,target,cue:unique exact words from say,...}]}],model?}. 1–4 panels, 1–12 beats, 6–12 words per visual step. Preserve identities. Labels and repeated carrier loops do not count. Connect before bending; use new views for new ideas.\n"
 	prompt+=SemanticContract.director_guidance()+"\n"
 	prompt+=Semantic.Director.prompt(request)+"\n"
-	prompt+="Model: parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. Lowercase IDs; share quantities across views.\n"
-	prompt+="Unfamiliar subjects: compose assemblies. OR use 2D (not both): {title,visual_story:true,objects:[{id,shape,label?,material?,size?:[w,h],inside?|attach?|beside?|above?|below?|left?|right?:id}],beats,links?,model?,circuit?}. Size .06–6; count/pattern:row/grid/radial; paths 2–64 local points. circuit:true, terminal_a/b links. Particles: route:path/link,count:1–48,carrier:electron/packet/particle,motion:flow/oscillate/thermal. Ops: move(direction,distance),approach(to),follow(path,to:0..1),rotate/hinge(by),scale(factor),draw,sweep(quantity,to). annotations:{target,text,quantity?,unit?}.\n"
+	prompt+="Model: parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. Share quantities; lowercase IDs.\n"
+	prompt+="Compose assemblies or 2D (not both): {title,visual_story:true,objects:[{id,shape,label?,material?,size?:[w,h],inside?|attach?|beside?|above?|below?|left?|right?:id}],beats,links?,model?,circuit?}. Size .06–6; count/pattern:row/grid/radial; paths 2–64 local points. circuit:true, terminal_a/b links. Particles: route:path/link,count:1–48,carrier:electron/packet/particle,motion:flow/oscillate/thermal. Ops: move(direction,distance),approach(to),follow(path,to:0..1),rotate/hinge(by),scale(factor),draw,sweep(quantity,to). annotations:{target,text,quantity?,unit?}.\n"
 	var limits:=Length.profile(length_mode,voice_speed)
-	if mode=="segment":prompt+="Preserve every submitted narration word in order, regardless of length.\n"
-	else:prompt+="Aim for %d–%d words; max %d words, %d characters. Show cause, change, result.\n"%[limits.target_words_min,limits.target_words_max,limits.max_words,limits.max_chars]
+	if mode=="segment":prompt+="Preserve every submitted word in order.\n"
+	else:prompt+="Aim for %d–%d words; max %d words, %d characters. Show cause and result.\n"%[limits.target_words_min,limits.target_words_max,limits.max_words,limits.max_chars]
 	if not feedback.is_empty():prompt+="Correct the issue, preserve the mechanism: "+feedback.left(850)+"\n"
 	prompt+=JSON.stringify({"request":request,"mode":mode})
 	return prompt

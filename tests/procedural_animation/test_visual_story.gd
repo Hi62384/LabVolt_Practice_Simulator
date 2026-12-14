@@ -107,6 +107,43 @@ func test_repeated_rotation() -> void:
 	check(audit.beats.any(func(row):return row.foreground_intervals>0),"Real ongoing rotation is measured")
 	check(not audit.ok and audit.issues.any(func(issue):return issue.code=="stagnant_visual_story"),"Different sampled phases of the same rotating object do not count as new explanatory developments")
 
+func test_signed_graph_story() -> void:
+	var source: Dictionary={"title":"Signed alternating current","visual_story":true,"director":{"panels":[{"id":"circuit","tool":"ac_circuit","options":{"peak_voltage":12.,"resistance":3.,"period":4.}}]},"beats":[{"say":"The positive part of the graph shows one direction.","focus":["circuit"],"intent":"inspect","actions":[{"op":"show_waveform","target":"circuit"}]},{"say":"The negative part shows current in the opposite direction.","focus":["circuit"],"intent":"inspect"},{"say":"Every point gives the current at that particular moment.","focus":["circuit"],"intent":"inspect"}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Signed graph story compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Signed graph story loads the actual renderer")
+	if not player.objects.has("d1_sign_positive") or not player.objects.has("d1_sign_negative"):
+		check(false,"Both signed current traces were generated");return
+	var positive: Dictionary=player.objects.d1_sign_positive
+	var negative: Dictionary=player.objects.d1_sign_negative
+	var original: Dictionary=player.objects.d1_graph
+	check(positive.y_min==negative.y_min and positive.y_max==negative.y_max and positive.y_min==original.y_min and positive.y_max==original.y_max,"Signed current contributions and the full trace use the same scale")
+	player.seek(3.8)
+	check(float(player.object_pose(positive).alpha)>.9 and float(player.object_pose(negative).alpha)<.1,"Only the positive contribution is introduced on its spoken cue")
+	player.seek(7.8)
+	check(float(player.object_pose(positive).alpha)>.9 and float(player.object_pose(negative).alpha)>.9,"The negative contribution joins the positive on the same axes")
+	for phase in [0.,.5,1.,1.5,2.,2.5,3.,3.5,4.]:
+		var a: float=player.sample(positive.id,phase)
+		var b: float=player.sample(negative.id,phase)
+		var total: float=player.sample(original.id,phase)
+		check(a>=-.0001 and b<=.0001 and absf(a+b-total)<.0001,"Signed areas derive from, and sum to, the actual current waveform")
+	player.seek(11.8)
+	check(float(player.object_pose(positive).alpha)<.1 and float(player.object_pose(negative).alpha)<.1 and float(player.object_pose(original).alpha)>.9,"Point-reading cue restores the uncluttered synchronized waveform")
+
+func test_multi_cue_repair_scope() -> void:
+	var source: Dictionary={"title":"A mechanical progression","visual_story":true,"director":{"panels":[{"id":"model","tool":"assembly","options":{"parts":[{"id":"part","shape":"box","size":[1,1,1]}]}}]},"beats":[]}
+	var issues: Array=[]
+	for i in 4:
+		source.beats.append({"say":"The physical object changes its arrangement.","focus":["model/part"],"intent":"transform"})
+		issues.append({"source_index":i,"code":"stagnant_visual_story","message":"The visual story is static."})
+	var scope:=Repair.scope(source,{"visual_progression":{"issues":issues}},{})
+	for i in 4:
+		var id: String="beat"+str(i+1)
+		check(scope.any(func(row):return row.target=={"section":"beat","id":id,"field":"actions"}) and scope.any(func(row):return row.target=={"section":"beat","id":id,"field":"focus"}),"Every diagnosed beat receives its coupled repair fields before optional geometry changes")
+	check(not Repair.prompt(source,scope,"The physical object changes its arrangement.").is_empty(),"Multi-cue repair stays within the bounded prompt")
+
 func replay_live_exports() -> void:
 	var recordings: Variant=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/recorded_visual_story_20261213.json"))
 	check(recordings is Array and recordings.size()==6,"Six actual first-response exports retained without provider metadata")
@@ -162,6 +199,12 @@ func replay_live_exports() -> void:
 						drawing.seek(lerpf(float(bend_window[0]),float(bend_window[1]),.995))
 						check(drawing.path_geometry("d1_w1",false).length>start_length+20.,"Recorded wire visibly changes length during the bend: "+recording.id)
 					else:check(false,"Recorded drawing loads: "+recording.id)
+			if recording.id=="voltage":
+				check(assessed.slide.elements[0].scene.objects.any(func(item):return item.id=="d1_tile_j2"),"Stated three-joule example creates three actual energy tiles")
+			if recording.id in ["ac","rms"]:
+				check(assessed.slide.elements[0].scene.objects.any(func(item):return item.id=="d1_sign_positive") and assessed.slide.elements[0].scene.objects.any(func(item):return item.id=="d1_sign_negative"),"Recorded signed-current explanation has distinct model-backed areas")
+			if recording.id=="rms":
+				check(assessed.slide.elements[0].scene.objects.any(func(item):return item.id=="d1_r_area"),"RMS derivation contains a geometric square-root demonstration")
 			var framing: Dictionary=assessed.receipt.get("visual_story_framing",{})
 			if framing.get("applied",false):
 				var framed_player:=Player.new()
@@ -220,6 +263,8 @@ func test_complementary_repair() -> void:
 	check(not Repair.scope(full,receipt,{}).any(func(row):return row.target.section=="director"),"The four-panel resource bound remains enforced")
 
 func run() -> void:
+	test_signed_graph_story()
+	test_multi_cue_repair_scope()
 	test_complementary_repair()
 	test_repeated_rotation()
 	replay_live_exports()

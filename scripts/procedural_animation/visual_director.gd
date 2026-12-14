@@ -124,14 +124,14 @@ static func _graph(root: String,options: Dictionary) -> Dictionary:
 		objects.append(graph);roles[str(trace.quantity)]=id
 	return {"ok":true,"objects":objects,"main":root+"_plot","roles":roles,"features":["shared_model_graph","synchronized_cursor","common_scale_comparison"] if traces.size()>1 else ["shared_model_graph","synchronized_cursor"],"operations":[],"graph_traces":objects.map(func(graph):return graph.id)}
 
-static func _build(root: String,panel: Dictionary,beats: Array,first: int,duration: float) -> Dictionary:
+static func _build(root: String,panel: Dictionary,beats: Array,first: int,duration: float,visual_story: bool=false) -> Dictionary:
 	var opt: Dictionary=panel.options
 	match panel.tool:
 		"material_section":return Assets.material_section(root,opt)
 		"particle_structure":return Assets.particle_structure(root,opt)
 		"series_circuit":
 			var probes: bool=beats.any(func(beat):return beat.get("actions",[]).any(func(action):return action is Dictionary and str(action.get("target","")).get_slice("/",0)==panel.id and action.get("op") in ["measure_between","reverse_probes"]))
-			return Assets.series_circuit(root,opt,probes)
+			return Assets.series_circuit(root,opt,probes,visual_story)
 		"flux_meter":return Assets.flux_meter(root,opt,float(first)*BEAT_SECONDS,duration)
 		"ratio":return Assets.ratio(root,opt)
 		"assembly":return _assembly(root,panel,beats)
@@ -144,7 +144,15 @@ static func _build(root: String,panel: Dictionary,beats: Array,first: int,durati
 		"oscillator":return Assets.oscillator(root,opt,float(first)*BEAT_SECONDS)
 		"ac_circuit":
 			var teach_rms: bool=beats.any(func(beat):return beat.get("focus",[]).any(func(id):return str(id).get_slice("/",0)==panel.id) and RegEx.create_from_string("\\b(rms|root mean square)\\b").search(str(beat.get("say","")).to_lower())!=null)
-			return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS,teach_rms)
+			var signs: Array=[]
+			if visual_story:
+				for beat in beats:
+					if not beat.get("focus",[]).any(func(id):return str(id).get_slice("/",0)==panel.id):continue
+					for event in _signed_cues(str(beat.get("say","")).to_lower()):
+						if event.kind=="clear":continue
+						for sign_name in event.signs:
+							if sign_name not in signs:signs.append(sign_name)
+			return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS,teach_rms,signs,visual_story)
 	return _fail("director.tool","Unknown tool.")
 
 static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
@@ -189,7 +197,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		if not first.has(name):return _fail("director.panels","Every panel must be used in narration.")
 		ordinal+=1
 		var root: String="d"+str(ordinal)
-		var made:=_build(root,panels[name],beats,int(first[name]),duration)
+		var made:=_build(root,panels[name],beats,int(first[name]),duration,source.get("visual_story",false)==true)
 		if not made.get("ok",false):
 			var reason: String=str(made.get("error","Invalid illustration."))
 			var part_field:=RegEx.create_from_string("^spatial\\.(parts\\[[0-9]+\\]\\.[a-z_]+):").search(reason)
@@ -428,6 +436,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					elif not is_equal_approx(previous,next):expression+="+("+str(next-previous)+")*clampf((t-"+str(at)+")/0.002,0.0,1.0)"
 					scene.derived[parameter].expression=expression
 					motion_state[name+"_mode"]=next
+					if source.get("visual_story",false)==true and not is_equal_approx(previous,next) and motion_state.has(name+"_waveform") and index.has(recipe.root+"_graph"):
+						var graph: Dictionary=index[recipe.root+"_graph"]
+						_set_channel(graph,"progress",at+.05*pace,0.)
+						_animate(graph,"progress",at+.05*pace,at+2.8*pace,1.)
 					if next==0. and not str(recipe.get("dc_level_name","")).is_empty():
 						var spoken: String=str(beat.get("say","")).to_lower()
 						if "steady" in spoken or "equivalent" in spoken or "heating" in spoken or "rms" in spoken or motion_state.has(name+"_rms_dc"):
@@ -515,6 +527,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					# framing, not evidence of physical oscillation.
 					_animate(index[roles.circuit],"x",at,at+.65,0.)
 					_show(index,roles.waveform,at+.65,true)
+					if source.get("visual_story",false)==true and index.has(recipe.root+"_graph"):
+						var graph: Dictionary=index[recipe.root+"_graph"]
+						_set_channel(graph,"progress",at+.65,0.)
+						_animate(graph,"progress",at+.65,at+3.25,1.)
 				"measure_between":
 					_show(index,roles.energy,at,false);_show(index,roles.probes,_detail_time(index,roles,at),true)
 					_show(index,str(roles.get("state","")),at,false)
@@ -613,7 +629,8 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		if derived.has(name):return _fail("model."+name,"Competing model definition.")
 		derived[name]={"expression":formula,"min":parameter[1],"max":parameter[2]}
 		scene.parameters.erase(name)
-	var rms_receipts:=_rms_choreography(beats,recipes,active,index)
+	if source.get("visual_story",false)==true:cue_receipts.append_array(_stage_story_details(beats,recipes,active,index))
+	var rms_receipts:=_rms_choreography(beats,recipes,active,index,source.get("visual_story",false)==true)
 	cue_receipts.append_array(rms_receipts)
 	var lifecycle:=_label_lifecycle(beats,recipes,panels,active,index,cue_receipts)
 	var native_labels:=_native_callouts(beats,recipes,active,index,records)
@@ -917,9 +934,68 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 			receipts.append({"beat":i+1,"panel":name,"cue_names":selected.map(func(cue):return cue.cue),"object_ids":cue_ids,"label_ids":labels,"cue_starts":cue_starts,"physical_motion_credit":false})
 	return receipts
 
+## Explicit sign cues describe two contributions on the same axes, then
+## a point reading. Keep the waveform, circuit and sign projections tied
+## to the same current quantity. No arbitrary caption-based scene cuts.
+static func _signed_cues(spoken: String) -> Array:
+	var result: Array=[]
+	for spec in [
+		["positive","\\b(?:positive (?:part|half(?:[- ]cycle)?|current))\\b",["positive"]],
+		["negative","\\b(?:negative (?:part|half(?:[- ]cycle)?|current))\\b",["negative"]],
+		["average","\\b(?:equal amount of time|average signed value|signed average)\\b",["positive","negative"]],
+		["clear","\\b(?:every point|particular moment|instantaneous (?:reading|current|value))\\b",[]]]:
+		var found:=RegEx.create_from_string(spec[1]).search(spoken)
+		if found!=null:result.append({"kind":spec[0],"signs":spec[2],"fraction":float(found.get_start())/maxi(1,spoken.length())})
+	result.sort_custom(func(a,b):return float(a.fraction)<float(b.fraction))
+	return result
+
+static func _stage_story_details(beats: Array,recipes: Dictionary,active: Array,index: Dictionary) -> Array:
+	var receipts: Array=[]
+	for name in recipes:
+		var recipe: Dictionary=recipes[name]
+		var signed: Dictionary=recipe.get("signed_views",{})
+		var shown: Dictionary={}
+		var example_done:=false
+		for i in beats.size():
+			if name not in active[i]:continue
+			var text: String=str(beats[i].get("say","")).to_lower()
+			var begin:=float(i)*BEAT_SECONDS
+			for event in _signed_cues(text) if not signed.is_empty() else []:
+				var at:=begin+clampf(float(event.fraction)*3.,.25,2.2)
+				if event.kind=="clear":
+					for id in shown:_show(index,str(id),at,false)
+					shown.clear()
+					continue
+				var introduced: Array=[]
+				for sign_name in event.signs:
+					var id: String=str(signed.get(sign_name,""))
+					if id.is_empty() or shown.has(id):continue
+					# A model trace reveal never changes its physical formula.
+					var start:=at+float(introduced.size())*.45
+					_show(index,id,start,true)
+					_set_channel(index[id],"progress",start,0.)
+					_animate(index[id],"progress",start,minf(begin+3.8,start+1.2),1.)
+					shown[id]=true;introduced.append(id)
+				if not introduced.is_empty():receipts.append({"beat":i+1,"panel":name,"cue_names":["signed_"+str(event.kind)],"object_ids":introduced,"label_ids":[],"at":at,"physical_motion_credit":false})
+			var tiles: Array=recipe.get("energy_tiles",[])
+			if example_done or tiles.is_empty():continue
+			var example_fraction:=_spoken_fraction(text,"\\b(?:each coulomb (?:gains|receives|gets)|joules per coulomb)\\b")
+			if example_fraction<0.:continue
+			var at:=begin+clampf(example_fraction*3.,.15,2.)
+			# The same energy/charge card is developed into a countable
+			# example; its stated numeric readouts are not modified.
+			var ready:=_detail_time(index,recipe.roles,at)
+			_show(index,str(recipe.roles.energy),ready,true)
+			for role in ["probes","state","units"]:_show(index,str(recipe.roles.get(role,"")),ready,false)
+			for j in tiles.size():
+				_show(index,str(tiles[j]),minf(begin+3.8,ready+.2+float(j)*.12),true)
+			example_done=true
+			receipts.append({"beat":i+1,"panel":name,"cue_names":["energy_charge_example"],"object_ids":tiles,"label_ids":[],"at":ready,"physical_motion_credit":false})
+	return receipts
+
 ## The RMS view advances on mathematical words, not arbitrary cuts.
 ## Every stage uses the same analytic sinusoidal reference.
-static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,index: Dictionary) -> Array:
+static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,index: Dictionary,visual_story: bool=false) -> Array:
 	var result: Array=[]
 	for name in recipes:
 		var recipe: Dictionary=recipes[name]
@@ -947,8 +1023,18 @@ static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,ind
 					_animate(circuit,"x",at,at+.35,0.);at+=.35
 				_show(index,recipe.roles.waveform,at,false)
 				for j in rms.groups.size():_show(index,rms.groups[j],at,j==next)
+				if visual_story and next==0:
+					var graph: Dictionary=index[rms.square_graph]
+					_set_channel(graph,"progress",at,0.)
+					_animate(graph,"progress",at,minf(float(i+1)*BEAT_SECONDS-.05,at+1.5),1.)
+				if visual_story and next==2 and index.has(str(rms.get("root_outline",""))):
+					var outline: Dictionary=index[rms.root_outline]
+					var finish:=minf(float(i+1)*BEAT_SECONDS-.05,at+1.1)
+					_set_channel(outline,"progress",at,0.)
+					_animate(outline,"progress",at,finish,1.)
+					_show(index,str(rms.root_fill),finish,true)
 				stage=next;last_time=at
-				var ids: Array=[rms.square_graph] if next==0 else [root+"_m_eq"] if next==1 else [root+"_r_answer"] if next==2 else [root+"_e_fill0",root+"_e_fill1"]
+				var ids: Array=[rms.square_graph] if next==0 else [root+"_m_eq"] if next==1 else [root+"_r_answer",rms.root_outline] if next==2 and visual_story else [root+"_r_answer"] if next==2 else [root+"_e_fill0",root+"_e_fill1"]
 				result.append({"beat":i+1,"panel":name,"cue_names":["rms_stage_"+str(stage)],"object_ids":ids,"label_ids":[],"at":at,"physical_motion_credit":false})
 	return result
 

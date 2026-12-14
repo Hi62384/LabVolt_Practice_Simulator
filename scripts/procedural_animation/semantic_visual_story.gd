@@ -56,6 +56,45 @@ static func _stated_examples(source: Dictionary,changes: Array) -> void:
 				changes.append({"kind":"explicit_equal_rms_dc_current","panel":panel.id,"current_A":amount})
 				break
 
+## The story compiler owns timing hints for existing, explicitly narrated
+## circuit operations. These are exact phrases, not invented state changes.
+static func _align_story_actions(source: Dictionary,changes: Array) -> void:
+	if source.get("visual_story",false)!=true:return
+	for panel in source.director.panels:
+		if not panel is Dictionary or panel.get("tool") not in ["ac_circuit","series_circuit"] or not panel.get("id") is String or not panel.get("options") is Dictionary:continue
+		if panel.options.get("diagram",false):continue
+		var name: String=panel.id
+		var waveform_seen:=false
+		for i in source.beats.size():
+			var beat: Variant=source.beats[i]
+			if not beat is Dictionary or not beat.get("say") is String or not beat.get("focus",[]) is Array or not beat.get("actions",[]) is Array:continue
+			if not beat.get("focus",[]).any(func(id):return id is String and id.get_slice("/",0)==name):continue
+			var actions: Array=beat.get_or_add("actions",[])
+			var prior:=actions.duplicate(true)
+			for action in actions:
+				if not action is Dictionary or action.has("cue") or str(action.get("target","")).get_slice("/",0)!=name:continue
+				var op: String=str(action.get("op",""))
+				var pattern: String=""
+				match op:
+					"connect":pattern="\\b(?:connect(?:ing)? (?:our|the|a|that) (?:wire|circuit|ac source|battery)|our battery|equal amount of time|wire connecting)\\b"
+					"set_mode":
+						if action.get("mode")=="ac":pattern="\\b(?:switch(?:es|ing)? (?:its|the) polarity|alternating current)\\b"
+						elif action.get("mode")=="dc":pattern="\\b(?:steady dc|equivalent dc|direct current)\\b"
+					"measure_between":pattern="\\b(?:difference in electrical potential|voltage difference is|measured between two points)\\b"
+					"transfer_energy":pattern="\\b(?:energy is transferred|energy transfers|resistor still heats up|produces heat|each coulomb (?:gains|receives|gets))\\b"
+					"show_waveform":pattern="\\b(?:equal amount of time|same polarity|direct current|current on a graph|on a graph|waveform|positive part|negative part)\\b"
+				if pattern.is_empty() or actions.filter(func(other):return other is Dictionary and other.get("op")==op and str(other.get("target","")).get_slice("/",0)==name).size()!=1:continue
+				var phrase:=_cue(beat.say,pattern)
+				if not phrase.is_empty():action.cue=phrase
+			if panel.tool=="ac_circuit":
+				var existing: bool=actions.any(func(action):return action is Dictionary and action.get("op")=="show_waveform" and str(action.get("target","")).get_slice("/",0)==name)
+				var graph_phrase:=_cue(beat.say,"\\b(?:same polarity|same direction|direct current|equal amount of time|average signed value|positive part|negative part|positive half|negative half)\\b")
+				if not waveform_seen and not existing and not graph_phrase.is_empty():
+					actions.append({"op":"show_waveform","target":name,"cue":graph_phrase})
+					existing=true
+				waveform_seen=waveform_seen or existing
+			if actions!=prior:changes.append({"kind":"literal_visual_story_cues","field":"beats[%d].actions"%i,"before":prior,"after":actions.duplicate(true)})
+
 static func normalize(source: Dictionary,changes: Array) -> void:
 	if source.has("raw_scene") or not source.get("director") is Dictionary or not source.director.get("panels") is Array or not source.get("beats") is Array:return
 	# A provider may use an imprecise semantic operation without a cue.
@@ -71,6 +110,7 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 				action.cue=phrase
 				changes.append({"kind":"explicit_probe_reversal_cue","field":"beats[%d].actions"%i,"cue":phrase})
 	_stated_examples(source,changes)
+	_align_story_actions(source,changes)
 	for panel in source.director.panels:
 		if not panel is Dictionary or panel.get("tool")!="series_circuit" or not panel.get("id") is String or not panel.get("options") is Dictionary:continue
 		var name: String=panel.id
@@ -129,6 +169,16 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 					op=existing
 					if not op.has("cue"):op.cue=phrase
 				added.append(op)
+			if source.get("visual_story",false)==true and added.any(func(op):return op.op=="compare_nodes") and not prior.any(func(op):return op is Dictionary and op.get("op") in ["move","move_load"]):
+				var position_phrase:=_cue(beat.say,"\\bwhere components are drawn\\b")
+				if not position_phrase.is_empty():
+					var direction: String="right"
+					for previous_index in relevant:
+						if previous_index>=i:break
+						for previous_action in source.beats[previous_index].get("actions",[]):
+							if previous_action is Dictionary and previous_action.get("op")=="move_load" and str(previous_action.get("target","")).get_slice("/",0)==name:
+								direction="left" if previous_action.get("direction","left")=="right" else "right"
+					added.append({"op":"move_load","target":name+"/load","direction":direction,"distance":1.,"cue":position_phrase})
 			if added.is_empty():continue
 			for action in prior:
 				if action is Dictionary and str(action.get("target","")).get_slice("/",0)==name and (action.get("op") in DIAGRAM_OPS or action.get("op") in ["move","deform","stretch"]) and added.any(func(op):return op.op==action.op or (op.op=="move_load" and action.op=="move") or (op.op=="bend_wire" and action.op=="deform") or (op.op=="stretch_wire" and action.op=="stretch")):continue
