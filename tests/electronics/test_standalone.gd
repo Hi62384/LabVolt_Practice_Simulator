@@ -44,5 +44,10 @@ func run():
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://standalone_review.png")
-	print("PASS: owned standalone PCB, named physical pins, actual external supply current, wired movement lock, stow and inspector")
+	game.electronics.close()
+	game.queue_free()
+	await process_frame
+	await process_frame
+	assert(not is_instance_valid(game) and station.solver.linear_kernel==null,"Standalone game teardown releases station kernel")
+	print("PASS: owned standalone PCB, named physical pins, actual external supply current, wired movement lock, stow and inspector; native teardown")
 	quit()
