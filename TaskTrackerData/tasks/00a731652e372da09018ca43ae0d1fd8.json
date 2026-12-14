@@ -8,6 +8,6 @@
   "name": "File importing and exporting",
   "notes": "Implemented local full-document PDF export for paper, notebooks and imported documents (including stored items), using canonical page renderer and atomic temporary output. Includes handwriting/text/equation, hybrid ruling, cancellation, destination protection and actual PDF parser/render tests. Latest code is pushed and branch head verified. Godot Windows/native PDF and isolated Singleplayer/Host startup checks have not completed; keep working_on until those pass. PDF is rasterized rather than editable/searchable.",
   "order": "1797217619194277409",
-  "status": "not_started",
-  "updated_at": "2026-12-14T08:00:16.267550300Z"
+  "status": "working_on",
+  "updated_at": "2026-12-14T08:00:24.027355600Z"
 }
