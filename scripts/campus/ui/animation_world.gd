@@ -825,7 +825,7 @@ func submit() -> void:
 	_run_input = value
 	_run_mode = str(mode_choice.get_selected_metadata())
 	_run_speed = float(speed.value)
-	var generation_options: Dictionary = {"animation_length_mode":length_choice.get_selected_metadata(), "voice_speed":_run_speed, "semantic_authoring":true}
+	var generation_options: Dictionary = {"animation_length_mode":length_choice.get_selected_metadata(), "voice_speed":_run_speed, "semantic_authoring":true,"visual_first":true}
 	_run_status = "generating"
 	_settings_snapshot = {"text_model": client.model, "reasoning_effort": client.reasoning_effort, "reasoning_mode": client.reasoning_mode, "tts_model": client.tts_model, "tts_enabled": client.tts_enabled, "voice_speed": _run_speed}
 	if client.has_method("animation_reasoning_profile"):

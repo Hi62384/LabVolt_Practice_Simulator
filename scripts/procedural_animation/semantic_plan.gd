@@ -15,7 +15,8 @@ const Contract=preload("res://scripts/procedural_animation/semantic_authoring_co
 const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
 const Director=preload("res://scripts/procedural_animation/visual_director.gd")
 const Pacing=preload("res://scripts/procedural_animation/semantic_pacing.gd")
-const VERSION:=28
+const Progression=preload("res://scripts/procedural_animation/semantic_progression.gd")
+const VERSION:=29
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -82,6 +83,8 @@ static func compile(source: Variant,exact_narration: String="") -> Dictionary:
 		result.receipt.compiler_version=VERSION
 		result.semantic_source=normalized.source
 		result.receipt.source_normalizations=normalized.changes
+		if normalized.source.get("visual_story",false):
+			result.receipt.visual_progression=Progression.audit(result.slide,normalized.source,result.receipt)
 		result.receipt.source_bytes=serialized.to_utf8_buffer().size()
 		result.receipt.expanded_bytes=JSON.stringify(result.slide).to_utf8_buffer().size()
 		result.receipt.compile_ms=float(Time.get_ticks_usec()-started)/1000.
@@ -567,7 +570,8 @@ static func _fit_art(scene: Dictionary,art: Dictionary,region: Rect2) -> Diction
 	return {"ok":true,"samples":times.size(),"gain":gain,"bounds":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y],"region":[region.position.x,region.position.y,region.size.x,region.size.y],"coverage":"sampled event boundaries and interval midpoints; arbitrary continuous extrema are not guaranteed"}
 
 static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
-	if not _known(source,["title","objects","beats","links","model","circuit","raw_scene","director"]):return _fail("plan","Unknown root field. Use title, objects, beats, optional links/model/circuit.")
+	if not _known(source,["title","objects","beats","links","model","circuit","raw_scene","director","visual_story"]):return _fail("plan","Unknown root field. Use title, objects, beats, optional links/model/circuit.")
+	if not source.get("visual_story",false) is bool:return _fail("visual_story","Visual story mode must be boolean.")
 	if not _text(source.get("title"),80):return _fail("title","A readable title is required.")
 	var beats: Variant=source.get("beats")
 	if not beats is Array or beats.is_empty() or beats.size()>MAX_BEATS:return _fail("beats","Use 1–12 teaching beats.")

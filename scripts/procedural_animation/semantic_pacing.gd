@@ -30,18 +30,18 @@ static func _boundary(word: String) -> int:
 	if ending.ends_with(","):return 1
 	return 0
 
-static func clauses(text: String,force_split: bool=false) -> Array:
+static func clauses(text: String,force_split: bool=false,target_words: int=TARGET_WORDS) -> Array:
 	var words:=_words(text)
-	if words.size()<=SPLIT_WORDS and text.length()<=MAX_CLAUSE_CHARACTERS and not force_split:return [{"text":text,"start":0,"end":words.size()}]
+	if words.size()<=target_words+2 and text.length()<=MAX_CLAUSE_CHARACTERS and not force_split:return [{"text":text,"start":0,"end":words.size()}]
 	var result: Array=[]
 	var cursor:=0
 	while cursor<words.size():
 		var remaining:=words.size()-cursor
 		var remainder:=" ".join(words.slice(cursor))
-		if remaining<=TARGET_WORDS and (remainder.length()<=MAX_CLAUSE_CHARACTERS or remaining<6) and (not force_split or not result.is_empty() or remaining<10):
+		if remaining<=target_words and (remainder.length()<=MAX_CLAUSE_CHARACTERS or remaining<6) and (not force_split or not result.is_empty() or remaining<10):
 			result.append({"text":" ".join(words.slice(cursor)),"start":cursor,"end":words.size()});break
-		var limit:=mini(TARGET_WORDS,remaining)
-		if force_split and result.is_empty() and remaining<=TARGET_WORDS:limit=maxi(5,ceili(float(remaining)*.5))
+		var limit:=mini(target_words,remaining)
+		if force_split and result.is_empty() and remaining<=target_words:limit=maxi(5,ceili(float(remaining)*.5))
 		var text_size:=0
 		for n in limit:
 			text_size+=words[cursor+n].length()+1
@@ -284,7 +284,10 @@ static func expand(source: Dictionary) -> Dictionary:
 		for original_index in unit.indices:
 			authored_focuses.append({"source_index":original_index,"expanded_index":expanded.size(),"focus":beats[original_index].get("focus",[]).duplicate(true)})
 		var rich:=_rich_panels(focus,catalog,director)
-		var parts:=clauses(str(original.say),rich.size()>1)
+		# New visual-first compositions use shorter spoken ideas, while
+		# archived timelines retain their original pacing contract.
+		var target_words:=10 if source.get("visual_story",false) and not source.has("raw_scene") else TARGET_WORDS
+		var parts:=clauses(str(original.say),rich.size()>1,target_words)
 		var spans: Array=[]
 		for action in original.get("actions",[]):
 			if not action is Dictionary or not action.has("cue"):continue
@@ -331,7 +334,7 @@ static func expand(source: Dictionary) -> Dictionary:
 				if slot>=parts.size():return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: Use successive clauses for operations on separate detailed panels."%index}
 			var command: Dictionary=action.duplicate(true)
 			if not literal.is_empty():
-				aligned_cues.append({"source_index":index,"compiled_index":expanded.size()+slot,"operation":command.get("op",""),"cue":command.cue,"word_start":literal.start})
+				aligned_cues.append({"source_index":index,"compiled_index":expanded.size()+slot,"operation":command.get("op",""),"target":command.get("target",""),"cue":command.cue,"word_start":literal.start})
 				command.erase("cue")
 			scheduled[slot].append(command)
 			if not optional:last_action=maxi(last_action,slot)

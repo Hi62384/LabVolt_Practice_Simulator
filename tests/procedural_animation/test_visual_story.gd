@@ -11,7 +11,25 @@ func check(value: bool,message: String) -> void:
 	checks+=1
 	if not value:failures.append(message);push_error(message)
 
+func test_general_progression() -> void:
+	var source: Dictionary={"title":"A moving mechanical block","visual_story":true,"director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"front","parts":[{"id":"block","shape":"box","size":[1,.6,.5],"offset":[0,0,0]},{"id":"guide","shape":"box","size":[3,.12,.4],"offset":[0,-.55,0]}]}}]},"beats":[{"say":"The block moves right along the fixed guide.","focus":["model/block"],"intent":"process","actions":[{"op":"move","target":"model/block","direction":"right","distance":.65,"cue":"moves right"}]},{"say":"The block grows vertically while keeping its position.","focus":["model/block"],"intent":"transform","actions":[{"op":"scale","target":"model/block","axis":"y","factor":1.2,"cue":"grows vertically"}]},{"say":"Finally the block moves left along the guide.","focus":["model/block"],"intent":"process","actions":[{"op":"move","target":"model/block","direction":"left","distance":.65,"cue":"moves left"}]}]}
+	var built:=Semantic.compile(source)
+	check(built.get("ok",false),"Non-electrical visual story compiles: "+str(built.get("error","")))
+	if built.get("ok",false):
+		var audit: Dictionary=built.receipt.visual_progression
+		check(audit.ok,"Actual independent physical transformations satisfy progression: "+JSON.stringify(audit.issues))
+		check(audit.beats.any(func(row):return row.foreground_intervals>0 and row.changed_objects.size()>0),"The audit records physical changes, not only captions")
+	var stalled: Dictionary={"title":"Static mechanism with moving tracers","visual_story":true,"director":{"panels":[{"id":"model","tool":"assembly","options":{"view":"front","parts":[{"id":"body","shape":"box","size":[1,1,1],"offset":[0,0,0]},{"id":"route","shape":"tube","radius":.04,"offset":[0,1,0],"path_spec":{"kind":"line","from":[-1,0,0],"to":[1,0,0]}}]}}]},"beats":[{"say":"Particles travel along the fixed route.","focus":["model/route"],"intent":"continuous","actions":[{"op":"flow","target":"model/route","rate":.4}]},{"say":"The body now bends and stretches as the mechanism changes.","focus":["model/body"],"intent":"inspect","actions":[{"op":"label","target":"model/body","text":"Bending"}]},{"say":"The body continues changing shape while the explanation develops.","focus":["model/body"],"intent":"inspect","actions":[{"op":"label","target":"model/body","text":"Another state"}]},{"say":"The two shapes now become a different connected physical arrangement.","focus":["model/body"],"intent":"result"}]}
+	var weak:=Semantic.compile(stalled)
+	check(weak.get("ok",false),"A weak visual story remains available as a safe preview: "+str(weak.get("error","")))
+	if weak.get("ok",false):
+		var audit: Dictionary=weak.receipt.visual_progression
+		check(not audit.ok and audit.issues.any(func(issue):return issue.code=="undemonstrated_change" or issue.code=="stagnant_visual_story"),"Changing labels and constant particle flow do not satisfy new physical concepts")
+		var scope:=Repair.scope(weak.semantic_source,weak.receipt,{})
+		check(scope.any(func(row):return row.target.section=="beat" and row.target.field=="actions"),"Local failure grants exact authored beat repair before a paid review")
+
 func run() -> void:
+	test_general_progression()
 	var source: Dictionary={"title":"Reading a Circuit Diagram","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"label":"Source and resistor","load":"resistor","qualitative":true}}]},"beats":[{"actions":[{"op":"connect","target":"circuit"},{"op":"show","target":"circuit"}],"focus":["circuit"],"intent":"introduce","say":"Before we start connecting meters to our circuits, we need to understand how to read a circuit diagram. Look at this wire connecting the power source to a resistor."},{"actions":[{"op":"label","target":"circuit","text":"Ideal wire"}],"focus":["circuit"],"intent":"inspect","say":"We can bend the wire, make it longer on our drawing, or move the resistor to a different position, but electrically, nothing has changed in our ideal circuit."},{"actions":[{"op":"label","target":"circuit","text":"Same potential: one node"}],"focus":["circuit"],"intent":"name_parts","say":"All points connected directly together by ideal wires have the same electrical potential. We call this connected collection of points a node."},{"actions":[{"op":"label","target":"circuit","text":"Trace terminal connections"}],"focus":["circuit"],"intent":"result","say":"Instead of worrying about where components are drawn on the page, we should pay attention to which nodes their terminals connect to."}]}
 	var exact: String=" ".join(source.beats.map(func(beat):return beat.say))
 	var original:=JSON.stringify(source)
@@ -35,9 +53,9 @@ func run() -> void:
 		var moves: Array=cues.filter(func(row):return row.operation=="move_load")
 		if not bends.is_empty() and not moves.is_empty():
 			player.seek(float(bends[0].compiled_index)*4.+.02)
-			var before: PackedVector2Array=player.path_geometry(wire.id,false).points
+			var before: float=player.path_geometry(wire.id,false).length
 			player.seek(float(bends[0].compiled_index)*4.+3.6)
-			check(player.path_geometry(wire.id,false).points.size()>before.size(),"Wire actually develops a detour during the bending phrase")
+			check(float(player.path_geometry(wire.id,false).length)>before+20.,"Wire actually develops a detour during the bending phrase")
 			player.seek(float(moves[0].compiled_index)*4.+.02)
 			var position: Vector2=player.object_pose(load,false).transform.origin
 			player.seek(float(moves[0].compiled_index)*4.+3.6)

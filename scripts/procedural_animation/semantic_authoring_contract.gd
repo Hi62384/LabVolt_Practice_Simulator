@@ -208,7 +208,7 @@ static func _joint_graph_use(beats: Array,a: String,b: String,aliases: Dictionar
 	return joint
 
 static func director_guidance() -> String:
-	return "Reuse engine recipes and their panel IDs across beats. Focus one detailed panel (two assemblies or assembly + graph sharing a model allowed). Keep physical action targets visible; panel/part or panel/role focuses named geometry. Use comparison for quantities. Reuse one circuit for flow, energy, meters and waveform. Values are numbers or declared names. Without supplied values use qualitative:true and omit those measurements; never invent volts, amps or ohms. set_mode(target,mode:dc/ac) changes source mode; reverse_probes changes measurement polarity only. Reveal concepts when spoken; no premature interior motion. Short temporary labels, no illustration disclaimers; qualitative values stay unitless. "+operation_guidance()
+	return "Reuse engine recipes and their panel IDs across beats, NOT identical artwork. Focus one detailed panel (two assemblies or assembly + graph sharing a model allowed). Keep action targets visible (panel/part or role). Use comparisons, closeups and transformations. Without supplied values use qualitative:true and omit those measurements; never invent volts, amps or ohms. set_mode(target,mode:dc/ac) changes source mode; reverse_probes changes measurement polarity only. Short temporary labels, no disclaimers; qualitative values stay unitless. "+operation_guidance()
 
 static func prompt() -> String:
 	return director_guidance()+"Shapes: "+", ".join(SHAPES)+". Materials: "+", ".join(MATERIALS)+". Intents: "+", ".join(INTENTS)+". Component symbols: "+", ".join(SYMBOLS)+". Named paths need 2–64 local points or an explicitly named link. Use human, phone, valve, atom, bench, sign, building, gauge, ring, arch, planet, lit_disc for recognizable forms. A gauge needle is a centered attached line with pivot:left. Use explicit local points for an arch profile. A lit_disc depicts a fixed left-lit sphere. Do not color atomic particles as metal. "
@@ -702,5 +702,5 @@ static func response_format() -> Dictionary:
 	var link:=_object({"id":string,"from":string,"to":string,"from_socket":string,"to_socket":string,"route":_enum(["straight","horizontal_first","vertical_first","belt"]),"label":string},["from","to"])
 	var panel:=_object({"id":string,"tool":_enum(DIRECTOR_TOOLS),"options":generic},["id","tool","options"])
 	var director:=_object({"panels":{"type":"array","minItems":1,"maxItems":4,"items":panel}},["panels"])
-	var root:=_object({"title":string,"director":director,"objects":_array(_object(props,["id","shape"])),"beats":_array(beat),"links":_array(link),"model":generic,"circuit":{"type":"boolean"},"raw_scene":generic},["title","beats"])
+	var root:=_object({"title":string,"visual_story":{"type":"boolean"},"director":director,"objects":_array(_object(props,["id","shape"])),"beats":_array(beat),"links":_array(link),"model":generic,"circuit":{"type":"boolean"},"raw_scene":generic},["title","beats"])
 	return {"type":"json_schema","name":"animation_semantic_v2","strict":false,"schema":root}

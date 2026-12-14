@@ -56,7 +56,8 @@ static func normalize(source: Dictionary,changes: Array) -> void:
 				for action in prior:
 					if action is Dictionary and str(action.get("target","")).get_slice("/",0)==name and action.get("op") in ([row[0]]+alias):
 						existing=action.duplicate(true);break
-				var op: Dictionary={"op":row[0],"target":name,"cue":phrase}
+				var suffix: String={"bend_wire":"/top_wire","stretch_wire":"/bottom_wire","move_load":"/load","trace_node":"/node_a","compare_nodes":""}[row[0]]
+				var op: Dictionary={"op":row[0],"target":name+suffix,"cue":phrase}
 				if row[0]=="move_load":
 					for field in ["distance","direction"]:
 						if existing.has(field):op[field]=existing[field]

@@ -469,7 +469,7 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 	client.add_child(capture)
 	report.requests=capture.requests
 	if options.get("semantic_authoring",false):
-		return await _generate_semantic(result,report,capture,input_text,mode,length_mode,voice_speed,valid,lease_valid,progress,started)
+		return await _generate_semantic(result,report,capture,input_text,mode,length_mode,voice_speed,valid,lease_valid,progress,started,bool(options.get("visual_first",false)))
 	var script:=normalized_narration(input_text)
 	var title:="Animation World"
 	var complex_visuals:=false
@@ -542,12 +542,12 @@ static func generate(client: Node,input_text: String,mode: String="segment",guar
 ## The production workbench composes a compact semantic story in one document
 ## request. Existing curriculum and manual V2 consumers retain their contract.
 static func semantic_prompt(request: String,mode: String,length_mode: String,voice_speed: float,feedback: String="") -> String:
-	var prompt:="Return ONE compact JSON animation plan, no Markdown. Show cause, mechanism, change, result through successive physical actions, not a static slide. Engine owns geometry, timing and layout. Never invent measurements.\n"
-	prompt+="Plan: {title,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panelId or panelId/role],intent,actions:[{op,target,...}]}],model?:{parameters,derived}}. 1–4 reusable panels, 1–12 authored beats; complete spoken ideas. Each new idea reveals a state, viewpoint, comparison or relationship. Reuse the mechanism and retire obsolete marks. Show the cause before its result.\n"
+	var prompt:="Return ONE compact JSON plan. PLAN VISUAL DEMONSTRATIONS FIRST, then narration. Show changes as real geometry, motion, comparisons or construction, not captions on one looping illustration. Every new idea needs visible development; keep relevant motion active. No invented measurements.\n"
+	prompt+="Plan: {title,visual_story:true,director:{panels:[{id,tool,options}]},beats:[{say,focus:[panel/part],intent,actions:[{op,target,cue:exact unique words from say,...}]}],model?}. 1–4 panels, 1–12 beats. Use short clauses (6–12 words per visible development). Keep the same identities while moving, revealing, deforming and comparing them. A label or repeated carrier loop is NOT a new demonstration.\n"
 	prompt+=SemanticContract.director_guidance()+"Only request supported tool operations.\n"
 	prompt+=Semantic.Director.prompt(request)+"\n"
-	prompt+="Model: parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. Stable lowercase IDs. sweep(quantity,to) changes a declared bounded parameter; share quantities across mechanisms, graphs and readouts.\n"
-	prompt+="For novel subjects prefer assembly. Alternative (never both director and objects): {title,objects:[{id,shape,label?,material?,size?:[w,h],inside?|attach?|beside?|above?|below?|left?|right?:id}],beats,links?,model?,circuit?}. 2D size .06–6; count/pattern:row/grid/radial; paths 2–64 local points. Circuit symbols: terminal_a/b links, circuit:true. Particles: route:path/link,count:1–48,carrier:electron/packet/particle,motion:flow/oscillate/thermal. Actions: move(direction,distance),approach(to),follow(path,to:0..1),rotate/hinge(by),scale(factor),draw,sweep(quantity,to). annotations:{target,text,quantity?,unit?}; visible target, exact declared quantity.\n"
+	prompt+="Model: parameters:{name:[initial,min,max]}, derived:{name:{expression,unit?,min?,max?}}. Lowercase IDs. sweep(quantity,to) changes bounded parameters; share model quantities across views.\n"
+	prompt+="For unfamiliar subjects compose assembly parts. Alternative (never both): {title,objects:[{id,shape,label?,material?,size?:[w,h],inside?|attach?|beside?|above?|below?|left?|right?:id}],beats,links?,model?,circuit?}. 2D size .06–6; count/pattern:row/grid/radial; paths 2–64 local points. Circuit symbols: terminal_a/b links, circuit:true. Particles: route:path/link,count:1–48,carrier:electron/packet/particle,motion:flow/oscillate/thermal. Actions: move(direction,distance),approach(to),follow(path,to:0..1),rotate/hinge(by),scale(factor),draw,sweep(quantity,to). annotations:{target,text,quantity?,unit?}.\n"
 	var limits:=Length.profile(length_mode,voice_speed)
 	if mode=="segment":prompt+="Preserve every submitted narration word in order; the supplied script overrides length preference.\n"
 	else:prompt+="Aim for %d–%d words, maximum %d words and %d characters. Cover cause, change and result without padding.\n"%[limits.target_words_min,limits.target_words_max,limits.max_words,limits.max_chars]
@@ -555,9 +555,10 @@ static func semantic_prompt(request: String,mode: String,length_mode: String,voi
 	prompt+=JSON.stringify({"request":request,"mode":mode})
 	return prompt
 
-static func _generate_semantic(result: Dictionary,report: Dictionary,capture: RequestCapture,input_text: String,mode: String,length_mode: String,voice_speed: float,valid: Callable,lease_valid: Callable,progress: Callable,started: int) -> Dictionary:
+static func _generate_semantic(result: Dictionary,report: Dictionary,capture: RequestCapture,input_text: String,mode: String,length_mode: String,voice_speed: float,valid: Callable,lease_valid: Callable,progress: Callable,started: int,visual_first: bool=false) -> Dictionary:
 	report.pipeline="semantic_animation_v1"
-	report.generation_strategy="compact_visual_director_then_independent_review"
+	report.generation_strategy="visual_first_local_progression_then_independent_review" if visual_first else "compact_visual_director_then_independent_review"
+	report.visual_first=visual_first
 	capture.request_ceiling=5
 	capture.scene_index=1
 	var exact:=normalized_narration(input_text) if mode=="segment" else ""
@@ -593,6 +594,9 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 			source=patch.source
 		else:source=decoded
 		if source is Dictionary and source.get("beats") is Array:
+			# Workbench owns this requirement; a cheap provider cannot opt
+			# out by omitting the field or selecting a legacy recipe.
+			if visual_first:source.visual_story=true
 			for beat in source.beats:
 				if beat is Dictionary and beat.get("say") is String:beat.say=normalized_narration(beat.say)
 		if source is Dictionary:retained_sources.append(source.duplicate(true))
@@ -656,6 +660,7 @@ static func _generate_semantic(result: Dictionary,report: Dictionary,capture: Re
 	stage.semantic_review_compilation=compiled.receipt.duplicate(true)
 	stage.animation_length_mode=length_mode
 	stage.animation_voice_speed=voice_speed
+	stage.animation_visual_first=visual_first
 	stage.generation_deadline_ms=capture.deadline_ms
 	stage.generation_complexity="simple"
 	if mode=="topic":stage.animation_world_request=input_text
@@ -798,11 +803,13 @@ static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,
 		var audit:=capture.animation_world_quality(candidates)
 		var layout_check: Dictionary=compiled.receipt.get("layout_check",{})
 		var director_check: Dictionary=compiled.receipt.get("director_quality",{})
-		if not audit.ok or not layout_check.get("ok",true) or not director_check.get("ok",true):
+		var progression: Dictionary=compiled.receipt.get("visual_progression",{})
+		if not audit.ok or not layout_check.get("ok",true) or not director_check.get("ok",true) or not progression.get("ok",true):
 			var errors: Array=audit.errors.duplicate()
 			for issue in layout_check.get("issues",[]):errors.append(str(issue.message))
 			for issue in director_check.get("issues",[]):errors.append(str(issue.message))
-			checked={"ok":false,"errors":errors,"error":"Visual progression or readability check failed."}
+			for issue in progression.get("issues",[]):errors.append(str(issue.message))
+			checked={"ok":false,"errors":errors,"error":"Visual progression or readability check failed.","visual_progression":progression}
 		else:checked.plan.readability_findings=audit.get("findings",[])
 	capture.animation_world_validation("structure",checked,candidates)
 	var outcome: Dictionary=checked
@@ -915,7 +922,7 @@ static func retry_scene(client: Node,previous_result: Dictionary,scene_id: Strin
 		if session.retries>=3:return {"ok":false,"error":"This session has used its three explicit scene retries.","session_state":session,"minisegments":[]}
 		if not session.ledger.any(func(entry):return entry.id==scene_id and entry.status!="approved"):return {"ok":false,"error":"Select a failed semantic scene.","session_state":session,"minisegments":[]}
 		session.active=true;session.retries+=1
-		var next:=await generate(client,session.input_text,session.mode,guard,progress,{"semantic_authoring":true,"animation_length_mode":session.stage.animation_length_mode,"voice_speed":session.stage.animation_voice_speed})
+		var next:=await generate(client,session.input_text,session.mode,guard,progress,{"semantic_authoring":true,"visual_first":session.stage.get("animation_visual_first",session.report.get("visual_first",false)),"animation_length_mode":session.stage.animation_length_mode,"voice_speed":session.stage.animation_voice_speed})
 		session.active=false
 		var next_session: Variant=next.get("session_state")
 		if next_session is SessionState:next_session.retries=session.retries
