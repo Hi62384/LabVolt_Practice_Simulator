@@ -6,8 +6,8 @@
   "id": "eb1f8e5f501bdc3745ec78cac84b12a8",
   "latest_commit": "ded5579b20a1dd6af5f9efc5deca99bb1c3531b1",
   "name": "Furniture shop",
-  "notes": "Pushed scrollable preview with pinned checkout, inventory-ready guard and additional purchase/placement/migration/rejection tests plus campus world regression. Godot import, furniture/world regressions and required Singleplayer/Host startup checks not yet verified. Furniture is decorative; existing functional dorm fixtures remain separate.",
+  "notes": "Resuming verification: CI 49242906496 passed C# build and Godot import, failed targeted test on native Panel class shadowing; world and menu smoke checks skipped. Fix test parser failure and rerun checks.",
   "order": "1797217619194277445",
   "status": "working_on",
-  "updated_at": "2026-12-14T08:18:46.270Z"
+  "updated_at": "2026-12-14T08:48:00.773Z"
 }
