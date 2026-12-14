@@ -6,8 +6,8 @@
   "id": "eb1f8e5f501bdc3745ec78cac84b12a8",
   "latest_commit": "38b4a03e90c8d33770b841d548dad4eed673b0f9",
   "name": "Furniture shop",
-  "notes": "Merged latest primary plaza layout into development branch; relocated showroom to P109 through signed east passage between P101/P102 without replacing existing shops. Updated room registry, floor map, routing, movement bounds, actual counter, and world/plaza/menu test fixtures. Parser test fixed in 50480af; integrated Godot, furniture, plaza, world and menu verification pending.",
+  "notes": "P109 furniture showroom integrated with latest primary plaza; 10 source-level registry/layout/counter/catalog checks passed, all original room records unchanged. Earlier build/import passed before test parser failure; fixed alias in 50480af. Integrated CI 49248682757 queued (Godot import, furniture purchase/placement, campus/plaza physics and both menu startup routes unverified). Human visual inspection remains; furniture is decorative rather than a replacement for functional dorm fixtures. Do not merge before required checks pass.",
   "order": "1797217619194277445",
   "status": "working_on",
-  "updated_at": "2026-12-14T08:54:41.649Z"
+  "updated_at": "2026-12-14T08:56:14.347Z"
 }
