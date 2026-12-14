@@ -4,10 +4,10 @@
   "name": "Randomly generated course practice assessments with monetary rewards based on marks, difficulty and week",
   "description": "",
   "order": "1797217619194277431",
-  "status": "not_started",
+  "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277431Z",
-  "updated_at": "2026-12-14T03:06:59.194277431Z",
-  "branch": "",
-  "latest_commit": "",
-  "notes": ""
+  "updated_at": "2026-12-14T03:18:00Z",
+  "branch": "windows-launcher",
+  "latest_commit": "302a0c036dd3a2c252815271a1a876b3c056dca0",
+  "notes": "Practice services/sheets and assessment-generation fixtures exist. Lecture reward policy passed, but current reward eligibility is official lecture results, not arbitrary practice assessments. Complete/verify random practice generation and its distinct reward path."
 }

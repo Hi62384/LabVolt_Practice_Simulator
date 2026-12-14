@@ -4,10 +4,10 @@
   "name": "Course completion tracking on player profiles",
   "description": "",
   "order": "1797217619194277432",
-  "status": "not_started",
+  "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277432Z",
-  "updated_at": "2026-12-14T03:06:59.194277432Z",
-  "branch": "",
-  "latest_commit": "",
-  "notes": ""
+  "updated_at": "2026-12-14T03:18:00Z",
+  "branch": "windows-launcher",
+  "latest_commit": "302a0c036dd3a2c252815271a1a876b3c056dca0",
+  "notes": "Current primary contains profile-scoped immutable course progression, weighted attempts, completion/pass marks and course browser adapter with focused test fixture. End-to-end current profile display and latest complete verification not established; verify before marking ready."
 }

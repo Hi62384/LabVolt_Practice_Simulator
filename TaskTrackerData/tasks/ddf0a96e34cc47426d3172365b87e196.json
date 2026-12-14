@@ -4,10 +4,10 @@
   "name": "Shared papers when placed in the world",
   "description": "",
   "order": "1797217619194277429",
-  "status": "not_started",
+  "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277429Z",
-  "updated_at": "2026-12-14T03:06:59.194277429Z",
-  "branch": "",
-  "latest_commit": "",
-  "notes": ""
+  "updated_at": "2026-12-14T03:18:00Z",
+  "branch": "windows-launcher",
+  "latest_commit": "302a0c036dd3a2c252815271a1a876b3c056dca0",
+  "notes": "Shared world-document implementation and real host/guest regression fixture exist (test_shared_document_network.gd covers ink, stow privacy and marked worksheets). Current successful full network verification was not established; verify separately from the failing shared study-desk RPCs."
 }
