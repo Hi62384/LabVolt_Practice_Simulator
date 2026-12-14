@@ -22,6 +22,11 @@ var projected: Array = []
 var plot_timer := Timer.new()
 var cursor_overlay := Control.new()
 
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(engine):
+		engine.Release()
+		engine=null
+
 func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_STOP

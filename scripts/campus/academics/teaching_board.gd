@@ -72,7 +72,7 @@ var note_tween: Tween
 var board_objects: Dictionary={}
 var external_board_objects: Array[Dictionary]=[]
 var external_board_signature: Array=[]
-var occupied_bounds=OccupiedBounds.new()
+var occupied_bounds: RefCounted
 var document_note: Dictionary={}
 var document_finished:=false
 var document_target: Control
@@ -493,11 +493,25 @@ func mount_on_whiteboard(center: Vector3,normal: Vector3,size: Vector2) -> void:
 ## Student marks and activity notes stay on their authoritative paper. Their
 ## actual physical bounds participate in the same layout without duplicating
 ## geometry into the teaching document or exposing it to the AI.
+func _release_occupied_bounds() -> void:
+	if is_instance_valid(occupied_bounds):occupied_bounds.Release()
+	occupied_bounds=null
+
+func _exit_tree() -> void:
+	_release_occupied_bounds()
+
+func _notification(what: int) -> void:
+	# Also cover a constructed board freed before it enters the scene tree.
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(occupied_bounds):
+		occupied_bounds.Release()
+		occupied_bounds=null
+
 func reserve_external_ink(paper: Dictionary) -> void:
 	var physical_size: Vector2=paper.get("board_size",Vector2(5.4,1.62))
 	var stamp: Array=[paper.get("id",0),paper.get("revision",0),physical_size,writing_size]
 	if stamp==external_board_signature:return
-	if not external_board_signature.is_empty() and stamp[0]!=external_board_signature[0]:occupied_bounds=OccupiedBounds.new()
+	if not is_instance_valid(occupied_bounds):occupied_bounds=OccupiedBounds.new()
+	elif not external_board_signature.is_empty() and stamp[0]!=external_board_signature[0]:occupied_bounds.Reset()
 	external_board_signature=stamp
 	var rects: Array=occupied_bounds.Reservations(paper.get("board_lines",[]),int(paper.get("revision",0)),physical_size,writing_size,not paper.get("board_notes",[]).is_empty())
 	external_board_objects.clear()

@@ -46,6 +46,11 @@ var result: Label
 var answer := 0.0
 var memory := 0.0
 var memory_label: Label
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(math_engine):
+		math_engine.Release()
+		math_engine=null
+
 func _ready() -> void:
 	theme=preload("res://scripts/ui/design_system/theme.gd").create()
 	configured=equipment_options.has("body")
@@ -585,7 +590,9 @@ static func calculate(value: String,degrees_mode := true,angle_system := "") -> 
 		var parsed:=Parser.new().parse(close_parentheses(value))
 		if not parsed.ok:return {"ok":false,"error":parsed.error}
 		var angles:=angle_system if angle_system in ["deg","rad","grad"] else ("deg" if degrees_mode else "rad")
-		var root_result: Dictionary=MathEngine.new().Calculate(parsed.tree,"evaluate",false,angles)
+		var worker:=MathEngine.new()
+		var root_result: Dictionary=worker.Calculate(parsed.tree,"evaluate",false,angles)
+		worker.Release()
 		return {"ok":false,"error":root_result.error} if root_result.has("error") else {"ok":true,"value":root_result.real}
 	var safe := close_parentheses(value).to_lower().replace(" ","").replace("π","pi").replace("τ","tau").replace("φ","phi")
 	var depth := 0

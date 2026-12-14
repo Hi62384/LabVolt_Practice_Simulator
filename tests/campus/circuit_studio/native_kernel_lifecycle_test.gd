@@ -10,6 +10,8 @@ const DCLab=preload("res://scripts/dc_lab.gd")
 const ElectronicsUI=preload("res://scripts/electronics_ui.gd")
 const ACBridge=preload("res://scripts/ac_supply_bridge.gd")
 const State=preload("res://scripts/lab_state.gd")
+const Board=preload("res://scripts/campus/academics/teaching_board.gd")
+const Calculator=preload("res://scripts/scientific_calculator.gd")
 var failures:=0
 
 func _initialize() -> void:call_deferred("_run")
@@ -21,7 +23,30 @@ func activate(solver: RefCounted) -> void:
 	var result: Dictionary=solver.solve([{"id":"s","kind":"V","a":"p","b":"g","value":5.0},{"id":"r","kind":"R","a":"p","b":"g","value":1000.0}],[],.001)
 	check(result.get("ok",false) and is_instance_valid(solver.linear_kernel),"Real native circuit solve")
 
+func _owned_helpers() -> void:
+	var board:=Board.new()
+	root.add_child(board)
+	check(board.occupied_bounds==null,"Idle teaching board allocates no native bounds cache")
+	var paper: Dictionary={"id":1,"revision":1,"board_size":Vector2(5.7,2.55),"board_lines":[{"points":PackedVector2Array([Vector2(.46,.5),Vector2(.54,.5)]),"width":8.}]}
+	board.reserve_external_ink(paper)
+	var native_id: int=board.occupied_bounds.get_instance_id()
+	check(board.external_board_objects.size()==1,"Native board reservation created")
+	paper.id=2;paper.revision=2;paper.board_lines=[]
+	board.reserve_external_ink(paper)
+	check(board.occupied_bounds.get_instance_id()==native_id and board.external_board_objects.is_empty(),"Switching physical paper resets and reuses native cache")
+	root.remove_child(board)
+	check(board.occupied_bounds==null and not is_instance_id_valid(native_id),"Board exit explicitly releases native cache")
+	board.free()
+	var calc:=Calculator.new()
+	calc.advanced_app=true
+	root.add_child(calc)
+	var calc_id: int=calc.math_engine.get_instance_id()
+	var graph_id: int=calc.graph_workspace.plot.engine.get_instance_id()
+	calc.free()
+	check(not is_instance_id_valid(calc_id) and not is_instance_id_valid(graph_id),"Calculator destruction releases both managed engines")
+
 func _run() -> void:
+	_owned_helpers()
 	var lab:=DCLab.new()
 	var bench:=Station.new()
 	var ac:=ACBridge.new(State.new())

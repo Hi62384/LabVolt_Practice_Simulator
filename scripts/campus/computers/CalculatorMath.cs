@@ -12,6 +12,8 @@ public partial class CalculatorMath : RefCounted
     private const int MaxDegree = 16;
     private const double Epsilon = 1e-10;
 
+    public void Release() => Dispose();
+
     public Ast Calculate(Ast tree, string operation, bool complex, string angles)
     {
         try

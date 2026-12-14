@@ -15,16 +15,33 @@ func run():
 	assert(abs(float(game.electronics.canvas.currents.get("board/load",0))-.005)<.0001)
 	assert(not game.electronics.profile.data.analyzer)
 	for station in game.dc_lab.benches:assert(station.board.is_empty())
+	var preview: RefCounted=game.electronics.design_preview
+	assert(is_instance_valid(preview.solver.linear_kernel),"Designer used native circuit solver")
+	game.electronics.workspace.simulation_button.button_pressed=false
+	await process_frame
+	assert(preview.solver.linear_kernel==null,"Stopping designer releases native kernel")
+	game.electronics.workspace.simulation_button.button_pressed=true
+	for i in 10:await process_frame
+	assert(abs(float(game.electronics.canvas.currents.get("board/load",0))-.005)<.0001)
+	preview=game.electronics.design_preview
 	var before=game.electronics.profile.data.dollars
 	game.electronics.open("shop")
 	for i in 3:await process_frame
 	assert(game.electronics.profile.data.dollars==before)
+	assert(preview.solver.linear_kernel==null,"Leaving designer releases native kernel")
 	game.electronics.open("design")
 	for i in 3:await process_frame
-	print("PASS: designer preview measures battery circuit without a purchase or changing deployed benches")
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://designer_review.png")
-	quit()
+	game.electronics.close()
+	assert(await game.session.leave_gracefully(),"Graceful session teardown")
+	preview=null
+	game.queue_free()
+	await process_frame
+	await process_frame
+	assert(not is_instance_valid(game),"Main scene freed with Mono alive")
+	print("PASS: designer preview measures battery circuit without a purchase or changing deployed benches; native teardown")
+	call_deferred("quit",0)
 
 

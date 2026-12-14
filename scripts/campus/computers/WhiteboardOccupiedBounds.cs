@@ -11,6 +11,14 @@ public partial class WhiteboardOccupiedBounds : RefCounted
     private bool coarse;
     private static readonly Rect2 Canvas = new(20, 20, 1560, 660);
 
+    public void Reset()
+    {
+        regions.Clear(); revision = -1; count = 0; coarse = false;
+        paperSize = Vector2.Zero; inkSize = Vector2.Zero;
+    }
+
+    public void Release() { Reset(); Dispose(); }
+
     public Godot.Collections.Array<Rect2> Reservations(Godot.Collections.Array paths, int nextRevision,
         Vector2 physicalSize, Vector2 writingSize, bool hasNotes)
     {
