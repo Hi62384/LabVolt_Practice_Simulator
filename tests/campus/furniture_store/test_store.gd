@@ -3,7 +3,7 @@ const Catalog = preload("res://scripts/campus/facilities/furniture_store/catalog
 const Model = preload("res://scripts/campus/facilities/furniture_store/product_model.gd")
 const Art = preload("res://scripts/campus/facilities/furniture_store/product_art.gd")
 const Room = preload("res://scripts/campus/facilities/furniture_store/room_builder.gd")
-const Panel = preload("res://scripts/campus/facilities/furniture_store/store_panel.gd")
+const StorePanel = preload("res://scripts/campus/facilities/furniture_store/store_panel.gd")
 const Dorm = preload("res://scripts/campus/dorms/authority/persistent_dorm.gd")
 const Board = preload("res://scripts/breadboard_model.gd")
 const Policy = preload("res://scripts/economy/temporary_playtest/policy.gd")
@@ -51,6 +51,21 @@ func run() -> void:
 	check(room.displays>=18 and is_instance_valid(room.counter),"showroom assembled")
 	check(Catalog.near_counter(room.counter.global_position),"counter matches authority")
 	check(not Catalog.near_counter(Vector3(20.6,0,99.2)),"reject wrong floor")
+	await physics_frame
+	await physics_frame
+	var query := PhysicsShapeQueryParameters3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius=.32
+	capsule.height=1.7
+	query.shape=capsule
+	query.collision_mask=1
+	query.transform=Transform3D(Basis.IDENTITY,Vector3(17.0,5.9,103.0))
+	query.motion=Vector3(3.6,0,0)
+	var space := room.get_world_3d().direct_space_state
+	check(space.cast_motion(query)[0]>.99,"clear showroom entrance aisle")
+	query.transform.origin=Vector3(20.6,5.9,103.0)
+	query.motion=Vector3(0,0,-2.2)
+	check(space.cast_motion(query)[0]>.99,"clear access to front of checkout")
 	var owner := "a".repeat(48)
 	var initial := {"schema":1,"dollars":137,"inventory":{"r1000":8,"r220":4},"capacity":40,"equipped":"starter","kits":{"starter":{"name":"Starter","items":{"r1000":4},"board":Board.empty()}},"notebook":"keep notes","programs":{"test":"keep code"},"reward_ids":{"old":50},"analyzer":false}
 	var ledger := MemoryLedger.new()
@@ -61,7 +76,10 @@ func run() -> void:
 		return
 	var intent := {"op":"buy_furniture","revision":0,"sku":"sand_rug","quantity":2}
 	var bought: Dictionary=ledger.transact(7,"buy-furn","dorm",[intent])
-	check(bought.get("ok",false),"purchase")
+	check(bought.get("ok",false),"purchase: "+str(bought.get("error","")))
+	if not bought.get("ok",false):
+		quit(1)
+		return
 	var profile: Dictionary=ledger.state.accounts[owner].profile
 	check(int(profile.dorm.get("furnishings",{}).get("sand_rug",0))==2,"ownership persisted")
 	check(int(profile.dollars)==137,"playtest purchase preserves stored balance")
@@ -87,7 +105,7 @@ func run() -> void:
 	var item := {"id":Catalog.instance_id("sand_rug",1),"kind":"rug","x":0.0,"z":0.0,"rotation":0}
 	var place := {"op":"edit","revision":int(profile.dorm.revision),"edit":{"op":"place","item":item}}
 	var placed: Dictionary=ledger.transact(7,"place-rug","dorm",[place])
-	check(placed.get("ok",false),"purchased rug can be placed")
+	check(placed.get("ok",false),"purchased rug can be placed: "+str(placed.get("error","")))
 	profile=ledger.state.accounts[owner].profile
 	check(profile.dorm.customization.items.any(func(entry: Dictionary): return entry.id==item.id),"placed instance persisted")
 	check(Dorm.migrate(profile,owner).get("ok",false),"purchased furnishing survives migration")
@@ -98,7 +116,7 @@ func run() -> void:
 	forged.edit.item.id=Catalog.instance_id("sand_rug",2)
 	forged.edit.item.kind="sofa"
 	check(not ledger.transact(7,"wrong-kind","dorm",[forged]).get("ok",false),"forged kind rejected")
-	var panel := Panel.new()
+	var panel := StorePanel.new()
 	root.add_child(panel)
 	panel.size=Vector2(1280,720)
 	panel.open_profile(profile,Policy.display_snapshot(true))
