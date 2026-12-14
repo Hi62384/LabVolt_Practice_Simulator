@@ -165,7 +165,34 @@ func capture_live_frames() -> void:
 			if not image.is_empty():check(image.save_png(path.path_join("visual_story_%s_%02d.png"%[case.id,i+1]))==OK,"Native frame is saved")
 		viewport.queue_free();await process_frame
 
+func test_complementary_repair() -> void:
+	var source: Dictionary={"title":"A mechanical comparison","visual_story":true,"director":{"panels":[{"id":"original","tool":"assembly","options":{"view":"front","parts":[{"id":"base","shape":"box","size":[1,1,1],"offset":[0,0,0]}]}}]},"beats":[{"say":"Here is the initial physical object.","focus":["original/base"],"intent":"introduce"},{"say":"Now observe a different object expanding beside its fixed reference.","focus":["original/base"],"intent":"transform"}]}
+	var receipt: Dictionary={"visual_progression":{"issues":[{"source_index":1,"code":"undemonstrated_change","message":"The described expansion is not depicted."}]}}
+	var scope:=Repair.scope(source,receipt,{})
+	check(scope.any(func(row):return row.target=={"section":"director","id":"story","field":"append_panel"}),"A weak single-view plan can request one complementary physical demonstration")
+	var panel: Dictionary={"id":"detail","tool":"assembly","options":{"view":"front","parts":[{"id":"body","shape":"box","size":[1,1,1],"offset":[-.8,0,0]},{"id":"reference","shape":"box","size":[1,1,1],"offset":[.9,0,0]}]}}
+	var patch: Dictionary={"semantic_patch":[{"section":"director","id":"story","field":"append_panel","value":panel},{"section":"beat","id":"beat2","field":"focus","value":["detail/body","detail/reference"]},{"section":"beat","id":"beat2","field":"actions","value":[{"op":"scale","target":"detail/body","axis":"y","factor":1.6,"cue":"expanding"}]}]}
+	var fixed:=Repair.apply(source,scope,patch)
+	check(fixed.ok,"Local scoped repair appends a genuinely different visual: "+str(fixed.get("error","")))
+	if fixed.ok:
+		check(fixed.source.director.panels.size()==2 and fixed.source.director.panels[0]==source.director.panels[0] and source.director.panels.size()==1,"Existing illustration remains identical and source is immutable")
+		var exact: String=" ".join(source.beats.map(func(beat):return beat.say))
+		var built:=Semantic.compile(fixed.source,exact)
+		check(built.get("ok",false),"Complementary panel and its actual expansion compile: "+str(built.get("error","")))
+		if built.get("ok",false):
+			check(built.receipt.visual_progression.ok,"The different physical view satisfies actual sampled progression: "+JSON.stringify(built.receipt.visual_progression.issues))
+	var duplicate:=patch.duplicate(true);duplicate.semantic_patch[0].value.id="original"
+	check(not Repair.apply(source,scope,duplicate).ok,"Cannot overwrite the old illustration through append repair")
+	check(not Repair.apply(source,scope,{"semantic_patch":[patch.semantic_patch[0]]}).ok,"Unused extra panels are rejected before compilation")
+	var unrelated:=patch.duplicate(true);unrelated.semantic_patch[1].id="beat1"
+	check(not Repair.apply(source,scope,unrelated).ok,"Cannot modify narration stages outside the diagnosed scope")
+	var full:=source.duplicate(true)
+	for i in 3:
+		var extra:=source.director.panels[0].duplicate(true);extra.id="extra"+str(i);full.director.panels.append(extra)
+	check(not Repair.scope(full,receipt,{}).any(func(row):return row.target.section=="director"),"The four-panel resource bound remains enforced")
+
 func run() -> void:
+	test_complementary_repair()
 	test_repeated_rotation()
 	replay_live_exports()
 	test_policy_survives_recipe_lowering()
