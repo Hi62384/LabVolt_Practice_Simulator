@@ -7,6 +7,8 @@ const MAX_COMPILED_BEATS:=40
 const TARGET_WORDS:=16
 const SPLIT_WORDS:=18
 const MIN_CLAUSE_WORDS:=5
+# Keep cue-generated parts admissible by the presentation compiler.
+const MIN_PRESENTATION_CHARS:=8
 const MAX_CLAUSE_CHARACTERS:=115
 const STOP_WORDS:=["a","an","the","this","that","these","those","is","are","be","to","of","on","in","at","and","or","for","from","with","by","as","it","its","their","we","you","our","can","then","now","one","two","show","look","view","illustrative"]
 const OP_WORDS:={"reveal_interior":["inside","interior","cutaway","atom","structure"],"demonstrate_flow":["flow","move","drift","current","circulate"],"measure_between":["voltage","measure","difference","probe","volt"],"reverse_probes":["reverse","swap","exchange","reversing","swapping"],"transfer_energy":["energy","transfer","joule","heat","convert"],"show_waveform":["wave","graph","sine","sinusoidal","plot"],"draw":["draw","trace","line","plot"],"rotate":["rotate","turn","rotation"],"hinge":["open","close","hinge"],"move":["move","travel","slide"],"flow":["flow","current","move"],"stop_flow":["stop","stops","cease","cutoff","abandon","seal"],"stop_spin":["stop","rest","halts"],"sweep":["increase","decrease","change","vary"]}
@@ -143,14 +145,33 @@ static func _cue_parts(narration: String,parts: Array,spans: Array) -> Array:
 	if spans.is_empty():return parts
 	var words:=_words(narration)
 	var cuts: Array=[0,words.size()]
+	var required: Array=[0,words.size()]
 	for part in parts:
 		var at: int=part.start
 		if not spans.any(func(span):return at>int(span.start) and at<int(span.end)) and at not in cuts:cuts.append(at)
 	for span in spans:
 		if int(span.start) not in cuts:cuts.append(int(span.start))
+		if int(span.start) not in required:required.append(int(span.start))
 	cuts.sort()
+	# An exact action cut may sit just after a sentence boundary and
+	# leave a fragment such as "If we" that cannot be played. Remove
+	# optional cuts first, preserving literal operation starts whenever
+	# possible. If two required cuts are too close, keep the complete
+	# phrase in one playable clause and record the true word offset.
+	var i:=0
+	while i<cuts.size()-1 and cuts.size()>2:
+		var part_text: String=" ".join(words.slice(int(cuts[i]),int(cuts[i+1])))
+		if part_text.length()>=MIN_PRESENTATION_CHARS:
+			i+=1;continue
+		var remove_at: int
+		if cuts[i+1] not in required:remove_at=i+1
+		elif cuts[i] not in required:remove_at=i
+		elif i+1<cuts.size()-1:remove_at=i+1
+		else:remove_at=i
+		cuts.remove_at(remove_at)
+		i=maxi(0,remove_at-1)
 	var result: Array=[]
-	for i in range(cuts.size()-1):result.append({"text":" ".join(words.slice(int(cuts[i]),int(cuts[i+1]))),"start":cuts[i],"end":cuts[i+1]})
+	for j in range(cuts.size()-1):result.append({"text":" ".join(words.slice(int(cuts[j]),int(cuts[j+1]))),"start":cuts[j],"end":cuts[j+1]})
 	return result
 
 static func _action_slot(action: Dictionary,parts: Array,catalog: Dictionary,start: int=0) -> int:
@@ -308,7 +329,7 @@ static func expand(source: Dictionary) -> Dictionary:
 			var slot:=_action_slot(action,parts,catalog,0 if optional else last_action)
 			if not literal.is_empty():
 				for j in parts.size():
-					if int(parts[j].start)==int(literal.start):slot=j;break
+					if int(parts[j].start)<=int(literal.start) and int(literal.start)<int(parts[j].end):slot=j;break
 				if director and scheduled[slot].any(func(other):return other is Dictionary and _panel_conflict(action,other,catalog)):return {"ok":false,"field":"beats[%d].actions"%index,"error":"Conflicting detailed panels share one exact spoken cue; use successive cues."}
 			if director and literal.is_empty():
 				var preferred:=slot
@@ -335,7 +356,7 @@ static func expand(source: Dictionary) -> Dictionary:
 				if slot>=parts.size():return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: Use successive clauses for operations on separate detailed panels."%index}
 			var command: Dictionary=action.duplicate(true)
 			if not literal.is_empty():
-				aligned_cues.append({"source_index":index,"compiled_index":expanded.size()+slot,"operation":command.get("op",""),"target":command.get("target",""),"cue":command.cue,"word_start":literal.start})
+				aligned_cues.append({"source_index":index,"compiled_index":expanded.size()+slot,"operation":command.get("op",""),"target":command.get("target",""),"cue":command.cue,"word_start":literal.start,"clause_word_offset":int(literal.start)-int(parts[slot].start)})
 				command.erase("cue")
 			scheduled[slot].append(command)
 			if not optional:last_action=maxi(last_action,slot)
@@ -360,7 +381,7 @@ static func expand(source: Dictionary) -> Dictionary:
 				selected=_select_focus(focus,part,catalog,director,focus_actions,ordinal,parts.size())
 				if not selected.ok:return {"ok":false,"field":"beats[%d].actions"%index,"error":"beats[%d].actions: "%index+str(selected.reason)}
 				beat.focus=selected.focus
-			if parts.size()>1 or (director and scheduled[ordinal]!=original.get("actions",[])):
+			if parts.size()>1 or scheduled[ordinal]!=original.get("actions",[]):
 				beat.actions=scheduled[ordinal]
 				beat.annotations=labels[ordinal]
 				if ordinal>0:beat.erase("show");beat.erase("hide")
