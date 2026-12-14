@@ -1,13 +1,13 @@
 {
-  "id": "c16f8bfafcc3136c9063f0a25ee77a2d",
-  "category_id": "6337b57b27d36ed15b458731c3329ce2",
-  "name": "Framerate optimization",
-  "description": "",
-  "order": "1797217619194277490",
-  "status": "working_on",
-  "created_at": "2026-12-14T03:06:59.194277490Z",
-  "updated_at": "2026-12-14T03:18:00Z",
   "branch": "dev/classroom-performance-diagnostics-20261130",
+  "category_id": "6337b57b27d36ed15b458731c3329ce2",
+  "created_at": "2026-12-14T03:06:59.194277490Z",
+  "description": "",
+  "id": "c16f8bfafcc3136c9063f0a25ee77a2d",
   "latest_commit": "872bd72548a523f1d40ce07922f79fbe9e43d60f",
-  "notes": "Performance diagnostics and allocation/frame-stall improvements exist; PR #10 and interactive-teaching PR #18 explicitly left controlled FPS/gameplay performance comparison outstanding. Obtain representative measurements after current classroom regressions are resolved."
+  "name": "Framerate optimization",
+  "notes": "Performance diagnostics and allocation/frame-stall improvements exist; PR #10 and interactive-teaching PR #18 explicitly left controlled FPS/gameplay performance comparison outstanding. Obtain representative measurements after current classroom regressions are resolved.",
+  "order": "1797217619194277490",
+  "status": "not_started",
+  "updated_at": "2026-12-14T07:19:21.689910200Z"
 }
