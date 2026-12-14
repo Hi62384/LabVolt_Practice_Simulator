@@ -470,7 +470,10 @@ func _cable_machine(station: String) -> Node:
 
 func _install_clothing_store(layer: CanvasLayer) -> void:
 	clothing_room=preload("res://scripts/campus/facilities/clothing_store/room_builder.gd").new()
-	clothing_room.position=Vector3(2,5,49);clothing_room.rotation.y=PI/2
+	var room: Dictionary=game.campus.registry.get_room("clothing_store")
+	clothing_room.position=game.campus.registry.vector(room.center)
+	var facing: Vector3=game.campus.registry.vector(room.door)-clothing_room.position
+	clothing_room.rotation.y=atan2(facing.x,facing.z)
 	game.campus.add_child(clothing_room)
 	# The campus shell supplies floor/wall collision and the exact corridor doorway.
 	for child in clothing_room.get_children():

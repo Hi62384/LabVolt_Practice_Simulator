@@ -4,10 +4,10 @@
   "created_at": "2026-12-14T03:06:59.194277445Z",
   "description": "a furniture shop in campus with good decorations and stuff, make sure it looks good. make it so at the counter you can buy different furnitures of different categories. make the ui and buying very good looking and user friendly and easy to manager, and add lots of furntures available for buying",
   "id": "eb1f8e5f501bdc3745ec78cac84b12a8",
-  "latest_commit": "27ef9d92e151d6b7310115029ccb07c46ef2cd53",
+  "latest_commit": "38b4a03e90c8d33770b841d548dad4eed673b0f9",
   "name": "Furniture shop",
-  "notes": "Pushed 36-SKU catalog, host-priced quantity purchases, bounded persistent ownership, dorm placement validation and matching 3D furniture models. Showroom, counter UI and regression checks remain.",
+  "notes": "P109 furniture showroom integrated with latest primary plaza; 10 source-level registry/layout/counter/catalog checks passed, all original room records unchanged. Earlier build/import passed before test parser failure; fixed alias in 50480af. Integrated CI 49248682757 queued (Godot import, furniture purchase/placement, campus/plaza physics and both menu startup routes unverified). Human visual inspection remains; furniture is decorative rather than a replacement for functional dorm fixtures. Do not merge before required checks pass.",
   "order": "1797217619194277445",
   "status": "working_on",
-  "updated_at": "2026-12-14T08:09:35.610Z"
+  "updated_at": "2026-12-14T08:56:14.347Z"
 }

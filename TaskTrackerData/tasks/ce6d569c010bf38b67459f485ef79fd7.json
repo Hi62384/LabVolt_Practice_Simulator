@@ -6,8 +6,8 @@
   "order": "1797217619194277489",
   "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277489Z",
-  "updated_at": "2026-12-14T08:08:22.541Z",
+  "updated_at": "2026-12-14T10:51:04.134Z",
   "branch": "dev/animation-visual-first-20261213",
-  "latest_commit": "2da383eaeabda18ec22058fbfbe4d3ccbec96860",
-  "notes": "Restored shared semantic plan protocol prefix and structured OpenAI schema routing; added real HTTP format and workbench progression regressions. Remote checkpoint 2da383e verified. CI rerun pending; prior generation/UI failure and live quality, speed and cost acceptance remain unverified."
+  "latest_commit": "47d387c56996887db0227f535131b3c046e4972a",
+  "notes": "Resuming latest checkpoint 47d387c with requested merge of verified work. CI 49253499717: semantic-core, native rendering, generation/compiler regressions, lecture and both startup routes passed; full workbench UI failed 11 assertions, subsequent full-project tests skipped. Five of six recorded progressions passed; RMS layout/progression and two missing-motion cue findings remain. Fix and verify before merging affected code; live provider quality/cost/latency unverified."
 }

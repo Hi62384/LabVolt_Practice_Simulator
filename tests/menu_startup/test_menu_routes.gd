@@ -24,6 +24,30 @@ func _usable(button: Button, viewport_rect: Rect2, label: String) -> void:
 	var bounds := button.get_global_rect()
 	_check(bounds.size.x > 0 and bounds.size.y > 0 and viewport_rect.intersects(bounds), label + " outside viewport")
 
+func _check_plaza_retail(game: Node) -> void:
+	var campus: Node3D=game.campus
+	var retail: Node3D=campus.get_node_or_null("CampusStore")
+	_check(is_instance_valid(retail),"Plaza Campus Store interior not mounted")
+	if is_instance_valid(retail):
+		var pages: Array[String]=[]
+		for target in retail.find_children("*","StaticBody3D",true,false):
+			if target.get_meta("role","")!="shop_station":continue
+			pages.append(str(target.get_meta("page","")))
+			_check(campus.registry.locate(target.global_position)=="campus_store","Retail interaction outside P101")
+		for page in ["shop","trade","supplies"]:
+			_check(pages.has(page),"Plaza retail missing "+page)
+		_check(game.shop_room.near_components_store(retail.stations.shop.global_position),"Component store proximity no longer recognizes relocated counter")
+	var clothing: Node3D=game.campus_services.clothing_room
+	_check(is_instance_valid(clothing),"Plaza clothing interior not mounted")
+	if is_instance_valid(clothing):
+		_check(campus.registry.locate(clothing.global_position)=="clothing_store","Clothing shop still in old building")
+		var targets := 0
+		for target in clothing.find_children("*","StaticBody3D",true,false):
+			if target.get_meta("role","")!="clothing_shop":continue
+			targets+=1
+			_check(campus.registry.locate(target.global_position)=="clothing_store","Clothing interaction outside P102")
+		_check(targets>=7,"Clothing displays or checkout missing")
+
 func _run() -> void:
 	var scene := load("res://scenes/Main.tscn") as PackedScene
 	_check(scene != null, "Main scene failed to load")
@@ -39,6 +63,7 @@ func _run() -> void:
 	_check(game.control_bodies.daq.get_meta("role", "") == "ac_daq_usb", "Computer I/O cable connection missing")
 	_check(game.terminal_bodies.has("DAQ_POWER_A") and game.terminal_bodies.has("DAQ_POWER_B"), "DAQ low-power sockets missing")
 	_check(game.campus.registry.get_room("shop").get("title")=="Invention Workshop", "M102 workshop name missing")
+	_check_plaza_retail(game)
 	_check(game.campus.registry.get_room("circuit_studio").get("kind")=="lecture", "M210 was not converted to a lecture room")
 	_check(is_instance_valid(game.circuit_studio) and game.circuit_studio.mount_succeeded, "Circuit Studio failed to mount")
 	if is_instance_valid(game.circuit_studio) and game.circuit_studio.mount_succeeded:

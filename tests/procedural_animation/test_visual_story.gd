@@ -187,6 +187,9 @@ func replay_live_exports() -> void:
 		if assessed.get("ok",false):
 			check(assessed.receipt.has("visual_progression"),"Strict visual progression cannot be skipped")
 			var progression: Dictionary=assessed.receipt.visual_progression
+			check(progression.ok,"Recorded strict story has no stagnant or unrealized physical claims: "+recording.id+" / "+JSON.stringify(progression.issues))
+			check(assessed.receipt.director_quality.ok,"Recorded strict story satisfies director motion audit: "+recording.id+" / "+JSON.stringify(assessed.receipt.director_quality.issues))
+			check(assessed.receipt.layout_check.ok,"Recorded strict story has readable layout: "+recording.id+" / "+JSON.stringify(assessed.receipt.layout_check.issues))
 			if recording.id in ["diagram_failed","diagram_retry"]:
 				var aligned: Array=assessed.receipt.pacing.aligned_action_cues
 				var connects: Array=aligned.filter(func(row):return row.operation=="connect")
@@ -208,6 +211,7 @@ func replay_live_exports() -> void:
 				check(assessed.slide.elements[0].scene.objects.any(func(item):return item.id=="d1_sign_positive") and assessed.slide.elements[0].scene.objects.any(func(item):return item.id=="d1_sign_negative"),"Recorded signed-current explanation has distinct model-backed areas")
 			if recording.id=="rms":
 				check(assessed.slide.elements[0].scene.objects.any(func(item):return item.id=="d1_r_area"),"RMS derivation contains a geometric square-root demonstration")
+				check(assessed.slide.elements[0].scene.objects.any(func(item):return item.id=="d1_sign_mean"),"RMS signed average has its own shared-model trace")
 			var framing: Dictionary=assessed.receipt.get("visual_story_framing",{})
 			if framing.get("applied",false):
 				var framed_player:=Player.new()

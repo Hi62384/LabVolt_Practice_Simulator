@@ -318,7 +318,7 @@ func run() -> void:
 		host.queue_free();await process_frame
 		quit(1);return
 	check(ui.renderer.visible and not ui.empty_preview.visible and not ui.progress_panel.visible and not ui.subtitle.text.is_empty(),"Actual compiled renderer replaces progress panel for playback")
-	check("Planned visuals" in ui.progress_body.text and "Accuracy review passed" in ui.progress_body.text,"Actual draft and review progress are retained")
+	check("Planned visuals" in ui.progress_body.text and "Accuracy review passed" in ui.progress_body.text,"Actual draft and review progress are retained: "+str(ui._result.get("errors",[]))+" / "+str(ui._result.get("error","")))
 	ui.pause_button.pressed.emit()
 	check(ui.playback.state=="paused" and ui.pause_button.text=="Resume","UI Pause switches synchronized playback and label")
 	await capture("animation-world-preview-1280")

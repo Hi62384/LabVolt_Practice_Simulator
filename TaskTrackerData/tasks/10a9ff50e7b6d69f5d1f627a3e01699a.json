@@ -4,10 +4,10 @@
   "created_at": "2026-12-14T03:06:59.194277450Z",
   "description": "add a campus plaza DONT MAKE IT IN THE SAME LONG ASS HALLWAY, MAKE A NEW HALLWAY GOING IN A DIFFERENT DIRECTION FOR THIS. add a lot of basic shops in the plaza like its a minimall, and add lots of nice decorations and stuff and make sure it looks good",
   "id": "10a9ff50e7b6d69f5d1f627a3e01699a",
-  "latest_commit": "",
+  "latest_commit": "46bf7da0fad6f1995227c90025b218864489f938",
   "name": "Campus plaza containing all stores",
-  "notes": "Development branch created. Inspecting existing campus layout and store entrances before adding a separate-direction plaza corridor, mini-mall shops and decorations.",
+  "notes": "Implementation and required automated checks passed on 46bf7da0fad6f1995227c90025b218864489f938: GitHub Actions run 49242864416 succeeded (Godot Mono/C# build, parser/import, PLAZA_LAYOUT 92 checks/0 failures, WORLD_TESTS 259 checks/0 failures, isolated real Singleplayer and Host Game menu routes). Prior registry checks 11/11 passed; no overlapping primary code changes. Eight storefronts, existing retail relocated, east corridor, decor and routing implemented. Six new generic shops have furnished interiors, not independent purchasing/tycoon mechanics; food hall remains in place. Human test: turn east between M102/M104, inspect P101-P108 interiors/lighting/signage and navigation, try existing retail and walk through with a second hosted peer. Native visual inspection was not performed (local runtime unavailable). Merged via PR #57 into windows-launcher at 19620985ab6a95be5cebbc65a9a93aaf5ca3dc76. Human testing remains pending.",
   "order": "1797217619194277450",
-  "status": "working_on",
-  "updated_at": "2026-12-14T08:07:41.080Z"
+  "status": "needs_testing",
+  "updated_at": "2026-12-14T08:49:34.322Z"
 }

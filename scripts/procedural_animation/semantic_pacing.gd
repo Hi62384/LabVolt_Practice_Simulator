@@ -297,6 +297,7 @@ static func expand(source: Dictionary) -> Dictionary:
 	var displaced_cues: Array=[]
 	var aligned_cues: Array=[]
 	var scheduled_steps: Array=[]
+	var motion_spans: Array=[]
 	var catalog:=_catalog(source)
 	var director: bool=source.get("director") is Dictionary and not source.director.is_empty()
 	for unit in _spoken_units(source):
@@ -317,6 +318,19 @@ static func expand(source: Dictionary) -> Dictionary:
 			if span.is_empty():return {"ok":false,"field":"beats[%d].actions"%index,"error":"Every action cue must be a unique exact spoken phrase in its beat."}
 			spans.append(span)
 		parts=_cue_parts(str(original.say),parts,spans)
+		# A short continuous movement can straddle two speech cues. Keep
+		# its one authored endpoint; the compiler lengthens the transition
+		# itself. Never duplicate a turn, replay a finished movement, or
+		# override a literal action cue or a native/raw timeline.
+		var stretch_motion:=false
+		var authored_actions: Array=original.get("actions",[])
+		if source.get("visual_story",false)==true and not director and not source.has("raw_scene") and spans.is_empty() and parts.size()==2 and _words(str(original.say)).size()<=20 and authored_actions.size()==1 and authored_actions[0] is Dictionary and original.get("show",[]).is_empty() and original.get("hide",[]).is_empty():
+			var command: Dictionary=authored_actions[0]
+			var target: String=str(command.get("target",""))
+			var op: String=str(command.get("op",""))
+			var shape: String=str(catalog.get(target,{}).get("raw",{}).get("shape",""))
+			stretch_motion=not shape.is_empty() and shape!="spatial" and target in focus and op in ["follow","move","rotate","hinge","scale","expand","compress","draw","morph"] and original.get("intent") in ["process","continuous","transform"]
+			if stretch_motion:motion_spans.append({"compiled_index":expanded.size(),"source_index":index,"operation":op,"target":target,"span_beats":2})
 		# An explicit raw renderer scene owns its timeline. Repartition its
 		# presentation windows below; never regenerate or stretch its tracks.
 		var scheduled: Array=[]
@@ -326,7 +340,7 @@ static func expand(source: Dictionary) -> Dictionary:
 			if not action is Dictionary:scheduled[0].append(action);continue
 			var optional: bool=director and action.get("op") in ["show","highlight","label"]
 			var literal: Dictionary=cue_span(str(original.say),action.cue) if action.has("cue") else {}
-			var slot:=_action_slot(action,parts,catalog,0 if optional else last_action)
+			var slot:=0 if stretch_motion else _action_slot(action,parts,catalog,0 if optional else last_action)
 			if not literal.is_empty():
 				for j in parts.size():
 					if int(parts[j].start)<=int(literal.start) and int(literal.start)<int(parts[j].end):slot=j;break
@@ -368,8 +382,15 @@ static func expand(source: Dictionary) -> Dictionary:
 			# An exact-cue split may isolate a genuine invitation before
 			# its first action. Do not treat "let's look ... when we" as
 			# a claim that the replacement has already occurred.
-			if ordinal==0 and parts.size()>1 and not spans.is_empty() and scheduled[ordinal].all(func(action):return action is Dictionary and action.get("op") in ["show","label","highlight"]) and spans.all(func(span):return int(span.start)>=int(part.end)) and (int(part.end)-int(part.start)<=4 or str(beat.say).strip_edges().ends_with("?") or RegEx.create_from_string("^let.s (?:look at|see) what happens when we$").search(str(beat.say).to_lower())!=null):
+			if ordinal==0 and parts.size()>1 and not spans.is_empty() and scheduled[ordinal].all(func(action):return action is Dictionary and action.get("op") in ["show","label","highlight"]) and spans.all(func(span):return int(span.start)>=int(part.end)) and (int(part.end)-int(part.start)<=4 or RegEx.create_from_string("\\?\\s*(?:let.s)?\\s*$").search(str(beat.say).to_lower())!=null or RegEx.create_from_string("^let.s (?:look at|see) what happens when we$").search(str(beat.say).to_lower())!=null):
 				beat.intent="introduce"
+			# A split can isolate an explicit fixed-state explanation
+			# from the subsequent action. Keep this intent narrowly tied
+			# to a stated absence of change, never to failed motion evidence.
+			if source.get("visual_story",false)==true and parts.size()>1 and beat.get("intent")=="process" and scheduled[ordinal].all(func(action):return action is Dictionary and action.get("op") in ["show","highlight","label"]):
+				if RegEx.create_from_string("\\b(?:haven.t|hasn.t|have not|has not) (?:switched|changed|reversed)\\b").search(str(beat.say).to_lower())!=null:
+					beat.intent="static_relationship"
+					beat.observation_reason="Observe the explicitly unchanged state before the next operation."
 			var selected: Dictionary={"ok":true,"focus":focus.duplicate(),"reason":"authored_focus"}
 			if parts.size()>1 or director:
 				var focus_actions: Array=scheduled[ordinal].duplicate()
@@ -394,7 +415,7 @@ static func expand(source: Dictionary) -> Dictionary:
 			segments.append({"source_index":index,"source_indices":unit.indices.duplicate(),"clause_index":ordinal,"clause_count":parts.size(),"word_start":int(part.start),"word_end":int(part.end),"estimated_seconds":snappedf(maxf(float(part.end-part.start)*.43,float(str(part.text).length())*.055),.01),"focus_reason":selected.reason,"semantic_focus":beat.get("focus",[]).duplicate()})
 	if expanded.size()>MAX_COMPILED_BEATS:return {"ok":false,"field":"beats","error":"beats: Narration exceeds forty bounded visual clauses; split the lesson into shorter scenes."}
 	output.beats=expanded
-	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"displaced_cues":displaced_cues,"aligned_action_cues":aligned_cues,"scheduled_steps":scheduled_steps,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
+	return {"ok":true,"source":output,"receipt":{"source_beat_count":beats.size(),"expanded_beat_count":expanded.size(),"segments":segments,"authored_focuses":authored_focuses,"displaced_cues":displaced_cues,"aligned_action_cues":aligned_cues,"scheduled_steps":scheduled_steps,"motion_spans":motion_spans,"policy":"Exact ordered narration; short clauses; each operation once; declared content determines focus; no provider request."}}
 
 static func remap_failure(failure: Dictionary,receipt: Dictionary) -> Dictionary:
 	if failure.get("ok",false):return failure

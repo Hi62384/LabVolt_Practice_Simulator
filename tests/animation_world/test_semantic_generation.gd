@@ -3,6 +3,7 @@ const Generation=preload("res://scripts/campus/academics/animation_world_generat
 const Evidence=preload("res://scripts/campus/academics/animation_world_evidence.gd")
 const Diagnostics=preload("res://scripts/campus/academics/animation_world_diagnostics.gd")
 const Semantic=preload("res://scripts/procedural_animation/semantic_plan.gd")
+const Storyboard=preload("res://scripts/campus/academics/animation_world_storyboard.gd")
 var checks:=0
 var failures: Array[String]=[]
 class Fixture extends Node:
@@ -124,7 +125,21 @@ func test_recorded_workbench() -> void:
 		provider.queue_free()
 		await process_frame
 
+func test_visual_first_workbench_motion() -> void:
+	for prefix in ["","AW_REVIEW_REJECT. "]:
+		var script: String=prefix+"A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
+		var sentences: Array=["A small marker moves along a straight path.","Its position changes as time passes, and the line helps us compare two positions."]
+		if not prefix.is_empty():sentences.push_front(prefix.strip_edges())
+		var source: Dictionary={"title":"Motion observation","visual_story":true,"objects":[{"id":"track","shape":"path","size":[6,.3],"points":[[-3,0],[3,0]],"material":"schematic"},{"id":"marker","shape":"sphere","size":[.4,.4],"material":"abstract"}],"beats":[]}
+		for i in sentences.size():source.beats.append({"say":sentences[i],"focus":["track","marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":float(i+1)/float(sentences.size())}]})
+		var built:=Semantic.compile(source,script)
+		check(built.get("ok",false),"Actual visual-first HTTP fixture compiles: "+str(built.get("error","")))
+		if not built.get("ok",false):continue
+		var audit:=Storyboard.audit(built.slide)
+		check(audit.ok and built.receipt.visual_progression.ok and built.receipt.layout_check.ok,"Actual workbench motion passes the production pre-review gate: "+JSON.stringify(audit.errors)+" / "+JSON.stringify(built.receipt.visual_progression.issues))
+
 func run() -> void:
+	test_visual_first_workbench_motion()
 	check_source_map_privacy()
 	create_timer(120.).timeout.connect(func():quit(1))
 	var fixture:=Fixture.new();root.add_child(fixture)

@@ -13,7 +13,34 @@ func check(value: bool,message: String) -> void:
 func sample(text: String) -> Dictionary:
 	return {"title":"A narrated mechanism","objects":[{"id":"wheel","shape":"gear","material":"metal","teeth":12,"bindings":{"rotation":"30*t"}}],"beats":[{"say":text,"focus":["wheel"],"intent":"continuous"}]}
 
+func test_contiguous_follow() -> void:
+	var script: String="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
+	var source: Dictionary={"title":"Motion observation","visual_story":true,"objects":[{"id":"track","shape":"path","size":[6,.3],"points":[[-3,0],[3,0]],"material":"schematic"},{"id":"marker","shape":"sphere","size":[.4,.4],"material":"abstract"}],"beats":[{"say":"A small marker moves along a straight path.","focus":["track","marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":.5}]},{"say":"Its position changes as time passes, and the line helps us compare two positions.","focus":["track","marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":1.}]}]}
+	var built:=Semantic.compile(source,script)
+	check(built.get("ok",false),"Split motion fixture compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	check(built.narration==script and built.receipt.pacing.scheduled_steps.size()==2,"Keep each spoken word and the two authored follow operations")
+	check(built.receipt.pacing.motion_spans.size()==1,"The second movement spans both short cues")
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Paced follower loads")
+	var id: String=built.receipt.identities.marker.body
+	for beat in built.slide.beats:
+		var window: Array=beat.animation_windows.visual
+		player.seek(lerpf(float(window[0]),float(window[1]),.08))
+		var before: Vector2=player.object_pose(player.objects[id],false).transform.origin
+		player.seek(lerpf(float(window[0]),float(window[1]),.88))
+		check(player.object_pose(player.objects[id],false).transform.origin.distance_to(before)>1.,"Every narrated movement cue contains real marker motion")
+	player.seek(player.scene.duration)
+	var end_pose: Transform2D=player.object_pose(player.objects[id],false).transform
+	player.seek(0.);player.seek(player.scene.duration)
+	check(end_pose.is_equal_approx(player.object_pose(player.objects[id],false).transform),"The continued transition seeks deterministically to its original endpoint")
+	var literal:=source.duplicate(true)
+	literal.beats[1].actions[0].cue="compare two positions"
+	var paced:=Pacing.expand(literal)
+	check(paced.ok and paced.receipt.motion_spans.is_empty(),"Literal later action never starts prematurely through continuation")
+
 func run() -> void:
+	test_contiguous_follow()
 	var recordings: Array=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/pacing_recorded_narration.json"))
 	for recording: Dictionary in recordings:
 		var source:=sample(recording.narration)

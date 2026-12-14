@@ -956,7 +956,8 @@ static func _signed_cues(spoken: String) -> Array:
 	for spec in [
 		["positive","\\b(?:positive (?:part|half(?:[- ]cycle)?|current))\\b",["positive"]],
 		["negative","\\b(?:negative (?:part|half(?:[- ]cycle)?|current))\\b",["negative"]],
-		["average","\\b(?:equal amount of time|average signed value|signed average)\\b",["positive","negative"]],
+		["balance","\\b(?:equal amount of time|both directions with the same magnitudes)\\b",["positive","negative"]],
+		["mean","\\b(?:average signed(?: value)?|signed average|signed mean)\\b",["positive","negative","mean"]],
 		["clear","\\b(?:every point|particular moment|instantaneous (?:reading|current|value))\\b",[]]]:
 		var found:=RegEx.create_from_string(spec[1]).search(spoken)
 		if found!=null:result.append({"kind":spec[0],"signs":spec[2],"fraction":float(found.get_start())/maxi(1,spoken.length())})

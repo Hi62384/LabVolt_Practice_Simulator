@@ -86,7 +86,13 @@ static func _align_story_actions(source: Dictionary,changes: Array) -> void:
 					"show_waveform":pattern="\\b(?:equal amount of time|same polarity|direct current|current on a graph|on a graph|waveform|positive part|negative part)\\b"
 				if pattern.is_empty() or actions.filter(func(other):return other is Dictionary and other.get("op")==op and str(other.get("target","")).get_slice("/",0)==name).size()!=1:continue
 				var phrase:=_cue(beat.say,pattern)
-				if not phrase.is_empty():action.cue=phrase
+				if not phrase.is_empty():
+					var before_connection:=false
+					if op=="demonstrate_flow":
+						for other in actions:
+							if other is Dictionary and other.get("op")=="connect" and str(other.get("target","")).get_slice("/",0)==name and other.get("cue") is String and beat.say.find(str(other.cue))>beat.say.find(phrase):
+								before_connection=true
+					if not before_connection:action.cue=phrase
 			if panel.tool=="ac_circuit":
 				var existing: bool=actions.any(func(action):return action is Dictionary and action.get("op")=="show_waveform" and str(action.get("target","")).get_slice("/",0)==name)
 				var graph_phrase:=_cue(beat.say,"\\bdirect current\\b")

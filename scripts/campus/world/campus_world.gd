@@ -8,6 +8,7 @@ const Signage = preload("res://scripts/campus/presentation/signage/campus_signag
 const HallwayGeometry = preload("res://scripts/campus/presentation/navigation_safety/hallway_geometry.gd")
 const HallwayFinish = preload("res://scripts/campus/presentation/hallway_finish.gd")
 const ExteriorFinish = preload("res://scripts/campus/presentation/exterior_finish.gd")
+const Plaza = preload("res://scripts/campus/world/campus_plaza.gd")
 const WORKSHOP_WALL_PAINT := "e0e0da"
 var registry = Registry.new()
 var streamer = Streamer.new()
@@ -43,6 +44,7 @@ func build() -> void:
 		static_shells.apply(room_roots[room.id],[],true)
 		_room_lighting(room)
 	_close_hallway_voids()
+	Plaza.build(self)
 	_stairs()
 	HallwayFinish.apply(self)
 	_elevator()
@@ -62,7 +64,7 @@ func material(color: String) -> StandardMaterial3D:
 
 func _room_lighting(room: Dictionary) -> void:
 	var id := str(room.id)
-	if room.kind=="lecture" or id.begins_with("circulation") or id in ["ac_lab", "dc_lab", "shop", "elm253_lecture", "ety155_lecture", "computer", "washroom_1", "washroom_2", "subway", "clothing_store"]:return
+	if room.kind in ["lecture", "plaza_shop"] or id.begins_with("circulation") or id in ["ac_lab", "dc_lab", "shop", "elm253_lecture", "ety155_lecture", "computer", "washroom_1", "washroom_2", "subway", "clothing_store"]:return
 	var light_rig := Node3D.new()
 	light_rig.name = str(room.number) + "InteriorLighting"
 	light_rig.position = registry.vector(room.center)
@@ -145,6 +147,10 @@ func _room(room: Dictionary) -> void:
 	root.add_child(reflections)
 	reflections.add_child(probe)
 	register_content(str(room.id), reflections)
+	if room.kind=="plaza_shop":
+		Plaza.build_shop(self, root, room)
+		_add_anchor(root, room)
+		return
 	var west := center.x<13
 	var door: Vector3=registry.vector(room.door)
 	var xmin := center.x-size.x/2
@@ -183,6 +189,9 @@ func _room(room: Dictionary) -> void:
 		_room_wall(root,door+Vector3(0,3.5,0),Vector3(.16,1,float(room.door_width)),"3c5270")
 		if room.id != "cafeteria": _add_door(root,door,float(room.door_width),west,str(room.id))
 		Signage.add_room_number_faces(root,room,door,west)
+	_add_anchor(root, room)
+
+func _add_anchor(root: Node3D, room: Dictionary) -> void:
 	var marker := Marker3D.new()
 	marker.name="ContentAnchor"
 	marker.position=registry.vector(room.anchor)

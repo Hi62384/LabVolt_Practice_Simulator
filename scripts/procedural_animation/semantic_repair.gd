@@ -280,6 +280,7 @@ static func scope(source: Dictionary,receipt: Dictionary,outcome: Dictionary) ->
 	# Real local progression findings are mapped back to the original
 	# authored clause, not the expanded playback beat or a guessed object.
 	var progression_issues: Array=receipt.get("visual_progression",{}).get("issues",[]).duplicate(true)
+	progression_issues.append_array(outcome.get("local_motion_issues",[]))
 	if source.get("visual_story",false) is bool and bool(source.get("visual_story",false)):
 		# Map actual local motion failures to original authored cues.
 		var segments: Array=receipt.get("pacing",{}).get("segments",[])

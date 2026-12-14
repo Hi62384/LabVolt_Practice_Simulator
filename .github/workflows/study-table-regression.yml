@@ -1,12 +1,17 @@
 name: Study table regressions
 on:
   push:
-    branches: [dev/study-tables-20261209, dev/study-table-overhead-ui-20261209, dev/study-desk-workspace-20261210]
+    branches: [dev/study-tables-20261209, dev/study-table-overhead-ui-20261209, dev/study-desk-workspace-20261210, dev/study-desk-pdf-export-20261213, dev/study-desk-integration-20261214, dev/study-desk-final-integration-20261214, dev/study-desk-verified-merge-20261214]
     paths:
       - 'scripts/campus/presentation/decor/social_rooms/quiet_study.gd'
       - 'scripts/campus/study/**'
       - 'scripts/campus/computers/browser_surface_native.gd'
       - 'tests/campus/academics/test_study_desk_store.gd'
+      - 'tests/campus/academics/test_study_desk_network.gd'
+      - 'tests/campus/academics/test_study_desk_share.gd'
+      - 'tests/campus/academics/test_study_desk_import.gd'
+      - 'tests/campus/academics/test_study_pdf.gd'
+      - 'tests/campus/academics/verify_study_pdf.py'
       - 'assets/campus/decor/social_rooms/study_desk_overhead.svg'
       - 'scripts/campus_integration.gd'
       - 'scripts/game.gd'
@@ -60,6 +65,41 @@ jobs:
           if ($LASTEXITCODE) { throw "Study desk store regression failed" }
           if (!(Select-String -Path "$env:RUNNER_TEMP/study-logs/desk-store.log" -Pattern "STUDY_DESK_STORE PASS" -Quiet)) { throw "Study desk store did not complete" }
           if (Select-String -Path "$env:RUNNER_TEMP/study-logs/desk-store.log" -Pattern "SCRIPT ERROR|Parse Error|Compile Error|Assertion failed" -Quiet) { throw "Study desk store script error" }
+      - name: Verify shared desk authority and real ENet peers
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, tempfile
+          logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "study-logs"
+          for script, marker in [("test_study_desk_import", "STUDY_DESK_IMPORT PASS"), ("test_study_desk_share", "STUDY_DESK_SHARE PASS"), ("test_study_desk_network", "STUDY_DESK_NETWORK PASS"), ("test_study_context", "STUDY_CONTEXT PASS")]:
+              with tempfile.TemporaryDirectory(prefix="study-network-") as data:
+                  env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, XDG_DATA_HOME=data)
+                  env.pop("OPENAI_API_KEY", None)
+                  p = subprocess.run([env["GODOT"], "--headless", "--path", ".", "--script", "res://tests/campus/academics/"+script+".gd"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace", timeout=120)
+                  (logs / (script + ".log")).write_text(p.stdout, encoding="utf-8")
+                  print(p.stdout[-12000:])
+                  assert p.returncode == 0 and marker in p.stdout and not any(s in p.stdout for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed", "FATAL")), script
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Shared desk regressions failed' }
+      - name: Verify local PDF export and rendered content
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/study-pdf-profile"
+          $env:LOCALAPPDATA = $env:APPDATA
+          $env:STUDY_PDF_OUTPUT = "$env:RUNNER_TEMP/study-logs/pdf"
+          New-Item -ItemType Directory -Force $env:APPDATA,$env:STUDY_PDF_OUTPUT | Out-Null
+          python -m pip install pymupdf
+          if ($LASTEXITCODE) { throw 'PDF parser install failed' }
+          $log = "$env:RUNNER_TEMP/study-logs/pdf-writer.log"
+          & $env:GODOT --headless --path . --script res://tests/campus/academics/test_study_pdf.gd --log-file $log
+          if ($LASTEXITCODE -or !(Select-String -Path $log -SimpleMatch "STUDY_PDF_WRITER PASS" -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed|FATAL' -Quiet)) { throw 'PDF writer failed' }
+          $log = "$env:RUNNER_TEMP/study-logs/pdf-render.log"
+          $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','res://tests/campus/academics/test_study_pdf.gd','--log-file',$log) -PassThru -NoNewWindow
+          if (!$proc.WaitForExit(180000)) { $proc.Kill($true); throw 'PDF render timeout' }
+          if (Test-Path $log) { Get-Content $log -Tail 80 }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch "STUDY_PDF PASS" -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed|FATAL' -Quiet)) { throw 'PDF render failed' }
+          python tests/campus/academics/verify_study_pdf.py "$env:STUDY_PDF_OUTPUT"
+          if ($LASTEXITCODE) { throw 'PDF content verification failed' }
       - name: Verify study room geometry and interaction
         shell: pwsh
         run: |
@@ -81,6 +121,19 @@ jobs:
               assert code == 0 and "STUDY_TABLES PASS" in output and not any(s in output for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed", "TEST TIMEOUT"))
           '@ | python -
           if ($LASTEXITCODE) { throw 'Study table regression failed' }
+      - name: Verify native study room and circuit editor
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/study-native-profile"
+          $env:LOCALAPPDATA = $env:APPDATA
+          $env:COLLECTED_VISUAL_DIR = "$env:RUNNER_TEMP/study-logs/visual"
+          New-Item -ItemType Directory -Force $env:APPDATA,$env:COLLECTED_VISUAL_DIR | Out-Null
+          $log = "$env:RUNNER_TEMP/study-logs/native-study-room.log"
+          $proc = Start-Process -FilePath $env:GODOT -ArgumentList @('--path','.','--rendering-method','gl_compatibility','--audio-driver','Dummy','--script','res://tests/campus/academics/test_study_room.gd','--log-file',$log) -PassThru -NoNewWindow
+          if (!$proc.WaitForExit(180000)) { $proc.Kill($true); throw 'Native study room timeout' }
+          if (Test-Path $log) { Get-Content $log -Tail 80 }
+          if ($proc.ExitCode -ne 0 -or !(Test-Path $log) -or !(Select-String -Path $log -SimpleMatch 'STUDY_TABLES PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Assertion failed|FATAL' -Quiet)) { throw 'Native study room failed' }
       - name: Verify Singleplayer and Host Game startup with real relay
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         shell: pwsh
@@ -89,6 +142,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'Wrangler install failed' }
           python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$env:RUNNER_TEMP/study-logs/menu-routes" --timeout 180
           if ($LASTEXITCODE) { throw 'Singleplayer or Host Game startup failed' }
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$env:RUNNER_TEMP/study-logs/relay-study-desk" --script tests/campus/academics/test_study_desk_network.gd --expected-pass 'STUDY_DESK_RELAY PASS' --timeout 180 --port 8788 --inspector-port 9230
+          if ($LASTEXITCODE) { throw 'Shared desk WebSocket relay/reconnection failed' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:

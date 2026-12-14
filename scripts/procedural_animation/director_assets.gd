@@ -625,16 +625,19 @@ static func ac_circuit(root: String,opt: Dictionary,at: float,teach_rms: bool=fa
 		base_graph.model.erase("auto_y")
 		base_graph.y_min=-current_peak*1.15;base_graph.y_max=current_peak*1.15
 		for sign_name in story_signs:
-			if sign_name not in ["positive","negative"] or signed_views.has(sign_name):continue
+			if sign_name not in ["positive","negative","mean"] or signed_views.has(sign_name):continue
 			var quantity:=root+"_i_"+str(sign_name)
-			definitions[quantity]={"expression":("maxf(" if sign_name=="positive" else "minf(")+current+",0.)","unit":"A" if numeric_current else "relative"}
+			var expression: String=("maxf(" if sign_name=="positive" else "minf(")+current+",0.)"
+			if sign_name=="mean":expression=str(current_peak)+"*(1-"+mode_name+")"+("*"+dc_level if teach_rms else "")
+			definitions[quantity]={"expression":expression,"unit":"A" if numeric_current else "relative"}
 			var trace: Dictionary=base_graph.duplicate(true)
 			trace.id=root+"_sign_"+str(sign_name)
 			trace.model.quantity=quantity
-			trace.color=CYAN if sign_name=="positive" else GOLD
-			trace.shade={"between":"0","color":"59e3d050" if sign_name=="positive" else "ffd28550"}
+			trace.color=INK if sign_name=="mean" else (CYAN if sign_name=="positive" else GOLD)
+			if sign_name!="mean":trace.shade={"between":"0","color":"59e3d050" if sign_name=="positive" else "ffd28550"}
+			else:trace.stroke=3.4
 			trace.marker={"color":"00000000","guide":false}
-			trace.alpha=0.;trace.layer=1
+			trace.alpha=0.;trace.layer=2 if sign_name=="mean" else 1
 			objects.append(trace);signed_views[sign_name]=trace.id
 	var heat:=root+"_heat";objects.append(group(heat,circuit));objects[-1].alpha=0.
 	var power:=root+"_power"
@@ -702,21 +705,21 @@ static func _rms_views(root: String,objects: Array,definitions: Dictionary,phase
 	objects.append(bar)
 	objects.append(label(root+"_m_eq",mean_group,"Mean i² = Iₚ² / 2",406,237,33,INK))
 	var root_group: String=stages[2]
-	objects.append(label(root+"_r_title",root_group,"Take the square root",406,110,29,GOLD))
+	objects.append(label(root+"_r_title",root_group,"Take the square root",406,76 if visual_story else 110,29,GOLD))
 	# Area of the filled square is mean(i^2)/I_peak^2 = 1/2;
 	# its side is I_RMS/I_peak = 1/sqrt(2). It is normalized geometry.
 	var square_id: String=""
 	var square_fill: String=""
 	if visual_story:
-		var side:=104./sqrt(2.)
-		objects.append(rect(root+"_r_reference",root_group,554.,122.,104.,104.,"19374a",MUTED,2,2.))
+		var side:=84./sqrt(2.)
+		objects.append(rect(root+"_r_reference",root_group,554.,94.,84.,84.,"19374a",MUTED,2,2.))
 		square_fill=root+"_r_area"
-		objects.append(rect(square_fill,root_group,554.,226.-side,side,side,"337e80",CYAN,3,2.));objects[-1].alpha=0.
+		objects.append(rect(square_fill,root_group,554.,178.-side,side,side,"337e80",CYAN,3,2.));objects[-1].alpha=0.
 		square_id=root+"_r_side"
-		objects.append(route(square_id,root_group,[[554.,226.],[554.+side,226.],[554.+side,226.-side],[554.,226.-side]],CYAN,3.,true))
-	objects.append(label(root+"_r_eq",root_group,"I RMS = √(mean i²)",406,256 if visual_story else 185,32,INK))
-	objects.append(label(root+"_r_answer",root_group,"I RMS = Iₚ / √2",406,299 if visual_story else 247,33,CYAN))
-	if not qualitative:objects.append(value(root+"_r_value",root_group,406,341 if visual_story else 309,rms,"A",32,CYAN))
+		objects.append(route(square_id,root_group,[[554.,178.],[554.+side,178.],[554.+side,178.-side],[554.,178.-side]],CYAN,3.,true))
+	objects.append(label(root+"_r_eq",root_group,"I RMS = √(mean i²)",406,236 if visual_story else 185,29 if visual_story else 32,INK))
+	objects.append(label(root+"_r_answer",root_group,"I RMS = Iₚ / √2",406,298 if visual_story else 247,29 if visual_story else 33,CYAN))
+	if not qualitative:objects.append(value(root+"_r_value",root_group,406,360 if visual_story else 309,rms,"A",30 if visual_story else 32,CYAN))
 	var equal_group: String=stages[3]
 	objects.append(label(root+"_e_title",equal_group,"Equal average heating",406,105,28,GOLD))
 	for j in 2:

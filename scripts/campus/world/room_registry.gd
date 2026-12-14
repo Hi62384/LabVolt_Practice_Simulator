@@ -33,6 +33,7 @@ func locate(point: Vector3) -> String:
 		var high := vector(room.bounds_max)
 		if point.x>low.x and point.x<high.x and point.z>low.z and point.z<high.z and point.y>=low.y-.3 and point.y<high.y:
 			return str(room.id)
+	if in_plaza_circulation(point): return "hall_plaza"
 	if point.z < -14.0: return "exterior"
 	if point.z < -4.0: return "lobby"
 	if point.z>=50.0 and point.z<=62.0 and point.x<13.0 and point.x>=10.0: return "stairs"
@@ -45,12 +46,20 @@ func anchor(id: String) -> Transform3D:
 func room_slip(id: String) -> Dictionary:
 	var room := get_room(id)
 	if room.is_empty(): return {}
-	return {"room_id":id,"room_number":room.number,"building":room.building,"floor":room.floor,"name":room.title,"directions":"From the entrance follow the main corridor. "+("Use the north stairs or elevator to floor 2. " if int(room.floor)==1 else "Stay on floor 1. ")+"Follow signs for "+str(room.number)+".","door":room.door.duplicate()}
+	var directions := "From the entrance follow the main corridor. "+("Use the north stairs or elevator to floor 2. " if int(room.floor)==1 else "Stay on floor 1. ")+"Follow signs for "+str(room.number)+"."
+	if room.get("plaza", false): directions="On floor 1, turn east at the signed Campus Plaza passage between M102 and M104. Follow the plaza storefront signs to "+str(room.number)+"."
+	return {"room_id":id,"room_number":room.number,"building":room.building,"floor":room.floor,"name":room.title,"directions":directions,"door":room.door.duplicate()}
 
 ## Walkable waypoint route, including real stair landings rather than straight-line through floors.
 func route(from_id: String, to_id: String) -> PackedVector3Array:
 	if not rooms.has(to_id): return PackedVector3Array()
 	var goal: Dictionary=rooms[to_id]
+	if _uses_plaza(from_id, to_id):
+		var origin := vector(rooms[from_id].anchor) if rooms.has(from_id) else vector(data.entrance)
+		if from_id=="hall_plaza": origin=Vector3(38,0,11.5)
+		elif from_id=="hall_f1": origin=Vector3(14.5,5,49)
+		elif from_id=="stairs": origin=Vector3(11.5,2.5,56)
+		return _route_plaza(origin, from_id, to_id)
 	var source: Dictionary=rooms.get(from_id,{"anchor":data.entrance,"approach":[13,0,-9],"floor":0})
 	if from_id=="hall_f1": source={"anchor":[14.5,5,49],"approach":[14.5,5,49],"floor":1}
 	var points := PackedVector3Array([vector(source.anchor),vector(source.approach)])
@@ -114,6 +123,7 @@ func route_from_position(point: Vector3, to_id: String) -> PackedVector3Array:
 	# Hall/stair location IDs are valid sources, never room destinations.
 	if not rooms.has(to_id): return PackedVector3Array()
 	var current := locate(point)
+	if _uses_plaza(current, to_id): return _route_plaza(point, current, to_id)
 	var path := route(current,to_id)
 	if current==to_id: return PackedVector3Array([point,vector(rooms[to_id].anchor)])
 	if current=="stairs" and rooms.has(to_id):
@@ -142,3 +152,77 @@ func route_from_position(point: Vector3, to_id: String) -> PackedVector3Array:
 		if point.y>=4.5 and int(goal.floor)==0:
 			return PackedVector3Array([point,path[1],Vector3(14.5,5,49),Vector3(14.5,5,64),Vector3(11.5,5,63),Vector3(11.5,5,62),Vector3(11.5,0,50),Vector3(11.5,0,49),Vector3(14.5,0,float(goal.approach[2])),vector(goal.approach),vector(goal.door),vector(goal.anchor)])
 	return path
+
+## The plaza is a ground-only union of the branch passage, concourse and rooms.
+func _inside_plaza_rect(point: Vector3, low: Array, high: Array, padding := 0.0) -> bool:
+	return point.y >= -.3 and point.y < 4.5 and point.x >= float(low[0])-padding and point.x <= float(high[0])+padding and point.z >= float(low[2])-padding and point.z <= float(high[2])+padding
+
+func in_plaza_circulation(point: Vector3, padding := 0.0) -> bool:
+	var plaza: Dictionary = data.plaza
+	return _inside_plaza_rect(point, plaza.connector_min, plaza.connector_max, padding) or _inside_plaza_rect(point, plaza.concourse_min, plaza.concourse_max, padding)
+
+func is_plaza_position(point: Vector3, padding := 0.0) -> bool:
+	if in_plaza_circulation(point, padding): return true
+	for room in rooms.values():
+		if room.get("plaza", false) and _inside_plaza_rect(point, room.bounds_min, room.bounds_max, padding): return true
+	return false
+
+func _uses_plaza(from_id: String, to_id: String) -> bool:
+	return from_id=="hall_plaza" or rooms.get(from_id, {}).get("plaza", false) or rooms[to_id].get("plaza", false)
+
+func _route_plaza(origin: Vector3, from_id: String, to_id: String) -> PackedVector3Array:
+	var target: Dictionary = rooms[to_id]
+	if from_id == to_id: return PackedVector3Array([origin, vector(target.anchor)])
+	var source: Dictionary = rooms.get(from_id, {})
+	var source_in_plaza: bool = from_id=="hall_plaza" or source.get("plaza", false)
+	var target_in_plaza: bool = target.get("plaza", false)
+	var junction := vector(data.plaza.junction)
+	var spine_z := float(data.plaza.spine_z)
+	var entrance := Vector3(38,0,spine_z)
+	var points := PackedVector3Array([origin])
+	if not source.is_empty():
+		points.append(vector(source.door))
+		points.append(vector(source.approach))
+	if source_in_plaza:
+		var last: Vector3 = points[points.size()-1]
+		if last.x < 36:
+			points.append(Vector3(last.x,0,spine_z))
+			points.append(entrance)
+		else:
+			# The shop centre-lines and east aisle are kept free of decor.
+			var aisle := 38.0
+			for candidate in [41.0,51.0,61.0,63.0]:
+				if absf(last.x-candidate)<absf(last.x-aisle): aisle=candidate
+			points.append(Vector3(aisle,0,last.z))
+			points.append(Vector3(aisle,0,spine_z))
+	else:
+		if from_id=="stairs":
+			points.append(Vector3(11.5,0,50))
+			points.append(Vector3(11.5,0,49))
+		elif origin.y>=4.5:
+			points.append(Vector3(14.5,5,49))
+			points.append(Vector3(14.5,5,64))
+			points.append(Vector3(11.5,5,63))
+			points.append(Vector3(11.5,5,62))
+			points.append(Vector3(11.5,0,50))
+			points.append(Vector3(11.5,0,49))
+		# Align with the existing corridor before taking the ninety-degree turn.
+		# In particular, a courtyard origin may be far to either side.
+		var last: Vector3=points[points.size()-1]
+		points.append(Vector3(junction.x,0,last.z))
+		points.append(junction)
+		points.append(entrance)
+	if target_in_plaza:
+		var approach := vector(target.approach)
+		points.append(Vector3(approach.x,0,spine_z))
+		points.append(approach)
+		points.append(vector(target.door))
+		points.append(vector(target.anchor))
+	else:
+		points.append(entrance)
+		points.append(junction)
+		# Continue with the existing main-corridor and stair routing after
+		# replacing its default entrance origin with the plaza junction.
+		var remaining := route("hall_f0", to_id)
+		for i in range(2, remaining.size()): points.append(remaining[i])
+	return points

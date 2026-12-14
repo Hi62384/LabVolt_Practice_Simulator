@@ -810,7 +810,15 @@ static func _check_semantic_candidate(capture: RequestCapture,stage: Dictionary,
 			for issue in layout_check.get("issues",[]):errors.append(str(issue.message))
 			for issue in director_check.get("issues",[]):errors.append(str(issue.message))
 			for issue in progression.get("issues",[]):errors.append(str(issue.message))
-			checked={"ok":false,"errors":errors,"error":"Visual progression or readability check failed.","visual_progression":progression}
+			var local_motion_issues: Array=[]
+			if not audit.ok and stage.get("animation_visual_first",false):
+				var segments: Array=compiled.receipt.get("pacing",{}).get("segments",[])
+				var rows: Array=audit.get("progression",{}).get("beats",[])
+				for i in mini(rows.size(),segments.size()):
+					var row: Dictionary=rows[i]
+					if row.get("intent") not in ["process","continuous","transform"] or int(row.get("moving_geometry_count",0))>0 or not row.get("state_transformations",[]).is_empty():continue
+					local_motion_issues.append({"code":"missing_physical_motion","source_index":segments[i].source_index,"beat":i+1,"message":"The actual workbench timeline has no physical motion during this narrated process. Retarget or retime its physical action."})
+			checked={"ok":false,"errors":errors,"error":"Visual progression or readability check failed.","visual_progression":progression,"local_motion_issues":local_motion_issues}
 		else:checked.plan.readability_findings=audit.get("findings",[])
 	capture.animation_world_validation("structure",checked,candidates)
 	var outcome: Dictionary=checked
