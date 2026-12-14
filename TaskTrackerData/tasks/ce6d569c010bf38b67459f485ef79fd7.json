@@ -6,8 +6,8 @@
   "order": "1797217619194277489",
   "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277489Z",
-  "updated_at": "2026-12-14T11:01:20.167Z",
+  "updated_at": "2026-12-14T11:04:55.579Z",
   "branch": "dev/animation-visual-first-20261213",
   "latest_commit": "7530aef6e8ab5c74f7ac1bc9dd18a5fb76321bdc",
-  "notes": "Verified pushed checkpoint 7530aef, integrated primary b125605 without conflicts. Preserved finite planar motion across short paced cues; fixed premature circuit flow and static polarity intent, added signed mean demonstration and RMS spacing. Added strict assertions for all six recorded stories, real storyboard approval regression, and scoped repair for actual workbench motion failures. Fresh CI pending. No primary merge yet; live provider quality/cost/latency unverified."
+  "notes": "Verified checkpoint 7530aef, integrated primary snapshot b125605 without conflicts. CI 49270945674 semantic-core passed, including strict progression, director motion and layout checks on all six recorded stories in headless/native rendering (655/873 assertions); pacing regression passed 86 checks. Full Godot Mono integration/startup verification still in progress. No primary merge while required checks are pending. Fresh live provider quality, cost and latency unverified."
 }
