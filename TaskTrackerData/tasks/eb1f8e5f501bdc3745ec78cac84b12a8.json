@@ -1,13 +1,13 @@
 {
-  "id": "eb1f8e5f501bdc3745ec78cac84b12a8",
+  "branch": "",
   "category_id": "afb42a6879cbc535e900d901cf82485b",
+  "created_at": "2026-12-14T03:06:59.194277445Z",
+  "description": "a fur",
+  "id": "eb1f8e5f501bdc3745ec78cac84b12a8",
+  "latest_commit": "",
   "name": "Furniture shop",
-  "description": "",
+  "notes": "",
   "order": "1797217619194277445",
   "status": "not_started",
-  "created_at": "2026-12-14T03:06:59.194277445Z",
-  "updated_at": "2026-12-14T03:06:59.194277445Z",
-  "branch": "",
-  "latest_commit": "",
-  "notes": ""
+  "updated_at": "2026-12-14T08:03:26.554867100Z"
 }
