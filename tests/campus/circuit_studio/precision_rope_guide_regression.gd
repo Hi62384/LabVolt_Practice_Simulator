@@ -38,6 +38,7 @@ func run() -> void:
 		tail_length+=tail[i].distance_to(tail[i+1])
 	assert(absf(tail_length-.12)<.0001)
 	_loaded_guides()
+	_open_ended_guide()
 	_loaded_rope()
 	print("PRECISION_ROPE_GUIDE PASS")
 	quit(0)
@@ -70,6 +71,22 @@ func _loaded_guides() -> void:
 	moving.velocity=Vector3(.1,0,0)
 	runtime.advance(.002)
 	assert(runtime.snapshot().measurements[slide.id].guide_failed,"Guide load rating must affect the constraint")
+	runtime.close()
+
+func _open_ended_guide() -> void:
+	var runtime:=Runtime.new()
+	var rail:=M.component("linear_rail",Vector3(0,.5,0))
+	var slide:=M.snap_to(M.component("linear_carriage",Vector3(0,.5,0)),rail)
+	slide.parameters.guide_friction=0.0;slide.parameters.guide_damping=0.0;slide.parameters.guide_load=100000.0
+	var design:=P.empty("Open-ended rail");design.parts=[rail,slide];design.joints=[];design.simulation={"fixed":true,"gravity":0.0}
+	design=P.with_contacts(design)
+	assert(runtime.configure(design).is_empty())
+	var body: Dictionary=runtime._bodies[runtime._body_for[slide.id]]
+	var reach: float=runtime._environment.passive_guides[0].reach
+	body.velocity=Vector3(0,.5,0)
+	for i in ceili((reach+.05)/.001):runtime.advance(.002)
+	assert(bool(runtime._environment.passive_guides[0].get("detached",false)),"Carriage can leave an open rail")
+	assert(float(body.velocity.y)>.4,"Open rail must not stop axial velocity")
 	runtime.close()
 
 func _loaded_rope() -> void:

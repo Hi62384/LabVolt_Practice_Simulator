@@ -115,6 +115,7 @@ var scale_shift:=false
 var handle: Dictionary={}
 var start: Dictionary={}
 var proposed: Dictionary={}
+var display_proposed: Dictionary={}
 var proposal_error:=""
 var ghost: Dictionary={}
 var duplicate_template: Dictionary={}
@@ -555,7 +556,7 @@ func _draw_overlay() -> void:
 			if id not in selection:
 				var overlapping: Variant=_part(id)
 				if overlapping!=null:_draw_box(overlapping,Color("ef6b63"))
-	var source:=proposed if dragging and not proposed.is_empty() else blueprint
+	var source:=display_proposed if dragging and not display_proposed.is_empty() else blueprint
 	for id in selection:
 		var part: Variant=_part(id,source)
 		if part!=null:_draw_box(part,Color("fa6b65") if (dragging and (not proposal_error.is_empty() or not proposal_overlap.is_empty())) or (not dragging and overlap_warnings.has(id)) else Color("61e0d1"))
@@ -663,6 +664,7 @@ func _preview_materials(node: Node) -> void:
 	for child in node.get_children():_preview_materials(child)
 
 func _clear_ghost() -> void:
+	placement_free_active=false
 	_placement_cache.clear()
 	ghost.clear()
 	placement_warning=""
@@ -699,10 +701,27 @@ func _add_actuator_terminals(node: Node3D,part: Dictionary) -> void:
 func refresh_placement_preview() -> void:
 	if tool=="place" and preview_position_known:_placement_preview(preview_pointer)
 
+func _pointed_carriage(part: Dictionary,at: Vector2,parts: Array,excluded: Array=[]) -> Dictionary:
+	if part.get("type","")!="linear_carriage":return {}
+	var ray:=_ray(at)
+	var hit:=P.ray_hit(ray[0],ray[1],parts,excluded)
+	if hit.is_empty():return {}
+	for rail in parts:
+		if rail.id!=hit.id or rail.type!="linear_rail":continue
+		var requested:=part.duplicate(true)
+		requested.position=P.encode(hit.point)
+		var fitted:=Mechanics.snap_to(requested,rail)
+		if not Mechanics.guide_pair(rail,fitted).is_empty():return fitted
+	return {}
+
+var placement_free_active:=false
+var placement_free_anchor:=Vector3.ZERO
+var placement_free_rotation: Array=[]
+
 func _placement_preview(at: Vector2) -> void:
 	preview_pointer=at
 	preview_position_known=true
-	var cache_key: Array=[at,camera.global_transform,camera.projection,camera.size,viewport.size,prototype,material_id,placement_multiplier,snap_enabled,snap_step,obstruct_enabled,Input.is_key_pressed(KEY_CTRL)]
+	var cache_key: Array=[at,camera.global_transform,camera.projection,camera.size,viewport.size,prototype,material_id,placement_multiplier,snap_enabled,snap_step,obstruct_enabled,Input.is_key_pressed(KEY_CTRL),Input.is_key_pressed(KEY_SHIFT)]
 	if cache_key==_placement_cache and not ghost.is_empty():return
 	_placement_cache=cache_key.duplicate(true)
 	var draft:=prototype.duplicate(true) if not prototype.is_empty() else P.block(material_id,Vector3.ZERO,Vector3(.3,.3,.3))
@@ -710,16 +729,33 @@ func _placement_preview(at: Vector2) -> void:
 	draft.id="part:000000000000000000000000"
 	var mechanical_preview: bool=draft.type in Mechanics.GEARS and snap_enabled and not Input.is_key_pressed(KEY_CTRL)
 	var surface_marker: bool=draft.type in ["attachment_hook","physical_input"]
+	var free_mode: bool=Input.is_key_pressed(KEY_SHIFT) and not Input.is_key_pressed(KEY_CTRL) and not surface_marker
+	if free_mode and not placement_free_active and not ghost.is_empty():
+		placement_free_anchor=P.center(ghost);placement_free_rotation=ghost.rotation.duplicate()
+	elif free_mode and not placement_free_active:
+		placement_free_anchor=P.center(draft);placement_free_rotation=draft.rotation.duplicate()
+	placement_free_active=free_mode
 	if surface_marker:
 		var ray:=_ray(at)
 		var surfaces: Array=blueprint.parts.filter(func(part):return part.type not in ["attachment_hook","physical_input"])
-		ghost=P.placement(ray[0],ray[1],draft,surfaces,0.0,[],true,false,false)
+		ghost=P.placement(ray[0],ray[1],draft,surfaces,0.0,[],true,false,Input.is_key_pressed(KEY_CTRL))
 	elif mechanical_preview:
 		var ray:=_ray(at)
 		ghost=P.placement(ray[0],ray[1],draft,blueprint.parts,snap_step,[],true,false,false)
 	else:ghost=_placement(at,draft)
 	var snapped_mechanism:=false
-	if not ghost.is_empty() and snap_enabled and not Input.is_key_pressed(KEY_CTRL) and not surface_marker and Mechanics.CATALOG.has(str(ghost.get("type"))):
+	if free_mode:
+		var free_ray:=_ray(at)
+		var normal:=camera.global_basis.z
+		var free_point: Variant=Plane(normal,normal.dot(placement_free_anchor)).intersects_ray(free_ray[0],free_ray[1])
+		if free_point!=null:
+			ghost=draft.duplicate(true);ghost.position=P.encode(free_point);ghost.rotation=placement_free_rotation.duplicate()
+	elif snap_enabled and not Input.is_key_pressed(KEY_CTRL) and draft.type=="linear_carriage":
+		var pointed:=_pointed_carriage(draft,at,blueprint.parts)
+		if not pointed.is_empty():
+			var trial: Array=blueprint.parts.duplicate();trial.append(pointed)
+			if P.geometry_error(trial,[pointed.id],_definitions(),not obstruct_enabled).is_empty():ghost=pointed;snapped_mechanism=true
+	if not snapped_mechanism and not free_mode and not ghost.is_empty() and snap_enabled and not Input.is_key_pressed(KEY_CTRL) and not surface_marker and Mechanics.CATALOG.has(str(ghost.get("type"))):
 		var best:=INF
 		var snapped: Dictionary={}
 		var attraction:=maxf(.003,minf(.08,P.dimensions(ghost).length()*.4))
@@ -755,7 +791,7 @@ func _placement_preview(at: Vector2) -> void:
 					if not P.geometry_error(preview_parts,[candidate.id],_definitions()).is_empty():continue
 				snapped=candidate;best=gap
 		if not snapped.is_empty():ghost=snapped;snapped_mechanism=true
-	if mechanical_preview and not snapped_mechanism and obstruct_enabled and not ghost.is_empty():ghost=_placement(at,draft)
+	if mechanical_preview and not free_mode and not snapped_mechanism and obstruct_enabled and not ghost.is_empty():ghost=_placement(at,draft)
 	if ghost.is_empty():_clear_ghost();proposal_error="No construction surface";overlay.queue_redraw();return
 	var parts: Array=blueprint.parts.duplicate()
 	parts.append(ghost)
@@ -1022,6 +1058,57 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 			var unsnapped_pose:=_moved(unquantized,reference)
 			var aligned:=_mechanical_move_snap(unsnapped_pose)
 			if aligned!=unsnapped_pose:candidate=aligned;transform_warning="Mechanical engagement"
+		if selection.size()==1 and kind in ["move","axis_move","plane_move"]:
+			var original: Dictionary=_part(selection[0],reference)
+			if original.type=="linear_carriage" and snap_enabled and not ctrl and not shift:
+				var raw:=_moved(delta if kind=="axis_move" else unquantized,reference)
+				var requested: Dictionary=_part(selection[0],raw)
+				var aligned: Dictionary={}
+				var engaged:=false
+				for rail in reference.parts:
+					if rail.type!="linear_rail" or Mechanics.guide_pair(rail,original).is_empty():continue
+					engaged=true
+					var fit:=Mechanics.snap_to(requested,rail)
+					if not Mechanics.guide_pair(rail,fit).is_empty():aligned=fit
+					break
+				if not engaged:aligned=_pointed_carriage(requested,at,reference.parts,selection)
+				if aligned.is_empty():aligned=requested
+				# Keep rigidly mounted payloads with the carriage, but never the rail.
+				var payload: Array=[original.id]
+				var edges: Array=reference.get("attachments",[]).duplicate()
+				for joint in reference.get("joints",[]):
+					if joint.kind=="fixed":edges.append(joint)
+				var cursor:=0
+				while cursor<payload.size():
+					var member: String=payload[cursor]
+					cursor+=1
+					for edge in edges:
+						var other: String=str(edge.b) if str(edge.a)==member else (str(edge.a) if str(edge.b)==member else "")
+						if other.is_empty() or other in payload:continue
+						var attached: Dictionary=_part(other,reference)
+						if attached.is_empty() or attached.type in ["linear_rail","linear_carriage"]:continue
+						payload.append(other)
+				var motion: Basis=P.orientation(aligned)*P.orientation(original).inverse()
+				for i in raw.parts.size():
+					var piece: Dictionary=raw.parts[i]
+					if piece.id==original.id:raw.parts[i]=aligned
+					elif piece.id in payload:
+						var previous: Dictionary=_part(piece.id,reference)
+						piece.position=P.encode(P.center(aligned)+motion*(P.center(previous)-P.center(original)))
+						piece.rotation=P.encode((motion*P.orientation(previous)).get_euler()*180.0/PI)
+				candidate=raw
+			elif original.type in ["physical_input","attachment_hook"] and kind=="move":
+				var ray:=_ray(at)
+				var surfaces: Array=reference.parts.filter(func(piece):return piece.type not in ["physical_input","attachment_hook"])
+				var hit:=P.ray_hit(ray[0],ray[1],surfaces)
+				if not hit.is_empty():
+					var fitted:=P.placement(ray[0],ray[1],original,surfaces,0.0,[],true,false,ctrl)
+					if not fitted.is_empty():
+						candidate=reference.duplicate(true)
+						for i in candidate.parts.size():
+							if candidate.parts[i].id==original.id:candidate.parts[i]=fitted;break
+						candidate.joints=candidate.get("joints",[]).filter(func(j):return not (j.b==original.id and j.kind in ["fixed","rotor","hinge","slider"]))
+						candidate.joints.append({"a":hit.id,"b":original.id,"kind":Mechanics.marker_mount_kind(_part(hit.id,reference),hit.point)})
 	# Reflowed neighbours, supports and surface-mounted markers are also
 	# part of the proposed edit, not just the selected gear or block.
 	var preview:=P.move_routes(start,candidate)
@@ -1032,6 +1119,7 @@ func _drag_proposal(at: Vector2,shift: bool,ctrl: bool=false) -> void:
 		if old_parts.get(part.id,{})!=part:affected.append(part.id)
 	proposal_error=P.transition_error(start.parts,preview.parts,affected,_definitions()) if obstruct_enabled else P.geometry_error(preview.parts,affected,_definitions(),true)
 	proposed=candidate
+	display_proposed=preview
 	proposal_dirty=preview!=start
 	var persistent:=blueprint
 	blueprint=preview
@@ -1181,6 +1269,7 @@ func cancel_action() -> bool:
 	start.clear()
 	scale_reference.clear();move_reference.clear();move_mode=-1
 	proposed.clear()
+	display_proposed.clear()
 	drag_unsnapped.clear()
 	handle.clear()
 	_clear_ghost()
@@ -1828,12 +1917,15 @@ func _rope_at(at: Vector2) -> String:
 			if gap<closest:closest=gap;result=str(joint.a)
 	return result
 
+signal rope_selected(id: String)
+
 func _rope_click(at: Vector2) -> void:
 	var ray:=_ray(at)
 	var hit:=P.ray_hit(ray[0],ray[1],blueprint.parts)
 	if hit.is_empty():
 		var id:=_rope_at(at)
-		if not id.is_empty():individual_selection=true;selection=[id];selection_changed.emit(selection.duplicate())
+		if not id.is_empty():
+			individual_selection=true;selection=[id];rope_selected.emit(id)
 		return
 	var part: Variant=_part(hit.id)
 	if rope_origin.is_empty():
@@ -1857,12 +1949,17 @@ func _rope_click(at: Vector2) -> void:
 		var origin:=rope_origin
 		rope_origin="";rope_guides.clear()
 		committed.emit(candidate)
-		individual_selection=true;selection=[origin];selection_changed.emit(selection.duplicate())
+		individual_selection=true;selection=[origin];rope_selected.emit(origin)
 		feedback.emit("Rope attached. Select its span to edit length.")
 	overlay.queue_redraw()
 
 func _draw_rope_overlay() -> void:
 	if tool!="rope" or workspace=="simulate":return
+	for part in blueprint.parts:
+		if part.type not in ["attachment_hook","pulley"] or camera.is_position_behind(P.center(part)):continue
+		if rope_origin.is_empty() and part.type!="attachment_hook":continue
+		var point:=camera.unproject_position(P.center(part))
+		overlay.draw_arc(point,9.0,0.0,TAU,20,Color("e0b77d"),2.0,true)
 	var last:=Vector2.ZERO
 	var started:=false
 	for id in [rope_origin]+rope_guides:

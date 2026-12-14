@@ -235,14 +235,19 @@ static func _texture_path(id: String) -> String:
 ## Cached, material-specific seamless texture assets; no runtime noise generation.
 static func source_image(id: String) -> Image:
 	var path: String=_texture_path(id)
+	# Use imported resources first: packed exports need not contain raw
+	# PNG/SVG files. Decompress a private image before CPU-side processing.
+	if ResourceLoader.exists(path):
+		var imported:=load(path) as Texture2D
+		if imported!=null:
+			var pixels:=imported.get_image()
+			if pixels!=null and not pixels.is_empty():
+				if not pixels.is_compressed() or pixels.decompress()==OK:return pixels
 	var image:=Image.new()
 	if FileAccess.file_exists(path):
 		if path.ends_with(".png"):
 			if image.load(path)==OK:return image
 		elif image.load_svg_from_string(FileAccess.get_file_as_string(path))==OK:return image
-	if ResourceLoader.exists(path):
-		var imported:=load(path) as Texture2D
-		if imported!=null:return imported.get_image()
 	return null
 
 static func swatch(id: String) -> Texture2D:

@@ -49,6 +49,11 @@ var _structural_edges: Array=[]
 var flexible_links: Array=[]
 var passive_guides: Array=[]
 var guide_readings: Dictionary={}
+var friction_readings: Dictionary={}
+
+func _record_friction(id: String,surface: String,coefficient: float,normal: float,tangent: float,speed: float,dt: float,sliding: bool) -> void:
+	var reading: Dictionary=friction_readings.get(id,{})
+	friction_readings[id]={"friction_surface":surface,"friction_static":coefficient,"friction_kinetic":coefficient*.8,"friction_normal":float(reading.get("friction_normal",0.0))+normal/maxf(dt,1e-6),"friction_force":float(reading.get("friction_force",0.0))+tangent/maxf(dt,1e-6),"friction_speed":speed,"friction_state":"Sliding" if sliding else ("Sticking" if tangent>1e-9 else "Resting")}
 var flexible_readings: Dictionary={}
 var cable_links: Array=[]
 var cable_readings: Dictionary={}
@@ -82,7 +87,7 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 	blueprint=design
 	mechanism=runtime
 	magnetics.configure(design)
-	magnetic_loads.clear();magnetic_signals.clear();grab_loads.clear();contact_loads.clear()
+	magnetic_loads.clear();magnetic_signals.clear();grab_loads.clear();contact_loads.clear();friction_readings.clear()
 	_linear_sources.clear();_previous_linear.clear();_previous_linear_poses.clear();_topology_dirty=false
 	parts.clear();bodies.clear();body_for.clear();_previous_angles.clear();_owners.clear();_joint_sources.clear();_simple_bodies.clear();_complex_bodies.clear()
 	_spatial_component_count=0
@@ -193,14 +198,16 @@ func configure(design: Dictionary,runtime: RefCounted) -> void:
 		body.rest_bounds=bounds;body.bounds=bounds;body.kernel_index=_simple_bodies.size()
 		var coefficient:=1.0
 		var rebound:=1.0
+		body.floor_members=[]
 		for id in body.members:
 			if parts[id].type=="physical_input":continue
-			coefficient=minf(coefficient,friction(parts[id]))
 			# Only members touching the lowest support determine rebound. A
 			# decorative part or an added passive shaft above the feet cannot
 			# change the effective material of the floor contact.
 			var support:=support_point(parts[id],world_pose(id,poses[id]),Vector3.DOWN)
 			if support.y<=bounds.position.y+CONTACT_EPS:
+				body.floor_members.append(id)
+				coefficient=minf(coefficient,friction(parts[id]))
 				rebound=minf(rebound,Materials.restitution(str(parts[id].material)))
 		body.friction=coefficient
 		body.restitution=rebound if rebound<1.0 else 0.0
@@ -433,7 +440,7 @@ func advance(delta: float) -> void:
 			_topology_dirty=false
 		structure.advance(self,poses,dt)
 		if structure.deferred_solids>0 and not "Structural detail queued to preserve simulation performance." in warnings:warnings.append("Structural detail queued to preserve simulation performance.")
-		contact_loads.clear()
+		contact_loads.clear();friction_readings.clear()
 		if not structure.records.is_empty():poses=mechanism.poses()
 		var before_spatial:=_capture_spatial_sweep(poses,dt)
 		var substep_changed:=_step_simple_bodies(dt)
@@ -645,10 +652,9 @@ func _link_velocity(id: String,point: Vector3,poses: Dictionary) -> Vector3:
 
 func _apply_link_force(id: String,point: Vector3,force: Vector3,poses: Dictionary,dt: float,sync_now: bool=true) -> void:
 	if force.length_squared()<1e-20:return
-	if not structure.records.is_empty():
-		if not flexible_loads.has(id):flexible_loads[id]={"force":Vector3.ZERO,"torque":Vector3.ZERO}
-		flexible_loads[id].force+=force
-		flexible_loads[id].torque+=(point-world_pose(id,poses[id]).origin).cross(force)
+	if not flexible_loads.has(id):flexible_loads[id]={"force":Vector3.ZERO,"torque":Vector3.ZERO}
+	flexible_loads[id].force+=force
+	flexible_loads[id].torque+=(point-world_pose(id,poses[id]).origin).cross(force)
 	var body: Dictionary=bodies[body_for[id]]
 	var owner:=str(mechanism.rotor_owner(id))
 	if not owner.is_empty():
@@ -821,8 +827,23 @@ func _apply_magnetic_forces(poses: Dictionary,dt: float) -> void:
 		body.yaw_velocity=clampf(float(body.yaw_velocity),-40.0,40.0)
 		_sync_simple_body(body)
 
+func _record_simple_floor(body: Dictionary,before: Vector3,dt: float,gravity: float) -> void:
+	if body.fixed or float(body.bounds.position.y)>floor_height+CONTACT_EPS:return
+	var members: Array=body.get("floor_members",[])
+	if members.is_empty():return
+	var velocity: Vector3=body.velocity
+	var normal:=float(body.mass)*maxf(0.0,velocity.y-before.y+gravity*dt)/members.size()
+	var tangent:=float(body.mass)*Vector2(velocity.x-before.x,velocity.z-before.z).length()/members.size()
+	var speed:=Vector2(velocity.x,velocity.z).length()
+	for id in members:
+		_record_friction(str(id),"Workshop floor",float(body.friction),normal,tangent,speed,dt,speed>.001)
+
 func _step_simple_bodies(dt: float) -> bool:
-	if _simple_bodies.is_empty() or not _simple_awake:return false
+	if _simple_bodies.is_empty():return false
+	if not _simple_awake:
+		var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
+		for body in _simple_bodies:_record_simple_floor(body,body.velocity,dt,gravity)
+		return false
 	var gravity:=float(blueprint.get("simulation",{}).get("gravity",9.81))
 	var output:=PackedFloat64Array()
 	if _fast_kernel!=null:output=_fast_kernel.call("Advance",dt,gravity,floor_height)
@@ -830,7 +851,10 @@ func _step_simple_bodies(dt: float) -> bool:
 	_simple_awake=false
 	for index in _simple_bodies.size():
 		var body: Dictionary=_simple_bodies[index]
-		if body.sleeping and (body.fixed or absf(float(body.offset.y)+float(body.rest_bounds.position.y)-floor_height)<1e-7):continue
+		if body.sleeping and (body.fixed or absf(float(body.offset.y)+float(body.rest_bounds.position.y)-floor_height)<1e-7):
+			_record_simple_floor(body,body.velocity,dt,gravity)
+			continue
+		var velocity_before: Vector3=body.velocity
 		var before: Vector3=body.offset
 		var yaw_before:=float(body.yaw)
 		var before_bounds: AABB=body.bounds
@@ -841,6 +865,7 @@ func _step_simple_bodies(dt: float) -> bool:
 			body.yaw=output[offset+6];body.yaw_velocity=output[offset+7];body.sleeping=output[offset+8]>0.0
 			body.bounds=AABB(Vector3(output[offset+9],output[offset+10],output[offset+11]),Vector3(output[offset+12],output[offset+13],output[offset+14]))
 		else:_simple_reference_step(body,dt,gravity)
+		_record_simple_floor(body,velocity_before,dt,gravity)
 		if not body.sleeping:_simple_awake=true
 		if is_clear.is_valid() and not bool(is_clear.call(_body_sweep_bounds(before_bounds,body.bounds,float(body.yaw)-yaw_before))):
 			body.offset=before;body.yaw=yaw_before;body.velocity=Vector3.ZERO;body.yaw_velocity=0.0
@@ -861,9 +886,12 @@ func _body_sweep_bounds(before: AABB,after: AABB,yaw_change: float) -> AABB:
 
 func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
 	if body.fixed:body.sleeping=true;return
+	var grounded:=absf(float(body.offset.y)+float(body.rest_bounds.position.y)-floor_height)<=1e-7
 	body.velocity.y-=gravity*dt
-	body.offset+=body.velocity*dt
-	body.yaw+=float(body.yaw_velocity)*dt
+	var supported: bool=grounded and float(body.velocity.y)<=0.0
+	var prior: Vector3=body.velocity
+	var prior_yaw:=float(body.yaw_velocity)
+	body.offset.y+=float(body.velocity.y)*dt
 	if float(body.offset.y)+float(body.rest_bounds.position.y)<=floor_height:
 		body.offset.y=floor_height-float(body.rest_bounds.position.y)
 		var incoming:=maxf(0.0,-float(body.velocity.y))
@@ -873,11 +901,15 @@ func _simple_reference_step(body: Dictionary,dt: float,gravity: float) -> void:
 		var normal_speed:=maxf(gravity*dt,incoming+outgoing)
 		body.velocity.y=outgoing
 		var planar:=Vector2(body.velocity.x,body.velocity.z)
-		var next:=planar.move_toward(Vector2.ZERO,float(body.friction)*normal_speed)
+		var budget:=float(body.friction)*normal_speed
+		var next:=planar.move_toward(Vector2.ZERO,budget*(.8 if planar.length()>budget else 1.0))
 		body.velocity.x=next.x;body.velocity.z=next.y
 		body.yaw_velocity=move_toward(float(body.yaw_velocity),0.0,float(body.yaw_drag)*normal_speed)
 		body.sleeping=absf(body.velocity.x)+absf(body.velocity.y)+absf(body.velocity.z)+absf(float(body.yaw_velocity))<1e-9
 	else:body.sleeping=false
+	body.offset.x+=(float(body.velocity.x) if supported else prior.x)*dt
+	body.offset.z+=(float(body.velocity.z) if supported else prior.z)*dt
+	body.yaw+=(float(body.yaw_velocity) if supported else prior_yaw)*dt
 	body.bounds=body_transform(body)*body.rest_bounds
 
 func _sync_simple_body(body: Dictionary) -> void:
@@ -1361,11 +1393,14 @@ func _step_spatial_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 			var rotor_inverse: float=0.0 if owner.is_empty() else mechanism.inverse_inertia(owner)
 			var denom:=Rigid.effective_mass(body,point,direction)+lever*lever*rotor_inverse
 			if denom>1e-12:
-				var amount:=minf(slip.length()/denom,friction(parts[row.id])*normal_impulse)
+				var requested:=slip.length()/denom
+				var limit:=friction(parts[row.id])*normal_impulse
+				var amount:=minf(requested,limit*(.8 if requested>limit else 1.0))
 				var tangent:=direction*amount
 				Rigid.impulse(body,point,tangent)
 				if not owner.is_empty():mechanism.apply_impulse(owner,lever*amount)
 				value+=tangent
+		_record_friction(row.id,"Workshop floor",friction(parts[row.id]),normal_impulse,Vector2(value.x,value.z).length(),slip.length(),dt,slip.length()>.001)
 		_record_contact(row.id,value/maxf(dt,1e-6),point,poses)
 	# Sleep only unarticulated, non-deforming bodies. Contact or external
 	# torque wakes them; no idle per-member narrow phase.
@@ -1450,20 +1485,26 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 		# already world-fixed body. Structural analysis uses the last step.
 		if not body.fixed:_record_contact(id,Vector3.UP*(normal_share/dt),point,poses)
 		var friction_limit:=friction(parts[id])*normal_share
-		if friction_limit<=0.0:continue
+		if friction_limit<=0.0:
+			if not body.fixed:_record_friction(id,"Workshop floor",friction(parts[id]),normal_share,0.0,Vector2(body.velocity.x,body.velocity.z).length(),dt,false)
+			continue
 		var tangent:=rotary_axis.cross(Vector3.UP)
 		if tangent.length_squared()<0.001:
 			# A chassis foot or vertical shaft slides with ordinary dry friction.
 			var planar: Vector3=body.velocity+Vector3.UP.cross(radius)*float(body.yaw_velocity)
 			planar.y=0.0
 			if planar.length_squared()>1e-12:tangent=-planar.normalized()
-			else:continue
+			else:
+				if not body.fixed:_record_friction(id,"Workshop floor",friction(parts[id]),normal_share,0.0,0.0,dt,false)
+				continue
 		else:tangent=tangent.normalized()
 		var normal_side:=Vector3.UP.cross(tangent)
 		var longitudinal:=_contact_impulse(body,owner,point,arm,rotary_axis,tangent,dt)
 		var lateral:=_contact_impulse(body,"",point,Vector3.ZERO,Vector3.ZERO,normal_side,dt)
 		var requested:=Vector2(longitudinal,lateral)
-		if requested.length()>friction_limit:requested=requested.normalized()*friction_limit
+		var sliding:=requested.length()>friction_limit
+		if sliding:requested=requested.normalized()*friction_limit*.8
+		_record_friction(id,"Workshop floor",friction(parts[id]),normal_share,requested.length(),Vector2(body.velocity.x,body.velocity.z).length(),dt,sliding)
 		var impulse:=tangent*requested.x+normal_side*requested.y
 		_record_contact(id,impulse/dt,point,poses)
 		if not body.fixed:
@@ -1471,6 +1512,13 @@ func _step_body(body: Dictionary,poses: Dictionary,dt: float) -> void:
 			body.yaw_velocity+=radius.cross(impulse).y/float(body.yaw_inertia)
 		if not owner.is_empty():mechanism.apply_impulse(owner,rotary_axis.dot(arm.cross(tangent))*requested.x)
 	if not body.fixed:
+		# Contact footprint resists twisting even when its center has zero slip.
+		for contact in contacts:
+			if not str(contact.owner).is_empty():continue
+			var extent:=P.dimensions(parts[contact.id])
+			var radius:=Vector2(extent.x,extent.z).length()*.25
+			var resistance:=friction(parts[contact.id])*normal_share*radius
+			body.yaw_velocity=move_toward(float(body.yaw_velocity),0.0,resistance/maxf(float(body.yaw_inertia),1e-12))
 		# Round-off cannot leave a resting body slowly sinking or gaining speed.
 		if absf(float(body.velocity.y))<0.000001:body.velocity.y=0.0
 		body.velocity=body.velocity.limit_length(50.0)
@@ -1540,28 +1588,33 @@ func _resolve_body_contacts(poses: Dictionary,dt: float=MAX_CONTACT_STEP) -> boo
 		if not a.fixed:a.offset+=correction*inv_a
 		if not b.fixed:b.offset-=correction*inv_b
 		var spatial:=bool(a.get("spatial",false)) or bool(b.get("spatial",false))
-		var relative_velocity:=Rigid.velocity_at(a,point)-Rigid.velocity_at(b,point) if spatial else Vector3(a.velocity)-Vector3(b.velocity)
+		var relative_velocity:=Rigid.velocity_at(a,point)-Rigid.velocity_at(b,point)
 		var relative:=relative_velocity.dot(normal)
 		if relative<0.0:
 			var restitution:=minf(Materials.restitution(str(hit_a.material)),Materials.restitution(str(hit_b.material))) if relative<-REBOUND_THRESHOLD else 0.0
-			var denominator:=Rigid.effective_mass(a,point,normal)+Rigid.effective_mass(b,point,normal) if spatial else inv_a+inv_b
+			var denominator:=Rigid.effective_mass(a,point,normal)+Rigid.effective_mass(b,point,normal)
 			var impulse:=-(1.0+restitution)*relative/maxf(denominator,1e-12)
 			var applied:=normal*impulse
 			if spatial:
 				_queue_impact_fracture(hit_a.id,normal,impulse,relative)
 				_queue_impact_fracture(hit_b.id,-normal,impulse,relative)
-				Rigid.impulse(a,point,applied);Rigid.impulse(b,point,-applied)
-				var slip:=Rigid.velocity_at(a,point)-Rigid.velocity_at(b,point)
-				slip-=normal*slip.dot(normal)
-				if slip.length_squared()>1e-14:
-					var tangent: Vector3=-slip.normalized()
-					var friction_mass:=Rigid.effective_mass(a,point,tangent)+Rigid.effective_mass(b,point,tangent)
-					var friction_impulse:=tangent*minf(slip.length()/maxf(friction_mass,1e-12),minf(friction(hit_a),friction(hit_b))*impulse)
-					Rigid.impulse(a,point,friction_impulse);Rigid.impulse(b,point,-friction_impulse)
-					applied+=friction_impulse
-			else:
-				if not a.fixed:a.velocity+=applied*inv_a
-				if not b.fixed:b.velocity-=applied*inv_b
+			Rigid.impulse(a,point,applied);Rigid.impulse(b,point,-applied)
+			var slip:=Rigid.velocity_at(a,point)-Rigid.velocity_at(b,point)
+			slip-=normal*slip.dot(normal)
+			var coefficient:=sqrt(maxf(0.0,friction(hit_a)*friction(hit_b)))
+			var amount:=0.0
+			var sliding:=false
+			if slip.length_squared()>1e-14:
+				var tangent: Vector3=-slip.normalized()
+				var friction_mass:=Rigid.effective_mass(a,point,tangent)+Rigid.effective_mass(b,point,tangent)
+				var requested:=slip.length()/maxf(friction_mass,1e-12)
+				sliding=requested>coefficient*impulse
+				amount=minf(requested,coefficient*impulse*(.8 if sliding else 1.0))
+				var friction_impulse:=tangent*amount
+				Rigid.impulse(a,point,friction_impulse);Rigid.impulse(b,point,-friction_impulse)
+				applied+=friction_impulse
+			_record_friction(hit_a.id,str(hit_b.material),coefficient,impulse,amount,slip.length(),dt,sliding)
+			_record_friction(hit_b.id,str(hit_a.material),coefficient,impulse,amount,slip.length(),dt,sliding)
 			_record_contact(hit_a.id,applied/maxf(dt,1e-6),point,poses)
 			_record_contact(hit_b.id,-applied/maxf(dt,1e-6),point,poses)
 		_sync_simple_body(a);_sync_simple_body(b)
@@ -1654,11 +1707,12 @@ func _apply_passive_guides(poses: Dictionary,dt: float,apply_friction: bool) -> 
 		var delta:=carriage_pose.origin-rail_pose.origin
 		var reach:=float(link.reach)
 		var raw_travel:=delta.dot(direction)
-		var travel:=clampf(raw_travel,-reach,reach)
+		var travel:=raw_travel
+		if absf(raw_travel)>=reach:link.detached=true
 		var target:=rail_pose.origin+direction*travel
 		var error:=carriage_pose.origin-target
 		var rating:=float(p.guide_load)
-		if not bool(link.failed):
+		if not bool(link.failed) and not bool(link.get("detached",false)):
 			var axes: Array[Vector3]=[rail_pose.basis.x.normalized(),rail_pose.basis.z.normalized()]
 			for axis in axes:
 				var relative: Vector3=Rigid.velocity_at(carriage,carriage_pose.origin)-Rigid.velocity_at(rail,target)
@@ -1673,9 +1727,7 @@ func _apply_passive_guides(poses: Dictionary,dt: float,apply_friction: bool) -> 
 			var axial_inverse:=Rigid.effective_mass(rail,target,direction)+Rigid.effective_mass(carriage,carriage_pose.origin,direction)
 			if axial_inverse>1e-12:
 				var axial_impulse:=0.0
-				if (raw_travel>=reach-1e-6 and axial_speed>0.0) or (raw_travel<=-reach+1e-6 and axial_speed<0.0) or absf(raw_travel)>reach+1e-6:
-					axial_impulse=-(axial_speed+clampf((raw_travel-travel)*.22/dt,-1.0,1.0))/axial_inverse
-				elif apply_friction:
+				if apply_friction:
 					var drag:=float(p.guide_friction)+absf(axial_speed)*float(p.guide_damping)
 					axial_impulse=clampf(-axial_speed/axial_inverse,-drag*dt,drag*dt)
 				Rigid.impulse(carriage,carriage_pose.origin,direction*axial_impulse)
@@ -1711,7 +1763,7 @@ func _apply_passive_guides(poses: Dictionary,dt: float,apply_friction: bool) -> 
 					if not carriage.fixed:carriage.offset-=error*(inv_carriage/total)
 			for body in [rail,carriage]:
 				if not body.fixed:_sync_simple_body(body)
-		var reading: Dictionary={"guide_status":"Overloaded / released" if bool(link.failed) else ("End stop" if absf(travel)>=reach-1e-6 else "Engaged"),"guide_failed":bool(link.failed),"guide_position":travel,"guide_travel":reach*2.0,"guide_force":Vector3(link.reaction).length()/dt,"guide_moment":Vector3(link.moment).length()/dt,"guide_rating":rating,"guide_speed":(Rigid.velocity_at(carriage,carriage_pose.origin)-Rigid.velocity_at(rail,target)).dot(direction)}
+		var reading: Dictionary={"guide_status":"Overloaded / released" if bool(link.failed) else ("Detached" if bool(link.get("detached",false)) else "Engaged"),"guide_failed":bool(link.failed),"guide_position":travel,"guide_travel":reach*2.0,"guide_force":Vector3(link.reaction).length()/dt,"guide_moment":Vector3(link.moment).length()/dt,"guide_rating":rating,"guide_speed":(Rigid.velocity_at(carriage,carriage_pose.origin)-Rigid.velocity_at(rail,target)).dot(direction)}
 		guide_readings[link.b]=reading
 		if not guide_readings.has(link.a):guide_readings[link.a]=reading.duplicate()
 		else:
