@@ -368,6 +368,8 @@ func open(owner_identity: String,shared_items: Variant=null,editable: bool=true,
 	shared_editable=editable if shared_mode else true
 	shared_save=save_callback if shared_mode else Callable()
 	if was_shared or shared_mode:model=Store.new()
+	# Gesture state belongs to the old desk; it must never block a new session.
+	resize_id="";tray_drag="";panning=false;elapsed=0.0
 	if shared_mode:
 		model.identity=owner_identity
 		model.items=shared_items.duplicate(true)
@@ -1338,19 +1340,31 @@ func _save() -> void:
 func shared_snapshot() -> Array:
 	var items: Array=model.items.duplicate(true)
 	for item in items:
-		if item.kind in ["paper","notebook"]:item.page=0
+		if item.kind in ["paper","notebook"]:
+			item.page=0
+			# Visiting a blank page is not a collaborative mutation.
+			for field in ["strokes","annotations"]:
+				for key in item[field].keys():
+					if item[field][key].is_empty():item[field].erase(key)
 	return items
 
 # Never replace controls during a drag, an unfinished stroke or a text edit.
 func shared_busy() -> bool:
 	if not drag_id.is_empty() or not resize_id.is_empty() or not tray_drag.is_empty() or panning:return true
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):return true
+	# A mouse gesture outside this desk must not hold up acknowledgements.
+	# Explicit drag state protects moved cards.
+	if (Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)) and get_global_rect().has_point(get_global_mouse_position()):return true
 	for card in cards.values():
 		if card.has("page"):
 			var page: Control=card.page
 			if not page.ink.current.is_empty() or page.annotations.dragging or not page.annotations.transform_drag.is_empty() or is_instance_valid(page.annotations.inline_editor):return true
-	var focus:=get_viewport().gui_get_focus_owner()
-	return focus is LineEdit and focus.has_focus() and focus.editable and focus.has_selection()
+		if card.has("board"):
+			var board: Control=card.editor.canvas if is_instance_valid(card.get("editor")) else card.board
+			if board.moving or board.dragging or not board.base_drag_pin.is_empty() or not board.held_manual_input.is_empty():return true
+			if is_instance_valid(card.get("editor")) and (not board.grabbed_part.is_empty() or not board.lead_drag_hole.is_empty()):return true
+	# Inline editors and active gestures are protected above. A persistent
+	# selection in another LineEdit is not an active edit of this desk.
+	return false
 
 func install_shared_snapshot(items: Array,editable: bool) -> void:
 	if not opened or not shared_mode:return

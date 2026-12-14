@@ -36,6 +36,15 @@ func wait_for(predicate: Callable,seconds: float=8.0) -> bool:
   await create_timer(.015).timeout
  return false
 
+# Emit bounded protocol state, not private document contents, on failure.
+func trace(room: Node3D) -> Dictionary:
+ return {"table":room.share_table,"revision":room.share_revision,"count":room.workspace.model.items.size(),"valid":Share.valid_items(room.workspace.shared_snapshot()),"busy":room.workspace.shared_busy(),"dirty":room.workspace.dirty,"pending":room.share_pending.get("sequence",0),"inbox":room.share_inbox.get("revision",-1),"ack":room.share_ack.get("ack",0),"status":room.workspace.status.text,"authority_count":room.share.snapshot(room.share_table).get("items",[]).size(),"authority_revision":room.share.snapshot(room.share_table).get("revision",-1),"authority_error":room.share.last_error}
+func require(value: bool,label: String,host: Node3D,client: Node3D) -> bool:
+ if value:return true
+ push_error(label+" HOST "+str(trace(host))+" CLIENT "+str(trace(client)))
+ quit(1)
+ return false
+
 func fixture(parent: Node,api: MultiplayerAPI,identity: String) -> Node3D:
  var game:=Game.new();game.name="Game";parent.add_child(game)
  game.add_child(game.player);game.school.local_identity=identity;game.session.api=api
@@ -73,8 +82,17 @@ func run() -> void:
  assert(host.workspace.shared_editable and client.workspace.shared_editable)
  var paper: Dictionary=host.workspace.spawn_item("paper")
  var book: Dictionary=client.workspace.spawn_item("notebook","hybrid",3)
+ if not require(not paper.is_empty() and not book.is_empty() and Share.valid_items(host.workspace.shared_snapshot()) and Share.valid_items(client.workspace.shared_snapshot()),"Both UI-created items must pass transport validation",host,client):return
+ if not require(Share.valid_items(bytes_to_var(var_to_bytes(client.workspace.shared_snapshot()))),"Client desk survives Variant serialization",host,client):return
+ var retry_base: int=client.share_revision
+ var retry_items: Array=client.workspace.shared_snapshot()
  host.workspace._save();client.workspace._save()
- assert(await wait_for(func():return host.workspace.model.items.size()==2 and client.workspace.model.items.size()==2 and host.share_pending.is_empty() and client.share_pending.is_empty()),"Concurrent spawns converge through real RPCs")
+ var retry_sequence: int=client.share_sequence
+ if not require(await wait_for(func():return host.workspace.model.items.size()==2 and client.workspace.model.items.size()==2 and host.share_pending.is_empty() and client.share_pending.is_empty()),"Concurrent spawns converge through real RPCs",host,client):return
+ var accepted_revision: int=host.share.snapshot("StudyTable_01").revision
+ if not require(client._send_share("save","StudyTable_01",retry_base,retry_items,retry_sequence),"Replay dispatch succeeds",host,client):return
+ await create_timer(.15).timeout
+ if not require(int(host.share.snapshot("StudyTable_01").revision)==accepted_revision and host.share.snapshot("StudyTable_01").items.size()==2,"Duplicate sequence does not mutate the desk",host,client):return
  var original: Control=host.workspace.cards[paper.id].page
  var client_page: Control=client.workspace.cards[paper.id].page
  original.ink.current=[Vector2(.1,.2),Vector2(.2,.3)]
@@ -82,7 +100,7 @@ func run() -> void:
  original.ink.finish();client_page.ink.finish()
  await create_timer(.11).timeout
  host.workspace._save();client.workspace._save()
- assert(await wait_for(func():return host.workspace.model.find(paper.id).strokes.get("0",[]).size()==2 and client.workspace.model.find(paper.id).strokes.get("0",[]).size()==2 and host.share_pending.is_empty() and client.share_pending.is_empty()),"Concurrent strokes survive on both peers")
+ if not require(await wait_for(func():return host.workspace.model.find(paper.id).strokes.get("0",[]).size()==2 and client.workspace.model.find(paper.id).strokes.get("0",[]).size()==2 and host.share_pending.is_empty() and client.share_pending.is_empty()),"Concurrent strokes survive on both peers",host,client):return
  assert(host.workspace.cards[paper.id].page==original and client.workspace.cards[paper.id].page==client_page,"Remote edits preserve active nodes")
  assert(host.workspace.turn_page(book.id,1))
  await create_timer(.6).timeout
@@ -105,7 +123,7 @@ func run() -> void:
  assert(client.workspace.model.items.is_empty())
  var second: Dictionary=client.workspace.spawn_item("calculator")
  client.workspace._save()
- assert(await wait_for(func():return host.share.snapshot("StudyTable_02").items.size()==1 and client.share_pending.is_empty()))
+ if not require(await wait_for(func():return host.share.snapshot("StudyTable_02").items.size()==1 and client.share_pending.is_empty()),"Second table accepts calculator",host,client):return
  assert(host.workspace.model.items.size()==2 and host.workspace.model.find(second.id).is_empty())
  var saved:=Share.new();saved.configure(["StudyTable_01","StudyTable_02"],identity)
  assert(saved.snapshot("StudyTable_01").items.size()==2 and saved.snapshot("StudyTable_02").items.size()==1,"Durable host state survives a fresh authority")

@@ -47,13 +47,13 @@ jobs:
           import os, pathlib, subprocess, tempfile
           logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "collected-logs"
           tests = [
+              ("desk-network", "tests/campus/academics/test_study_desk_network.gd", "STUDY_DESK_NETWORK PASS"),
               ("lecture-rewards", "tests/economy/temporary_playtest/test_lecture_rewards.gd", "PASS lecture reward policy"),
               ("rope-guide", "tests/campus/circuit_studio/precision_rope_guide_regression.gd", "PRECISION_ROPE_GUIDE PASS"),
               ("study-context", "tests/campus/academics/test_study_context.gd", "STUDY_CONTEXT PASS"),
               ("calculator-skin", "tests/electronics/test_calculator_shared_skin.gd", "CALCULATOR_SHARED_SKIN PASS"),
               ("desk-store", "tests/campus/academics/test_study_desk_store.gd", "STUDY_DESK_STORE PASS"),
               ("desk-share", "tests/campus/academics/test_study_desk_share.gd", "STUDY_DESK_SHARE PASS"),
-              ("desk-network", "tests/campus/academics/test_study_desk_network.gd", "STUDY_DESK_NETWORK PASS"),
               ("mechanics", "tests/campus/circuit_studio/precision_mechanics_test.gd", "PRECISION_MECHANICS_PASS"),
               ("solid-material", "tests/campus/circuit_studio/precision_solid_material_test.gd", "PRECISION_SOLID_MATERIAL_PASS"),
               ("magnetic-material", "tests/campus/circuit_studio/precision_magnetic_material_test.gd", "PRECISION_MAGNETIC_MATERIAL_PASS"),
@@ -72,14 +72,14 @@ jobs:
                   try:
                       p = subprocess.run([env["GODOT"], "--headless", "--path", ".", "--script", "res://" + script],
                           env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                          encoding="utf-8", errors="replace", timeout=240)
+                          encoding="utf-8", errors="replace", timeout=60 if name == "desk-network" else 240)
                       output, code = p.stdout, p.returncode
                   except subprocess.TimeoutExpired as e:
                       output = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else e.stdout or ""
                       output += "\nTEST TIMEOUT"
                       code = 124
                   (logs / (name + ".log")).write_text(output, encoding="utf-8")
-                  print(name, output[-9000:])
+                  print(name, output[-9000:], flush=True)
                   if code or marker not in output or any(s in output for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed", "TEST TIMEOUT")) or (name in ("printer", "campus") and "failures=0" not in output):
                       failed.append(name)
           assert not failed, failed
