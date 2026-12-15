@@ -703,6 +703,7 @@ func _open_decorate(room: String) -> void:
 		if id=="desk_laptop":continue
 		options.append({"id":id,"kind":id,"name":id.replace("_"," ")})
 	var profile: Dictionary=game.electronics.profile.data
+	options.append_array(preload("res://scripts/campus/facilities/furniture_store/catalog.gd").options(profile.get("dorm",{})))
 	for type in profile.inventory:
 		if int(profile.inventory[type])>0:options.append({"id":"display:"+str(type),"kind":"display","name":"Display "+str(type)})
 	decorate.open_room(profile.dorm.customization,options,"west",func(edit: Dictionary) -> Dictionary:

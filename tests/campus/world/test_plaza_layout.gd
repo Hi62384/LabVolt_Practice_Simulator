@@ -35,9 +35,12 @@ func run() -> void:
 	var plaza_rooms: Array[Dictionary]=[]
 	for record in registry.rooms.values():
 		if record.get("plaza",false):plaza_rooms.append(record)
-	check(plaza_rooms.size()==8,"two relocated and six new plaza storefronts")
+	check(plaza_rooms.size()==9,"two relocated and seven new plaza storefronts")
 	check(registry.get_room("campus_store").number=="P101" and registry.get_room("clothing_store").number=="P102","stable service identities at new storefront numbers")
 	check(registry.locate(Vector3(26,5,47))=="project_room" and registry.locate(Vector3(2,5,49))=="club_room","previous upper shells preserved without duplicate stores")
+	check(registry.locate(Vector3(75,0,9.5))=="hall_plaza","new annex is recognized circulation")
+	check(Recovery.is_known_walkable(Vector3(85,0,9.5)) and Recovery.is_known_walkable(Vector3(98,0,9.5)),"annex participates in safe recovery")
+	check(not registry.is_plaza_position(Vector3(98,5,9.5)),"annex remains ground only")
 	var junction := registry.vector(registry.data.plaza.junction)
 	var connector := Vector3(26,0,11.5)
 	var entrance := Vector3(38,0,11.5)
@@ -79,7 +82,14 @@ func run() -> void:
 		var door := registry.vector(record.door)
 		var approach := registry.vector(record.approach)
 		var inward := (registry.vector(record.center)-door).normalized()
-		check(_sweep(space,Vector3(approach.x,0,11.5),approach),"unblocked storefront aisle "+str(record.id))
+		if record.get("annex",false):
+			var branch: Vector3=registry.vector(registry.data.plaza.annex_junction)
+			check(_sweep(space,Vector3(branch.x,0,11.5),branch),"clear turn into furniture annex")
+			check(_sweep(space,branch,approach),"unblocked furniture annex passage")
+			for x in [66.01,72.0,82.0,86.0,87.9]:
+				check(_floor(space,Vector3(x,0,branch.z)),"continuous furniture annex floor x="+str(x))
+		else:
+			check(_sweep(space,Vector3(approach.x,0,11.5),approach),"unblocked storefront aisle "+str(record.id))
 		check(_sweep(space,approach,door+inward*1.25),"walkable storefront "+str(record.id))
 		check(_floor(space,door+inward*.5),"store floor "+str(record.id))
 	# Show actual host accept_pose behavior beyond the original x=35.6 limit.
@@ -91,6 +101,10 @@ func run() -> void:
 	session.last_pose[1]=Time.get_ticks_msec()-500
 	session.accept_pose(1,{"position":Vector3(36.8,0,11.5)})
 	check(session.poses[1].position.is_equal_approx(Vector3(36.8,0,11.5)),"host admits legal eastward movement")
+	session.poses[1]={"position":Vector3(87.5,0,9.5)}
+	session.last_pose[1]=Time.get_ticks_msec()-500
+	session.accept_pose(1,{"position":Vector3(88.6,0,9.5)})
+	check(session.poses[1].position.is_equal_approx(Vector3(88.6,0,9.5)),"host admits furniture annex crossing")
 	session.poses[1]={"position":Vector3(35.3,5,11.5)}
 	session.last_pose[1]=Time.get_ticks_msec()-500
 	session.accept_pose(1,{"position":Vector3(36.8,5,11.5)})

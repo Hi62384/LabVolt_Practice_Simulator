@@ -177,6 +177,8 @@ func execute(peer: int,action: Dictionary) -> void:
 			result = ledger.failure("Visit the Components Counter to edit kit components")
 		elif action.get("op") == "remove_kit_board_components" and not game.shop_room.near_kit_builder(position):
 			result = ledger.failure("Visit the Components Counter to remove breadboard components.")
+		elif action.get("op")=="dorm" and action.args.size()==1 and action.args[0] is Dictionary and action.args[0].get("op")=="buy_furniture" and (game.school.formal_active() or not preload("res://scripts/campus/facilities/furniture_store/catalog.gd").near_counter(position)):
+			result=ledger.failure("Visit the furniture shop counter outside class to buy furnishings")
 		elif action.get("op") == "dorm" and action.args.size() == 1 and action.args[0] is Dictionary and game.kit_world.blocks_dorm_transfer(peer, action.args[0]):
 			result = ledger.failure("Pick up and stow the kit before transferring it")
 		elif action.get("op") == "dorm" and action.args.size() == 1 and action.args[0] is Dictionary and game.portable_laptops.blocks_dorm_transfer(peer,action.args[0]):

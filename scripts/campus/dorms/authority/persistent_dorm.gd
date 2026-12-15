@@ -1,4 +1,5 @@
 extends RefCounted
+const Furnishings=preload("res://scripts/campus/facilities/furniture_store/catalog.gd")
 const Edits=preload("res://scripts/campus/dorms/customization/room_edits.gd")
 const Rules=preload("res://scripts/campus/dorms/customization/placement_rules.gd")
 const Backpacks=preload("res://scripts/campus/dorms/authority/backpack_inventory.gd")
@@ -190,6 +191,7 @@ static func valid(d: Variant,stock: Dictionary,registry: Dictionary) -> bool:
 		if not identity_ok(id):return false
 	if not d.get("storage") is Dictionary or d.storage.size()>64 or not d.get("instances") is Array:return false
 	var carry: Variant = d.get("carry_items",[])
+	if not Furnishings.valid_owned(d.get("furnishings",{})):return false
 	if not UsbInventory.valid(d):return false
 	if not LaptopInventory.valid(d):return false
 	if not PhoneInventory.valid(d):return false
@@ -289,7 +291,10 @@ static func valid(d: Variant,stock: Dictionary,registry: Dictionary) -> bool:
 		for id in board.get("instances",[]):
 			if registry[id].type==type:generic_board-=1
 		if carried_count(d,type,true)+generic_board>int(d.storage.get(type,0))-int(counts.get(type,0)):return false
-	return valid_customization(d.get("customization")) and whole(d.get("revision"))
+	if not valid_customization(d.get("customization")) or not whole(d.get("revision")):return false
+	for item in d.customization.items:
+		if str(item.id).begins_with("furn:") and Furnishings.owned_kind(d,str(item.id))!=str(item.kind):return false
+	return true
 static func valid_customization(value: Variant) -> bool:
 	if not value is Dictionary or not value.get("items") is Array or not value.get("styles") is Dictionary:return false
 	for key in value:
@@ -424,6 +429,19 @@ static func apply_intent(profile: Dictionary,owner: String,intent: Dictionary,de
 	var next: Dictionary=m.profile;var d: Dictionary=next.dorm
 	if not intent.get("revision") is int or intent.revision!=int(d.revision):return fail("Stale room revision")
 	match intent.get("op"):
+		"buy_furniture":
+			var sku: Variant=intent.get("sku")
+			var quantity: Variant=intent.get("quantity")
+			if not sku is String or not quantity is int or quantity<1 or quantity>Furnishings.MAX_ORDER:return fail("Invalid furniture order")
+			var row := Furnishings.product(sku)
+			if row.is_empty():return fail("Furniture unavailable")
+			var owned: Dictionary=d.get("furnishings",{}).duplicate(true)
+			owned[sku]=int(owned.get(sku,0))+quantity
+			if not Furnishings.valid_owned(owned):return fail("Furniture storage limit reached")
+			var quote := preload("res://scripts/economy/temporary_playtest/policy.gd").purchase_debit(next.dollars,int(row.price)*quantity,true)
+			if not quote.ok:return fail(str(quote.error))
+			next.dollars=quote.next_balance
+			d.furnishings=owned
 		"carry_component", "release_component":
 			var type := str(intent.get("item",""))
 			var id := str(intent.get("instance",""))
@@ -572,6 +590,8 @@ static func eligible_edit(profile: Dictionary,intent: Dictionary,state: Dictiona
 		for placed in state.get("items",[]):
 			if placed.get("kind")=="display" and placed.get("id")!=id:count+=1
 		if count>=3:return false
+	elif id.begins_with("furn:"):
+		if Furnishings.owned_kind(profile.get("dorm",{}),id)!=kind:return false
 	elif id not in DEFAULTS or id!=kind:return false
 	if kind in Rules.ON_SURFACE:
 		var support := "bedside" if kind=="bedside_lamp" else "study_desk"

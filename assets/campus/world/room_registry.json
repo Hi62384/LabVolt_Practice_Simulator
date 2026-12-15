@@ -18,7 +18,7 @@
     -25
   ],
   "movement_bounds_max": [
-    86,
+    108,
     10,
     110
   ],
@@ -42,7 +42,10 @@
     "concourse_min": [36, 0, -8],
     "concourse_max": [66, 6.2, 32],
     "junction": [14.5, 0, 11.5],
-    "spine_z": 11.5
+    "spine_z": 11.5,
+    "annex_min": [66, 0, 8],
+    "annex_max": [88, 4, 11],
+    "annex_junction": [63, 0, 9.5]
   },
   "rooms": [
     {
@@ -82,6 +85,26 @@
       "bounds_min": [66, 0, 11],
       "bounds_max": [82, 4, 29],
       "plaza": true
+    },
+    {
+      "id": "furniture_store",
+      "number": "P109",
+      "title": "Furniture Shop",
+      "kind": "furniture_store",
+      "building": "PLAZA",
+      "floor": 0,
+      "zone": "furniture_store",
+      "center": [98, 0, 9.5],
+      "size": [20, 4, 12],
+      "door": [88, 0, 9.5],
+      "door_width": 2.6,
+      "approach": [85, 0, 9.5],
+      "anchor": [92, 0, 9.5],
+      "neighbors": ["hall_plaza"],
+      "bounds_min": [88, 0, 3.5],
+      "bounds_max": [108, 4, 15.5],
+      "plaza": true,
+      "annex": true
     },
     {
       "id": "plaza_books",
@@ -1064,6 +1087,6 @@
     "interact": "Campus.interact(target,player) handles elevator_station; integrator routes interact before generic equipment"
   },
   "source": "Authored campus layout; not a reproduction of course PDF diagrams",
-  "revision": 3,
-  "revision_note": "Room IDs, numbers, positions, doors and anchors unchanged. DC equipment composition corrected to +Z13.2 (bench row Z22) to preserve entry aisle at Z19. Added actual DC bench/board anchors and academic adapter. Ground-floor plaza adds an east connector, new storefronts, and relocates retail while preserving academic rooms and the upper-store footprints."
+  "revision": 4,
+  "revision_note": "Room IDs, numbers, positions, doors and anchors unchanged. DC equipment composition corrected to +Z13.2 (bench row Z22) to preserve entry aisle at Z19. Added actual DC bench/board anchors and academic adapter. Ground-floor plaza adds an east connector, new storefronts, and relocates retail while preserving academic rooms and the upper-store footprints. P109 furniture shop uses a signed passage between P101 and P102."
 }

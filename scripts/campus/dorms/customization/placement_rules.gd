@@ -15,7 +15,8 @@ const FOOTPRINTS := {
 	"shelf":Vector2(1.6, 0.38), "rug":Vector2(1.7, 2.1),
 	"plant":Vector2(0.5, 0.5), "bedside_lamp":Vector2(0.3, 0.3),
 	"desk_lamp":Vector2(0.3, 0.3), "desk_laptop":Vector2(0.42, 0.3),
-	"display":Vector2(0.35, 0.35), "poster":Vector2(0.08, 0.8)
+	"display":Vector2(0.35, 0.35), "poster":Vector2(0.08, 0.8),
+	"bookcase":Vector2(1.28,0.46), "sofa":Vector2(1.82,.94), "coffee_table":Vector2(1.30,.69), "floor_lamp":Vector2(.46,.46)
 }
 const NON_SOLID := ["rug", "poster"]
 const ON_SURFACE := ["bedside_lamp", "desk_lamp", "desk_laptop", "display"]

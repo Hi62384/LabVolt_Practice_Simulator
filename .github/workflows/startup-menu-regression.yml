@@ -1,11 +1,14 @@
 name: Classic startup menu verification
 on:
   push:
-    branches: [fix/restore-classic-startup-menu]
+    branches: [fix/restore-classic-startup-menu, dev/furniture-shop-eb1f8e5]
     paths:
       - 'scripts/front_menu.gd'
       - 'scripts/campus/presentation/menu_flythrough/**'
       - 'tests/menu_startup/**'
+      - 'scripts/campus/facilities/furniture_store/**'
+      - 'tests/campus/furniture_store/**'
+      - 'tests/campus/world/**'
       - '.github/workflows/startup-menu-regression.yml'
   workflow_dispatch:
 permissions:
@@ -16,7 +19,7 @@ concurrency:
 jobs:
   startup:
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     env:
       GODOT_VERSION: 4.5.1
     steps:
@@ -46,6 +49,7 @@ jobs:
           dotnet build CollegeSimulator.sln --configuration Debug
           if ($LASTEXITCODE) { throw 'C# build failed' }
       - name: Import and verify parser
+        id: import
         shell: pwsh
         run: |
           $env:APPDATA = "$env:RUNNER_TEMP/startup-import-data"
@@ -53,7 +57,38 @@ jobs:
           $log = "$env:RUNNER_TEMP/startup-import.log"
           & $env:GODOT --headless --path . --import --log-file $log
           if ($LASTEXITCODE -or !(Test-Path $log) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Godot import failed' }
+      - name: Verify furniture purchase and showroom
+        if: ${{ !cancelled() && steps.import.outcome == 'success' && github.ref == 'refs/heads/dev/furniture-shop-eb1f8e5' }}
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/furniture-test-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = "$env:RUNNER_TEMP/furniture-store.log"
+          & $env:GODOT --headless --path . --script res://tests/campus/furniture_store/test_store.gd --log-file $log
+          if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'FURNITURE STORE PASS' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Furniture regression failed' }
+      - name: Verify campus room and doorway regression
+        if: ${{ !cancelled() && steps.import.outcome == 'success' && github.ref == 'refs/heads/dev/furniture-shop-eb1f8e5' }}
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/furniture-world-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = "$env:RUNNER_TEMP/furniture-world.log"
+          & $env:GODOT --headless --path . --script res://tests/campus/world/world_tests.gd --log-file $log
+          if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'WORLD_TESTS checks=\d+ failures=0' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Campus world regression failed' }
+      - name: Verify plaza passage and storefronts
+        if: ${{ !cancelled() && steps.import.outcome == 'success' && github.ref == 'refs/heads/dev/furniture-shop-eb1f8e5' }}
+        timeout-minutes: 4
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP/furniture-plaza-data"
+          New-Item -ItemType Directory -Force $env:APPDATA | Out-Null
+          $log = "$env:RUNNER_TEMP/furniture-plaza.log"
+          & $env:GODOT --headless --path . --script res://tests/campus/world/test_plaza_layout.gd --log-file $log
+          if ($LASTEXITCODE -or !(Test-Path $log) -or !(Select-String -Path $log -Pattern 'PLAZA_LAYOUT checks=\d+ failures=0' -Quiet) -or (Select-String -Path $log -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet)) { throw 'Plaza regression failed' }
       - name: Verify classic presentation and real menu routes
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
         shell: pwsh
         run: |
           npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0 @napi-rs/keyring@1.3.0
@@ -66,6 +101,9 @@ jobs:
           name: startup-menu-results
           path: |
             ${{ runner.temp }}/startup-import.log
+            ${{ runner.temp }}/furniture-store.log
+            ${{ runner.temp }}/furniture-world.log
+            ${{ runner.temp }}/furniture-plaza.log
             ${{ runner.temp }}/startup-menu/*.log
             ${{ runner.temp }}/startup-menu/result.json
           if-no-files-found: ignore

@@ -20,7 +20,7 @@ func _draw() -> void:
 	var start := -11.0 if floor_index==0 else -4.0
 	draw_rect(Rect2(origin+Vector2(0,start)*scale_factor,Vector2(6,end-start)*scale_factor),Color("365566"))
 	if floor_index==0:
-		for bounds in [[registry.data.plaza.connector_min,registry.data.plaza.connector_max],[registry.data.plaza.concourse_min,registry.data.plaza.concourse_max]]:
+		for bounds in [[registry.data.plaza.connector_min,registry.data.plaza.connector_max],[registry.data.plaza.concourse_min,registry.data.plaza.concourse_max],[registry.data.plaza.annex_min,registry.data.plaza.annex_max]]:
 			var low: Array=bounds[0]
 			var high: Array=bounds[1]
 			draw_rect(Rect2(origin+Vector2(float(low[0])-10.0,float(low[2]))*scale_factor,Vector2(float(high[0])-float(low[0]),float(high[2])-float(low[2]))*scale_factor),Color("526c6c"))

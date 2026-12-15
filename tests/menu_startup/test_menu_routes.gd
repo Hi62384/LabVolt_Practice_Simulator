@@ -47,6 +47,15 @@ func _check_plaza_retail(game: Node) -> void:
 			targets+=1
 			_check(campus.registry.locate(target.global_position)=="clothing_store","Clothing interaction outside P102")
 		_check(targets>=7,"Clothing displays or checkout missing")
+	var furniture: Node3D=game.campus_services.furniture_room
+	_check(is_instance_valid(furniture),"P109 Furniture Shop interior not mounted")
+	if is_instance_valid(furniture):
+		_check(campus.registry.locate(furniture.global_position)=="furniture_store","Furniture shop outside P109")
+		_check(is_instance_valid(furniture.counter) and furniture.counter.get_meta("role","")=="furniture_shop","P109 checkout interaction missing")
+		if is_instance_valid(furniture.counter):
+			_check(campus.registry.locate(furniture.counter.global_position)=="furniture_store","Furniture counter outside P109")
+			_check(preload("res://scripts/campus/facilities/furniture_store/catalog.gd").near_counter(furniture.counter.global_position),"P109 counter authority position mismatch")
+		_check(furniture.displays>=18,"P109 display furniture missing")
 
 func _run() -> void:
 	var scene := load("res://scenes/Main.tscn") as PackedScene

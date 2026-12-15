@@ -40,9 +40,10 @@ static func build(world: Node3D) -> void:
 	for z in [low.z,high.z]:
 		world._room_wall(root,Vector3(center.x,5.12,z),Vector3(span.x,2.08,.18),FRAME)
 	world._room_wall(root,Vector3(high.x,5.12,center.z),Vector3(.18,2.08,span.z),FRAME)
-	for limits in [[low.z,-4.0],[8.0,11.0],[29.0,high.z]]:
+	for limits in [[low.z,-4.0],[29.0,high.z]]:
 		world._room_wall(root,Vector3(high.x,2.04,(limits[0]+limits[1])*.5),Vector3(.18,4.08,limits[1]-limits[0]),STONE)
 	_tile_floor(world,root,low,high,connector_low,connector_high)
+	_build_furniture_annex(world,root,data)
 	# A readable portal on both sides; no floor-standing sign in the travel lane.
 	for x in [16.15,35.75]:
 		world.box(root,Vector3(x,3.55,passage.z),Vector3(.36,.54,2.96),FRAME,false)
@@ -62,7 +63,7 @@ static func build(world: Node3D) -> void:
 		world.box(root,Vector3(center.x,4.3,z),Vector3(span.x,.14,.45),BRASS,false)
 	# Distinct storefront signs use the real registered room numbers and names.
 	for room in world.registry.rooms.values():
-		if not room.get("plaza",false): continue
+		if not room.get("plaza",false) or room.get("annex",false): continue
 		var door: Vector3=world.registry.vector(room.door)
 		var room_center: Vector3=world.registry.vector(room.center)
 		var front := (door-room_center).normalized()
@@ -78,11 +79,37 @@ static func build(world: Node3D) -> void:
 	for z in [-6.8,30.8]:
 		world.box(root,Vector3(37.1,3.0,z),Vector3(.55,6,.55),FRAME)
 		world.box(root,Vector3(37.1,.34,z),Vector3(.7,.68,.7),STONE)
-		var board := Signage.mount(root,"CAMPUS PLAZA  •  P101–P108\nSHOPS & STUDENT SERVICES",Vector3(36.23,2.2,z+(-2 if z>0 else 2)),PI/2,Vector2(3.6,1.2),35)
+		var board := Signage.mount(root,"CAMPUS PLAZA  •  P101–P109\nSHOPS & STUDENT SERVICES",Vector3(36.23,2.2,z+(-2 if z>0 else 2)),PI/2,Vector2(3.6,1.2),35)
 		board.pixel_size=.005
 	# Batch static primitives by physical shop/atrium parent, leaving signs
 	# and interaction bodies intact.
 	preload("res://scripts/campus/performance/static_panel_batch.gd").new().apply(root,[],true)
+
+static func _build_furniture_annex(world: Node3D, root: Node3D, data: Dictionary) -> void:
+	# Existing P101 and P102 exterior walls bound most of this passage.
+	# Add only the missing end sections, not duplicate coplanar partitions.
+	var low: Vector3=world.registry.vector(data.annex_min)
+	var high: Vector3=world.registry.vector(data.annex_max)
+	var center := (low+high)*.5
+	var length := high.x-low.x
+	var width := high.z-low.z
+	world.box(root,Vector3(center.x,-.12,center.z),Vector3(length,.24,width),FLOOR)
+	world.box(root,Vector3(center.x,4.15,center.z),Vector3(length,.2,width),CEILING)
+	world._room_wall(root,Vector3((86.0+high.x)*.5,2.04,low.z),Vector3(high.x-86.0,4.08,.16),STONE)
+	world._room_wall(root,Vector3((82.0+high.x)*.5,2.04,high.z),Vector3(high.x-82.0,4.08,.16),STONE)
+	var tiles: Array=[]
+	for x in range(int(low.x),int(high.x)):
+		for z in range(int(low.z),int(high.z)):
+			tiles.append(Vector3(x+.5,.012,z+.5))
+	Tiles.build(root,tiles,Vector3(.98,.008,.98),world.material("91a5a8"),8.0)
+	for x in [68.0,73.0,78.0,83.0,86.5]:
+		_fixture(world,root,Vector3(x,3.88,center.z),1.8,5.0)
+	var portal := Signage.mount(root,"P109  •  FURNITURE SHOP",Vector3(low.x-.16,4.72,center.z),-PI/2,Vector2(2.8,.55),40)
+	portal.pixel_size=.004
+	portal.outline_size=0
+	for x in [73.0,81.0]:
+		var guide := Signage.mount(root,"FURNITURE  →",Vector3(x,2.66,low.z+.12),0,Vector2(2.0,.35),32)
+		guide.pixel_size=.004
 
 static func _tile_floor(world: Node3D, root: Node3D, low: Vector3, high: Vector3, a: Vector3, b: Vector3) -> void:
 	var colors := [[],[],[]]
