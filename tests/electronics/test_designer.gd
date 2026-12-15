@@ -32,13 +32,17 @@ func run():
 	assert(game.electronics.profile.data.dollars==before)
 	game.electronics.open("design")
 	for i in 3:await process_frame
-	print("PASS: designer preview measures battery circuit without a purchase or changing deployed benches")
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://designer_review.png")
+	game.electronics.close()
+	assert(await game.session.leave_gracefully(),"Graceful session teardown")
+	preview=null
 	game.queue_free()
 	await process_frame
 	await process_frame
-	quit()
+	assert(not is_instance_valid(game),"Main scene freed with Mono alive")
+	print("PASS: designer preview measures battery circuit without a purchase or changing deployed benches; native teardown")
+	call_deferred("quit",0)
 
 

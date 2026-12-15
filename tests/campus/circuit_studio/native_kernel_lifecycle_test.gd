@@ -13,6 +13,7 @@ const ElectronicsUI=preload("res://scripts/electronics_ui.gd")
 const ACBridge=preload("res://scripts/ac_supply_bridge.gd")
 const State=preload("res://scripts/lab_state.gd")
 const TeachingBoard=preload("res://scripts/campus/academics/teaching_board.gd")
+const Calculator=preload("res://scripts/scientific_calculator.gd")
 var failures:=0
 
 func _initialize() -> void:call_deferred("_run")
@@ -73,8 +74,18 @@ func _board_cache_lifecycle() -> void:
 		check(detached_cache.get_ref()==null,"Detached board destruction releases the native cache")
 	else:detached.free()
 
+func _calculator_lifecycle() -> void:
+	var calc:=Calculator.new()
+	calc.advanced_app=true
+	root.add_child(calc)
+	var calc_id: int=calc.math_engine.get_instance_id()
+	var graph_id: int=calc.graph_workspace.plot.engine.get_instance_id()
+	calc.free()
+	check(not is_instance_id_valid(calc_id) and not is_instance_id_valid(graph_id),"Calculator destruction releases both managed engines")
+
 func _run() -> void:
 	_board_cache_lifecycle()
+	_calculator_lifecycle()
 	var lab:=DCLab.new()
 	var bench:=Station.new()
 	var ac:=ACBridge.new(State.new())
