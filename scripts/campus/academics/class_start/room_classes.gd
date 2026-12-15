@@ -462,7 +462,7 @@ func _remember_classroom_departure(peer: int,pose: Dictionary) -> void:
 		var activity: Dictionary=classes[room]
 		if activity.get("phase","") not in ["arrival","lesson","assignment"]:continue
 		var student: Dictionary=activity.students.get(identity,{})
-		if student.is_empty() or student.get("done",false) or int(student.get("peer",0))!=peer:continue
+		if student.is_empty() or student.get("done",false) or int(student.get("peer",0)) not in [0,peer]:continue
 		student.peer=0
 		student.erase("reconnect_pose")
 		var position: Variant=pose.get("position")

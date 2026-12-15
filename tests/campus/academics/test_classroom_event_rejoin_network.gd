@@ -70,6 +70,9 @@ func run() -> void:
 		var new_peer: int=game.session.roster.keys().filter(func(peer):return peer!=1)[0]
 		if not await until(func():return str(school.identities.get(new_peer,""))==identity,"authenticated identity restored"):return
 		if not await until(func():return classes._position(new_peer).distance_to(departure_position)<.6 and int(game.session.pose_epochs.get(new_peer,0))>0,"host-authoritative classroom pose restored"):return
+		var restored_epoch: int=game.session.pose_epochs[new_peer]
+		classes._restore_classroom_peer(new_peer,identity)
+		if not check(game.session.pose_epochs[new_peer]==restored_epoch and not activity.students[identity].has("reconnect_pose"),"Repeated authentication notification cannot replay a consumed pose"):return
 		print("EVENT_REJOIN_HOST_RESTORED")
 		service.sync_roster(ROOM,classes._now())
 		if not check(new_peer!=old_peer and activity.students[identity].peer==new_peer,"Reconnect retains identity with new peer"):return

@@ -1,7 +1,7 @@
 name: Animation World quality and diagnostic verification
 on:
   push:
-    branches: [windows-launcher, dev/animation-visual-first-20261213, dev/animation-composable-world-20261213, dev/animation-choreography-lifecycle-20261212, dev/animator-engine-reliability-20261212, dev/animation-world-visual-director-20261211, dev/animation-world-resilient-authoring-20261210, dev/animation-annotation-contract-20261209, dev/animation-particle-contract-20261209, dev/intelligent-semantic-animation-20261209, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
+    branches: [windows-launcher, dev/classroom-regression-repair-20261206, dev/animation-visual-first-20261213, dev/animation-composable-world-20261213, dev/animation-choreography-lifecycle-20261212, dev/animator-engine-reliability-20261212, dev/animation-world-visual-director-20261211, dev/animation-world-resilient-authoring-20261210, dev/animation-annotation-contract-20261209, dev/animation-particle-contract-20261209, dev/intelligent-semantic-animation-20261209, dev/animation-live-reliability, dev/procedural-animation-openai, dev/imported-animation-speech-sync-20261208, dev/manual-animation-authoring-20261207, dev/animation-semantic-engine-20261207, dev/animation-model-integrity-20261207, dev/animation-structured-transport-20261206, dev/animation-only-layout-repair-20261206, dev/animation-world-quality-diagnostics-20261206, codex/animation-world-repair-progress, codex/animation-world-storyboard-preview, codex/procedural-animation-overhaul, codex/animation-world-validation-hotfix]
     paths:
       - 'scripts/procedural_animation/**'
       - 'scripts/campus/academics/**'
@@ -166,6 +166,8 @@ jobs:
         run: |
           python tests/campus/academics/run_voice_pipeline_tests.py --godot "$GODOT" --logs "$RUNNER_TEMP/animation-logs/layout" --cases test_educational_digital_examples test_acceptance_electron_sequences test_acceptance_measurement_sequences
           python tests/animation_world/run_tests.py --godot "$GODOT" --output "$RUNNER_TEMP/animation-logs/label-repair" --only reliability
+      - name: Verify classroom protocol fixture
+        run: python tests/campus/academics/test_dynamic_lecture_runner.py
       - name: Versioned procedural geometry and actual native renderer
         run: |
           "$GODOT" --headless --path . --script res://tests/procedural_animation/test_geometry_v2.gd
