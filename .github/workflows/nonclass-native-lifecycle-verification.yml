@@ -1,0 +1,104 @@
+name: Nonclass native lifecycle verification
+on:
+  push:
+    branches: [dev/nonclass-native-lifecycle-20261213, dev/inventions-integration-20261214]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nonclass-native-lifecycle-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  combined-regression:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and import
+        id: import
+        shell: pwsh
+        run: |
+          $engineDir = "$env:RUNNER_TEMP/godot-collected"
+          New-Item -ItemType Directory -Force $engineDir | Out-Null
+          $engine = "Godot_v4.5.1-stable_mono_win64"
+          curl.exe --fail --location --retry 3 --output "$engineDir/engine.zip" "https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable/$engine.zip"
+          if ($LASTEXITCODE) { throw 'Godot download failed' }
+          Expand-Archive -Path "$engineDir/engine.zip" -DestinationPath $engineDir
+          $godot = "$engineDir/$engine/$($engine)_console.exe"
+          "GODOT=$godot" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/collected-logs" | Out-Null
+          dotnet build CollegeSimulator.sln --configuration Debug
+          if ($LASTEXITCODE) { throw 'C# build failed' }
+          & $godot --headless --path . --import --log-file "$env:RUNNER_TEMP/collected-logs/import.log"
+          if ($LASTEXITCODE) { throw 'Godot import failed' }
+          if (Select-String -Path "$env:RUNNER_TEMP/collected-logs/import.log" -Pattern 'SCRIPT ERROR|Parse Error|Compile Error|Failed to load script' -Quiet) { throw 'Godot import logged a script compilation failure' }
+      - name: Focused and integration regressions
+        shell: pwsh
+        run: |
+          @'
+          import os, pathlib, subprocess, tempfile
+          logs = pathlib.Path(os.environ["RUNNER_TEMP"]) / "collected-logs"
+          tests = [
+              ("native-kernels", "tests/campus/circuit_studio/native_kernel_lifecycle_test.gd", "NATIVE_KERNEL_LIFECYCLE PASS"),
+              ("rope-guide", "tests/campus/circuit_studio/precision_rope_guide_regression.gd", "PRECISION_ROPE_GUIDE PASS"),
+              ("fluid-rope", "tests/campus/circuit_studio/precision_fluid_test.gd", "PRECISION_FLUID_PASS"),
+              ("mechanics", "tests/campus/circuit_studio/precision_mechanics_test.gd", "PRECISION_MECHANICS_PASS"),
+              ("solid-material", "tests/campus/circuit_studio/precision_solid_material_test.gd", "PRECISION_SOLID_MATERIAL_PASS"),
+              ("magnetic-material", "tests/campus/circuit_studio/precision_magnetic_material_test.gd", "PRECISION_MAGNETIC_MATERIAL_PASS"),
+              ("environment", "tests/campus/circuit_studio/precision_environment_test.gd", "PRECISION_ENVIRONMENT_PASS"),
+              ("environment-parity", "tests/campus/circuit_studio/precision_environment_performance_test.gd", "PRECISION_ENVIRONMENT_PERFORMANCE_PASS"),
+              ("catalogue", "tests/campus/circuit_studio/precision_catalogue_art_test.gd", "PRECISION_CATALOGUE_ART PASS"),
+              ("calculator-graphing", "tests/electronics/test_calculator_graphing.gd", "CALCULATOR_GRAPHING PASS"),
+              ("invention-editor", "tests/campus/circuit_studio/invention_editor_test.gd", "INVENTION_EDITOR PASS"),
+              ("editor-ui", "tests/workers/editor/test_editor_ui.gd", "checks passed"),
+              ("designer", "tests/electronics/test_designer.gd", "PASS: designer preview"),
+              ("standalone", "tests/electronics/test_standalone.gd", "PASS: owned standalone PCB"),
+              ("text-chat", "tests/campus/academics/test_text_chat.gd", "PASS chat focus"),
+              ("npc-conversation", "tests/campus/academics/test_manual_conversation_lifecycle.gd", "MANUAL_CONVERSATION_LIFECYCLE PASS"),
+          ]
+          failed = []
+          for name, script, marker in tests:
+              with tempfile.TemporaryDirectory(prefix="collected-regression-") as data:
+                  env = dict(os.environ, APPDATA=data, LOCALAPPDATA=data, XDG_DATA_HOME=data)
+                  env.pop("OPENAI_API_KEY", None)
+                  try:
+                      p = subprocess.run([env["GODOT"], "--headless", "--path", ".", "--script", "res://" + script],
+                          env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          encoding="utf-8", errors="replace", timeout=60 if name == "desk-network" else 240)
+                      output, code = p.stdout, p.returncode
+                  except subprocess.TimeoutExpired as e:
+                      output = e.stdout.decode("utf-8", "replace") if isinstance(e.stdout, bytes) else e.stdout or ""
+                      output += "\nTEST TIMEOUT"
+                      code = 124
+                  (logs / (name + ".log")).write_text(output, encoding="utf-8")
+                  print(name, output[-9000:], flush=True)
+                  if code or marker not in output or any(s in output for s in ("SCRIPT ERROR", "Parse Error", "Compile Error", "Assertion failed", "TEST TIMEOUT", "Leaked unsafe reference", "FATAL:")) or (name in ("printer", "campus") and "failures=0" not in output):
+                      failed.append(name)
+          assert not failed, failed
+          '@ | python -
+          if ($LASTEXITCODE) { throw 'Collected-change regressions failed' }
+      - name: Isolated Singleplayer and Host Game startup
+        if: ${{ !cancelled() && steps.import.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          npm install --prefix relay --no-save --no-package-lock wrangler@4.158.0 @napi-rs/keyring@1.3.0
+          if ($LASTEXITCODE) { throw 'Relay dependency install failed' }
+          python tests/menu_startup/run_menu_routes.py --godot "$env:GODOT" --wrangler relay/node_modules/wrangler/bin/wrangler.js --output "$env:RUNNER_TEMP/collected-logs/menu-startup" --timeout 180
+          if ($LASTEXITCODE) { throw 'Startup routes failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nonclass-native-lifecycle-logs
+          path: ${{ runner.temp }}/collected-logs
+          if-no-files-found: warn

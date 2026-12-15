@@ -42,4 +42,7 @@ func run() -> void:
 	check(ui.canvas.inspection_text().contains("high impedance") and ui.canvas.inspection_text().contains("0.500"),"known LV drive mode and PWM command reported from backend state")
 	ui.open("ics")
 	check(not ui.profile.data.analyzer,"package editor leaves permanent analyzer purchase unchanged")
+	game.queue_free()
+	await process_frame
+	await process_frame
 	print("EDITOR UI: %d checks passed"%count);quit()

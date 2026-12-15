@@ -15,8 +15,19 @@ func run():
 	assert(abs(float(game.electronics.canvas.currents.get("board/load",0))-.005)<.0001)
 	assert(not game.electronics.profile.data.analyzer)
 	for station in game.dc_lab.benches:assert(station.board.is_empty())
+	var preview: RefCounted=game.electronics.design_preview
+	assert(is_instance_valid(preview.solver.linear_kernel),"Live designer must exercise the native solver")
+	game.electronics.workspace.simulation_button.button_pressed=false
+	for i in 2:await process_frame
+	assert(preview.solver.linear_kernel==null,"Stopping simulation must dispose the native preview kernel")
+	game.electronics.workspace.simulation_button.button_pressed=true
+	for i in 10:await process_frame
+	assert(game.electronics.workspace.simulating and abs(float(game.electronics.canvas.currents.get("board/load",0))-.005)<.0001,"Restart must produce the original circuit current")
+	preview=game.electronics.design_preview
+	assert(is_instance_valid(preview.solver.linear_kernel),"Restart must allocate a working native kernel")
 	var before=game.electronics.profile.data.dollars
 	game.electronics.open("shop")
+	assert(preview.solver.linear_kernel==null,"Leaving the designer must dispose the preview kernel")
 	for i in 3:await process_frame
 	assert(game.electronics.profile.data.dollars==before)
 	game.electronics.open("design")
@@ -25,6 +36,9 @@ func run():
 	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png("user://designer_review.png")
+	game.queue_free()
+	await process_frame
+	await process_frame
 	quit()
 
 
