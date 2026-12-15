@@ -7,6 +7,7 @@ const Spatial=preload("res://scripts/procedural_animation/semantic_spatial.gd")
 const Document=preload("res://scripts/procedural_animation/document.gd")
 const Player=preload("res://scripts/procedural_animation/playback.gd")
 const InkLayout=preload("res://scripts/procedural_animation/visual_layout.gd")
+const StoryFraming=preload("res://scripts/procedural_animation/visual_story_framing.gd")
 const SpatialLayout=preload("res://scripts/procedural_animation/semantic_spatial_layout.gd")
 const Formula=preload("res://scripts/procedural_animation/formula.gd")
 const Contract=preload("res://scripts/procedural_animation/semantic_authoring_contract.gd")
@@ -23,9 +24,9 @@ static func prompt(request: String) -> String:
 	var text:=request.to_lower()
 	var electrical:=["electr","current","voltage","circuit","wire","charge","atom","copper","resistor","battery"].any(func(word):return word in text)
 	var flow:=electrical or ["flow","pump","fluid","blood","water","rate","pressure","volume","mass"].any(func(word):return word in text)
-	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?,color?:hex,bindings?:{channel:expression}}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell(wall,opening),gear(teeth,taper?),spring,tube,particles,lathe(profile),extrusion(outline,taper?),vector,mesh,surface,human,flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Named joints: attach:'person.right_hand', side:'below' or center with explicit size. Qualified panel/part targets: rotate/hinge(axis,by),move/slide(direction:above/below/left/right/front/behind,distance),wave,flap,show/hide. Graph {quantity OR traces:[{quantity,label},...],argument,range:[min,max],x_label,y_label} uses shared model and one common scale; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
-	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. measure_between and reverse_probes support symbolic polarity or stated numeric voltage; never fabricate a meter value. "
-	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current","dc-to-ac","dc to ac","ac-to-dc","ac to dc"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
+	var result:="Tools (options are dictionaries): assembly {parts:[{id,shape,size:[w,h,d],inside?,attach?,beside?,side?,rotation?,material?,color?:hex,bindings?:{channel:expression}}],view?:front/side/isometric/top}; shapes box,sphere,cylinder,cone,torus,shell,gear,spring,tube,particles,lathe,extrusion,vector,mesh,surface,human,flower,leaf,insect,vessel,bottle,cell,tree,arch_bridge,lever,hinged_door. Attach to named joints (person.right_hand). Qualified targets: rotate/hinge(axis,by),move/slide(direction:above/below/left/right/front/behind,distance),wave,flap,show/hide. Graph {quantity OR traces:[{quantity,label},...],argument,range:[min,max],x_label,y_label} uses shared model and one common scale; sweep(quantity,to). Ratio {numerator,denominator,result,labels:[3],units:[3]} shows model quantities. Comparison {values:[2 quantities],labels:[2],maximum:stated common positive bound,unit?,label?} shows synchronized bars; sweep declared quantities. "
+	if electrical:result+="material_section {material:copper/metal/etc,carrier:electron/packet/particle,lattice:true,label?}; reveal_interior and demonstrate_flow target the panel. particle_structure {positive:illustrative count,negative:illustrative count,label?}. series_circuit {qualitative?:bool,voltage?:declared quantity or stated number,current?,resistance?,energy?,charge?,load:resistor/led/motor,label?}; use qualitative:true when no measurements were supplied. demonstrate_flow and transfer_energy operate the same closed circuit; sweep a declared resistance or increase_resistance on a qualitative circuit. measure_between and reverse_probes show polarity or stated voltage. replacement:true enables replace_load. For ideal circuit drawings use diagram:true; bend_wire,stretch_wire,move_load(direction,distance),trace_node,compare_nodes transform the same connected diagram. "
+	if electrical and ["alternating","ac circuit","ac voltage","ac current","sinus","polarity","resistive ac","direct current","dc-to-ac","dc to ac","ac-to-dc","ac to dc"].any(func(word):return word in text):result+="ac_circuit {qualitative?:bool,peak_voltage?:stated V,resistance?:stated ohms,period:illustrative display cycle in seconds (2..8),mode?:dc/ac,rms_current?:stated A,label?}; one connected resistive circuit, source polarity, charge direction and waveform share one clock. Use qualitative:true without supplied measurements. set_mode(target,mode:dc/ac) compares modes in the same circuit; show_waveform reveals its graph. Use continuous intent for oscillation. Do not use for inductive or capacitive phase shifts. "
 	if ["gear","belt","pulley","wheel","motor","transmission","crank"].any(func(word):return word in text):result+="transmission {driver_radius,driven_radius,label?}; operate(target,turns) rotates both wheels and the no-slip belt together. "
 	if ["piston","pump","cylinder","engine","compress","pressure"].any(func(word):return word in text):result+="piston {label?,material?,fluid:gas/liquid}; operate(target,to:0..1) moves the rigid piston and chamber volume together. "
 	if ["beam","cantilever","bend","deflect","structur","balcony"].any(func(word):return word in text):result+="cantilever {material?,deflection_fraction:illustrative small tip deflection/span,label?}; operate(target,to:0..1) deforms fixed beam and moves its tip load together. "
@@ -34,9 +35,7 @@ static func prompt(request: String) -> String:
 	if flow:result+="flux_meter {packets_per_interval:integer,packet_weight:number,interval:seconds,unit:C/L/g/items,continuous?:bool,label?}; true crossing count/timer/average. continuous:true keeps counting during the explanation. Compare different stated rates using distinct fixed experiments. "
 	result+="Native beats: shot:front/side/top/isometric, view:closeup. relative_size with inside/attach/beside; joint hierarchies: group,attach,offset:[x,y,z],pivot:[x,y,z]. spin(axis,rate:deg/sec,sustain:true); oscillate(axis,by,cycles:1..4,sustain:true),reciprocate(axis,distance,cycles,sustain:true) repeat at the same cadence in continuous cues. flap(by,sustain:true). Curves: path_spec:{kind:line,from,to}|{kind:arc,radius,axis,angle,segments}|{kind:spline,points,segments,closed}; 3D points; matching morph_path_spec and deform(to:0..1) update tube and tracers. flow(target:tube,rate:cycles/sec,sustain:true) builds tracers; stop_flow(target,hide_tracers?:true) holds phase. stop_spin(target,axis) holds angle. follow(target:part,path:qualified tube,to:0..1,from?,orient?:true) moves an independent assembly. label(target:panel/part,text:short caption). "
 	if ["lever","door","hinge","joint","oscillat","vibration","swing","reciproc","assembly"].any(func(word):return word in text):result+="Named joints lever.pivot, hinged_door.hinge; hinge(axis,by) and sustained cycles keep attached parts together even with independent motion. "
-	if ["inside","cutaway","inspect","open","explode","assembly","disassemble"].any(func(word):return word in text):result+="Native operations: explode(target:parent,factor:1.1..3) separates attached children; reassemble(target) restores them. section(target:mesh,to:-10..10) moves its declared cut:x/y/z. "
-	if ["hand","hold","carry","grab","grip","pickup","pick up","release"].any(func(word):return word in text):result+="Native grab(target:independent part,carrier:qualified hand/part) and release(target) preserve contact and world pose. "
-	if ["slide","surface","contact","rub","roll"].any(func(word):return word in text):result+="Native surface_slide(target:part attached to a box face,surface:qualified supporting part,direction:tangent direction,distance:.01..12) retains surface contact. "
+	result+="Compose new mechanisms: explode(parent,factor:1.1..3),reassemble; section(mesh,to:-10..10) moves cut:x/y/z; grab(part,carrier:qualified joint),release preserve contact; surface_slide(part,surface:box,direction,distance) keeps face contact. Choose different visual demonstrations when a recipe cannot show the narrated event. "
 	if ["flow","fluid","liquid","blood","pipe","tube"].any(func(word):return word in text):result+="Native particles {points:[[x,y,z],...],count,radius} and flow(target:particles,to:0..10) follow their declared path. "
 	result+="Native mesh {vertices,triangles,morph_vertices?}; surface {surface:{x,y,z:expressions,u:[min,max],v:[min,max],resolution:[nu,nv]},morph_surface?:{x,y,z}}; deform(to:0..1) uses common topology. Bind numeric transforms to declared model expressions; angles are degrees. "
 	return result
@@ -125,14 +124,14 @@ static func _graph(root: String,options: Dictionary) -> Dictionary:
 		objects.append(graph);roles[str(trace.quantity)]=id
 	return {"ok":true,"objects":objects,"main":root+"_plot","roles":roles,"features":["shared_model_graph","synchronized_cursor","common_scale_comparison"] if traces.size()>1 else ["shared_model_graph","synchronized_cursor"],"operations":[],"graph_traces":objects.map(func(graph):return graph.id)}
 
-static func _build(root: String,panel: Dictionary,beats: Array,first: int,duration: float) -> Dictionary:
+static func _build(root: String,panel: Dictionary,beats: Array,first: int,duration: float,visual_story: bool=false) -> Dictionary:
 	var opt: Dictionary=panel.options
 	match panel.tool:
 		"material_section":return Assets.material_section(root,opt)
 		"particle_structure":return Assets.particle_structure(root,opt)
 		"series_circuit":
 			var probes: bool=beats.any(func(beat):return beat.get("actions",[]).any(func(action):return action is Dictionary and str(action.get("target","")).get_slice("/",0)==panel.id and action.get("op") in ["measure_between","reverse_probes"]))
-			return Assets.series_circuit(root,opt,probes)
+			return Assets.series_circuit(root,opt,probes,visual_story)
 		"flux_meter":return Assets.flux_meter(root,opt,float(first)*BEAT_SECONDS,duration)
 		"ratio":return Assets.ratio(root,opt)
 		"assembly":return _assembly(root,panel,beats)
@@ -145,7 +144,18 @@ static func _build(root: String,panel: Dictionary,beats: Array,first: int,durati
 		"oscillator":return Assets.oscillator(root,opt,float(first)*BEAT_SECONDS)
 		"ac_circuit":
 			var teach_rms: bool=beats.any(func(beat):return beat.get("focus",[]).any(func(id):return str(id).get_slice("/",0)==panel.id) and RegEx.create_from_string("\\b(rms|root mean square)\\b").search(str(beat.get("say","")).to_lower())!=null)
-			return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS,teach_rms)
+			var signs: Array=[];var details: Array=[]
+			if visual_story:
+				for beat in beats:
+					if not beat.get("focus",[]).any(func(id):return str(id).get_slice("/",0)==panel.id):continue
+					var spoken: String=str(beat.get("say","")).to_lower()
+					for kind in ["coupled","power"]:
+						if kind not in details and _signal_fraction(spoken,kind)>=0.:details.append(kind)
+					for event in _signed_cues(spoken):
+						if event.kind=="clear":continue
+						for sign_name in event.signs:
+							if sign_name not in signs:signs.append(sign_name)
+			return Assets.ac_circuit(root,opt,float(first)*BEAT_SECONDS,teach_rms,signs,visual_story,details)
 	return _fail("director.tool","Unknown tool.")
 
 static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
@@ -190,7 +200,7 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		if not first.has(name):return _fail("director.panels","Every panel must be used in narration.")
 		ordinal+=1
 		var root: String="d"+str(ordinal)
-		var made:=_build(root,panels[name],beats,int(first[name]),duration)
+		var made:=_build(root,panels[name],beats,int(first[name]),duration,source.get("visual_story",false)==true)
 		if not made.get("ok",false):
 			var reason: String=str(made.get("error","Invalid illustration."))
 			var part_field:=RegEx.create_from_string("^spatial\\.(parts\\[[0-9]+\\]\\.[a-z_]+):").search(reason)
@@ -270,6 +280,17 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			for id in made.get("topology",{}).get("connections",[]):
 				if index.has(id):_set_channel(index[id],"progress",0.,0.)
 		made.deferred_connection="connect" in operations
+		# In an explicit narrated DC/AC sequence, introduce illustrative
+		# carriers on the first flow clause, not during the source introduction.
+		# Never defer a counted experiment or change the circuit model.
+		if source.get("visual_story",false)==true and panels[name].tool=="ac_circuit":
+			var connected_at: int=-1;var flow_at: int=-1
+			for j in beats.size():
+				for action in beats[j].get("actions",[]):
+					if not action is Dictionary or str(action.get("target","")).get_slice("/",0)!=name:continue
+					if action.get("op")=="connect" and connected_at<0:connected_at=j
+					if action.get("op") in ["demonstrate_flow","transfer_energy"] and flow_at<0:flow_at=j
+			made.deferred_flow=connected_at>=0 and flow_at>connected_at
 		_show(index,str(roles.get("probes","")),0.,false)
 		_show(index,str(roles.get("reverse","")),0.,false)
 		_show(index,str(roles.get("energy","")),0.,false)
@@ -360,6 +381,39 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 				continue
 			if op not in recipe.operations and op not in ["connect","transfer_energy"]:return _fail("beats[%d].actions"%i,"Operation "+op+" is not implemented for "+str(panels[name].tool)+". Supported: "+", ".join(Contract.operations_for(str(panels[name].tool),panels[name].options))+".")
 			match op:
+				"bend_wire","stretch_wire","move_load","trace_node","compare_nodes":
+					if not recipe.get("diagram",false):return _fail("beats[%d].actions"%i,"Use diagram:true for connected drawing transformations.")
+					var done:=at+3.5*pace
+					var top: String=roles.top_wire
+					var bottom: String=roles.bottom_wire
+					if op in ["bend_wire","stretch_wire"]:
+						var wire: String=bottom if op=="stretch_wire" else top
+						if target.ends_with("/bottom_wire"):wire=bottom
+						elif target.ends_with("/top_wire"):wire=top
+						var current:=_channel_at(index[wire],"height",at)
+						var next:=(-48. if op=="bend_wire" else -80.) if wire==top else (48. if op=="bend_wire" else 80.)
+						if is_equal_approx(current,next):next*=.65
+						_animate(index[wire],"height",at,done,next)
+						_animate(index[recipe.wire_traces[wire]],"height",at,done,next)
+					elif op=="move_load":
+						var direction: String=str(action.get("direction","left"))
+						if direction not in ["left","right","above","below","up","down"] or not _number(action.get("distance",1.),.1,3.):return _fail("beats[%d].actions"%i,"Move load uses a bounded drawing displacement.")
+						var axis: String="x" if direction in ["left","right"] else "y"
+						var part: Dictionary=index[roles.load]
+						var delta: float=42.*float(action.get("distance",1.))*(-1. if direction in ["left","above","up"] else 1.)
+						var next:=clampf(_channel_at(part,axis,at)+delta,450. if axis=="x" else 158.,715. if axis=="x" else 203.)
+						_animate(part,axis,at,done,next)
+					else:
+						# Trace actual equipotential edges, not labels or a
+						# second copied circuit with different connectivity.
+						var traces: Array=[roles.node_a,roles.node_b] if op=="compare_nodes" else [roles.node_b if target.ends_with("/node_b") else roles.node_a]
+						for j in traces.size():
+							var trace: String=traces[j]
+							var start:=at+float(j)*.8*pace
+							_show(index,trace,start,true)
+							_set_channel(index[trace],"progress",start,0.)
+							_animate(index[trace],"progress",start,done,1.)
+							_show(index,trace+"0",start,true);_show(index,trace+"1",done,true)
 				"connect":
 					if motion_state.has(name+"_connected"):continue
 					motion_state[name+"_connected"]=true
@@ -367,7 +421,18 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 						if index.has(id):
 							_set_channel(index[id],"progress",at,0.)
 							_animate(index[id],"progress",at,at+1.35*pace,1.)
-					_show(index,str(roles.get("flow","")),at+1.35*pace,true)
+					_show(index,str(roles.get("flow","")),at+1.35*pace,not recipe.get("diagram",false) and not recipe.get("deferred_flow",false))
+				"replace_load":
+					if motion_state.has(name+"_replaced"):continue
+					motion_state[name+"_replaced"]=true
+					var old: Dictionary=index[roles.old_load];var replacement: Dictionary=index[roles.new_load]
+					for card in ["state","units","energy","probes"]:_show(index,str(roles.get(card,"")),at,false)
+					_show(index,str(roles.flow),at,false)
+					_animate(old,"x",at,at+1.3*pace,-110.)
+					_animate(old,"alpha",at+.8*pace,at+1.45*pace,0.)
+					_animate(replacement,"alpha",at+1.45*pace,at+1.85*pace,1.)
+					_animate(replacement,"x",at+1.45*pace,at+3.1*pace,0.)
+					_show(index,str(roles.flow),at+3.2*pace,true)
 				"increase_resistance":
 					var parameter: String=str(recipe.get("resistance_parameter",""))
 					if parameter.is_empty() or not recipe.get("display_resistance_only",false):return _fail("beats[%d].actions"%i,"Use a declared resistance sweep for a numerical circuit.")
@@ -385,6 +450,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					elif not is_equal_approx(previous,next):expression+="+("+str(next-previous)+")*clampf((t-"+str(at)+")/0.002,0.0,1.0)"
 					scene.derived[parameter].expression=expression
 					motion_state[name+"_mode"]=next
+					if source.get("visual_story",false)==true and not is_equal_approx(previous,next) and motion_state.has(name+"_waveform") and index.has(recipe.root+"_graph"):
+						var graph: Dictionary=index[recipe.root+"_graph"]
+						_set_channel(graph,"progress",at+.05*pace,0.)
+						_animate(graph,"progress",at+.05*pace,at+2.8*pace,1.)
 					if next==0. and not str(recipe.get("dc_level_name","")).is_empty():
 						var spoken: String=str(beat.get("say","")).to_lower()
 						if "steady" in spoken or "equivalent" in spoken or "heating" in spoken or "rms" in spoken or motion_state.has(name+"_rms_dc"):
@@ -472,6 +541,10 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 					# framing, not evidence of physical oscillation.
 					_animate(index[roles.circuit],"x",at,at+.65,0.)
 					_show(index,roles.waveform,at+.65,true)
+					if source.get("visual_story",false)==true and index.has(recipe.root+"_graph"):
+						var graph: Dictionary=index[recipe.root+"_graph"]
+						_set_channel(graph,"progress",at+.65,0.)
+						_animate(graph,"progress",at+.65,at+3.25,1.)
 				"measure_between":
 					_show(index,roles.energy,at,false);_show(index,roles.probes,_detail_time(index,roles,at),true)
 					_show(index,str(roles.get("state","")),at,false)
@@ -570,7 +643,8 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 		if derived.has(name):return _fail("model."+name,"Competing model definition.")
 		derived[name]={"expression":formula,"min":parameter[1],"max":parameter[2]}
 		scene.parameters.erase(name)
-	var rms_receipts:=_rms_choreography(beats,recipes,active,index)
+	if source.get("visual_story",false)==true:cue_receipts.append_array(_stage_story_details(beats,recipes,active,index))
+	var rms_receipts:=_rms_choreography(beats,recipes,active,index,source.get("visual_story",false)==true)
 	cue_receipts.append_array(rms_receipts)
 	var lifecycle:=_label_lifecycle(beats,recipes,panels,active,index,cue_receipts)
 	var native_labels:=_native_callouts(beats,recipes,active,index,records)
@@ -620,14 +694,32 @@ static func compile(source: Dictionary,pacing: Dictionary={}) -> Dictionary:
 			if guided:_native_focus_windows(item,framing_player.compiled.spatial_scenes[id],beats,records,active,name)
 			break
 		native_views[name]=fitted.views
+	# Enlarge actual visible artwork in standalone visual stories. Do not
+	# touch shared comparison panes or any physical model transforms.
+	var framing: Dictionary={}
+	var baseline: Dictionary={}
+	if source.get("visual_story",false):
+		var fitted_2d:=StoryFraming.fit(normalized.scene,beats,recipes,active,panels,BEAT_SECONDS)
+		if fitted_2d.get("ok",false) and not fitted_2d.get("views",[]).is_empty():
+			baseline=normalized.scene
+			normalized.scene=fitted_2d.scene
+			framing={"views":fitted_2d.views,"policy":fitted_2d.policy,"applied":true}
 	var final_check:=Document.compile(normalized.scene)
+	if not final_check.ok and not baseline.is_empty():
+		normalized.scene=baseline;framing.applied=false;framing.fallback="document_validation"
+		final_check=Document.compile(normalized.scene)
 	if not final_check.ok:return _fail("director.scene",str(final_check.error))
 	var quality:=_quality(normalized.scene,beats,records,recipes,active,expected,cue_receipts)
+	if framing.get("applied",false) and not quality.layout.ok:
+		var previous:=_quality(baseline,beats,records,recipes,active,expected,cue_receipts)
+		# Never trade larger illustrations for a new layout failure.
+		if previous.layout.ok or quality.layout.issues.any(func(issue):return not previous.layout.issues.any(func(old):return old.code==issue.code and old.field==issue.field)):
+			normalized.scene=baseline;quality=previous;framing.applied=false;framing.fallback="sampled_layout_regression"
 	# The ordinary presentation compiler consumes the same source; only the
 	# executable director operations have been expanded away.
 	for beat in beats:
 		beat.erase("actions");beat.erase("show");beat.erase("hide");beat.erase("annotations")
-	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_cues":cue_receipts,"lifecycle":lifecycle,"focus_by_beat":quality.get("focus_by_beat",[]),"pacing":pacing,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected,"native_views":native_views}}
+	return {"ok":true,"scene":normalized.scene,"beats":beats,"records":records,"receipt":{"director_version":1,"director_tools":detail,"director_actions":action_receipts,"director_cues":cue_receipts,"lifecycle":lifecycle,"focus_by_beat":quality.get("focus_by_beat",[]),"pacing":pacing,"director_quality":quality,"object_count":scene.objects.size(),"layout_check":quality.layout,"model_measurements":expected,"native_views":native_views,"visual_story_framing":framing}}
 
 ## Exact integral of display_speed/R over linear parameter ramps. Values here
 ## are path cycles, not measured coulombs. The independent crossing engine
@@ -856,9 +948,106 @@ static func _choreograph_cues(beats: Array,recipes: Dictionary,active: Array,ind
 			receipts.append({"beat":i+1,"panel":name,"cue_names":selected.map(func(cue):return cue.cue),"object_ids":cue_ids,"label_ids":labels,"cue_starts":cue_starts,"physical_motion_credit":false})
 	return receipts
 
+## Explicit sign cues describe two contributions on the same axes, then
+## a point reading. Keep the waveform, circuit and sign projections tied
+## to the same current quantity. No arbitrary caption-based scene cuts.
+static func _signed_cues(spoken: String) -> Array:
+	var result: Array=[]
+	for spec in [
+		["positive","\\b(?:positive (?:part|half(?:[- ]cycle)?|current))\\b",["positive"]],
+		["negative","\\b(?:negative (?:part|half(?:[- ]cycle)?|current))\\b",["negative"]],
+		["balance","\\b(?:equal amount of time|both directions with the same magnitudes)\\b",["positive","negative"]],
+		["mean","\\b(?:average signed(?: value)?|signed average|signed mean)\\b",["positive","negative","mean"]],
+		["clear","\\b(?:every point|particular moment|instantaneous (?:reading|current|value))\\b",[]]]:
+		var found:=RegEx.create_from_string(spec[1]).search(spoken)
+		if found!=null:result.append({"kind":spec[0],"signs":spec[2],"fraction":float(found.get_start())/maxi(1,spoken.length())})
+	result.sort_custom(func(a,b):return float(a.fraction)<float(b.fraction))
+	return result
+
+## A second representation is only built for a literal physical relationship.
+## The two signed levels and the power curve evaluate the same live model.
+static func _signal_fraction(spoken: String,kind: String) -> float:
+	var pattern: String=""
+	match kind:
+		"coupled":pattern="\\b(?:voltage (?:increases|decreases|rises|falls)|current (?:increases|decreases|rises|falls))\\b"
+		"power":pattern="\\b(?:resistor still heats up|produces heat|regardless of which direction|instantaneous power|heat is produced)\\b"
+		"waveform":pattern="\\b(?:reverses its polarity|opposite direction|on a graph|positive part|negative part|every point)\\b"
+	if pattern.is_empty():return -1.
+	return _spoken_fraction(spoken,pattern)
+
+static func _stage_story_details(beats: Array,recipes: Dictionary,active: Array,index: Dictionary) -> Array:
+	var receipts: Array=[]
+	for name in recipes:
+		var recipe: Dictionary=recipes[name]
+		var signed: Dictionary=recipe.get("signed_views",{})
+		var shown: Dictionary={}
+		var example_done:=false
+		var detail_views: Dictionary=recipe.get("detail_views",{})
+		var current_view: String=""
+		for i in beats.size():
+			if name not in active[i]:continue
+			var text: String=str(beats[i].get("say","")).to_lower()
+			var begin:=float(i)*BEAT_SECONDS
+			var detail_events: Array=[]
+			for kind in ["coupled","power","waveform"]:
+				if kind=="waveform" and detail_views.is_empty():continue
+				if kind!="waveform" and not detail_views.has(kind):continue
+				var fraction:=_signal_fraction(text,kind)
+				if fraction>=0.:detail_events.append({"kind":kind,"fraction":fraction})
+			detail_events.sort_custom(func(a,b):return float(a.fraction)<float(b.fraction))
+			for event in detail_events:
+				var kind: String=event.kind
+				if kind=="waveform" and current_view.is_empty():continue
+				if kind==current_view:continue
+				var at:=begin+clampf(float(event.fraction)*3.,.25,2.5)
+				at=_detail_time(index,recipe.roles,at)
+				for id in detail_views.values():_show(index,str(id),at,false)
+				_show(index,str(recipe.roles.get("waveform","")),at,kind=="waveform")
+				current_view="" if kind=="waveform" else kind
+				if not current_view.is_empty():
+					var id: String=detail_views[current_view]
+					_show(index,id,at,true)
+					if kind=="power":
+						var plot: Dictionary=index[recipe.root+"_power_graph"]
+						_set_channel(plot,"progress",at,0.)
+						_animate(plot,"progress",at,minf(begin+3.8,at+1.25),1.)
+					receipts.append({"beat":i+1,"panel":name,"cue_names":["model_"+kind],"object_ids":[id],"label_ids":[],"at":at,"physical_motion_credit":false})
+			for event in _signed_cues(text) if not signed.is_empty() else []:
+				var at:=begin+clampf(float(event.fraction)*3.,.25,2.2)
+				if event.kind=="clear":
+					for id in shown:_show(index,str(id),at,false)
+					shown.clear()
+					continue
+				var introduced: Array=[]
+				for sign_name in event.signs:
+					var id: String=str(signed.get(sign_name,""))
+					if id.is_empty() or shown.has(id):continue
+					# A model trace reveal never changes its physical formula.
+					var start:=at+float(introduced.size())*.45
+					_show(index,id,start,true)
+					_set_channel(index[id],"progress",start,0.)
+					_animate(index[id],"progress",start,minf(begin+3.8,start+1.2),1.)
+					shown[id]=true;introduced.append(id)
+				if not introduced.is_empty():receipts.append({"beat":i+1,"panel":name,"cue_names":["signed_"+str(event.kind)],"object_ids":introduced,"label_ids":[],"at":at,"physical_motion_credit":false})
+			var tiles: Array=recipe.get("energy_tiles",[])
+			if example_done or tiles.is_empty():continue
+			var example_fraction:=_spoken_fraction(text,"\\b(?:each coulomb (?:gains|receives|gets)|joules per coulomb)\\b")
+			if example_fraction<0.:continue
+			var at:=begin+clampf(example_fraction*3.,.15,2.)
+			# The same energy/charge card is developed into a countable
+			# example; its stated numeric readouts are not modified.
+			var ready:=_detail_time(index,recipe.roles,at)
+			_show(index,str(recipe.roles.energy),ready,true)
+			for role in ["probes","state","units"]:_show(index,str(recipe.roles.get(role,"")),ready,false)
+			for j in tiles.size():
+				_show(index,str(tiles[j]),minf(begin+3.8,ready+.2+float(j)*.12),true)
+			example_done=true
+			receipts.append({"beat":i+1,"panel":name,"cue_names":["energy_charge_example"],"object_ids":tiles,"label_ids":[],"at":ready,"physical_motion_credit":false})
+	return receipts
+
 ## The RMS view advances on mathematical words, not arbitrary cuts.
 ## Every stage uses the same analytic sinusoidal reference.
-static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,index: Dictionary) -> Array:
+static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,index: Dictionary,visual_story: bool=false) -> Array:
 	var result: Array=[]
 	for name in recipes:
 		var recipe: Dictionary=recipes[name]
@@ -885,9 +1074,20 @@ static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,ind
 				if absf(_channel_at(circuit,"x",at))>.01:
 					_animate(circuit,"x",at,at+.35,0.);at+=.35
 				_show(index,recipe.roles.waveform,at,false)
+				for id in recipe.get("detail_views",{}).values():_show(index,str(id),at,false)
 				for j in rms.groups.size():_show(index,rms.groups[j],at,j==next)
+				if visual_story and next==0:
+					var graph: Dictionary=index[rms.square_graph]
+					_set_channel(graph,"progress",at,0.)
+					_animate(graph,"progress",at,minf(float(i+1)*BEAT_SECONDS-.05,at+1.5),1.)
+				if visual_story and next==2 and index.has(str(rms.get("root_outline",""))):
+					var outline: Dictionary=index[rms.root_outline]
+					var finish:=minf(float(i+1)*BEAT_SECONDS-.05,at+1.1)
+					_set_channel(outline,"progress",at,0.)
+					_animate(outline,"progress",at,finish,1.)
+					_show(index,str(rms.root_fill),finish,true)
 				stage=next;last_time=at
-				var ids: Array=[rms.square_graph] if next==0 else [root+"_m_eq"] if next==1 else [root+"_r_answer"] if next==2 else [root+"_e_fill0",root+"_e_fill1"]
+				var ids: Array=[rms.square_graph] if next==0 else [root+"_m_eq"] if next==1 else [root+"_r_answer",rms.root_outline] if next==2 and visual_story else [root+"_r_answer"] if next==2 else [root+"_e_fill0",root+"_e_fill1"]
 				result.append({"beat":i+1,"panel":name,"cue_names":["rms_stage_"+str(stage)],"object_ids":ids,"label_ids":[],"at":at,"physical_motion_credit":false})
 	return result
 
@@ -895,7 +1095,7 @@ static func _rms_choreography(beats: Array,recipes: Dictionary,active: Array,ind
 ## persist alongside them without allocating a second demonstration.
 static func _action_schedule(actions: Array,begin: float) -> Array:
 	var result: Array=[]
-	var operations:=["set_mode","operate","sweep","increase_resistance","connect","reveal_interior","measure_between","reverse_probes"]
+	var operations:=["set_mode","operate","sweep","replace_load","increase_resistance","connect","reveal_interior","measure_between","reverse_probes","bend_wire","stretch_wire","move_load","trace_node","compare_nodes"]
 	var transitions:=0
 	for action in actions:
 		if action is Dictionary and action.get("op") in operations:transitions+=1

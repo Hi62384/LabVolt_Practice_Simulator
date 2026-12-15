@@ -32,6 +32,12 @@ func run() -> void:
 	check(plan.frames.any(func(frame):return absf(fposmod(float(frame.neutral_seconds),4.)-1.)<.3),"Selected frame shows positive waveform peak")
 	check(plan.frames.any(func(frame):return absf(fposmod(float(frame.neutral_seconds),4.)-3.)<.3),"Selected frame shows negative waveform peak")
 	check(plan.frames.any(func(frame):return "zero_crossing" in frame.event_kinds or absf(fposmod(float(frame.neutral_seconds),2.))<.01),"Selected evidence also includes zero current")
+	var long_doc: Dictionary=doc.duplicate(true)
+	long_doc.beats=[]
+	for index in 12:long_doc.beats.append({"id":"cycle_"+str(index),"narration":"Watch this cycle change direction.","animation_windows":{"view":[0.,4.]}})
+	var long_plan:=Evidence.sample_plan(long_doc,{"max_frames":8})
+	check(long_plan.frames.size()==8,"Long lesson does not require more paid review images")
+	check(["positive_extremum","negative_extremum","zero_crossing"].all(func(kind):return kind in long_plan.selected_event_kinds),"Long cyclic lesson reserves positive, negative and zero states before midpoint fill")
 	var keys: Dictionary={}
 	for frame: Dictionary in plan.frames:
 		var key:=str(frame.beat_index)+":"+str(roundi(float(frame.neutral_seconds)*1000.))

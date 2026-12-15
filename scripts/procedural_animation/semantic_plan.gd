@@ -15,7 +15,8 @@ const Contract=preload("res://scripts/procedural_animation/semantic_authoring_co
 const Illustrations=preload("res://scripts/procedural_animation/semantic_illustrations.gd")
 const Director=preload("res://scripts/procedural_animation/visual_director.gd")
 const Pacing=preload("res://scripts/procedural_animation/semantic_pacing.gd")
-const VERSION:=27
+const Progression=preload("res://scripts/procedural_animation/semantic_progression.gd")
+const VERSION:=39
 const MAX_OBJECTS:=24
 const MAX_BEATS:=12
 const MAX_BYTES:=24000
@@ -82,6 +83,8 @@ static func compile(source: Variant,exact_narration: String="") -> Dictionary:
 		result.receipt.compiler_version=VERSION
 		result.semantic_source=normalized.source
 		result.receipt.source_normalizations=normalized.changes
+		if normalized.source.get("visual_story",false):
+			result.receipt.visual_progression=Progression.audit(result.slide,normalized.source,result.receipt)
 		result.receipt.source_bytes=serialized.to_utf8_buffer().size()
 		result.receipt.expanded_bytes=JSON.stringify(result.slide).to_utf8_buffer().size()
 		result.receipt.compile_ms=float(Time.get_ticks_usec()-started)/1000.
@@ -567,7 +570,8 @@ static func _fit_art(scene: Dictionary,art: Dictionary,region: Rect2) -> Diction
 	return {"ok":true,"samples":times.size(),"gain":gain,"bounds":[bounds.position.x,bounds.position.y,bounds.size.x,bounds.size.y],"region":[region.position.x,region.position.y,region.size.x,region.size.y],"coverage":"sampled event boundaries and interval midpoints; arbitrary continuous extrema are not guaranteed"}
 
 static func _compile(source: Dictionary,exact_narration: String) -> Dictionary:
-	if not _known(source,["title","objects","beats","links","model","circuit","raw_scene","director"]):return _fail("plan","Unknown root field. Use title, objects, beats, optional links/model/circuit.")
+	if not _known(source,["title","objects","beats","links","model","circuit","raw_scene","director","visual_story"]):return _fail("plan","Unknown root field. Use title, objects, beats, optional links/model/circuit.")
+	if not source.get("visual_story",false) is bool:return _fail("visual_story","Visual story mode must be boolean.")
 	if not _text(source.get("title"),80):return _fail("title","A readable title is required.")
 	var beats: Variant=source.get("beats")
 	if not beats is Array or beats.is_empty() or beats.size()>MAX_BEATS:return _fail("beats","Use 1–12 teaching beats.")
@@ -828,6 +832,10 @@ static func _compile_staged(source: Dictionary,script: String,pacing: Dictionary
 			var record: Dictionary=records[target]
 			var object: Dictionary=by_id[record.id]
 			var end:=at+BEAT_SECONDS*.92
+			for span in pacing.get("motion_spans",[]):
+				if int(span.compiled_index)==i and span.operation==op and span.target==target:
+					end=at+BEAT_SECONDS*(float(span.span_beats)-.08)
+					break
 			match op:
 				"flow":
 					if record.raw.shape!="particles" or object.get("type")!="particles" or not object.has("route") or not action.get("path") is String or not records.has(action.path) or object.route!=records[action.path].body_id:return _fail("beats[%d].actions"%i,"Flow activates particles on their existing declared route; use separate fields for separate routes.")
@@ -841,15 +849,15 @@ static func _compile_staged(source: Dictionary,script: String,pacing: Dictionary
 						var previous: Dictionary=followers[target]
 						if previous.path!=path.body_id or previous.orient!=action.get("orient",false) or (action.has("from") and not is_equal_approx(float(action.from),float(previous.events[-1].to))):return _fail("beats[%d].follow"%i,"Keep the same route and continuous progress between beats.")
 					else:followers[target]={"path":path.body_id,"orient":action.get("orient",false),"initial":float(action.get("from",0.)),"events":[]}
-					followers[target].events.append({"at":at,"to":float(action.to)})
+					followers[target].events.append({"at":at,"to":float(action.to),"duration":end-at})
 					if action.has("quantity"):
 						var quantity: Variant=action.quantity
 						var params: Dictionary=scene.get("parameters",{})
 						if not quantity is String or not params.has(quantity) or not params[quantity] is Array or params[quantity].size()!=3 or not params[quantity].all(func(v):return Document._number(v,-5000.,5000.)) or not is_equal_approx(float(params[quantity][1]),0.) or not is_equal_approx(float(params[quantity][2]),1.):return _fail("beats[%d].follow"%i,"Shared path progress must name a parameter with range 0..1.")
 						var linked: Array=sweeps.get_or_add(quantity,[])
 						if not linked.is_empty() and is_equal_approx(float(linked[-1].at),at):
-							if not is_equal_approx(float(linked[-1].to),float(action.to)):return _fail("beats[%d].follow"%i,"Path and shared model disagree about progress.")
-						else:linked.append({"at":at,"to":float(action.to)})
+							if not is_equal_approx(float(linked[-1].to),float(action.to)) or not is_equal_approx(float(linked[-1].get("duration",BEAT_SECONDS*.92)),end-at):return _fail("beats[%d].follow"%i,"Path and shared model disagree about progress or timing.")
+						else:linked.append({"at":at,"to":float(action.to),"duration":end-at})
 				"rotate","hinge":
 					if object.type!="group" or not Document._number(action.get("by"),-1440.,1440.) or not _animate(object,"rotation",at,end,_current(object,"rotation")+float(action.by)):return _fail("beats[%d].rotate"%i,"Rotate a physical assembly by finite degrees, once per beat.")
 				"expand","compress","scale":
@@ -955,7 +963,7 @@ static func _compile_staged(source: Dictionary,script: String,pacing: Dictionary
 		for event: Dictionary in follower.events:
 			if event.at==last:return _fail("follow."+str(name),"Only one route action per beat.")
 			last=event.at
-			expression+="+("+str(float(event.to)-prior)+")*clampf((t-"+str(event.at)+")/"+str(BEAT_SECONDS*.92)+",0,1)"
+			expression+="+("+str(float(event.to)-prior)+")*clampf((t-"+str(event.at)+")/"+str(float(event.get("duration",BEAT_SECONDS*.92)))+",0,1)"
 			prior=float(event.to)
 		var object: Dictionary=by_id[records[name].id]
 		object.x=0.;object.y=0.
@@ -996,7 +1004,7 @@ static func _compile_staged(source: Dictionary,script: String,pacing: Dictionary
 		for event: Dictionary in sweeps[name]:
 			if event.at==last:return _fail("model."+name,"Only one sweep of a quantity per beat.")
 			last=event.at
-			formula+="+("+str(float(event.to)-previous)+")*clampf((t-"+str(event.at)+")/"+str(BEAT_SECONDS*.92)+",0,1)"
+			formula+="+("+str(float(event.to)-previous)+")*clampf((t-"+str(event.at)+")/"+str(float(event.get("duration",BEAT_SECONDS*.92)))+",0,1)"
 			previous=float(event.to)
 		var derived: Dictionary=scene.get_or_add("derived",{})
 		if derived.has(name):return _fail("model."+name,"Parameter and derived names cannot conflict.")

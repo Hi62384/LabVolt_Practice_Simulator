@@ -138,6 +138,28 @@ static func sample_plan(document: Dictionary,options: Dictionary={}) -> Dictiona
 			if selected.size()>=maximum:break
 			var choices:=ranked.filter(func(frame):return int(frame.beat_index)==int(target.beat) and is_equal_approx(float(frame.fraction),float(target.fraction)))
 			if not choices.is_empty() and choices[0] not in selected:selected.append(choices[0]);coverage[target.beat]=1
+	# With a long story, chronological midpoints can consume every slot.
+	# Reserve a coherent signed cycle (same physical channel) first.
+	if maximum>=5:
+		var sign_rows: Dictionary={}
+		for frame: Dictionary in ranked:
+			for reason in frame.reasons:
+				for pair in [["sampled_positive_extremum_","positive_extremum"],["sampled_negative_extremum_","negative_extremum"],["sampled_zero_crossing_","zero_crossing"]]:
+					if str(reason).begins_with(pair[0]):
+						var channel: String=str(reason).trim_prefix(pair[0])
+						var states: Dictionary=sign_rows.get_or_add(channel,{})
+						if not states.has(pair[1]):states[pair[1]]=frame
+		var best_channel:=""
+		var best_priority:=-1
+		for channel in sign_rows:
+			if sign_rows[channel].size()!=3:continue
+			var priority:=4 if str(channel).ends_with("_polarity") else (3 if str(channel).ends_with("_graph_y") else (2 if str(channel).ends_with("_value") else 1))
+			if priority>best_priority:best_priority=priority;best_channel=str(channel)
+		if not best_channel.is_empty():
+			for kind in ["positive_extremum","negative_extremum","zero_crossing"]:
+				var frame: Dictionary=sign_rows[best_channel][kind]
+				if frame not in selected and selected.size()<maximum:
+					selected.append(frame);coverage[frame.beat_index]=int(coverage.get(frame.beat_index,0))+1
 	var available:=maximum-selected.size()
 	var needed: Array=[]
 	for index in beats.size():
@@ -171,7 +193,7 @@ static func sample_plan(document: Dictionary,options: Dictionary={}) -> Dictiona
 	for index in beats.size():
 		if not coverage.has(index):uncovered.append(str(beats[index].get("id",index)))
 	var duration:=neutral-float(options.get("presentation_start",0.))
-	return {"frames":selected,"timeline":timeline,"neutral_duration":duration,"presentation_duration":duration/rate,"demonstration_duration":demonstration,"candidate_count":ranked.size(),"selected_count":selected.size(),"omitted_frame_candidates":maxi(0,ranked.size()-selected.size()),"uncovered_beats":uncovered,"event_probe":event_probe,"selected_event_kinds":covered_events.keys(),"selection_strategy":"chronological beat coverage, merged coincident events, signed-extremum diversity and minimum time separation","timing_source":str(options.get("timing_source","representative_estimate")),"playback_rate":rate}
+	return {"frames":selected,"timeline":timeline,"neutral_duration":duration,"presentation_duration":duration/rate,"demonstration_duration":demonstration,"candidate_count":ranked.size(),"selected_count":selected.size(),"omitted_frame_candidates":maxi(0,ranked.size()-selected.size()),"uncovered_beats":uncovered,"event_probe":event_probe,"selected_event_kinds":covered_events.keys(),"selection_strategy":"reserved coherent signed-cycle states, chronological beat coverage, merged coincident events and minimum time separation","timing_source":str(options.get("timing_source","representative_estimate")),"playback_rate":rate}
 
 static func _event_kinds(reasons: Array) -> Array:
 	var kinds: Array=[]
