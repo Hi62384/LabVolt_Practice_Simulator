@@ -23,6 +23,7 @@ class School extends Node:
 	var activity: Dictionary={}
 	var presentation: Dictionary={"dynamic_curriculum":true,"stages":[{"title":"Electrical quantities"}]}
 	var phase:="lesson"
+	var local_identity := "lab_runtime_student"
 	var identities: Dictionary={1:"lab_runtime_student",2:"lab_runtime_guest"}
 	var broadcasts:=0
 	func teaching_stage() -> Dictionary:return {"index":2,"title":"Electrical quantities"}

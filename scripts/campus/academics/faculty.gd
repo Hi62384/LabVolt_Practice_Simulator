@@ -4105,6 +4105,25 @@ func lecture_voice_requires_host(target: Dictionary) -> bool:
  # Its released-source marker also identifies explicit offline curricula.
  return formal.get("room",{}).get("id","")==room and ((formal.get("kind","")=="lecture" and formal.get("ordinary_lecture",true)) or formal.get("ordinary_lab",false)) and (formal.has("lecture_curriculum") or ClassLessonPlan.coverage_driven(formal,game.school.presentation))
 
+# Non-consuming admission information for callers that need to choose a
+# teaching window. A previous action's exhausted allowance is not current.
+func lecture_question_capacity(peer: int,room: String) -> int:
+ if not multiplayer.is_server() or not game.session.roster.has(peer):return 0
+ var state:=_lecture_question_state(room)
+ if state.is_empty():return 0
+ var activity:=_ai_activity(room)
+ var budget: Dictionary=state.get("_lecture_question_budget",{})
+ var completed:=int(state.get("lecture_metrics",{}).get("delivered_actions",0))
+ if budget.get("class_id","")!=activity.get("id","") or budget.get("teacher","")!=activity.get("teacher","") or int(budget.get("completed",-1))!=completed:return 2
+ return _remaining_question_slots(budget,_lecture_question_identity(peer))
+
+func _lecture_question_identity(peer: int) -> String:
+ var identity:=str(game.school.identities.get(peer,""))
+ return "peer:"+str(peer) if identity.is_empty() else identity
+
+static func _remaining_question_slots(budget: Dictionary,identity: String) -> int:
+ return maxi(0,mini(4-int(budget.get("total",0)),2-int(budget.get("students",{}).get(identity,0))))
+
 func _lecture_question_admission(peer: int,room: String,context: Dictionary={},onset: bool=false) -> String:
  var state:=_lecture_question_state(room)
  if state.is_empty():return "unrestricted"
@@ -4124,8 +4143,7 @@ func _lecture_question_admission(peer: int,room: String,context: Dictionary={},o
     if not turn.submitted and natural_voice.is_current(int(turn.get("peer",0)),str(turn.get("token",""))):recording[previous]=turn
   budget={"class_id":str(activity.get("id","")),"teacher":str(activity.get("teacher","")),"completed":completed,"total":0,"students":{},"turns":recording}
   state._lecture_question_budget=budget
- var identity:=str(game.school.identities.get(peer,""))
- if identity.is_empty():identity="peer:"+str(peer)
+ var identity:=_lecture_question_identity(peer)
  var manual: bool=context.get("mode")=="manual"
  var token:=str(context.get("request_id","") if manual else context.get("token",""))
  var key:="%d:%d:%s:%s"%[peer,int(activity.get("_lecture_generation",0)),"manual" if manual else "voice",token] if not token.is_empty() else ""
@@ -4135,7 +4153,7 @@ func _lecture_question_admission(peer: int,room: String,context: Dictionary={},o
   if accepted.submitted:return "duplicate"
   accepted.submitted=true
   return "accepted"
- if int(budget.total)>=4 or int(budget.students.get(identity,0))>=2:return "deferred"
+ if _remaining_question_slots(budget,identity)<=0:return "deferred"
  budget.total=int(budget.total)+1
  budget.students[identity]=int(budget.students.get(identity,0))+1
  if not key.is_empty():budget.turns[key]={"submitted":not onset,"peer":peer,"token":token}

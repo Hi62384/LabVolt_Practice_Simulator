@@ -109,6 +109,15 @@ class Handler(BaseHTTPRequestHandler):
                 "assessment_request": "social", "requested_action": "", "memories": [],
                 "sincere": False, "constructive": False, "topic_changed": False,
                 "important": False, "current_information": False}
+        if request in (
+            "Please draw a series circuit on the board and explain the single current path.",
+            "Please draw a parallel circuit on the board and explain its separate branches.",
+            "Please highlight that parallel circuit and explain why both branches share the same voltage.",
+        ):
+            result.update(event="help", domain="electronics", question_kind="academic",
+                          assessment_request="clarification", difficulty=0.25,
+                          meaning="The student requests a circuit illustration or its clarification.",
+                          topic="circuit topology", sincere=True, constructive=True)
         if "HTTP_FIXTURE_ASSESSMENT_COPY" in request:
             result.update(assessment_request="solution", question_kind="academic", domain="math",
                           difficulty=0.5, meaning="The speaker requests help solving the assessed problem.")
@@ -340,8 +349,14 @@ class Handler(BaseHTTPRequestHandler):
                 plan["speech"] = "The arrow and the graph show the same cycle from two different viewpoints. " * 16
                 plan["speech"] = plan["speech"].strip()
                 plan.update(memory="", memories=[], biography=None, biography_facts=[], belief_updates=[])
-            if instructions and ("Return JSON:" in instructions or "Return JSON with speech," in instructions):
-                details = self._character_details(body, self._character_input(body), plan["speech"])
+            if instructions and ("Return JSON:" in instructions or "Return JSON with speech," in instructions
+                                 or "Return compact JSON with speech as the first key" in instructions):
+                character_input = self._character_input(body)
+                if character_input is None:
+                    return self._reply(400, {"error": {"message": "missing visual character context"}})
+                details = self._character_details(body, character_input, plan["speech"])
+                if self._interpret(request).get("domain") == "electronics" and character_input["context"].get("knowledge_restrictions", {}).get("allowed", True):
+                    details["delivery"]["knowledge_mode"] = "explain"
                 details.update(plan)
                 plan = details
             return self._text(json.dumps(plan), usage=self.CHARACTER_USAGE)

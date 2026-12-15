@@ -482,7 +482,10 @@ func _restore_classroom_peer(peer: int,identity: String) -> void:
 		var student: Dictionary=activity.students.get(identity,{})
 		if student.is_empty() or student.get("done",false):continue
 		var previous:=int(student.get("peer",0))
-		if previous>0 and game.session.roster.has(previous):continue
+		# Another roster consumer can already have rebound this identity. A saved
+		# host pose still needs applying once, but never displace a live other peer.
+		if previous>0 and previous!=peer and game.session.roster.has(previous):continue
+		if previous==peer and not student.has("reconnect_pose"):continue
 		student.peer=peer
 		var pose: Dictionary=student.get("reconnect_pose",{})
 		student.erase("reconnect_pose")
