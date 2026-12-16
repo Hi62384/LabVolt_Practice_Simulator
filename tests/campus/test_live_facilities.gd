@@ -23,11 +23,13 @@ func run() -> void:
 	var sequence: int=int(host.private_state(1).profile.last_sequence)+1
 	var response: Dictionary=host.act(1,{"op":"buy","station":counter,"item":"coffee","sequence":sequence})
 	check(response.get("ok",false),"buy coffee through actual authority and physical counter")
-	check(game.electronics.profile.data.dollars==before-3,"same profile money debited atomically")
-	var reload_profile=preload("res://scripts/electronics_profile.gd").new();reload_profile.open(game.characters.selected if game.characters.selected!="" else "__default__")
-	# The exact file bound by ElectronicsUI is authoritative for the offline adapter.
-	var stored: Variant=JSON.parse_string(FileAccess.get_file_as_string(game.electronics.profile.path))
-	check(stored is Dictionary and stored.facilities.held.item=="coffee" and stored.dollars==before-3,"food and money saved together")
+	var policy = preload("res://scripts/economy/temporary_playtest/policy.gd")
+	var expected_balance: float = policy.purchase_debit(before, host.menu.coffee.price, true).next_balance
+	check(game.electronics.profile.data.dollars == expected_balance, "purchase applies the current economy policy")
+	# The offline adapter persists the order and balance to the same profile file.
+	var stored: Variant = JSON.parse_string(FileAccess.get_file_as_string(game.electronics.profile.path))
+	check(stored is Dictionary and stored.facilities.orders.get(str(sequence), {}).get("item") == "coffee"
+		and stored.dollars == expected_balance, "food order and balance are saved together")
 	point=host.anchors[seat].position;point.y=0
 	game.player.global_position=point;game.session.poses[1]={"position":point}
 	host.last_request.clear()

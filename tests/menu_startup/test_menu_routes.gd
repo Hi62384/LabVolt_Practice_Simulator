@@ -287,7 +287,7 @@ func _run() -> void:
 				var deadline := Time.get_ticks_msec() + 12000
 				while not front.in_game and front.pending_host != null and Time.get_ticks_msec() < deadline:
 					await process_frame
-				_check(game.session.room_code().length() == 10, "Relay host did not receive a room code")
+				_check(game.session.room_code().length() == 10, "Relay host did not receive a room code (%s)" % front.status.text)
 				_check(front.notice_time > 0, "Host room code notice missing")
 				front.pause_menu()
 				_check(not paused, "Host menu paused the multiplayer session")

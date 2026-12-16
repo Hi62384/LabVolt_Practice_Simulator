@@ -170,21 +170,20 @@ func _build_workshop() -> void:
 	game._box(self, Vector3(35.87,.58,3), Vector3(.034,1.15,13.72), Color("55728a"))
 	workshop_decor.build_room()
 	var contacts: Array[Transform3D]=[]
-	for x in [18.6,22.2,25.8,29.4,33.0]:
+	for x in [22.2,25.8,29.4,33.0]:
 		contacts.append(Transform3D(Basis.from_scale(Vector3(2.95,1,1.4)),Vector3(x,.022,8.65)))
 	contacts.append(Transform3D(Basis.from_scale(Vector3(6.1,1,1.5)),Vector3(30.1,.022,-3.19)))
 	for x in [21.2,24.5]:
 		contacts.append(Transform3D(Basis.from_scale(Vector3(2.95,1,1.4)),Vector3(x,.022,-2.55)))
 	preload("res://scripts/campus/presentation/lighting/interior_shadows.gd").add_contacts(self,contacts)
 	for station in [
-		[Vector3(18.6, 0, 8.65), "electronics_store", "ELECTRONICS STORE"],
 		[Vector3(22.2, 0, 8.65), "prototype_bench", "CUSTOM CIRCUIT MAKER"],
 		[Vector3(25.8, 0, 8.65), "ic_builder", "IC BUILDER"],
 		[Vector3(29.4, 0, 8.65), "pcb_builder", "PCB BUILDER"],
 		[KIT_BUILDER_POSITION, "components_counter", "COMPONENTS COUNTER"],
 	]:
 		var position: Vector3 = station[0]
-		var bench: Node3D = workshop_decor.build_station(position, station[1], station[2])
+		workshop_decor.build_station(position, station[1], station[2])
 		var target := StaticBody3D.new()
 		target.position = position + Vector3(0, 1.15, 0)
 		target.collision_layer = 4
@@ -195,12 +194,7 @@ func _build_workshop() -> void:
 		collision.shape = shape
 		target.add_child(collision)
 		add_child(target)
-		if station[1]=="electronics_store":
-			component_counters.append(bench)
-			target.set_meta("role","shop_station")
-			target.set_meta("page","shop")
-			target.set_meta("label","Electronics Store")
-		elif station[1]=="components_counter":
+		if station[1]=="components_counter":
 			target.set_meta("role","shop_station")
 			target.set_meta("page","counter")
 			target.set_meta("label","Components Counter")

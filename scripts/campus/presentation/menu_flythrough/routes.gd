@@ -72,7 +72,7 @@ static func catalog() -> Array[Dictionary]:
 		"speed": 0.72,
 		"transition": "crossfade",
 		"weight": 1.7,
-		"rooms": PackedStringArray(["study", "campus_store", "circuit_studio"]),
+		"rooms": PackedStringArray(["study", "circuit_studio"]),
 	})
 	result.append({
 		"id": "ac_lab_door_view",
@@ -207,12 +207,12 @@ static func catalog() -> Array[Dictionary]:
 	result.append({
 		"id": "campus_store_door_view",
 		"location": "campus_store",
-		"path": _curve(PackedVector3Array([Vector3(13, 6.83, 44.5), Vector3(13.18, 6.86, 46.2), Vector3(13.18, 6.88, 47.8), Vector3(13, 6.83, 49.5)])),
-		"look": PackedVector3Array([Vector3(19.5, 6.65, 46.55), Vector3(20.5, 6.7, 47), Vector3(21, 6.7, 47), Vector3(19.5, 6.65, 47.45)]),
+		"path": _curve(PackedVector3Array([Vector3(63, 1.83, -.5), Vector3(63.18, 1.86, 1.2), Vector3(63.18, 1.88, 2.8), Vector3(63, 1.83, 4.5)])),
+		"look": PackedVector3Array([Vector3(66, 2.85, 1.55), Vector3(66, 2.85, 2), Vector3(66, 2.85, 2), Vector3(66, 2.85, 2.45)]),
 		"speed": 0.43,
 		"transition": "crossfade",
 		"weight": 0.9,
-		"rooms": PackedStringArray(["campus_store", "circuit_studio"]),
+		"rooms": PackedStringArray(["campus_store", "clothing_store"]),
 	})
 	result.append({
 		"id": "elm253_lecture_interior",
@@ -277,12 +277,12 @@ static func catalog() -> Array[Dictionary]:
 	result.append({
 		"id": "campus_store_interior",
 		"location": "campus_store",
-		"path": _curve(PackedVector3Array([Vector3(13, 6.82, 47), Vector3(15, 6.84, 47), Vector3(17.9, 6.85, 47.12), Vector3(19.8, 6.86, 47.35), Vector3(19.8, 6.86, 47.65)])),
-		"look": PackedVector3Array([Vector3(26, 6.7, 46), Vector3(26, 6.7, 46), Vector3(26, 6.6, 45.6), Vector3(26, 6.5, 45.4), Vector3(26, 6.5, 45.4)]),
+		"path": _curve(PackedVector3Array([Vector3(67.8, 1.82, 2), Vector3(69, 1.84, 2), Vector3(70.2, 1.85, 2.12), Vector3(71.1, 1.86, 2.35), Vector3(71.8, 1.86, 2.65)])),
+		"look": PackedVector3Array([Vector3(74, 1.5, 5), Vector3(74, 1.5, 6), Vector3(74, 1.5, 7), Vector3(74, 1.5, 7)]),
 		"speed": 0.5,
 		"transition": "crossfade",
 		"weight": 1.15,
-		"rooms": PackedStringArray(["campus_store", "circuit_studio"]),
+		"rooms": PackedStringArray(["campus_store"]),
 	})
 	result.append({
 		"id": "dorm_hall_preview",
