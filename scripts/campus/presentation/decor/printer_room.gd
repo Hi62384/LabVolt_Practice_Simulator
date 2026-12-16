@@ -83,7 +83,7 @@ func build_geometry(campus: Node3D) -> bool:
 	campus.box(self,Vector3(-9.90,.55,0),Vector3(.025,1.10,11.8),"4e697e",false)
 	campus.box(self,Vector3(-9.88,.07,0),Vector3(.04,.14,11.8),"314757",false)
 	for x in [-4.8,-3.2,-1.6,0.0,1.6,3.2]:
-		campus.box(self,Vector3(x,1.52,5.44),Vector3(.035,1.24,.48),"485d68",false)
+		campus.box(self,Vector3(x,1.52,5.44),Vector3(.035,1.24,.44),"485d68",false)
 	for y in [1.10,1.64,2.12]:
 		campus.box(self,Vector3(-.8,y,5.44),Vector3(7.95,.05,.48),"cfb99b",false)
 		for x in [-4.45,-2.85,-1.25,.35,1.95]:
@@ -92,10 +92,12 @@ func build_geometry(campus: Node3D) -> bool:
 		campus.box(self,Vector3(x,.38,-5.30),Vector3(.64,.76,.62),"526570")
 		campus.box(self,Vector3(x,.79,-5.30),Vector3(.68,.065,.66),"243b45")
 		campus.box(self,Vector3(x,.83,-5.30),Vector3(.32,.018,.23),"8ab4af",false)
+	# The wall's interior face is at z = -5.92. Keep the placards and their
+	# markings on separate faces to avoid depth fighting from oblique angles.
 	for x in [-3.3,-1.3,.7]:
-		campus.box(self,Vector3(x,1.84,-5.94),Vector3(1.2,.65,.04),"dce4e3",false)
+		campus.box(self,Vector3(x,1.84,-5.898),Vector3(1.2,.65,.04),"dce4e3",false)
 		for yy in [1.70,1.82,1.94]:
-			campus.box(self,Vector3(x,yy,-5.91),Vector3(.84,.03,.018),"466979",false)
+			campus.box(self,Vector3(x,yy,-5.868),Vector3(.84,.03,.018),"466979",false)
 	# Low-key storage and sorting detail; no floating signage.
 	for x in [-3.0,-1.7,-.4,0.9]:
 		campus.box(self,Vector3(x,.50,-4.712),Vector3(1.08,.62,.035),"87989e",false)

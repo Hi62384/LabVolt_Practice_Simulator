@@ -1,5 +1,6 @@
 extends SceneTree
 const C=preload("res://scripts/campus/study/study_context.gd")
+const Format=preload("res://scripts/campus/study/study_reply_format.gd")
 const D=preload("res://scripts/campus/items/printed_document_store.gd")
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
@@ -20,6 +21,20 @@ func run() -> void:
 	assert(C.plan(manifest,"Review Circuit notes.pdf",false).size()==1)
 	assert(C.valid_refs(refs,manifest) and not C.valid_refs([refs[0],refs[0]],manifest))
 	assert(not C.valid_refs([{"id":uid,"page":101}],manifest))
+	item.page = 7
+	manifest[0] = C.manifest_entry(item)
+	var first := C.plan(manifest,"How do I solve the first question on "+C.item_reference("Circuit notes.pdf")+"?")
+	assert(first == [{"id":uid,"page":1}])
+	assert(C.next_target_page(manifest,"How do I solve the first question?",first,true) == [{"id":uid,"page":2}])
+	assert(C.next_target_page(manifest,"Explain page 1",first,true).is_empty())
+	assert(C.plan(manifest,"What is Ohm's law?").is_empty())
+	assert(C.plan(manifest,"Explain question 3 on the current page",true,uid) == [{"id":uid,"page":8}])
+	assert(Format.equation_source(r"\log_2 2+\frac14\log_2 x") == "log_(2) 2+(1)/(4)log_(2) x")
+	var formatted := VBoxContainer.new()
+	root.add_child(formatted)
+	Format.append(formatted,r"**Solution** \[\frac{13}{4}\log_2 x\]")
+	assert(formatted.get_child_count() == 2 and formatted.get_child(1) is ScrollContainer)
+	formatted.free()
 	var folder:=D.folder("study-"+identity,uid)
 	DirAccess.make_dir_recursive_absolute(folder)
 	var image:=Image.create_empty(1000,1410,false,Image.FORMAT_RGBA8)

@@ -1,6 +1,8 @@
 extends RefCounted
 const Furnishings=preload("res://scripts/campus/facilities/furniture_store/catalog.gd")
 const Edits=preload("res://scripts/campus/dorms/customization/room_edits.gd")
+const EXPANSION_PRICES := [180,320]
+const PaidEconomy = preload("res://scripts/economy/temporary_playtest/policy_core.gd")
 const Rules=preload("res://scripts/campus/dorms/customization/placement_rules.gd")
 const Backpacks=preload("res://scripts/campus/dorms/authority/backpack_inventory.gd")
 const UsbInventory=preload("res://scripts/campus/computers/usb_inventory.gd")
@@ -186,6 +188,7 @@ static func valid(d: Variant,stock: Dictionary,registry: Dictionary) -> bool:
 	if not d is Dictionary or var_to_bytes(d).size()>786432:return false
 	if d.get("schema")!=1 or not identity_ok(d.get("owner")) or d.get("room_id")!="dorm_"+str(d.owner):return false
 	if d.get("number")!="D-"+str(d.owner):return false
+	if not d.get("guest_door_unlocked",true) is bool or not whole(d.get("expansion",0)) or int(d.get("expansion",0)) > EXPANSION_PRICES.size():return false
 	if d.get("policy") not in ["Private","Invited","Open"] or not d.get("invited") is Array or d.invited.size()>32:return false
 	for id in d.invited:
 		if not identity_ok(id):return false
@@ -291,11 +294,11 @@ static func valid(d: Variant,stock: Dictionary,registry: Dictionary) -> bool:
 		for id in board.get("instances",[]):
 			if registry[id].type==type:generic_board-=1
 		if carried_count(d,type,true)+generic_board>int(d.storage.get(type,0))-int(counts.get(type,0)):return false
-	if not valid_customization(d.get("customization")) or not whole(d.get("revision")):return false
+	if not valid_customization(d.get("customization"),int(d.get("expansion",0))) or not whole(d.get("revision")):return false
 	for item in d.customization.items:
 		if str(item.id).begins_with("furn:") and Furnishings.owned_kind(d,str(item.id))!=str(item.kind):return false
 	return true
-static func valid_customization(value: Variant) -> bool:
+static func valid_customization(value: Variant, expansion := 0) -> bool:
 	if not value is Dictionary or not value.get("items") is Array or not value.get("styles") is Dictionary:return false
 	for key in value:
 		if key not in ["items","styles"]:return false
@@ -305,7 +308,7 @@ static func valid_customization(value: Variant) -> bool:
 			if key not in ["id","kind","x","z","rotation"]:return false
 	for category in value.styles:
 		if not Edits.STYLE_CHOICES.has(category) or value.styles[category] not in Edits.STYLE_CHOICES[category]:return false
-	return Rules.validate(value.items,"west").is_empty()
+	return Rules.validate(value.items,"west",expansion).is_empty()
 static func migrate(profile: Dictionary,identity: String) -> Dictionary:
 	if not identity_ok(identity):return fail("Unbound identity")
 	var next := profile.duplicate(true)
@@ -343,7 +346,7 @@ static func migrate(profile: Dictionary,identity: String) -> Dictionary:
 			counts.notebook=int(counts.notebook)-total
 			changed=changed or total>0
 		return {"ok":true,"profile":next,"changed":changed}
-	next.dorm={"schema":1,"owner":identity,"room_id":"dorm_"+identity,"number":"D-"+identity,"policy":"Private","invited":[],"customization":starter_layout(),"storage":{},"instances":[],"revision":0}
+	next.dorm={"schema":1,"owner":identity,"room_id":"dorm_"+identity,"number":"D-"+identity,"policy":"Private","guest_door_unlocked":true,"expansion":0,"invited":[],"customization":starter_layout(),"storage":{},"instances":[],"revision":0}
 	next.dorm.supply_counts={"pencil_case":1} if bool(next.get("purchase_study_tools",false)) else {"pencil_case":1,"calculator":1,"notebook":1}
 	return {"ok":true,"profile":next,"changed":true}
 static func starter_layout() -> Dictionary:
@@ -519,6 +522,17 @@ static func apply_intent(profile: Dictionary,owner: String,intent: Dictionary,de
 			var error := Backpacks.move(d,intent,CALCULATORS)
 			if not error.is_empty():return fail(error)
 			if storage_used(d)>maxi(CAPACITY,before):return fail("Make room in the cabinet for the backpack and its contents")
+		"guest_door":
+			if not intent.get("value") is bool:return fail("Invalid door setting")
+			d.guest_door_unlocked = intent.value
+		"expand":
+			var tier := int(d.get("expansion",0))
+			if tier >= EXPANSION_PRICES.size():return fail("Your dorm is fully expanded.")
+			# Dorm upgrades are explicitly paid, including during the furniture playtest.
+			var debit: Dictionary = PaidEconomy.new(false,false).purchase_debit(next.dollars,EXPANSION_PRICES[tier],true)
+			if not debit.ok:return fail(str(debit.error))
+			next.dollars = debit.next_balance
+			d.expansion = tier+1
 		"policy":
 			if intent.get("value") not in ["Private","Invited","Open"]:return fail("Invalid policy")
 			d.policy=intent.value
@@ -561,7 +575,7 @@ static func apply_intent(profile: Dictionary,owner: String,intent: Dictionary,de
 			if not intent.get("edit") is Dictionary:return fail("Invalid edit")
 			if str(intent.edit.get("id",""))=="desk_laptop":return fail("Dorm study computers have been removed")
 			var eligible := func(candidate: Dictionary,state: Dictionary) -> bool:return eligible_edit(next,candidate,state)
-			var edited: Dictionary=Edits.apply(d.customization,intent.edit,"west",eligible)
+			var edited: Dictionary=Edits.apply(d.customization,intent.edit,"west",eligible,int(d.get("expansion",0)))
 			if not edited.ok:return fail(str(edited.error))
 			if not eligible_layout(next,edited.state):return fail("Unsupported furnishing or detached surface item")
 			d.customization=edited.state
@@ -604,9 +618,9 @@ static func public_room(profile: Dictionary) -> Dictionary:
 	var d: Dictionary=profile.get("dorm",{})
 	var safe := {"items":[],"styles":{}}
 	var customization: Dictionary=d.get("customization",{})
-	if valid_customization(customization):
+	if valid_customization(customization,int(d.get("expansion",0))):
 		safe=customization.duplicate(true)
 		safe.items=safe.items.filter(func(item):return item.kind!="desk_laptop")
-	return {"room_id":d.get("room_id",""),"number":d.get("number",""),"policy":d.get("policy","Private"),"customization":safe}
+	return {"room_id":d.get("room_id",""),"number":d.get("number",""),"policy":d.get("policy","Private"),"expansion":int(d.get("expansion",0)),"customization":safe}
 static func fail(message: String) -> Dictionary:return {"ok":false,"error":message}
 

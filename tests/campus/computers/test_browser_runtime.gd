@@ -144,7 +144,70 @@ func _run() -> void:
   var phone_browser: Variant=surface._browser()
   phone_browser.load_url(base+"/private")
   if not await _wait_title(phone_browser,"SIGNED_OUT",8000):failures.append("A new device inherited the previous device's login cookie")
+ await _check_study_browser(surface)
  _finish(surface)
+
+func _check_study_browser(surface: Control) -> void:
+ surface.close_session()
+ surface.position=Vector2(44,37)
+ surface.scale=Vector2(.74,.74)
+ surface.configure("study","study-fixture","",[])
+ if not surface.renderer_available():
+  failures.append("Study browser did not mount")
+  return
+ var browser: Variant=surface._browser()
+ browser.load_data_uri("<html><title>Study Input</title><input id='question' style='position:absolute;left:10px;top:10px;width:210px;height:25px'><input id='upload' type='file' style='position:absolute;left:10px;top:65px;width:210px;height:25px'></html>","text/html")
+ if not await _wait_title(browser,"Study Input",8000):
+  failures.append("Study browser page did not load")
+  return
+ await create_timer(.2).timeout
+ var page: TextureRect=surface.tabs[0].surface
+ _push_study_click(page,Vector2(44,20))
+ var key:=InputEventKey.new()
+ key.keycode=KEY_V;key.physical_keycode=KEY_V;key.unicode=118;key.pressed=true
+ root.push_input(key,true)
+ key.pressed=false
+ root.push_input(key,true)
+ await create_timer(.25).timeout
+ browser.execute_javascript("document.title='study-key:'+document.getElementById('question').value")
+ if not await _wait_title(browser,"study-key:v",4000):
+  failures.append("Scaled study browser did not receive root viewport click and keyboard input: "+str(browser.get_title()))
+ surface.set_process(false)
+ _push_study_click(page,Vector2(50,76))
+ var token: String=surface.tabs[0].get("upload_token","")
+ var prefix:="__LVUP__"+token+"|"
+ var until:=Time.get_ticks_msec()+4000
+ while not str(browser.get_title()).begins_with(prefix) and Time.get_ticks_msec()<until:
+  await process_frame
+ var fields:=str(browser.get_title()).trim_prefix(prefix).split("|",true,1)
+ if token.is_empty() or fields.size()!=2 or not fields[0].is_valid_int():
+  failures.append("Study browser file input did not request a local selection")
+ else:
+  var path:="user://study-browser-upload.txt"
+  var file:=FileAccess.open(path,FileAccess.WRITE)
+  file.store_string("study fixture")
+  file.close()
+  var context:={"session":surface.session_key,"url":str(browser.get_url()),"document":surface.tabs[0].upload_document,"ticket":fields[0]}
+  surface._supply_local_upload(browser,context,PackedStringArray([ProjectSettings.globalize_path(path)]))
+  await create_timer(.2).timeout
+  browser.execute_javascript("document.title='study-upload:'+document.getElementById('upload').files[0]?.name+':'+document.getElementById('upload').files[0]?.size")
+  if not await _wait_title(browser,"study-upload:study-browser-upload.txt:13",4000):
+   failures.append("Study browser did not attach the selected local file")
+  DirAccess.remove_absolute(path)
+ surface.set_process(true)
+
+func _push_study_click(page: TextureRect,local: Vector2) -> void:
+ var point:=page.get_global_transform_with_canvas()*local
+ var motion:=InputEventMouseMotion.new()
+ motion.position=point;motion.global_position=point
+ root.push_input(motion,true)
+ var event:=InputEventMouseButton.new()
+ event.position=point;event.global_position=point
+ event.button_index=MOUSE_BUTTON_LEFT;event.pressed=true
+ root.push_input(event,true)
+ var release:=event.duplicate() as InputEventMouseButton
+ release.pressed=false
+ root.push_input(release,true)
 
 func _select_upload(surface: Control) -> bool:
  var deadline:=Time.get_ticks_msec()+5000

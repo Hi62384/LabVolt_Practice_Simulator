@@ -15,22 +15,24 @@ func build(contract: Dictionary, public_style: Dictionary = {}) -> void:
 	var wall := _color(public_style.get("wall","f2eee5"),"f2eee5")
 	var floor_color := _color(public_style.get("floor","a7adba"),"a7adba")
 	var bedding := _color(public_style.get("bedding","5b827d"),"5b827d")
+	var extra := Layout.extra_width(int(contract.get("expansion",0)))
+	var finish_offset := outward*extra*.5
 	# Shell finish overlays the existing collision shell without altering door geometry.
-	_box("FloorTiles",c+Vector3(0,.012,0),Vector3(6.55,.025,10.9),floor_color)
-	for x in range(-3,4):
+	_box("FloorTiles",c+Vector3(finish_offset,.012,0),Vector3(6.55+extra,.025,10.9),floor_color)
+	for x in range(-3-(floori(extra) if outward < 0 else 0),4+(floori(extra) if outward > 0 else 0)):
 		_box("FloorJoint", c+Vector3(x,.026,0), Vector3(.012,.002,10.9), "858d9a")
 	for z in range(-5,6):
-		_box("FloorJoint", c+Vector3(0,.026,z), Vector3(6.55,.002,.012), "858d9a")
+		_box("FloorJoint", c+Vector3(finish_offset,.026,z), Vector3(6.55+extra,.002,.012), "858d9a")
 	for z in [-5.55,5.55]:
-		_box("UpperWall",c+Vector3(0,2.55,z),Vector3(6.65,2.7,.04),wall)
-		_box("LowerWall",c+Vector3(0,.68,z),Vector3(6.65,1.3,.045),"82919a")
-		_box("WoodTrim",c+Vector3(0,1.35,z),Vector3(6.65,.07,.07),"b99068")
-		_box("CrownTrim",c+Vector3(0,3.87,z),Vector3(6.65,.085,.09),"b99068")
-	_box("SuspendedCeiling",c+Vector3(0,3.95,0),Vector3(6.55,.05,10.9),"eeeae0")
+		_box("UpperWall",c+Vector3(finish_offset,2.55,z),Vector3(6.65+extra,2.7,.04),wall)
+		_box("LowerWall",c+Vector3(finish_offset,.68,z),Vector3(6.65+extra,1.3,.045),"82919a")
+		_box("WoodTrim",c+Vector3(finish_offset,1.35,z),Vector3(6.65+extra,.07,.07),"b99068")
+		_box("CrownTrim",c+Vector3(finish_offset,3.87,z),Vector3(6.65+extra,.085,.09),"b99068")
+	_box("SuspendedCeiling",c+Vector3(finish_offset,3.95,0),Vector3(6.55+extra,.05,10.9),"eeeae0")
 	for z in range(-4,5,2):
-		_box("CeilingJoint",c+Vector3(0,3.923,z),Vector3(6.54,.009,.014),"c9c8c4")
+		_box("CeilingJoint",c+Vector3(finish_offset,3.923,z),Vector3(6.54+extra,.009,.014),"c9c8c4")
 	# Exterior-facing window only.
-	var wx := c.x+outward*3.39
+	var wx := c.x+outward*(3.39+extra)
 	_box("WindowGlass",Vector3(wx,2.25,c.z-.25),Vector3(.035,1.316,1.686),"9fb7bb")
 	_box("WindowMullion",Vector3(wx-outward*.055,2.25,c.z-.25),Vector3(.10,1.316,.05),"506976")
 	_box("WindowSill",Vector3(wx-outward*.08,1.4725,c.z-.25),Vector3(.23,.075,1.95),"bb936d")

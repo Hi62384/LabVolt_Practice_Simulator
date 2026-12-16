@@ -17,6 +17,7 @@ var door_targets: Dictionary = {}
 var door_motion: Dictionary = {}
 var door_open: Dictionary = {}
 var finish: Node3D
+var room_shells := {}
 
 func build(authoritative_player_capacity: int) -> void:
 	if _built:
@@ -125,8 +126,8 @@ func _build_room(contract: Dictionary) -> void:
 	var wall_x := Layout.CORRIDOR_X_MIN if west else Layout.CORRIDOR_X_MAX
 	var z_min := center.z - Layout.ROOM_DEPTH / 2.0
 	var z_max := center.z + Layout.ROOM_DEPTH / 2.0
-	_solid(root, "Floor", center + Vector3(0, -0.12, 0), Vector3(Layout.ROOM_WIDTH, 0.24, Layout.ROOM_DEPTH), "897c6c")
-	_mesh(root, "Ceiling", center + Vector3(0, 4.08, 0), Vector3(Layout.ROOM_WIDTH, 0.16, Layout.ROOM_DEPTH), "e8dfd0")
+	var floor := _solid(root, "Floor", center + Vector3(0, -0.12, 0), Vector3(Layout.ROOM_WIDTH, 0.24, Layout.ROOM_DEPTH), "897c6c")
+	var ceiling := _mesh(root, "Ceiling", center + Vector3(0, 4.08, 0), Vector3(Layout.ROOM_WIDTH, 0.16, Layout.ROOM_DEPTH), "e8dfd0")
 	for offset in [-2.55,2.55]:
 		var panel := center + Vector3(0,3.80,offset)
 		_mesh(root,"RoomLightHousing",panel+Vector3.UP*.04,Vector3(1.70,.09,.68),"334755")
@@ -134,12 +135,14 @@ func _build_room(contract: Dictionary) -> void:
 		diffuser.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		Fixtures.ceiling_omni(root,panel-Vector3.UP*.025,1.18,6.4)
 		Fixtures.ceiling_spill(root,panel-Vector3.UP*.14)
-	_solid(root, "OuterWall", Vector3(outer_x, 2.0, center.z), Vector3(0.16, 4.0, Layout.ROOM_DEPTH), "dcdde1")
+	var outer_wall := _solid(root, "OuterWall", Vector3(outer_x, 2.0, center.z), Vector3(0.16, 4.0, Layout.ROOM_DEPTH), "dcdde1")
 	# At the campus seam the room shell already closes both sides of this wall.
 	var adjoining_room: Node=get_parent().get_node_or_null("lost_found" if west else "charging_room") if get_parent()!=null else null
+	var partitions: Array[StaticBody3D] = []
 	for z in [z_min, z_max]:
 		if is_equal_approx(z,Layout.ENTRY_Z) and adjoining_room!=null:continue
-		_solid(root, "Partition", Vector3(center.x, 2.0, z), Vector3(Layout.ROOM_WIDTH, 4.0, 0.16), "dcdde1")
+		partitions.append(_solid(root, "Partition", Vector3(center.x, 2.0, z), Vector3(Layout.ROOM_WIDTH, 4.0, 0.16), "dcdde1"))
+	room_shells[contract.dorm_id] = {"floor":floor,"ceiling":ceiling,"wall":outer_wall,"partitions":partitions,"tier":0}
 	var side_span := (Layout.ROOM_DEPTH - Layout.DOOR_WIDTH) / 2.0
 	for direction in [-1.0, 1.0]:
 		_solid(root, "EntryWall", Vector3(wall_x, 2.0, center.z + direction * (Layout.DOOR_WIDTH / 2.0 + side_span / 2.0)), Vector3(0.16, 4.0, side_span), "dcdde1")
@@ -150,6 +153,32 @@ func _build_room(contract: Dictionary) -> void:
 	_marker(root, "WorkshopAnchor", contract.workshop_anchor)
 	_marker(root, "LoadoutNotesAnchor", contract.loadout_notes_anchor)
 	# Furnishings are streamed by the persistent dorm coordinator.
+
+func apply_expansions(tiers: Dictionary) -> void:
+	for contract in room_contracts:
+		var shell: Dictionary = room_shells[contract.dorm_id]
+		var tier := clampi(int(tiers.get(contract.dorm_id,0)),0,Layout.MAX_EXPANSIONS)
+		if tier == shell.tier:
+			continue
+		shell.tier = tier
+		var extra := Layout.extra_width(tier)
+		var outward := -1.0 if contract.side == "west" else 1.0
+		var inner: float = contract.door.x
+		var outer := inner+outward*(Layout.ROOM_WIDTH+extra)
+		var middle := (inner+outer)*.5
+		var width := Layout.ROOM_WIDTH+extra
+		var slabs: Array = [shell.floor]+shell.partitions
+		for slab in slabs:
+			slab.position.x = middle
+			var shape: BoxShape3D = slab.get_child(0).shape
+			shape.size.x = width
+			slab.get_child(1).scale.x = width
+		shell.ceiling.position.x = middle
+		shell.ceiling.scale.x = width
+		shell.wall.position.x = outer
+		contract.bounds_min.x = minf(inner,outer)
+		contract.bounds_max.x = maxf(inner,outer)
+		contract.size.x = width
 
 func _build_door(root: Node3D, contract: Dictionary) -> void:
 	var west: bool=str(contract.side)=="west"

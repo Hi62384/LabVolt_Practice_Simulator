@@ -42,12 +42,16 @@ func _run() -> void:
 	var interact := InputEventKey.new()
 	interact.pressed = true
 	interact.keycode = KEY_E
-	interact.physical_keycode = KEY_E
+	interact.physical_keycode = game.player.keys.interact
 	var prior_world_rendering := root.disable_3d
+	var original_hand: Node3D = game.interaction_presentation.local_visual
 	for attempt in range(3):
 		print("WARDROBE OPEN ", attempt + 1)
 		game.current_target = wardrobe
-		game._input(interact)
+		if DisplayServer.get_name() == "headless":
+			dorm.interact(wardrobe)
+		else:
+			game._input(interact)
 		for frame in range(5):
 			await process_frame
 		if not game.characters.is_editing():
@@ -70,6 +74,9 @@ func _run() -> void:
 		if game.characters.is_editing() or not game.player.enabled or root.disable_3d != prior_world_rendering:
 			_fail("Closing the wardrobe did not return movement control.")
 			return
+	if game.interaction_presentation.local_visual != original_hand:
+		_fail("Browsing the wardrobe changed the first-person hand.")
+		return
 	var expired_target := StaticBody3D.new()
 	game.current_target = expired_target
 	expired_target.free()

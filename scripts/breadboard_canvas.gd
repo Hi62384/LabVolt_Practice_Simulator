@@ -227,12 +227,13 @@ func nearest_hole(point: Vector2) -> String:
 	return letters[nearest]+str(row+1)
 
 func enable_cached_board() -> void:
-	var background := ColorRect.new()
-	background.color=Color("1b2d39")
-	background.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	background.show_behind_parent=true
-	add_child(background)
-	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if not physical_surface:
+		var background := ColorRect.new()
+		background.color=Color("1b2d39")
+		background.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		background.show_behind_parent=true
+		add_child(background)
+		background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	board_surface=Node2D.new()
 	board_surface.show_behind_parent=true
 	add_child(board_surface)

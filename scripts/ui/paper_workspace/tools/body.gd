@@ -4,6 +4,15 @@ const T = preload("res://scripts/ui/design_system/tokens.gd")
 const TOOL_NAMES := ["pencil", "eraser", "text"]
 var selected := "answer"
 
+static func tool_rect(index: int) -> Rect2:
+	return Rect2(16 + index * 88, 72, 78, 208)
+
+static func tool_at(point: Vector2) -> String:
+	for index in TOOL_NAMES.size():
+		if tool_rect(index).has_point(point):
+			return TOOL_NAMES[index]
+	return ""
+
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(292, 332)
@@ -26,7 +35,7 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font, Vector2(25, 57), "PENCIL CASE", HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("e5eeeb"))
 	for index in 3:
 		var key: String = TOOL_NAMES[index]
-		var slot := Rect2(16 + index * 88, 72, 78, 208)
+		var slot := tool_rect(index)
 		draw_style_box(T.surface(Color("203c4b"), Color("8da7ad") if key == selected else Color("264352"), 7), slot)
 		if key == selected:
 			draw_rect(slot.grow(2), Color("9be4d1"), false, 2)

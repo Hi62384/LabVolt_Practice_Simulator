@@ -45,7 +45,10 @@
     "spine_z": 11.5,
     "annex_min": [66, 0, 8],
     "annex_max": [88, 4, 11],
-    "annex_junction": [63, 0, 9.5]
+    "annex_junction": [63, 0, 9.5],
+    "gallery_min": [66, 0, 29],
+    "gallery_max": [98, 5.6, 53],
+    "gallery_exit": [70, 0, 30.5]
   },
   "rooms": [
     {

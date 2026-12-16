@@ -14,7 +14,7 @@ const MAX_INTENT_BYTES := 2048
 ## ledger binding. `eligible` must check actual catalog + owned inventory, unique
 ## item reservation, display definition, and surface attachment. A client may not
 ## supply the owner identity or room state.
-static func apply(current: Dictionary, intent: Dictionary, side: String, eligible: Callable) -> Dictionary:
+static func apply(current: Dictionary, intent: Dictionary, side: String, eligible: Callable, expansion := 0) -> Dictionary:
 	if var_to_bytes(intent).size() > MAX_INTENT_BYTES: return _error("intent_too_large")
 	if not eligible.is_valid(): return _error("catalog_unavailable")
 	var next: Dictionary = current.duplicate(true)
@@ -47,7 +47,7 @@ static func apply(current: Dictionary, intent: Dictionary, side: String, eligibl
 			if not bool(eligible.call({"op":"pickup", "item":next.items[index]}, next)): return _error("pickup_rejected")
 			next.items.remove_at(index)
 		_: return _error("unsupported_edit")
-	var geometry_error := Rules.validate(next.items, side)
+	var geometry_error := Rules.validate(next.items, side, expansion)
 	if not geometry_error.is_empty(): return _error(geometry_error)
 	return {"ok":true, "state":next}
 

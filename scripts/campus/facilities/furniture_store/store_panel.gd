@@ -20,6 +20,9 @@ var results_label: Label
 var balance: Label
 var title_label: Label
 var description: Label
+var finishes: OptionButton
+var finish_skus: Array[String] = []
+var finish_chips := {}
 var price_label: Label
 var status: Label
 var qty: SpinBox
@@ -61,6 +64,8 @@ func _button(parent: Node, value: String, action: Callable) -> Button:
 
 func _build() -> void:
 	built=true
+	var skin := preload("res://scripts/ui/design_system/tokens.gd").surface(Color("142628"),Color("506760"),0)
+	add_theme_stylebox_override("panel",skin)
 	var outer := MarginContainer.new()
 	add_child(outer)
 	for edge in ["left","top","right","bottom"]: outer.add_theme_constant_override("margin_"+edge,24)
@@ -72,8 +77,7 @@ func _build() -> void:
 	var brand := VBoxContainer.new()
 	brand.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	header.add_child(brand)
-	_label(brand,"HARBOR HOME  /  P109","MutedLabel")
-	_label(brand,"Furniture & interiors","TitleLabel").add_theme_font_size_override("font_size",30)
+	_label(brand,"Harbor Home","TitleLabel").add_theme_font_size_override("font_size",30)
 	balance=_label(header,"","MutedLabel")
 	_button(header,"Close  [Esc]",func(): close_requested.emit())
 	var filters := HBoxContainer.new()
@@ -131,7 +135,7 @@ func _build() -> void:
 	preview_scroll.add_child(preview_info)
 	var stage := SubViewportContainer.new()
 	stage.stretch=true
-	stage.custom_minimum_size=Vector2(250,170)
+	stage.custom_minimum_size=Vector2(250,215)
 	preview_info.add_child(stage)
 	var viewport := SubViewport.new()
 	viewport.own_world_3d=true
@@ -164,6 +168,20 @@ func _build() -> void:
 	_button(rotate,"Rotate ↷",func(): _rotate(PI/4))
 	description=_label(preview_info,"","MutedLabel")
 	description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	var finish_row := HBoxContainer.new()
+	preview_info.add_child(finish_row)
+	_label(finish_row,"Finish","MutedLabel")
+	finishes = OptionButton.new()
+	finishes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	finishes.fit_to_longest_item = false
+	finishes.clip_text = true
+	finish_row.add_child(finishes)
+	finishes.item_selected.connect(func(index):
+		selected_sku = finish_skus[index]
+		_show_selection()
+		for card in grid.get_children():
+			if card is Button:
+				card.theme_type_variation = "PrimaryButton" if card.get_meta("sku","") == selected_sku else "Button")
 	var row := HBoxContainer.new()
 	info.add_child(row)
 	_label(row,"Quantity")
@@ -189,7 +207,7 @@ func _build() -> void:
 	_layout()
 
 func _layout() -> void:
-	if is_instance_valid(grid): grid.columns=1 if size.x<1100 else 2
+	if is_instance_valid(grid): grid.columns=1 if size.x<820 else 2 if size.x < 1360 else 3
 
 func _owned() -> Dictionary:
 	return profile.get("dorm",{}).get("furnishings",{})
@@ -214,13 +232,18 @@ func _refresh() -> void:
 		selected_sku="" if rows.is_empty() else str(rows[0].sku)
 	for row in rows:
 		var card := Button.new()
-		card.custom_minimum_size=Vector2(190,90)
+		card.custom_minimum_size=Vector2(144,136)
 		card.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-		card.alignment=HORIZONTAL_ALIGNMENT_LEFT
+		card.alignment=HORIZONTAL_ALIGNMENT_CENTER
+		card.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		card.vertical_icon_alignment=VERTICAL_ALIGNMENT_TOP
+		card.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+		card.add_theme_font_size_override("font_size",14)
+		card.set_meta("sku",row.sku)
 		card.clip_text=true
 		card.icon=Art.texture(str(row.sku))
 		card.expand_icon=true
-		card.add_theme_constant_override("icon_max_width",76)
+		card.add_theme_constant_override("icon_max_width",105)
 		card.text="%s\n$%d  ·  Owned %d" % [row.name,row.price,int(owned.get(row.sku,0))]
 		card.tooltip_text=str(row.name)
 		card.theme_type_variation="PrimaryButton" if str(row.sku)==selected_sku else "Button"
@@ -253,9 +276,31 @@ func _show_selection() -> void:
 		preview_root.add_child(preview_mesh)
 		var span := maxf(footprint.x,footprint.y)
 		preview_camera.size=maxf(2.3,span*1.65)
-		preview_camera.look_at(Vector3(0,.65 if selected_row.kind in ["wardrobe","bookcase","floor_lamp"] else .4,0))
+		if selected_row.kind in ["wardrobe","bookcase","floor_lamp","standing_mirror","arc_lamp"]:preview_camera.size=maxf(2.75,preview_camera.size)
+		preview_camera.look_at(Vector3(0,.65 if selected_row.kind in ["wardrobe","bookcase","floor_lamp","standing_mirror","arc_lamp"] else .4,0))
+	_refresh_finishes()
 	confirming=false
 	_update_checkout()
+
+func _refresh_finishes() -> void:
+	finishes.clear()
+	finish_skus.clear()
+	if selected_row.is_empty():
+		finishes.disabled = true
+		return
+	for sku in Catalog.ITEMS:
+		var variant: Dictionary = Catalog.ITEMS[sku]
+		if variant.kind != selected_row.kind:
+			continue
+		finish_skus.append(sku)
+		if not finish_chips.has(sku):
+			var image := Image.create_empty(32,16,false,Image.FORMAT_RGB8)
+			image.fill(Color(variant.base))
+			image.fill_rect(Rect2i(16,0,16,16),Color(variant.accent))
+			finish_chips[sku] = ImageTexture.create_from_image(image)
+		finishes.add_icon_item(finish_chips[sku],variant.name)
+	finishes.select(finish_skus.find(selected_sku))
+	finishes.disabled = pending or finish_skus.size() < 2
 
 func _rotate(angle: float) -> void:
 	if is_instance_valid(preview_mesh): preview_mesh.rotate_y(angle)
@@ -268,6 +313,7 @@ func _update_checkout() -> void:
 	if not built: return
 	var limit := _order_limit()
 	qty.max_value=maxi(1,limit)
+	finishes.disabled=pending or finish_skus.size()<2
 	qty.editable=not pending and not selected_row.is_empty() and limit>0
 	var cost := int(selected_row.get("price",0))*int(qty.value)
 	var free: bool=economy.get("unlimited_purchases",false)
@@ -302,5 +348,5 @@ func accept_result(result: Dictionary, snapshot: Dictionary, display: Dictionary
 	economy=display.duplicate(true)
 	if not built: return
 	qty.set_value_no_signal(1)
-	status.text="Purchase saved. Open Decorate in your dorm to place it." if result.get("ok",false) else "Purchase rejected: "+str(result.get("error","Inventory unavailable"))
+	status.text="Purchase saved. Open Dorm Settings → Edit layout to place it." if result.get("ok",false) else "Purchase rejected: "+str(result.get("error","Inventory unavailable"))
 	_refresh()

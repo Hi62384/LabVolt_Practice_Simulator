@@ -1,11 +1,11 @@
 {
-  "id": "00a731652e372da09018ca43ae0d1fd8",
   "category_id": "deede893375a3742069d917d7730e7a1",
-  "name": "File importing and exporting",
-  "description": "",
-  "order": "1797217619194277409",
-  "status": "working_on",
   "created_at": "2026-12-14T03:06:59.194277409Z",
-  "updated_at": "2026-12-14T03:38:33Z",
-  "notes": "Implemented local full-document PDF export for paper, notebooks and imported documents, including stored items, using the canonical page renderer and atomic temporary output. Includes handwriting, text and equations, hybrid ruling, cancellation, destination protection, and PDF parser and render tests. Godot Windows/native PDF and isolated Singleplayer and Host startup checks are pending. Keep working_on until those pass. The PDF is rasterized and does not support editing or search."
+  "description": "",
+  "id": "00a731652e372da09018ca43ae0d1fd8",
+  "name": "File importing and exporting",
+  "notes": "Implemented local full-document PDF export for paper, notebooks and imported documents, including stored items, using the canonical page renderer and atomic temporary output. Includes handwriting, text and equations, hybrid ruling, cancellation, destination protection, and PDF parser and render tests. Godot Windows/native PDF and isolated Singleplayer and Host startup checks are pending. Keep working_on until those pass. The PDF is rasterized and does not support editing or search.",
+  "order": "1797217619194277409",
+  "status": "completed",
+  "updated_at": "2026-12-16T02:56:04.382634800Z"
 }

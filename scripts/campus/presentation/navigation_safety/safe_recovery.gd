@@ -37,7 +37,7 @@ static func is_known_walkable(point: Vector3) -> bool:
 		return false
 	if point.y >= GROUND_Y_MIN and point.y <= GROUND_Y_MAX:
 		if point.z<=float(registry.data.corridor.z_max):return true
-		return point.x>=DormLayout.CORRIDOR_X_MIN-DormLayout.ROOM_WIDTH and point.x<=DormLayout.CORRIDOR_X_MAX+DormLayout.ROOM_WIDTH and point.z<=DormLayout.hall_end_z(DormLayout.CURRENT_PLAYER_CAPACITY)
+		return point.x>=DormLayout.CORRIDOR_X_MIN-DormLayout.ROOM_WIDTH-DormLayout.extra_width(DormLayout.MAX_EXPANSIONS) and point.x<=DormLayout.CORRIDOR_X_MAX+DormLayout.ROOM_WIDTH+DormLayout.extra_width(DormLayout.MAX_EXPANSIONS) and point.z<=DormLayout.hall_end_z(DormLayout.CURRENT_PLAYER_CAPACITY)
 	if point.y >= UPPER_Y_MIN and point.y <= UPPER_Y_MAX:
 		return point.z >= -4.0 and point.z<=float(registry.data.corridor.upper_z_max)
 	# The only intended transition between floor elevations is the north stair.

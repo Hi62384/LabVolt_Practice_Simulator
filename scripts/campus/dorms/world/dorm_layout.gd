@@ -14,6 +14,11 @@ const ROOM_WIDTH := 7.0
 const ROOM_DEPTH := 11.5
 const ROOM_HEIGHT := 4.0
 const DOOR_WIDTH := 1.3
+const EXPANSION_WIDTH := 1.5
+const MAX_EXPANSIONS := 2
+
+static func extra_width(tier: int) -> float:
+	return clampi(tier,0,MAX_EXPANSIONS)*EXPANSION_WIDTH
 
 static func dorm_id(index: int) -> String:
 	return "dorm_%02d" % (index + 1)

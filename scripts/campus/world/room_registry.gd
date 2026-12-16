@@ -159,7 +159,7 @@ func _inside_plaza_rect(point: Vector3, low: Array, high: Array, padding := 0.0)
 
 func in_plaza_circulation(point: Vector3, padding := 0.0) -> bool:
 	var plaza: Dictionary = data.plaza
-	return _inside_plaza_rect(point, plaza.connector_min, plaza.connector_max, padding) or _inside_plaza_rect(point, plaza.concourse_min, plaza.concourse_max, padding) or _inside_plaza_rect(point, plaza.annex_min, plaza.annex_max, padding)
+	return _inside_plaza_rect(point, plaza.connector_min, plaza.connector_max, padding) or _inside_plaza_rect(point, plaza.concourse_min, plaza.concourse_max, padding) or _inside_plaza_rect(point, plaza.annex_min, plaza.annex_max, padding) or _inside_plaza_rect(point, plaza.gallery_min, plaza.gallery_max, padding)
 
 func is_plaza_position(point: Vector3, padding := 0.0) -> bool:
 	if in_plaza_circulation(point, padding): return true
@@ -188,7 +188,13 @@ func _route_plaza(origin: Vector3, from_id: String, to_id: String) -> PackedVect
 		points.append(vector(source.approach))
 	if source_in_plaza:
 		var last: Vector3 = points[points.size()-1]
-		if source.get("annex",false) or (from_id=="hall_plaza" and _inside_plaza_rect(last,data.plaza.annex_min,data.plaza.annex_max)):
+		if from_id=="hall_plaza" and _inside_plaza_rect(last,data.plaza.gallery_min,data.plaza.gallery_max):
+			var exit := vector(data.plaza.gallery_exit)
+			points.append(Vector3(exit.x,0,last.z))
+			points.append(exit)
+			points.append(Vector3(63,0,exit.z))
+			points.append(Vector3(63,0,spine_z))
+		elif source.get("annex",false) or (from_id=="hall_plaza" and _inside_plaza_rect(last,data.plaza.annex_min,data.plaza.annex_max)):
 			points.append(Vector3(last.x,0,annex_junction.z))
 			points.append(annex_junction)
 			points.append(Vector3(annex_junction.x,0,spine_z))

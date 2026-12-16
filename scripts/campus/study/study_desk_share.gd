@@ -165,7 +165,10 @@ static func merge_items(base: Array,local: Array,remote: Array) -> Dictionary:
 			copy.id=("study-conflict|"+str(l.id)+"|"+JSON.stringify(l,"",true)).sha256_text().left(32)
 			copy.name=("Conflict copy · "+str(l.name)).left(80)
 			copy.stored=true
+			# A conflict copy is a separate board, without the original boards’ desk cables.
+			copy.state.erase("desk_wires")
 			if not current.has(copy.id) and not result.any(func(item):return item.id==copy.id):result.append(copy)
+	Store.prune_wires(result)
 	if not valid_items(result):
 		return {"ok":false,"items":remote.duplicate(true),"conflicts":conflicts}
 	return {"ok":true,"items":result,"conflicts":conflicts}
@@ -208,6 +211,7 @@ static func recover_private(path: String,identity: String) -> bool:
 		if existing.has(copy.id):continue
 		copy.name=("Recovered · "+str(item.name)).left(80)
 		copy.stored=true
+		copy.state.erase("desk_wires")
 		store.items.append(copy)
 		existing[copy.id]=copy
 	return Store.valid(store.items) and store.save()
@@ -268,7 +272,7 @@ static func valid_items(items: Array) -> bool:
 					if state.has(field) and (not state[field] is String or state[field].length()>4096):return false
 				if state.has("replace_number") and not state.replace_number is bool:return false
 			"breadboard":
-				allowed.append("board")
+				allowed.append_array(["board","desk_wires"])
 				var board: Variant=state.get("board",{})
 				if not board is Dictionary:return false
 				# Shared-mode circuit simulation is confined to built-in

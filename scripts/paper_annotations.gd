@@ -117,6 +117,7 @@ func edit_inline(item: Dictionary) -> void:
 	inline_item_id=str(item.id)
 	if item.get("kind") == "equation":
 		var math := MathEditor.new()
+		math.collapse_empty_slots = true
 		inline_editor = math
 		math.text = str(item.text)
 		add_child(math)

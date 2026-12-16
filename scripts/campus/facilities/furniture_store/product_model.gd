@@ -131,6 +131,58 @@ static func make(sku: String, solid := false) -> Node3D:
 			_cylinder(root,Vector3(0,.72,0),.028,1.4,wood)
 			_cylinder(root,Vector3(0,1.48,0),.22,.31,accent,.15)
 			height=1.64
+		"armchair":
+			_legs(root,.68,.67,.14,wood)
+			box(root,Vector3(0,.30,.02),Vector3(.71,.33,.74),accent)
+			box(root,Vector3(0,.72,-.31),Vector3(.70,.52,.21),accent)
+			box(root,Vector3(0,.47,.07),Vector3(.61,.105,.65),accent)
+			for x in [-.367,.367]:
+				box(root,Vector3(x,.52,0),Vector3(.125,.49,.82),accent)
+			height=.98
+		"ottoman":
+			_cylinder(root,Vector3(0,.065,0),.31,.13,wood)
+			_cylinder(root,Vector3(0,.28,0),.35,.34,accent)
+			_cylinder(root,Vector3(0,.463,0),.34,.035,accent,.31)
+			height=.49
+		"bench":
+			_legs(root,1.16,.33,.39,wood)
+			for z in [-.14,-.045,.05,.145]:
+				box(root,Vector3(0,.43,z),Vector3(1.36,.08,.083),accent)
+			box(root,Vector3(0,.255,0),Vector3(1.18,.056,.06),wood)
+			height=.48
+		"dresser":
+			_legs(root,.64,.36,.10,wood)
+			box(root,Vector3(0,.65,0),Vector3(.81,1.12,.46),wood)
+			box(root,Vector3(0,1.23,0),Vector3(.84,.048,.53),wood)
+			for index in 4:
+				var y := .28 + float(index)*.25
+				box(root,Vector3(0,y,.24),Vector3(.76,.23,.042),accent)
+				box(root,Vector3(0,y+.028,.269),Vector3(.21,.026,.027),"bfa678")
+			height=1.26
+		"standing_mirror":
+			box(root,Vector3(0,.033,0),Vector3(.6,.067,.39),wood)
+			box(root,Vector3(0,.89,-.08),Vector3(.59,1.64,.068),wood)
+			box(root,Vector3(0,.89,-.036),Vector3(.515,1.55,.019),accent)
+			box(root,Vector3(-.16,1.19,-.023),Vector3(.035,.78,.006),"e3eff0").rotation.z=-.16
+			height=1.71
+		"arc_lamp":
+			_cylinder(root,Vector3(-.23,.041,0),.22,.082,wood)
+			_cylinder(root,Vector3(-.23,.73,0),.023,1.40,wood)
+			box(root,Vector3(-.14,1.46,0),Vector3(.25,.045,.045),wood).rotation.z=.38
+			box(root,Vector3(.05,1.53,0),Vector3(.25,.045,.045),wood)
+			_cylinder(root,Vector3(.21,1.40,0),.175,.25,accent,.14)
+			height=1.55
+		"rolling_chair":
+			_cylinder(root,Vector3(0,.24,0),.056,.39,wood)
+			for leg in 5:
+				var angle := float(leg)*TAU/5.0
+				var axis := Vector3(sin(angle),0,cos(angle))
+				box(root,axis*.156+Vector3.UP*.088,Vector3(.04,.044,.32),wood).rotation.y=angle
+				_cylinder(root,axis*.31+Vector3.UP*.046,.039,.045,"303a3f")
+			box(root,Vector3(0,.49,.02),Vector3(.53,.14,.53),accent)
+			box(root,Vector3(0,.76,-.23),Vector3(.055,.38,.05),wood)
+			box(root,Vector3(0,.84,-.23),Vector3(.49,.41,.13),accent)
+			height=1.05
 	if solid and kind not in Rules.NON_SOLID:
 		var size: Vector2=Rules.FOOTPRINTS[kind]
 		add_collision(root,Vector3(0,height*.5,0),Vector3(size.x,height,size.y))

@@ -60,6 +60,12 @@ var tool_case: Control
 var workspace_view: Control
 var awaiting_annotation_undo := false
 var active_cursor_tool := "answer"
+var study_desk: Control
+var study_item_id := ""
+var study_previous: Button
+var study_next: Button
+var study_add: Button
+var study_tool_backup := ""
 func build(owner_game: Node) -> void:
 	game=owner_game
 	school=game.school
@@ -130,6 +136,9 @@ func _button(parent: Node,value: String,callback: Callable) -> Button:
 	parent.add_child(b)
 	return b
 func close() -> void:
+	if is_instance_valid(study_desk):
+		study_desk.close_expanded()
+		return
 	open_lab_instructor_visible=false
 	screen.custom_minimum_size=Vector2.ZERO
 	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -354,6 +363,13 @@ func _unmount_paper_calculator() -> void:
 	calculator=null
 	mounted_calculator_id=""
 
+func _mount_calculator_drawer(widget: Control) -> void:
+	calculator_drawer=preload("res://scripts/ui/paper_workspace/calculator/drawer.gd").new()
+	# Keep the drawer below the toolbar, including when a narrow window wraps it.
+	calculator_drawer.anchor_y=24.0
+	workspace_view.add_child(calculator_drawer)
+	calculator_drawer.configure(widget)
+
 func _mount_paper_calculator(id: String, reveal: bool = false) -> void:
 	if id==mounted_calculator_id and is_instance_valid(calculator_widget):return
 	_unmount_paper_calculator()
@@ -362,11 +378,7 @@ func _mount_paper_calculator(id: String, reveal: bool = false) -> void:
 	calculator_widget.model=CalculatorSupplies.Keypad.model_for(id)
 	calculator_widget.graph_storage_key=id
 	calculator_widget.equipment_options=CalculatorSupplies.supply_configuration(game.electronics.profile.data.get("dorm",{}),id)
-	calculator_drawer=preload("res://scripts/ui/paper_workspace/calculator/drawer.gd").new()
-	# Keep the drawer below the toolbar, including when a narrow window wraps it.
-	calculator_drawer.anchor_y=24.0
-	workspace_view.add_child(calculator_drawer)
-	calculator_drawer.configure(calculator_widget)
+	_mount_calculator_drawer(calculator_widget)
 	mounted_calculator_id=id
 	var entry=calculator_widget.display
 	calculator=entry
@@ -429,14 +441,189 @@ func _refresh_calculators(paper: Dictionary) -> void:
 	if target!=mounted_calculator_id:_mount_paper_calculator(target)
 
 func _calculator_selected(index: int) -> void:
-	if not reading or not screen.visible or not school.papers.has(document_id) or not is_instance_valid(calculator_selector):return
+	if not screen.visible or not is_instance_valid(calculator_selector):return
+	if not is_instance_valid(study_desk) and (not reading or not school.papers.has(document_id)):return
 	if index not in range(calculator_selector.item_count):return
 	var id := str(calculator_selector.get_item_metadata(index))
-	var paper: Dictionary=school.papers[document_id]
-	if not _calculator_policy_allows(paper):return
+	if not is_instance_valid(study_desk) and not _calculator_policy_allows(school.papers[document_id]):return
 	if not game.hotbar.calculator_slots().any(func(choice):return str(choice.id)==id):return
 	selected_calculator_id=id
 	_mount_paper_calculator(id)
+
+func _reader_toolbar(title: String,status: String) -> HFlowContainer:
+	var toolbar := HFlowContainer.new()
+	toolbar.name = "PaperToolbar"
+	toolbar.add_theme_constant_override("h_separation",8)
+	toolbar.z_index = 10
+	column.add_child(toolbar)
+	var document := _label(toolbar,title,18)
+	document.autowrap_mode = TextServer.AUTOWRAP_OFF
+	document.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	document.custom_minimum_size.x = 180
+	save_status = _label(toolbar,status,14)
+	return toolbar
+
+func _mount_calculator_selector(toolbar: Control) -> void:
+	# The slot stays fixed even when the selector is hidden (zero/one calculator).
+	# The popup may grow to fit long model names, never the toolbar or paper.
+	var calculator_slot := Control.new()
+	calculator_slot.name="PaperCalculatorSlot"
+	calculator_slot.custom_minimum_size=Vector2(180,40)
+	calculator_slot.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	calculator_slot.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	toolbar.add_child(calculator_slot)
+	calculator_selector=OptionButton.new()
+	calculator_selector.name="PaperCalculatorSelector"
+	calculator_selector.fit_to_longest_item=false
+	calculator_selector.clip_text=true
+	calculator_selector.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	calculator_selector.tooltip_text="Choose a calculator from your hotbar"
+	calculator_selector.accessibility_name="Calculator from hotbar"
+	calculator_slot.add_child(calculator_selector)
+	calculator_slot.custom_minimum_size.y=maxf(40.0,calculator_selector.get_combined_minimum_size().y)
+	calculator_selector.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	calculator_selector.hide()
+	calculator_selector.item_selected.connect(_calculator_selected)
+func _mount_reader_zoom(toolbar: Control) -> void:
+	zoom_control = MenuButton.new()
+	zoom_control.text = "%d%%" % roundi(view_zoom * 100.0)
+	zoom_control.custom_minimum_size = Vector2(76, 40)
+	zoom_control.size_flags_vertical=Control.SIZE_SHRINK_CENTER
+	zoom_control.tooltip_text = "Paper zoom · Home fits the page"
+	toolbar.add_child(zoom_control)
+	var zoom_menu := zoom_control.get_popup()
+	zoom_menu.add_item("Fit page", 0)
+	for percent in [75, 100, 125, 150, 200]:
+		zoom_menu.add_item("%d%%" % percent, percent)
+	zoom_menu.id_pressed.connect(func(percent: int):
+		if percent == 0:
+			workspace_view.fit()
+		else:
+			workspace_view.zoom_at(workspace_view.size * .5, (percent / 100.0) / maxf(workspace_view.target_zoom, .001))
+		remember_view())
+func _mount_reader_view() -> void:
+	var row := HBoxContainer.new();row.add_theme_constant_override("separation",0);row.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(row)
+	workspace_view=preload("res://scripts/ui/paper_workspace/workspace/viewport.gd").new()
+	workspace_view.name="PaperViewport"
+	workspace_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	workspace_view.size_flags_vertical=Control.SIZE_EXPAND_FILL
+	workspace_view.clip_contents=false
+	workspace_view.mouse_filter=Control.MOUSE_FILTER_PASS
+	row.add_child(workspace_view)
+	workspace_view.view_changed.connect(func(value: float,_offset: Vector2):
+		view_zoom=value
+		if is_instance_valid(zoom_control):zoom_control.text="%d%%" % roundi(value*100.0))
+func _mount_reader_case(properties: Dictionary) -> void:
+	var tool_anchor := Control.new()
+	tool_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	workspace_view.add_child(tool_anchor)
+	tool_anchor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tool_anchor.offset_left = 0
+	tool_anchor.offset_top = 4
+	tool_anchor.offset_bottom = 0
+	tool_case=load("res://scripts/ui/paper_workspace/tools/case.gd").new();tool_anchor.add_child(tool_case)
+	tool_case.configure("text" if paper_tool=="equation" else paper_tool,properties)
+	tool_case.tool_selected.connect(_case_tool_selected)
+	tool_case.properties_changed.connect(_case_properties_changed)
+	tool_case.text_action.connect(_case_text_action)
+	annotation_layer.symbols_open = func(): return is_instance_valid(tool_case.symbol_picker) and tool_case.symbol_picker.is_visible_in_tree()
+	annotation_layer.close_symbols = tool_case.dismiss_symbols
+	tool_case.set_supported_text_actions(["delete"])
+	_case_properties_changed(tool_case.properties)
+	if tool_case.tool!="answer":page_view.mouse_default_cursor_shape=Control.CURSOR_CROSS
+
+func open_study_page(desk: Control,id: String,sheet: Control,desk_calculator: Control) -> void:
+	_clear()
+	study_desk = desk
+	study_item_id = id
+	study_tool_backup = paper_tool
+	paper_tool = desk.tool
+	reading = false
+	view_zoom = 1.0
+	screen.show()
+	var item: Dictionary = desk.model.find(id)
+	var toolbar := _reader_toolbar(str(item.name),"Autosaved")
+	save_status.name = "PaperSaveStatus"
+	save_status.theme_type_variation = "MutedLabel"
+	save_status.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	save_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	study_previous = _button(toolbar,"‹",func():desk.turn_page(id,-1))
+	page_label = _label(toolbar,"")
+	page_label.custom_minimum_size.x = 65
+	page_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	page_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	page_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	study_next = _button(toolbar,"›",func():desk.turn_page(id,1))
+	study_add = null
+	if item.kind != "document":
+		study_add = _button(toolbar,"Add page",func():desk.add_reader_page(id))
+	if item.ruling == "hybrid":
+		page_type_control = OptionButton.new()
+		page_type_control.name = "NotebookPageType"
+		page_type_control.custom_minimum_size = Vector2(118,40)
+		page_type_control.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		page_type_control.tooltip_text = "Paper type · change only this page"
+		for ruling in NotebookEquipment.NOTEBOOK_PAGE_TYPES:
+			page_type_control.add_item(ruling.capitalize())
+		page_type_control.item_selected.connect(func(index):desk.set_reader_ruling(id,NotebookEquipment.NOTEBOOK_PAGE_TYPES[index]))
+		toolbar.add_child(page_type_control)
+	_mount_calculator_selector(toolbar)
+	_mount_reader_zoom(toolbar)
+	if desk.reader_has_case():
+		_button(toolbar,"Undo",_undo_mark)
+		_button(toolbar,"Redo",func():_undo_mark(true))
+	_button(toolbar,"Close",close)
+	_mount_reader_view()
+	page_view = sheet
+	workspace_view.mount(sheet)
+	ink = sheet.ink
+	annotation_layer = sheet.annotations
+	if desk.reader_has_case():
+		annotation_layer.selected.connect(edit_annotation)
+		_mount_reader_case(desk.tool_properties)
+	if is_instance_valid(desk_calculator):
+		calculator_widget = desk_calculator
+		_mount_calculator_drawer(desk_calculator)
+		calculator = desk_calculator.display
+		calculator_drawer.open()
+	else:
+		_refresh_calculators({"project":{}})
+		if is_instance_valid(calculator_drawer):
+			calculator_drawer.open()
+	update_study_page()
+	workspace_view.fit.call_deferred()
+
+func update_study_page() -> void:
+	if not is_instance_valid(study_desk):
+		return
+	var item: Dictionary = study_desk.model.find(study_item_id)
+	if item.is_empty():
+		return
+	page_label.text = "%d / %d" % [int(item.page)+1,item.page_count]
+	study_previous.disabled = item.page == 0
+	study_next.disabled = item.page == item.page_count-1
+	if is_instance_valid(study_add):
+		study_add.disabled = item.page_count >= study_desk.model.MAX_PAGES
+	if is_instance_valid(page_type_control):
+		page_type_control.select(NotebookEquipment.NOTEBOOK_PAGE_TYPES.find(study_desk.model.page_ruling(item)))
+	if is_instance_valid(tool_case):
+		tool_case.set_selection({})
+
+func close_study_page() -> void:
+	if not is_instance_valid(study_desk):
+		return
+	if is_instance_valid(annotation_layer):
+		if annotation_layer.selected.is_connected(edit_annotation):
+			annotation_layer.selected.disconnect(edit_annotation)
+		annotation_layer.symbols_open = Callable()
+		annotation_layer.close_symbols = Callable()
+	study_desk.return_reader_calculator(calculator_widget)
+	screen.hide()
+	study_desk = null
+	study_item_id = ""
+	paper_tool = study_tool_backup
+	pencil_mode = paper_tool == "pencil"
+	_clear()
 
 func _build_reader() -> void:
 	_clear()
@@ -461,16 +648,9 @@ func _build_reader() -> void:
 	rendered_mark=paper.mark.duplicate(true)
 	rendered_grading_pending=bool(paper.get("grading_pending",false))
 	rendered_grading_paused=bool(paper.get("grading_retry_paused",false))
-	var toolbar := HFlowContainer.new();toolbar.name="PaperToolbar";toolbar.add_theme_constant_override("h_separation",8);column.add_child(toolbar)
-	toolbar.z_index=10
 	var document_title := str(paper.project.get("title","Worksheet"))
 	if paper.get("printed",false) and paper.owner==multiplayer.get_unique_id():document_title=preload("res://scripts/campus/items/printed_document_store.gd").title(str(game.characters.selected) if game.characters.selected!="" else "__default__",paper)
-	var document := _label(toolbar, document_title, 18)
-	document.autowrap_mode = TextServer.AUTOWRAP_OFF
-	document.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	document.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	document.custom_minimum_size.x = 180
-	save_status = _label(toolbar, "Grading needs retry" if paper.get("grading_retry_paused",false) else "Awaiting grading" if paper.get("grading_pending",false) else "Autosaved" if _editable(paper) else "Notes only" if _can_mark(paper) else "Read only", 14)
+	var toolbar := _reader_toolbar(document_title,"Grading needs retry" if paper.get("grading_retry_paused",false) else "Awaiting grading" if paper.get("grading_pending",false) else "Autosaved" if _editable(paper) else "Notes only" if _can_mark(paper) else "Read only")
 	save_status.name="PaperSaveStatus"
 	save_status.autowrap_mode=TextServer.AUTOWRAP_OFF
 	save_status.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
@@ -510,43 +690,9 @@ func _build_reader() -> void:
 			# Display the authoritative type until a remote request is acknowledged.
 			if _reader_current(generation,source_id):_sync_notebook_ruling(school.papers[source_id]))
 		toolbar.add_child(page_type_control)
-	# The slot stays fixed even when the selector is hidden (zero/one calculator).
-	# The popup may grow to fit long model names, never the toolbar or paper.
-	var calculator_slot := Control.new()
-	calculator_slot.name="PaperCalculatorSlot"
-	calculator_slot.custom_minimum_size=Vector2(180,40)
-	calculator_slot.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	calculator_slot.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	toolbar.add_child(calculator_slot)
-	calculator_selector=OptionButton.new()
-	calculator_selector.name="PaperCalculatorSelector"
-	calculator_selector.fit_to_longest_item=false
-	calculator_selector.clip_text=true
-	calculator_selector.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
-	calculator_selector.tooltip_text="Choose a calculator from your hotbar"
-	calculator_selector.accessibility_name="Calculator from hotbar"
-	calculator_slot.add_child(calculator_selector)
-	calculator_slot.custom_minimum_size.y=maxf(40.0,calculator_selector.get_combined_minimum_size().y)
-	calculator_selector.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	calculator_selector.hide()
-	calculator_selector.item_selected.connect(_calculator_selected)
+	_mount_calculator_selector(toolbar)
 	view_zoom=float(view_states.get(_reader_key(paper),{}).get("zoom",1.0))
-	zoom_control = MenuButton.new()
-	zoom_control.text = "%d%%" % roundi(view_zoom * 100.0)
-	zoom_control.custom_minimum_size = Vector2(76, 40)
-	zoom_control.size_flags_vertical=Control.SIZE_SHRINK_CENTER
-	zoom_control.tooltip_text = "Paper zoom · Home fits the page"
-	toolbar.add_child(zoom_control)
-	var zoom_menu := zoom_control.get_popup()
-	zoom_menu.add_item("Fit page", 0)
-	for percent in [75, 100, 125, 150, 200]:
-		zoom_menu.add_item("%d%%" % percent, percent)
-	zoom_menu.id_pressed.connect(func(percent: int):
-		if percent == 0:
-			workspace_view.fit()
-		else:
-			workspace_view.zoom_at(workspace_view.size * .5, (percent / 100.0) / maxf(workspace_view.target_zoom, .001))
-		remember_view())
+	_mount_reader_zoom(toolbar)
 	if _can_mark(paper):_button(toolbar,"Undo",_undo_mark)
 	if _can_mark(paper):_button(toolbar,"Redo",func():_undo_mark(true))
 	_button(toolbar,"Close",close)
@@ -554,17 +700,7 @@ func _build_reader() -> void:
 	if not str(paper.project.get("assessment_focus","")).is_empty():
 		var focus := _label(column,str(paper.project.assessment_focus),14)
 		focus.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var row := HBoxContainer.new();row.add_theme_constant_override("separation",0);row.size_flags_vertical=Control.SIZE_EXPAND_FILL;column.add_child(row)
-	workspace_view=preload("res://scripts/ui/paper_workspace/workspace/viewport.gd").new()
-	workspace_view.name="PaperViewport"
-	workspace_view.size_flags_horizontal=Control.SIZE_EXPAND_FILL
-	workspace_view.size_flags_vertical=Control.SIZE_EXPAND_FILL
-	workspace_view.clip_contents=false
-	workspace_view.mouse_filter=Control.MOUSE_FILTER_PASS
-	row.add_child(workspace_view)
-	workspace_view.view_changed.connect(func(value: float,_offset: Vector2):
-		view_zoom=value
-		if is_instance_valid(zoom_control):zoom_control.text="%d%%" % roundi(value*100.0))
+	_mount_reader_view()
 	page_view=(preload("res://scripts/math_course_paper.gd").new() if paper.project.get("course_id", "") in ["MTH147", "MTH255"] else preload("res://scripts/worksheet_page.gd").new());page_view.paper=paper.duplicate(true);page_view.page=page_index;page_view.writable=_editable(paper)
 	if paper.get("printed",false) and paper.owner==multiplayer.get_unique_id():page_view.print_profile=str(game.characters.selected) if game.characters.selected!="" else "__default__"
 	page_view.answer_changed.connect(func(key,value):_queue_answer(generation,source_id,key,value))
@@ -576,23 +712,7 @@ func _build_reader() -> void:
 	annotation_layer.selected.connect(edit_annotation)
 	annotation_layer.edit_requested.connect(func(_item):_case_text_action("edit"))
 	if pencil_case_carried and _can_mark(paper):
-		var tool_anchor := Control.new()
-		tool_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		workspace_view.add_child(tool_anchor)
-		tool_anchor.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		tool_anchor.offset_left = 0
-		tool_anchor.offset_top = 4
-		tool_anchor.offset_bottom = 0
-		tool_case=load("res://scripts/ui/paper_workspace/tools/case.gd").new();tool_anchor.add_child(tool_case)
-		tool_case.configure("text" if paper_tool=="equation" else paper_tool,{"color":pencil_color.to_html(false),"pencil_width":pencil_width,"eraser_radius":eraser_radius,"equation":paper_tool=="equation"})
-		tool_case.tool_selected.connect(_case_tool_selected)
-		tool_case.properties_changed.connect(_case_properties_changed)
-		tool_case.text_action.connect(_case_text_action)
-		annotation_layer.symbols_open = func(): return is_instance_valid(tool_case.symbol_picker) and tool_case.symbol_picker.is_visible_in_tree()
-		annotation_layer.close_symbols = tool_case.dismiss_symbols
-		tool_case.set_supported_text_actions(["delete"])
-		_case_properties_changed(tool_case.properties)
-		if tool_case.tool!="answer":page_view.mouse_default_cursor_shape=Control.CURSOR_CROSS
+		_mount_reader_case({"color":pencil_color.to_html(false),"pencil_width":pencil_width,"eraser_radius":eraser_radius,"equation":paper_tool=="equation"})
 	ink.eraser_radius=eraser_radius
 	ink.eraser=paper_tool=="eraser";page_view.set_drawing(paper_tool in ["pencil","eraser"])
 	ink.area_erased.connect(func(point,radius,from):_reader_request(generation,source_id,source_page,{"op":"erase_area","point":point,"radius":radius,"from":from}))
@@ -658,7 +778,7 @@ func turn_page(direction: int) -> void:
 func _paper_input(event: InputEvent,generation: int,id: int) -> void:
 	_workspace_input(event,generation,id)
 func _input(event: InputEvent) -> void:
-	if not reading or not screen.visible or not is_instance_valid(workspace_view):return
+	if not (reading or is_instance_valid(study_desk)) or not screen.visible or not is_instance_valid(workspace_view):return
 	if event is InputEventKey and event.pressed and not event.echo:
 		var focused := get_viewport().gui_get_focus_owner()
 		if focused is LineEdit or focused is TextEdit or (is_instance_valid(annotation_layer) and focused == annotation_layer.inline_editor):return
@@ -666,7 +786,7 @@ func _input(event: InputEvent) -> void:
 			workspace_view.fit()
 			remember_view()
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_BACKSPACE and is_instance_valid(annotation_layer) and not annotation_layer.selection.is_empty() and _can_mark(school.papers.get(document_id, {})):
+		elif event.keycode == KEY_BACKSPACE and is_instance_valid(annotation_layer) and not annotation_layer.selection.is_empty() and (study_desk.reader_has_case() if is_instance_valid(study_desk) else _can_mark(school.papers.get(document_id, {}))):
 			_case_text_action("delete")
 			get_viewport().set_input_as_handled()
 		elif event.ctrl_pressed and event.keycode in [KEY_Z, KEY_Y]:
@@ -689,6 +809,9 @@ func _input(event: InputEvent) -> void:
 	_workspace_input(event,reader_generation,document_id)
 
 func _undo_mark(redo := false) -> void:
+	if is_instance_valid(study_desk):
+		study_desk.undo_reader_mark(study_item_id,redo)
+		return
 	if not game.hotbar.has_item("pencil_case"):return
 	var paper: Dictionary = school.papers.get(document_id, {})
 	if paper.is_empty() or not _can_mark(paper):return
@@ -710,7 +833,7 @@ func _workspace_input(event: InputEvent,generation: int,id: int) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.button_index==MOUSE_BUTTON_MIDDLE or (event.button_index==MOUSE_BUTTON_RIGHT and paper_tool=="answer"):
 			panning=event.pressed;pan_origin=pointer;get_viewport().set_input_as_handled()
-		elif event.button_index==MOUSE_BUTTON_LEFT and event.pressed and (Input.is_key_pressed(KEY_SPACE) or paper_tool=="answer" and not _paper_control_at(pointer)):
+		elif event.button_index==MOUSE_BUTTON_LEFT and event.pressed and (event.shift_pressed or Input.is_key_pressed(KEY_SPACE) or paper_tool=="answer" and not _paper_control_at(pointer)):
 			panning=true;pan_origin=pointer;get_viewport().set_input_as_handled()
 		elif event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:panning=false
 	elif event is InputEventMouseMotion and panning:
@@ -722,6 +845,11 @@ func _paper_control_at(position: Vector2) -> bool:
 	if control is LineEdit or control is TextEdit or control is OptionButton or control is Button:return true
 	return not Rect2(workspace_view.offset,page_view.size*workspace_view.zoom).has_point(position)
 func _case_tool_selected(value: String) -> void:
+	if is_instance_valid(study_desk):
+		page_view.finish()
+		study_desk.select_tool("equation" if value == "text" and bool(tool_case.properties.equation) else value)
+		paper_tool = study_desk.tool
+		return
 	flush();paper_tool="equation" if value=="text" and bool(tool_case.properties.get("equation",false)) else value
 	pencil_mode=paper_tool=="pencil"
 	if is_instance_valid(ink):ink.eraser=paper_tool=="eraser";page_view.set_drawing(pencil_mode or paper_tool=="eraser")
@@ -733,6 +861,10 @@ func _case_properties_changed(properties: Dictionary) -> void:
 		for key in properties:
 			if key=="_scope":continue
 			annotation_layer.update_selected("kind" if key=="equation" else key,("equation" if bool(properties[key]) else "text") if key=="equation" else properties[key])
+		return
+	if is_instance_valid(study_desk):
+		study_desk.set_tool_properties(properties)
+		paper_tool = study_desk.tool
 		return
 	pencil_color=Color(str(properties.get("color",pencil_color.to_html(false))))
 	pencil_width=clampf(float(properties.get("pencil_width",pencil_width)),1.0,32.0)
@@ -849,7 +981,7 @@ func _process(delta: float) -> void:
 		_refresh_calculators(current_paper)
 		save_status.text = "Grading needs retry" if current_paper.get("grading_retry_paused",false) else "Awaiting grading" if current_paper.get("grading_pending",false) else ("Autosaved" if pending.is_empty() else "Saving…") if _editable(current_paper) else "Notes only" if _can_mark(current_paper) else "Read only"
 	var cursor_tool := "answer"
-	if reading and screen.visible and is_instance_valid(tool_case) and is_instance_valid(page_view) and paper_tool in ["pencil","eraser","text","equation"]:
+	if (reading or is_instance_valid(study_desk)) and screen.visible and is_instance_valid(tool_case) and is_instance_valid(page_view) and paper_tool in ["pencil","eraser","text","equation"]:
 		var hovered := get_viewport().gui_get_hovered_control()
 		if is_instance_valid(hovered) and (hovered==page_view or page_view.is_ancestor_of(hovered)) and not (hovered is LineEdit or hovered is TextEdit or hovered is Button or hovered is OptionButton):
 			cursor_tool="text" if paper_tool=="equation" else paper_tool
@@ -857,7 +989,7 @@ func _process(delta: float) -> void:
 		var hotspot := Vector2(4,28) if cursor_tool=="pencil" else Vector2.ZERO
 		Input.set_custom_mouse_cursor(tool_case.cursor_texture(cursor_tool) if cursor_tool!="answer" and is_instance_valid(tool_case) else null,Input.CURSOR_ARROW,hotspot)
 		active_cursor_tool=cursor_tool
-	if reading and screen.visible and is_instance_valid(calculator_drawer):
+	if (reading or is_instance_valid(study_desk)) and screen.visible and is_instance_valid(calculator_drawer):
 		var occupied := Rect2()
 		if is_instance_valid(tool_case) and tool_case.revealed:
 			var case_body := tool_case.get_child(0) as Control

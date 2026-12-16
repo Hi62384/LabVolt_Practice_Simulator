@@ -37,33 +37,87 @@ static func page_numbers(question: String) -> Array[int]:
 			if page not in out:out.append(page)
 	return out
 
-static func plan(manifest: Array,question: String,scan_all: bool=true) -> Array:
-	if not valid_manifest(manifest):return []
-	var lower:=question.to_lower()
-	var numbers:=page_numbers(question)
-	var current_only: bool="current page" in lower or "this page" in lower or "visible page" in lower
-	var matching: Array=[]
+static func item_reference(title: String) -> String:
+	return "@" + JSON.stringify(title)
+
+static func _matches(pattern: String, text: String) -> bool:
+	var regex := RegEx.new()
+	regex.compile(pattern)
+	return regex.search(text) != null
+
+static func plan(manifest: Array,question: String,scan_all: bool=true,focused_id := "") -> Array:
+	if not valid_manifest(manifest):
+		return []
+	var lower := question.to_lower()
+	var numbers := page_numbers(question)
+	if _matches(r"\bfirst page\b",lower) and 1 not in numbers:numbers.append(1)
+	if _matches(r"\blast page\b",lower):numbers.append(-1)
+	var current_only := _matches(r"\b(?:current|this|visible) page\b",lower)
+	var specific_problem := _matches(r"\b(?:(?:first|second|third|next|last|this) (?:question|problem|exercise)|(?:question|problem|exercise) (?:#\s*)?\d+)\b",lower)
+	var at_start := _matches(r"\b(?:first (?:question|problem|exercise)|(?:question|problem|exercise) (?:#\s*)?1)\b",lower)
+	var wide := scan_all and not current_only and not specific_problem and _matches(r"\b(?:all pages|every page|entire|whole|throughout|summari[sz]e|review|compare)\b",lower)
+	var named := []
+	var quoted := _matches(r'@"',lower)
 	for item in manifest:
-		var name: String=str(item.name).to_lower()
-		var stem:=name.get_basename()
-		if (name.length()>=3 and name in lower) or (stem.length()>=3 and stem in lower):matching.append(item.id)
-	var result: Array=[]
-	for item in manifest:
-		if not matching.is_empty() and item.id not in matching:continue
-		var pages: Array=[]
-		if item.kind=="browser":
-			# An explicit page reference never means a browser screenshot.
-			if numbers.is_empty():pages=[1]
+		var name: String = str(item.name).to_lower()
+		var stem := name.get_basename()
+		if item_reference(name) in lower or (not quoted and ((name.length()>=3 and name in lower) or (stem.length()>=3 and stem in lower))):
+			named.append(item)
+	if quoted and named.is_empty():
+		return []
+	var candidates := named
+	if candidates.is_empty():
+		var desk_reference := _matches(r"\b(?:this|the|my|open|attached) (?:document|notes|paper|notebook|file|browser|worksheet|assignment|handout|pdf)\b",lower)
+		if numbers.is_empty() and not desk_reference and not specific_problem and not current_only and not _matches(r"\b(?:all|every) pages\b",lower):
+			return []
+		candidates = manifest.duplicate()
+		var source_kind := "browser" if _matches(r"\bbrowser\b",lower) else "document" if specific_problem or _matches(r"\b(?:document|file|pdf|worksheet|handout|assignment)\b",lower) else ""
+		if not source_kind.is_empty():
+			var filtered := candidates.filter(func(item):return item.kind == source_kind)
+			if not filtered.is_empty():candidates = filtered
+		if not numbers.is_empty():
+			var with_pages := candidates.filter(func(item):
+				return item.kind != "browser" and numbers.any(func(page):return page == -1 or page in range(1,item.pages+1)))
+			if not with_pages.is_empty():candidates = with_pages
+		if not wide and candidates.size() > 1:
+			var focus: Array = candidates.filter(func(item):return item.id == focused_id)
+			if not focus.is_empty():
+				candidates = focus
+			else:
+				candidates = [candidates[0]]
+	var result := []
+	for item in candidates:
+		var pages: Array = []
+		if item.kind == "browser":
+			if numbers.is_empty():pages = [1]
 		elif not numbers.is_empty():
-			pages=numbers.filter(func(page):return page>=1 and page<=item.pages)
-		elif current_only or not scan_all:pages=[item.current]
-		elif item.kind=="document":pages=range(1,item.pages+1)
-		else:
-			pages=item.authored.duplicate()
+			for number in numbers:
+				var page: int = item.pages if number == -1 else number
+				if page >= 1 and page <= item.pages and page not in pages:pages.append(page)
+		elif wide and item.kind == "document":
+			pages = range(1,item.pages+1)
+		elif wide:
+			pages = item.authored.duplicate()
 			if item.current not in pages:pages.append(item.current)
+		else:
+			pages = [1 if at_start and not current_only else item.current]
 		pages.sort()
 		for page in pages:result.append({"id":item.id,"page":page})
 	return result
+
+static func next_target_page(manifest: Array,question: String,refs: Array,scan_all: bool) -> Array:
+	if not scan_all or refs.size() != 1 or not page_numbers(question).is_empty():
+		return []
+	var lower := question.to_lower()
+	if _matches(r"\b(?:current|this|visible|first|last) page\b",lower):
+		return []
+	if not _matches(r"\b(?:question|problem|exercise)\b",lower):
+		return []
+	var ref: Dictionary = refs[0]
+	for item in manifest:
+		if item.id == ref.id and item.kind == "document" and ref.page < item.pages:
+			return [{"id":ref.id,"page":ref.page+1}]
+	return []
 
 static func manifest_entry(item: Dictionary) -> Dictionary:
 	var authored: Array[int]=[]

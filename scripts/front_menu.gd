@@ -745,7 +745,8 @@ func _process(delta: float) -> void:
 		var computer_open: bool=is_instance_valid(game.computer_room_adapter) and is_instance_valid(game.computer_room_adapter.desktop) and game.computer_room_adapter.desktop.visible
 		var paper_open: bool=is_instance_valid(game.paper_ui) and game.paper_ui.screen.visible
 		var phone_open: bool=is_instance_valid(game.smartphones) and game.smartphones.is_ui_open()
-		campus_hud.visible=in_game and not screen.visible and not computer_open and not paper_open and not phone_open and game.client_preferences.values.hud
+		var study_open: bool = is_instance_valid(game.campus_services) and is_instance_valid(game.campus_services.quiet_study) and game.campus_services.quiet_study.panel_open()
+		campus_hud.visible=in_game and not screen.visible and not computer_open and not paper_open and not phone_open and not study_open and game.client_preferences.values.hud
 		if in_game and campus_tick>=0.25 and is_instance_valid(campus_adapter) and is_instance_valid(campus_adapter.registry):
 			campus_tick=0.0
 			var registry: Object=campus_adapter.registry

@@ -200,11 +200,12 @@ func _editor_closed(saved: bool) -> void:
 	editor_layer.visible=false
 	editor_layer.queue_free();editor_layer=null;editor_studio=null
 	_restore_covered_viewport()
-	refresh()
-	if saved:select_profile(editing)
 	if editor_from_game:
 		editor_from_game=false
 		get_parent().capture()
+		return
+	refresh()
+	if saved:select_profile(editing)
 
 func _restore_covered_viewport() -> void:
 	if is_instance_valid(_covered_viewport):

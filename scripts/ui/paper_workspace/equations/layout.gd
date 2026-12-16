@@ -68,6 +68,56 @@ static func _row(parts: Array, gap: float = 0.0) -> Dictionary:
 		x += part.size.x + gap
 	return {"size":Vector2(maxf(1.0,x - gap),baseline + descent), "baseline":baseline, "commands":commands}
 
+static func _delimited(content: Dictionary, opening: String, font: Font, size: int) -> Dictionary:
+	var closing := ")" if opening == "(" else "]"
+	if content.size.y <= font.get_height(size) + 1.0:
+		return _row([_text(opening,font,size), content, _text(closing,font,size)])
+	var stroke := maxf(1.25, float(size)*.065)
+	var width := maxf(5.0, float(size)*.24) + stroke
+	var height: float = content.size.y
+	var commands := _shift(content.commands, Vector2(width,0))
+	var points := PackedVector2Array()
+	if opening == "[":
+		points = PackedVector2Array([Vector2(width-stroke,stroke*.5), Vector2(stroke,stroke*.5),
+			Vector2(stroke,height-stroke*.5), Vector2(width-stroke,height-stroke*.5)])
+	else:
+		for step in range(17):
+			var t := float(step)/16.0
+			var curve := 2.0*t-1.0
+			points.append(Vector2(lerpf(stroke,width-stroke,curve*curve),lerpf(stroke*.5,height-stroke*.5,t)))
+	var total_width: float = content.size.x + 2.0*width
+	var mirrored := PackedVector2Array()
+	for point in points:
+		mirrored.append(Vector2(total_width-point.x,point.y))
+	commands.append({"kind":"polyline","points":points,"width":stroke})
+	commands.append({"kind":"polyline","points":mirrored,"width":stroke})
+	return {"size":Vector2(total_width,height), "baseline":content.baseline, "commands":commands}
+
+static func _sequence(parts: Array, font: Font, size: int, depth: int) -> Dictionary:
+	var row := []
+	var groups: Array[Dictionary] = []
+	for part in parts:
+		var glyph: String = part.get("text","") if part.op == "atom" else ""
+		if glyph in ["(", "["]:
+			groups.append({"opening":glyph,"outer":row})
+			row = []
+			continue
+		if not groups.is_empty() and ((glyph == ")" and groups.back().opening == "(")
+				or (glyph == "]" and groups.back().opening == "[")):
+			var group: Dictionary = groups.pop_back()
+			var wrapped := _delimited(_row(row),group.opening,font,size)
+			row = group.outer
+			row.append(wrapped)
+			continue
+		row.append(_layout(part,font,size,depth+1))
+	while not groups.is_empty():
+		var group: Dictionary = groups.pop_back()
+		var content := row
+		row = group.outer
+		row.append(_text(group.opening,font,size))
+		row.append_array(content)
+	return _row(row)
+
 static func _radical(argument: Dictionary, size: int, index: Dictionary = {}) -> Dictionary:
 	var stroke := maxf(1.35, float(size)*0.065)
 	var bar_y := 0.5*stroke+1.0
@@ -94,9 +144,7 @@ static func _layout(node: Dictionary, font: Font, size: int, depth: int) -> Dict
 	if depth > Parser.MAX_DEPTH: return _text("?", font, size)
 	var op: String = node.op
 	if op == "sequence":
-		var parts := []
-		for part in node.parts: parts.append(_layout(part, font, size, depth + 1))
-		return _row(parts)
+		return _sequence(node.parts,font,size,depth)
 	if op == "caret":
 		var height := font.get_height(size)
 		return {"size":Vector2(size * .56 if node.empty else 0.0,height), "baseline":font.get_ascent(size),
@@ -109,13 +157,13 @@ static func _layout(node: Dictionary, font: Font, size: int, depth: int) -> Dict
 		var argument := _layout(node.child, font, size, depth+1)
 		if node.name == "sqrt": return _radical(argument,size)
 		var function_name: String = str(node.name)
-		return _row([_text(function_name + "(",font,size),argument,_text(")",font,size)])
+		return _row([_text(function_name,font,size),_delimited(argument,"(",font,size)])
 	if op == "matrix": return _matrix(node.rows, font, size, depth+1)
-	if op == "group": return _row([_text("(",font,size), _layout(node.child,font,size,depth+1), _text(")",font,size)])
+	if op == "group": return _delimited(_layout(node.child,font,size,depth+1),"(",font,size)
 	if op == "prefix": return _row([_text(node.sign,font,size), _layout(node.child,font,size,depth+1)])
 	if op == "degree": return _row([_layout(node.child,font,size,depth+1),_text("°",font,size)])
 	var left_node: Dictionary = node.left
-	if op in ["/", "^", "_"] and left_node.op == "group": left_node = left_node.child
+	if op in ["/", "^", "_", "ⁿ√"] and left_node.op == "group": left_node = left_node.child
 	var left := _layout(left_node,font,size,depth+1)
 	var right_node: Dictionary = node.right
 	if op in ["/", "^", "_"] and right_node.op == "group": right_node = right_node.child

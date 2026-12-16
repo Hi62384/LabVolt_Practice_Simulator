@@ -49,6 +49,51 @@ func run() -> void:
 	annotation.inline_editor.text="(a/b)^2"
 	annotation.finish_inline_edit()
 	check(annotation.items[0].text=="(a/b)^2" and annotation.selection=="synthetic","inline equation commits and stays selected")
+	annotation.edit_inline(annotation.items[0])
+	var equation: Variant = annotation.inline_editor
+	equation.text = "x"
+	equation.insert_text_at_caret("^2")
+	_equation_key(equation, KEY_BACKSPACE)
+	check(equation.text == "(x)^(□)", "Backspace clears the exponent before removing its slot")
+	_equation_key(equation, KEY_BACKSPACE)
+	check(equation.text == "x" and equation.caret_state().trail.is_empty(), "Backspace removes an empty exponent and keeps its base")
+	_equation_key(equation, KEY_Z, true)
+	check(equation.text == "(x)^(□)", "Undo restores the empty exponent")
+	_equation_key(equation, KEY_Y, true)
+	check(equation.text == "x", "Redo removes the exponent again")
+	equation.text = "3"
+	equation.insert_text_at_caret("/2")
+	_equation_key(equation, KEY_BACKSPACE)
+	_equation_key(equation, KEY_DELETE)
+	check(equation.text == "3", "Delete removes an empty denominator and keeps the numerator")
+	equation.text = "□"
+	equation.insert_text_at_caret("√9")
+	_equation_key(equation, KEY_BACKSPACE)
+	_equation_key(equation, KEY_BACKSPACE)
+	check(equation.text == "□" and equation.caret_state().trail.is_empty(), "Backspace removes an empty square root")
+	equation.insert_text_at_caret("ⁿ√")
+	equation.insert_text_at_caret("3")
+	_equation_key(equation, KEY_RIGHT)
+	equation.insert_text_at_caret("27")
+	var indexed_root: String = equation.text
+	equation.text = indexed_root
+	var root_plan := Layout.build(indexed_root,font,24)
+	check(indexed_root == "(27)ⁿ√(3)" and root_plan.ok, "Indexed root saves and reloads both the index and radicand")
+	_equation_key(equation, KEY_LEFT)
+	_equation_key(equation, KEY_UP)
+	_equation_key(equation, KEY_END)
+	_equation_key(equation, KEY_BACKSPACE)
+	equation.insert_text_at_caret("4")
+	check(equation.text == "(27)ⁿ√(4)", "Reopened root index can be edited")
+	_equation_key(equation, KEY_BACKSPACE)
+	_equation_key(equation, KEY_DELETE)
+	check(equation.text == "27", "Delete removes an empty root index and keeps the radicand")
+	equation.text = "(3/2)"
+	check(_tall_delimiters(equation.plan) == 2, "Live parentheses span the fraction")
+	check(_tall_delimiters(Layout.build(equation.text,font,24)) == 2, "Saved parentheses span the fraction")
+	equation.text = "[3/2]"
+	check(_tall_delimiters(equation.plan) == 2, "Live square brackets span the fraction")
+	annotation.finish_inline_edit(false)
 	var item: Dictionary=annotation.items[0]
 	var extent := Annotations.measure(item.text,item.font_size,annotation._item_font(item),true)
 	var bounds: Vector2=annotation._bounds(item,extent)
@@ -204,3 +249,17 @@ func run() -> void:
 	print("PAPER_WORKSPACE_RESULT failures=%d"%failures.size())
 	for failure in failures:push_error(failure)
 	quit(0 if failures.is_empty() else 1)
+
+func _equation_key(equation: Control, key: Key, ctrl := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.pressed = true
+	event.ctrl_pressed = ctrl
+	equation._gui_input(event)
+
+func _tall_delimiters(plan: Dictionary) -> int:
+	var count := 0
+	for command in plan.commands:
+		if command.kind == "polyline" and command.points[-1].y - command.points[0].y >= plan.size.y - 3.0:
+			count += 1
+	return count

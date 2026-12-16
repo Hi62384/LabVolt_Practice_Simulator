@@ -1,11 +1,11 @@
 {
-  "id": "1940e06623399f346bbaed7acde6148e",
   "category_id": "deede893375a3742069d917d7730e7a1",
-  "name": "Improved notebook drawing UI",
-  "description": "",
-  "order": "1797217619194277402",
-  "status": "needs_testing",
   "created_at": "2026-12-14T03:06:59.194277402Z",
-  "updated_at": "2026-12-14T03:18:00Z",
-  "notes": "Shift-constrained strokes, ink texture retention and calculator toolbar fixes are implemented. All 11 focused suites passed. Test straight-line drawing, ordinary freehand strokes and intermittent black flashes in gameplay."
+  "description": "",
+  "id": "1940e06623399f346bbaed7acde6148e",
+  "name": "Improved notebook drawing UI",
+  "notes": "Shift-constrained strokes, ink texture retention and calculator toolbar fixes are implemented. All 11 focused suites passed. Test straight-line drawing, ordinary freehand strokes and intermittent black flashes in gameplay.",
+  "order": "1797217619194277402",
+  "status": "completed",
+  "updated_at": "2026-12-16T02:19:53.543232300Z"
 }

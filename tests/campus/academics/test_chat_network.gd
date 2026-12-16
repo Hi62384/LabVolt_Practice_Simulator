@@ -52,6 +52,16 @@ func run():
  host.chat_room_guard=Callable()
  host._accept_chat_typing(id,true);assert(host.chat_typing_active(id))
  host._accept_chat_typing(id,false);assert(not host.chat_typing_active(id))
+ host.set_chat_typing(true)
+ for i in 180:
+  if client.chat_typing_visible(1):break
+  await process_frame
+ assert(client.chat_typing_visible(1))
+ host.set_chat_typing(false)
+ for i in 180:
+  if not client.chat_typing_visible(1):break
+  await process_frame
+ assert(not client.chat_typing_visible(1))
  host.poses.erase(id)
  assert(not host.chat_in_range(id,1) and host.chat_in_range(id,id))
  var before_count: int=got.count

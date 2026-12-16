@@ -15,6 +15,7 @@ var caret_ink := Color("14778b")
 var caret_width := 1.8
 var highlight_empty_caret := true
 var follow_caret := false
+var collapse_empty_slots := false
 var empty_source := EMPTY
 var offset := Vector2.ZERO
 var expression: Array = []
@@ -307,6 +308,20 @@ func insert_expression_at_caret(source: String) -> void:
 	_commit(before)
 
 func delete_at_caret(backwards: bool, remove_structure := false) -> void:
+	if collapse_empty_slots and field.is_empty() and not path.is_empty():
+		var before := _record()
+		var part: Dictionary = path.back()
+		_select_stop({"trail":path.slice(0,-1), "index":part.index})
+		var node: Dictionary = field[cursor]
+		var remaining: Array = node.get("right" if part.key == "left" else "left", [])
+		if node.op == "ⁿ√" and part.key == "left":
+			remaining = []
+		field.remove_at(cursor)
+		for token in remaining:
+			field.insert(cursor, token)
+			cursor += 1
+		_commit(before)
+		return
 	if remove_structure and backwards:
 		if cursor<field.size() and field[cursor] is Dictionary:
 			delete_at_caret(false)

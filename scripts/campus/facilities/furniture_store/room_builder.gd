@@ -1,6 +1,7 @@
 extends Node3D
 ## Furnished showroom inside the registered campus shell; no duplicate walls or doors.
 const Model = preload("res://scripts/campus/facilities/furniture_store/product_model.gd")
+const Fixtures = preload("res://scripts/campus/presentation/fixture_light.gd")
 const Catalog = preload("res://scripts/campus/facilities/furniture_store/catalog.gd")
 var counter: StaticBody3D
 var displays := 0
@@ -45,6 +46,13 @@ func build() -> void:
 	_show("stone_coffee",Vector3(5.4,0,2.95),PI)
 	_show("jade_plant",Vector3(7.15,0,4.5))
 	_show("oak_lamp",Vector3(8.2,0,4.5))
+	_show("clay_armchair",Vector3(7.65,0,1.9),-.2)
+	_show("boucle_ottoman",Vector3(6.9,0,1.55))
+	_show("brass_mirror",Vector3(8.7,0,-2.8),-.25)
+	_show("birch_drawers",Vector3(4.85,0,-3.55))
+	_show("cobalt_task_chair",Vector3(-3.7,0,3.15),PI)
+	_show("oak_bench",Vector3(0.0,0,-3.65))
+	_show("copper_arc",Vector3(7.9,0,3.45),PI)
 	# Cashier station with a single interactable, collidable counter.
 	var p := Vector3(-5.4,0,-3.8)
 	Model.box(self,p+Vector3(0,.52,0),Vector3(2.65,1.04,.94),"6d7f73")
@@ -65,7 +73,11 @@ func build() -> void:
 		Model.box(self,Vector3(x,1.55,-5.76),Vector3(.59,.78,.065),"a58a65")
 		Model.box(self,Vector3(x,1.55,-5.71),Vector3(.49,.68,.025),["7b9482","c7ae8d","9bada8"][i])
 	for x in [-7.5,-2.5,2.5,7.5]:
-		Model.box(self,Vector3(x,3.77,0),Vector3(1.65,.10,.28),"eae4d8")
+		for z in [-3.4,3.4]:
+			Model.box(self,Vector3(x,3.72,z),Vector3(1.9,.09,.29),"715b45")
+			Model.box(self,Vector3(x,3.665,z),Vector3(1.68,.022,.22),"fff0cf")
+			var light := Fixtures.ceiling_omni(self,Vector3(x,3.60,z),.75,5.4)
+			light.light_color = Color("ffedcc")
 
 func _show(sku: String, at: Vector3, angle := 0.0) -> void:
 	var product := Model.make(sku,true)

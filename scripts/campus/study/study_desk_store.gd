@@ -1,6 +1,8 @@
 extends RefCounted
 ## Personal study workspace, deliberately independent of graded documents and inventory.
 const Equipment = preload("res://scripts/campus/items/equipment_configuration.gd")
+const BoardModel = preload("res://scripts/breadboard_model.gd")
+const MAX_DESK_WIRES := 96
 const KINDS := ["paper", "notebook", "pencil_case", "calculator", "browser","document","breadboard"]
 const MAX_ACTIVE := 16
 const MAX_ITEMS := 96
@@ -75,6 +77,7 @@ func remove(id: String) -> bool:
 	var item := find(id)
 	if item.is_empty():return false
 	items.erase(item)
+	prune_wires(items)
 	return true
 
 func page_ruling(item: Dictionary) -> String:
@@ -110,6 +113,66 @@ func delete_page(id: String) -> bool:
 	item.page=mini(removed,int(item.page_count)-1)
 	return true
 
+func desk_wires() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for item in items:
+		if item.kind != "breadboard" or item.stored:
+			continue
+		for wire in item.state.get("desk_wires",[]):
+			var other := find(wire.other)
+			if not other.is_empty() and not other.stored:
+				result.append({"owner":item.id,"wire":wire})
+	return result
+
+func connect_holes(from: Dictionary,to: Dictionary) -> bool:
+	var owner := find(from.id)
+	var other := find(to.id)
+	if owner.is_empty() or other.is_empty() or owner.stored or other.stored:
+		return false
+	var wire := {"from":from.hole,"other":to.id,"to":to.hole}
+	if not _valid_wire(owner,wire,other):
+		return false
+	for connection in desk_wires():
+		var existing: Dictionary = connection.wire
+		if (connection.owner == owner.id and wire == existing) or (connection.owner == other.id and existing.other == owner.id and existing.from == wire.to and existing.to == wire.from):
+			return false
+	var count := 0
+	for item in items:
+		count += item.state.get("desk_wires",[]).size()
+	if count >= MAX_DESK_WIRES:
+		return false
+	var links: Array = owner.state.get("desk_wires",[])
+	links.append(wire)
+	owner.state.desk_wires = links
+	return true
+
+func disconnect_wire(connection: Dictionary) -> void:
+	var item := find(connection.owner)
+	if not item.is_empty() and item.state.has("desk_wires"):
+		item.state.desk_wires.erase(connection.wire)
+		if item.state.desk_wires.is_empty():
+			item.state.erase("desk_wires")
+
+static func _valid_wire(owner: Dictionary,wire: Dictionary,other: Dictionary) -> bool:
+	if owner.get("kind","") != "breadboard" or other.get("kind","") != "breadboard":
+		return false
+	if wire.size() != 3 or not wire.get("from") is String or not wire.get("to") is String or wire.from.length() > 3 or wire.to.length() > 3:
+		return false
+	if owner.id == other.id and wire.from == wire.to:
+		return false
+	return BoardModel.valid_hole(owner.state.get("board",BoardModel.empty()),wire.from) and BoardModel.valid_hole(other.state.get("board",BoardModel.empty()),wire.to)
+
+static func prune_wires(items_to_clean: Array) -> void:
+	var by_id := {}
+	for item in items_to_clean:
+		by_id[item.id] = item
+	for item in items_to_clean:
+		if not item.state.has("desk_wires"):
+			continue
+		item.state.desk_wires = item.state.desk_wires.filter(func(wire):return _valid_wire(item,wire,by_id.get(wire.other,{})))
+		if item.state.desk_wires.is_empty():
+			item.state.erase("desk_wires")
+
 static func valid(candidate: Variant) -> bool:
 	if not candidate is Array or candidate.size() > MAX_ITEMS or var_to_bytes(candidate).size() > MAX_BYTES:return false
 	var ids := {}
@@ -119,7 +182,7 @@ static func valid(candidate: Variant) -> bool:
 		for key in ["id","kind","name","stored","position","ruling","page","page_count","page_rulings","strokes","annotations","state"]:
 			if not item.has(key):return false
 		if not item.id is String or item.id.length()!=32 or not item.id.is_valid_hex_number(false) or ids.has(item.id):return false
-		ids[item.id] = true
+		ids[item.id] = item
 		if item.kind not in KINDS or not item.name is String or item.name.length()>80 or not item.stored is bool:return false
 		if not item.stored:active += 1
 		if not item.position is Vector2 or not item.position.is_finite() or item.position != item.position.clamp(Vector2.ZERO,Vector2.ONE):return false
@@ -136,4 +199,13 @@ static func valid(candidate: Variant) -> bool:
 				if key=="page_rulings":
 					if item[key][page] not in Equipment.NOTEBOOK_PAGE_TYPES:return false
 				elif not item[key][page] is Array:return false
+	var wire_count := 0
+	for item in candidate:
+		var desk_wires: Variant = item.state.get("desk_wires",[])
+		if not desk_wires is Array or wire_count + desk_wires.size() > MAX_DESK_WIRES:
+			return false
+		for wire in desk_wires:
+			if not wire is Dictionary or not wire.get("other") is String or not _valid_wire(item,wire,ids.get(wire.other,{})):
+				return false
+		wire_count += desk_wires.size()
 	return active <= MAX_ACTIVE

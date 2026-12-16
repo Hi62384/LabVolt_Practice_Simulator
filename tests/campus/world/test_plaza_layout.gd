@@ -46,7 +46,9 @@ func run() -> void:
 	var entrance := Vector3(38,0,11.5)
 	check(registry.locate(connector)=="hall_plaza" and registry.locate(entrance)=="hall_plaza","signed lateral corridor and atrium registered")
 	check(registry.is_plaza_position(Vector3(75,0,20)) and not registry.is_plaza_position(Vector3(75,5,20)),"plaza only extends ground bounds")
-	check(not registry.is_plaza_position(Vector3(80,0,40)),"no unrelated rectangle admitted into plaza")
+	check(registry.locate(Vector3(80,0,40))=="hall_plaza","north gallery is recognized circulation")
+	check(not registry.is_plaza_position(Vector3(100,0,42)),"no unrelated rectangle admitted into plaza")
+	check(registry.route_from_position(Vector3(80,0,40),"furniture_store").has(Vector3(70,0,30.5)),"gallery navigation uses the connecting doorway")
 	check(Recovery.is_known_walkable(connector) and Recovery.is_known_walkable(Vector3(76,0,2)),"plaza participates in safe movement recovery")
 	check(not Recovery.is_known_walkable(Vector3(75,5,20)),"no nonexistent upper plaza recovery")
 	for record in plaza_rooms:
@@ -76,6 +78,9 @@ func run() -> void:
 	await physics_frame
 	var space: PhysicsDirectSpaceState3D=campus.get_world_3d().direct_space_state
 	check(_sweep(space,junction,Vector3(63,0,11.5)),"unobstructed lateral connector and concourse spine")
+	check(_sweep(space,Vector3(63,0,30.5),Vector3(70,0,30.5)),"clear doorway into the gallery")
+	check(_sweep(space,Vector3(70,0,30.5),Vector3(70,0,41)) and _sweep(space,Vector3(70,0,41),Vector3(94,0,41)),"gallery spine stays clear")
+	check(_floor(space,Vector3(92,0,41)),"gallery has a continuous physical floor")
 	for x in [15.0,16.01,20.0,35.99,36.01,42.0,50.0,63.0]:
 		check(_floor(space,Vector3(x,0,11.5)),"continuous floor x="+str(x))
 	for record in plaza_rooms:

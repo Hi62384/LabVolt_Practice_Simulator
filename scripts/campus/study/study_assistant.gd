@@ -1,6 +1,7 @@
 extends Node
 ## Host-authorized, bounded study requests. Never exposes the host API key.
 signal reply(text: String)
+signal transcript(text: String)
 signal availability_changed(enabled: bool)
 signal progress(text: String)
 const Context=preload("res://scripts/campus/study/study_context.gd")
@@ -76,22 +77,30 @@ func _process(delta: float) -> void:
 				if int(peer)!=1 and game.session.peer_connected_now(int(peer)) and announced.get(peer)!=on:
 					announced[peer]=on
 					_availability.rpc_id(int(peer),on)
-	if not local_open() or not opt_in:return
-	var held:=Input.is_physical_key_pressed(KEY_V)
-	if recording_held and not held:
-		recording_held=false
-		if recording.size()>=4800:
-			var pcm:=recording.duplicate();recording.clear()
-			ask("",WAV.wav_16k(pcm))
-		else:recording.clear()
-	if held and not recording_held and not playback.playing:
-		recording_held=true
-		recording.clear()
+func can_record() -> bool:
+	return local_open() and opt_in and available and active_request == 0 and not playback.playing
 
-func accept_local_pcm(packet: PackedByteArray,activity: Dictionary) -> void:
-	if not local_open() or not opt_in or not recording_held or playback.playing or active_request!=0:return
-	if not Input.is_physical_key_pressed(KEY_V) or not bool(activity.get("speech",false)) and recording.is_empty():return
-	if recording.size()+packet.size()<=320000:recording.append_array(packet)
+func begin_recording() -> void:
+	if recording_held or not can_record():
+		return
+	recording.clear()
+	recording_held = true
+	progress.emit("Listening…")
+
+func finish_recording(submit: bool) -> void:
+	if not recording_held:
+		return
+	recording_held = false
+	var pcm := recording
+	recording = PackedByteArray()
+	if submit and can_record() and pcm.size() >= 3200:
+		ask("",WAV.wav_16k(pcm))
+	else:
+		progress.emit("")
+
+func accept_local_pcm(packet: PackedByteArray) -> void:
+	if recording_held and can_record() and recording.size() + packet.size() <= 320000:
+		recording.append_array(packet)
 
 func ask(question: String,wav: PackedByteArray=PackedByteArray()) -> void:
 	if not local_open() or not opt_in or not available:return
@@ -101,8 +110,8 @@ func ask(question: String,wav: PackedByteArray=PackedByteArray()) -> void:
 	var snapshot: Dictionary=desk.assistant_context(question)
 	sequence+=1;active_request=sequence
 	local_snapshot=snapshot
-	progress.emit("Preparing study context…")
-	var data: Dictionary={"id":sequence,"question":question.left(500),"context":str(snapshot.context).left(24000),"manifest":snapshot.manifest,"scan_all":scan_all,"history":recent.duplicate(),"wav":wav}
+	progress.emit("Preparing study context…" if wav.is_empty() else "Transcribing…")
+	var data: Dictionary={"id":sequence,"question":question.left(500),"context":str(snapshot.context).left(24000),"manifest":snapshot.manifest,"scan_all":scan_all,"focused_id":str(snapshot.get("focused_id","")),"history":recent.duplicate(),"wav":wav}
 	if multiplayer.is_server():_accept(multiplayer.get_unique_id(),data)
 	elif game.session.online:_request.rpc_id(1,data)
 	else:active_request=0;local_snapshot.clear();progress.emit("");reply.emit("The host AI is unavailable.")
@@ -139,25 +148,26 @@ func _accept(peer: int,data: Dictionary) -> void:
 	if not Context.valid_manifest(manifest) or not wav is PackedByteArray or wav.size()>320044 or not history is Array or not data.get("scan_all",true) is bool:
 		_send(peer,id,"Invalid study context.",{});return
 	last_request[peer]=now;pending[peer]=id
-	_answer(peer,id,question,context,manifest,bool(data.get("scan_all",true)),wav,JSON.stringify(history).left(1600))
+	_answer(peer,id,question,context,manifest,bool(data.get("scan_all",true)),wav,JSON.stringify(history).left(1600),str(data.get("focused_id","")).left(32))
 
 func _active(peer: int,id: int) -> bool:
 	return pending.get(peer)!=null and int(pending[peer])==id and _allowed(peer)
 
-func _answer(peer: int,id: int,question: String,context: String,manifest: Array,all_pages: bool,wav: PackedByteArray,history: String) -> void:
+func _answer(peer: int,id: int,question: String,context: String,manifest: Array,all_pages: bool,wav: PackedByteArray,history: String,focused_id: String) -> void:
 	var client: Node=game.host_openai
 	var guard:=func():return _active(peer,id)
 	if not wav.is_empty():
 		if not client.stt_enabled:_finish(peer,id,"Speech recognition is disabled.",{});return
 		var transcription: Dictionary=await client.transcribe_wav(wav)
 		if not transcription.get("ok",false):_finish(peer,id,str(transcription.get("error","Speech not recognized.")),{});return
-		question=str(transcription.get("text","")).left(500)
+		question=str(transcription.get("text","")).strip_edges().left(500)
 	if not guard.call():_finish(peer,id,"Study session ended.",{});return
 	if question.strip_edges().is_empty():_finish(peer,id,"No question received.",{});return
-	var checked: Dictionary=await client.moderate(question)
-	if not checked.get("ok",false) or checked.get("flagged",false):_finish(peer,id,"Question cannot be sent.",{});return
-	if not guard.call():_finish(peer,id,"Study session ended.",{});return
-	var refs:=Context.plan(manifest,question,all_pages)
+	if not wav.is_empty():
+		_send_transcript(peer,id,question)
+	_send_progress(peer,id,"Study AI is typing…")
+	var refs:=Context.plan(manifest,question,all_pages,focused_id)
+	var fallback_refs := Context.next_target_page(manifest,question,refs,all_pages)
 	if not Context.page_numbers(question).is_empty() and refs.is_empty():_finish(peer,id,"The requested page is not in an open document.",{});return
 	var names: Dictionary={}
 	for item in manifest:names[item.id]=item.name
@@ -167,6 +177,9 @@ func _answer(peer: int,id: int,question: String,context: String,manifest: Array,
 	var examined:=0
 	var response: Dictionary={}
 	var count:=refs.size()
+	var page_check := ""
+	if not fallback_refs.is_empty():
+		page_check = "\nIf and only if the requested question is absent from this page, reply with exactly [[NEXT_PAGE]]. Otherwise, answer it now."
 	var use_evidence:=count>Context.BATCH or base.length()+count*Context.MAX_TEXT+2048>64000
 	if count==0:
 		response=await client.respond_study_context(base,[],2048,guard)
@@ -192,7 +205,8 @@ func _answer(peer: int,id: int,question: String,context: String,manifest: Array,
 			var material:=JSON.stringify(parts)
 			var prompt: String="Question: "+question+"\nSources (image numbers refer to separately supplied full-page images in order): "+material
 			if not use_evidence and base.length()+material.length()+2048<=64000:
-				response=await client.respond_study_context(base+"\n"+material+"\nAnswer the question using these sources, including their page labels.",images,2048,guard)
+				_send_progress(peer,id,"Study AI is typing…")
+				response=await client.respond_study_context(base+"\n"+material+"\nAnswer the question using these sources, including their page labels."+page_check,images,2048,guard)
 				if not response.get("ok",false):_finish(peer,id,str(response.get("error","Study page analysis failed.")),{});return
 			else:
 				use_evidence=true
@@ -216,13 +230,24 @@ func _answer(peer: int,id: int,question: String,context: String,manifest: Array,
 				evidence=reduced
 			if not guard.call():_finish(peer,id,"Study session ended.",{});return
 			_send_progress(peer,id,"Combining evidence from %d of %d pages…"%[examined,count])
+			_send_progress(peer,id,"Study AI is typing…")
 			response=await client.respond_study_context(base+"\nPage evidence:\n"+"\n".join(evidence)+"\nUnavailable sources: "+", ".join(missing).left(3000)+"\nAnswer the question and cite the relevant pages. Do not invent unavailable information.",[],2048,guard)
+	if not fallback_refs.is_empty() and str(response.get("text","")).strip_edges() == "[[NEXT_PAGE]]":
+		_send_progress(peer,id,"Checking the next page…")
+		var extra := await _fetch_pages(peer,id,fallback_refs)
+		if not guard.call():_finish(peer,id,"Study session ended.",{});return
+		var next_ref: Dictionary = fallback_refs[0]
+		if not extra.is_empty() and not extra[0].missing:
+			var row: Dictionary = extra[0]
+			var label := str(names.get(next_ref.id,"Document"))+" page "+str(next_ref.page)
+			_send_progress(peer,id,"Study AI is typing…")
+			response = await client.respond_study_context(base+"\nThe first checked page did not contain this question. Next source: "+label+"\n"+row.text+"\nIf this page also lacks the question, ask for its page number.",[] if row.image.is_empty() else [row.image],2048,guard)
+		else:
+			response = {"ok":true,"text":"I couldn't find the question on the first checked page, and couldn't read the next one. What page is it on?"}
 	if not guard.call():_finish(peer,id,"Study session ended.",{});return
 	if not response.get("ok",false):_finish(peer,id,str(response.get("error","No response.")),{});return
-	var answer:=str(response.get("text","")).strip_edges().left(1600)
+	var answer:=str(response.get("text","")).strip_edges().left(5600)
 	if not missing.is_empty():answer+="\nRead %d/%d requested pages; some sources were unavailable."%[examined,count]
-	var safe: Dictionary=await client.moderate(answer)
-	if not safe.get("ok",false) or safe.get("flagged",false):_finish(peer,id,"The response could not be displayed.",{});return
 	var audio: Dictionary={}
 	if not guard.call():_finish(peer,id,"Study session ended.",{});return
 	if client.tts_enabled and not answer.is_empty():
@@ -269,6 +294,17 @@ func _accept_pages(peer: int,id: int,token: int,rows: Array) -> void:
 	if not _active(peer,id) or state.get("id")!=id or state.get("token")!=token or state.get("rows")!=null:return
 	if var_to_bytes(rows).size()>900000 or not Context.valid_batch(rows,state.expected):return
 	state.rows=rows
+
+func _send_transcript(peer: int,id: int,text: String) -> void:
+	if peer == multiplayer.get_unique_id():
+		_receive_transcript(id,text)
+	elif game.session.online and game.session.peer_connected_now(peer):
+		_receive_transcript.rpc_id(peer,id,text)
+
+@rpc("authority","call_remote","reliable",6)
+func _receive_transcript(id: int,text: String) -> void:
+	if id == active_request and opt_in and local_open():
+		transcript.emit(text.left(500))
 
 func _send_progress(peer: int,id: int,value: String) -> void:
 	if peer==multiplayer.get_unique_id():_receive_progress(id,value)

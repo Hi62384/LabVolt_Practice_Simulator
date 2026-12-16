@@ -168,7 +168,6 @@ func _build_panel() -> void:
  header.add_child(close_button)
  close_button.pressed.connect(close_panel)
 
- # Independent top controls, clipped workspace and bottom storage drawer.
  var toolbar:=VBoxContainer.new()
  toolbar.mouse_filter=Control.MOUSE_FILTER_IGNORE
  column.add_child(toolbar)
@@ -179,7 +178,7 @@ func _build_panel() -> void:
  desk_view=workspace.install_art(DESK_ART)
  panel_body=workspace
  desk_frame=workspace.canvas
- workspace.build_toolbar(toolbar,column)
+ workspace.build_toolbar(toolbar)
  panel_layer.hide()
 
 func panel_open() -> bool:
@@ -187,6 +186,7 @@ func panel_open() -> bool:
 
 func close_panel(resume: bool=true) -> void:
  if not panel_open():return
+ if resume and game.paper_ui.study_desk==workspace and game.paper_ui.cancel_inline_text():return
  if resume and workspace.close_expanded():return
  _checkpoint_shared_draft()
  workspace.close()

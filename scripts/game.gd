@@ -587,6 +587,11 @@ func _input(event: InputEvent) -> void:
 			open_carried_calculator(str(school.papers[paper_id].get("supply_id","calculator")))
 			get_viewport().set_input_as_handled()
 			return
+	if is_instance_valid(dorm_interactions):
+		if dorm_interactions.settings_key(event):
+			get_viewport().set_input_as_handled()
+			return
+		if dorm_interactions.settings_open():return
 	if is_instance_valid(campus_services) and is_instance_valid(campus_services.facility_panel) and campus_services.facility_panel.handle_workout_input(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(campus_services) and campus_services.route_event(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(dc_lab) and dc_lab.route_io_event(event):

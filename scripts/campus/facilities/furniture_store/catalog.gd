@@ -42,7 +42,28 @@ const ITEMS := {
 	"fern_plant":{"name":"Fern planter","category":"Decor","kind":"plant","price":28,"base":"a97760","accent":"7ca16f"},
 	"brass_lamp":{"name":"Brass floor lamp","category":"Lighting","kind":"floor_lamp","price":54,"base":"bb9b60","accent":"f2dec0"},
 	"slate_lamp":{"name":"Slate floor lamp","category":"Lighting","kind":"floor_lamp","price":48,"base":"43505a","accent":"e1e2da"},
-	"oak_lamp":{"name":"Oak floor lamp","category":"Lighting","kind":"floor_lamp","price":58,"base":"a88761","accent":"f0d7b2"}
+	"oak_lamp":{"name":"Oak floor lamp","category":"Lighting","kind":"floor_lamp","price":58,"base":"a88761","accent":"f0d7b2"},
+	"clay_armchair":{"name":"Clay lounge chair","category":"Living","kind":"armchair","price":110,"base":"946f52","accent":"b9735f"},
+	"moss_armchair":{"name":"Moss lounge chair","category":"Living","kind":"armchair","price":118,"base":"836b50","accent":"718b6c"},
+	"oat_armchair":{"name":"Oat lounge chair","category":"Living","kind":"armchair","price":105,"base":"ad8c62","accent":"d9c3a4"},
+	"brick_ottoman":{"name":"Brick round ottoman","category":"Living","kind":"ottoman","price":59,"base":"71604c","accent":"a96960"},
+	"teal_ottoman":{"name":"Teal round ottoman","category":"Living","kind":"ottoman","price":62,"base":"4f5755","accent":"567c7c"},
+	"boucle_ottoman":{"name":"Oat bouclé ottoman","category":"Living","kind":"ottoman","price":66,"base":"b2906e","accent":"e3d4bc"},
+	"oak_bench":{"name":"Oak entry bench","category":"Living","kind":"bench","price":72,"base":"af865d","accent":"c6a480"},
+	"black_bench":{"name":"Black entry bench","category":"Living","kind":"bench","price":75,"base":"3e4b4b","accent":"7f8a84"},
+	"walnut_bench":{"name":"Walnut entry bench","category":"Living","kind":"bench","price":84,"base":"71513d","accent":"a17b58"},
+	"birch_drawers":{"name":"Birch tall dresser","category":"Storage","kind":"dresser","price":104,"base":"ccae87","accent":"ebd8ae"},
+	"moss_drawers":{"name":"Moss tall dresser","category":"Storage","kind":"dresser","price":114,"base":"5e7868","accent":"8b9d83"},
+	"ash_drawers":{"name":"Charcoal tall dresser","category":"Storage","kind":"dresser","price":118,"base":"43494a","accent":"6c7777"},
+	"brass_mirror":{"name":"Brass standing mirror","category":"Decor","kind":"standing_mirror","price":68,"base":"ad9257","accent":"b8ccce"},
+	"wood_mirror":{"name":"Walnut standing mirror","category":"Decor","kind":"standing_mirror","price":74,"base":"70513e","accent":"b8c4c8"},
+	"chalk_mirror":{"name":"Chalk standing mirror","category":"Decor","kind":"standing_mirror","price":66,"base":"e1d9c6","accent":"c2d1d3"},
+	"copper_arc":{"name":"Copper arc lamp","category":"Lighting","kind":"arc_lamp","price":86,"base":"a47251","accent":"efceab"},
+	"ink_arc":{"name":"Ink arc lamp","category":"Lighting","kind":"arc_lamp","price":82,"base":"425058","accent":"e3d6bc"},
+	"brass_arc":{"name":"Brass arc lamp","category":"Lighting","kind":"arc_lamp","price":95,"base":"bba177","accent":"ebe0c7"},
+	"cobalt_task_chair":{"name":"Cobalt rolling chair","category":"Study","kind":"rolling_chair","price":82,"base":"4a545a","accent":"648da6"},
+	"rust_task_chair":{"name":"Rust rolling chair","category":"Study","kind":"rolling_chair","price":78,"base":"625752","accent":"b27865"},
+	"pebble_task_chair":{"name":"Pebble rolling chair","category":"Study","kind":"rolling_chair","price":79,"base":"637270","accent":"bfc4b7"}
 }
 
 static func product(sku: String) -> Dictionary:

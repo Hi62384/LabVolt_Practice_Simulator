@@ -32,7 +32,7 @@ class MemoryLedger:
 func _initialize() -> void: call_deferred("run")
 
 func run() -> void:
-	check(Catalog.ITEMS.size()==36,"36 unique SKUs")
+	check(Catalog.ITEMS.size()==57,"57 unique SKUs including expanded finish ranges")
 	check(Catalog.CATEGORIES.size()==6,"six categories")
 	check(Catalog.browse("Bedroom").size()==6,"category filter")
 	check(Catalog.browse("Decor","fern").size()==1,"combined filter")
@@ -74,6 +74,18 @@ func run() -> void:
 	if not bound.get("ok",false):
 		quit(1)
 		return
+	var room_profile: Dictionary = ledger.state.accounts[owner].profile.duplicate(true)
+	room_profile.dollars = 600
+	var door := Dorm.apply_intent(room_profile,owner,{"op":"guest_door","revision":0,"value":false})
+	check(door.get("ok",false) and not door.profile.dorm.guest_door_unlocked,"guest lock persists in the dorm profile")
+	var one := Dorm.apply_intent(door.profile,owner,{"op":"expand","revision":1})
+	check(one.get("ok",false) and int(one.profile.dorm.expansion)==1 and int(one.profile.dollars)==420,"first expansion charges the saved balance")
+	var two := Dorm.apply_intent(one.profile,owner,{"op":"expand","revision":2})
+	check(two.get("ok",false) and int(two.profile.dorm.expansion)==2 and int(two.profile.dollars)==100,"second expansion charges its own price")
+	check(not Dorm.apply_intent(two.profile,owner,{"op":"expand","revision":3}).ok,"third upgrade is unavailable")
+	check(not Dorm.apply_intent(ledger.state.accounts[owner].profile,owner,{"op":"expand","revision":0}).ok,"upgrade requires funds even in the free furniture playtest")
+	var placement := {"op":"edit","revision":3,"edit":{"op":"move","item":{"id":"bed","kind":"bed","x":-5.0,"z":-3.55,"rotation":0}}}
+	check(Dorm.apply_intent(two.profile,owner,placement).ok,"layout editor can place furniture in the expanded area")
 	var intent := {"op":"buy_furniture","revision":0,"sku":"sand_rug","quantity":2}
 	var bought: Dictionary=ledger.transact(7,"buy-furn","dorm",[intent])
 	check(bought.get("ok",false),"purchase: "+str(bought.get("error","")))
@@ -120,7 +132,7 @@ func run() -> void:
 	root.add_child(panel)
 	panel.size=Vector2(1280,720)
 	panel.open_profile(profile,Policy.display_snapshot(true))
-	check(panel.grid.get_child_count()==36,"all catalog cards")
+	check(panel.grid.get_child_count()==Catalog.ITEMS.size(),"all catalog cards")
 	panel.search.text="fern"
 	panel._refresh()
 	check(panel.grid.get_child_count()==1 and panel.selected_sku=="fern_plant","search selects filtered product")

@@ -50,31 +50,8 @@ func build(owner_game: Node) -> void:
 
 func _process(delta: float) -> void:
  if not is_instance_valid(game) or not is_instance_valid(game.front):return
- var on_call: bool=is_instance_valid(game.get("smartphones")) and game.smartphones.comm.local_call.get("state","")=="active"
- var focus:=get_viewport().gui_get_focus_owner()
  var prefs: Dictionary=game.client_preferences.values if game.get("client_preferences")!=null else {}
- var mode:=str(prefs.get("microphone_mode","push_to_talk"))
- var study_open: bool=is_instance_valid(game.get("study_assistant")) and game.study_assistant.local_open()
- var permitted: bool=game.front.in_game and get_window().has_focus() and (game.player.enabled or on_call or study_open) and not game.player.chat_typing and not (focus is LineEdit or focus is TextEdit) and not game.front.screen.visible and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or on_call or study_open)
- # Device lifetime is independent of the held key. Idle PCM is discarded;
- # only live recording/test consumers authorize packet delivery.
- var ready: bool=game.front.in_game and not bool(prefs.get("microphone_muted",false)) and mode!="muted"
- if ready!=microphone.consumers.has("device_ready"):
-  if ready:microphone.configure(prefs)
-  microphone.subscribe("device_ready",ready)
- if ready and microphone.consumers.has("settings_handoff"):
-  # Claim the verified settings stream before releasing its transitional
-  # lease. Never close/reopen the physical device between these two screens.
-  microphone.subscribe("settings_handoff",false)
- var active: bool=permitted and not bool(prefs.get("microphone_muted",false)) and mode!="muted" and (Input.is_physical_key_pressed(KEY_V) if study_open else (mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice"))))
- if active!=talking:
-  if talking and not active and permitted and mode=="push_to_talk" and not bool(prefs.get("microphone_muted",false)):
-   if not microphone.consumers.has("npc_conversation"):microphone.drain_pending()
-  talking=active
-  if active:microphone.configure(prefs)
-  microphone.subscribe("human_voice",active)
-  if active and mode=="push_to_talk" and microphone.diagnostic.get("stage","") in ["failed","no_frames"]:microphone.retry_capture()
-  capture=microphone.capture;mic=microphone.player
+ _sync_microphone(prefs,Input.is_physical_key_pressed(KEY_V))
  badge.get_parent().visible=talking
  _update_mic_meter(delta,prefs)
  _sync_call_state()
@@ -99,6 +76,50 @@ func _process(delta: float) -> void:
    icon=Sprite3D.new();icon.name="VoiceIndicator";icon.texture=MIC_ICON;icon.pixel_size=.0035;icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED;icon.position.y=2.30;avatar.add_child(icon)
   var proximity_last:=int(remotes.get(peer,{}).get("last",0))
   icon.visible=Time.get_ticks_msec()-maxi(proximity_last,int(call_last.get(peer,0)))<350
+
+func _input(event: InputEvent) -> void:
+ if not event is InputEventKey or event.physical_keycode != KEY_V or event.echo:return
+ if not is_instance_valid(game) or not is_instance_valid(microphone):return
+ var assistant: Node=game.get("study_assistant")
+ if not is_instance_valid(assistant) or not assistant.local_open():return
+ _sync_microphone(game.client_preferences.values,event.pressed)
+
+func _sync_microphone(prefs: Dictionary,study_held: bool) -> void:
+ var on_call: bool=is_instance_valid(game.get("smartphones")) and game.smartphones.comm.local_call.get("state","")=="active"
+ var focus:=get_viewport().gui_get_focus_owner()
+ var mode:=str(prefs.get("microphone_mode","push_to_talk"))
+ var study_open: bool=is_instance_valid(game.get("study_assistant")) and game.study_assistant.local_open()
+ var permitted: bool=game.front.in_game and get_window().has_focus() and (game.player.enabled or on_call or study_open) and not game.player.chat_typing and not (focus is LineEdit or focus is TextEdit) and not game.front.screen.visible and (Input.mouse_mode==Input.MOUSE_MODE_CAPTURED or on_call or study_open)
+ # Device lifetime is independent of the held key. Idle PCM is discarded;
+ # only live recording/test consumers authorize packet delivery.
+ var ready: bool=game.front.in_game and not bool(prefs.get("microphone_muted",false)) and mode!="muted"
+ if ready!=microphone.consumers.has("device_ready"):
+  if ready:microphone.configure(prefs)
+  microphone.subscribe("device_ready",ready)
+ if ready and microphone.consumers.has("settings_handoff"):
+  # Claim the verified settings stream before releasing its transitional
+  # lease. Never close/reopen the physical device between these two screens.
+  microphone.subscribe("settings_handoff",false)
+ var active: bool=permitted and not bool(prefs.get("microphone_muted",false)) and mode!="muted" and (study_held if study_open else (mode=="voice_activation" or (mode=="push_to_talk" and game.player.down("voice"))))
+ var assistant: Node=game.get("study_assistant")
+ var record_study: bool=study_open and active and assistant.can_record()
+ var drained := false
+ if is_instance_valid(assistant) and assistant.recording_held and not record_study:
+  var released: bool=study_open and permitted and ready and not study_held
+  if released:
+   microphone.drain_pending()
+   drained=true
+  assistant.finish_recording(released)
+ if record_study and not assistant.recording_held:
+  assistant.begin_recording()
+ if active!=talking:
+  if not drained and talking and not active and permitted and mode=="push_to_talk" and not bool(prefs.get("microphone_muted",false)):
+   if not microphone.consumers.has("npc_conversation"):microphone.drain_pending()
+  talking=active
+  if active:microphone.configure(prefs)
+  microphone.subscribe("human_voice",active)
+  if active and mode=="push_to_talk" and microphone.diagnostic.get("stage","") in ["failed","no_frames"]:microphone.retry_capture()
+  capture=microphone.capture;mic=microphone.player
 
 static func meter_fill(rms: float) -> float:
  # A 45 dB speech range keeps soft input visible without saturating normal speech.
@@ -139,9 +160,9 @@ func _on_microphone_packet(packet: PackedByteArray, activity: Dictionary) -> voi
  # never send a microphone sample to proximity chat or classroom observers.
  if get_tree().paused or not is_instance_valid(game) or game.front.screen.visible:return
  packet_activity=activity
- if packet.size()!=int(SAMPLE_RATE*PACKET_SECONDS)*2:return
  if not talking:return
- if is_instance_valid(game.get("study_assistant")):game.study_assistant.accept_local_pcm(packet,activity)
+ if is_instance_valid(game.get("study_assistant")):game.study_assistant.accept_local_pcm(packet)
+ if packet.size()!=int(SAMPLE_RATE*PACKET_SECONDS)*2:return
  var prefs: Dictionary=game.client_preferences.values if game.get("client_preferences")!=null else {}
  if bool(prefs.get("microphone_muted",false)):return
  # Do not replay seconds of old voice after a stalled frame. The NPC/STT

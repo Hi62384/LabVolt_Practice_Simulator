@@ -28,6 +28,10 @@ var decorate: Control
 var decorate_room := ""
 var preview: MeshInstance3D
 var directory_pages := {}
+var settings_hint: Label
+var settings_layer: CanvasLayer
+var settings_panel: Control
+var settings_operation := ""
 func build(owner_game: Node) -> void:
 	game=owner_game
 	hall=preload("res://scripts/campus/dorms/world/dorm_hall.gd").new();game.campus.add_child(hall);hall.build(game.session.MAX_PLAYERS)
@@ -39,6 +43,19 @@ func build(owner_game: Node) -> void:
 	game.electronics_trade.authority.profile_ready.connect(func(_peer: int):_reconcile())
 	game.electronics_trade.authority.operation_result.connect(_operation_result)
 	hall.door_motion_finished.connect(func():_sync_interiors(snapshot))
+	settings_layer = CanvasLayer.new()
+	settings_layer.layer = 45
+	add_child(settings_layer)
+	settings_hint = Label.new()
+	settings_hint.add_theme_font_size_override("font_size",14)
+	settings_hint.add_theme_stylebox_override("normal",preload("res://scripts/ui/design_system/tokens.gd").surface(Color("17323bea"),Color("6b929a"),8))
+	settings_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	settings_layer.add_child(settings_hint)
+	settings_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	settings_hint.offset_left = 18
+	settings_hint.offset_top = -54
+	settings_hint.offset_bottom = -16
+	settings_hint.hide()
 	_restart()
 func _ledger():
 	return game.electronics_trade.authority.ledger
@@ -48,6 +65,8 @@ func _restart() -> void:
 	for adapter in interiors.values():adapter.queue_free()
 	interiors.clear();interior_versions.clear()
 	_dismiss_storage()
+	close_settings(false)
+	settings_operation = ""
 	for bay in hall.door_targets:hall.set_door_title(bay,"Dorm")
 	_reconcile()
 func authenticated_identity(peer: int) -> String:
@@ -69,11 +88,7 @@ func can_enter(identity: String,room: String) -> bool:
 	if not multiplayer.is_server():return identity in snapshot.get("access",{}).get(room,[])
 	var owner := owner_identity(room)
 	if owner.is_empty() or not Dorm.identity_ok(identity):return false
-	if Dorm.may_enter(_profile(owner).get("dorm",{}),owner,identity):return true
-	if open_doors.has(_bay_for(room)):return true
-	for peer in occupants:
-		if occupants[peer] == room and authenticated_identity(int(peer)) == identity:return true
-	return false
+	return Dorm.may_enter(_profile(owner).get("dorm",{}),owner,identity)
 func room_for_peer(peer: int) -> String:
 	var identity := authenticated_identity(peer)
 	if not multiplayer.is_server():return "dorm_"+identity if not identity.is_empty() else ""
@@ -141,6 +156,12 @@ func _reconcile() -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(game):return
 	_bind_study_chairs()
+	var inside := is_in_own_room(multiplayer.get_unique_id(),game.player.global_position)
+	settings_hint.visible = inside and game.player.enabled and game.front.in_game and not game.front.screen.visible
+	if settings_hint.visible:
+		settings_hint.text = "%s  Dorm settings" % OS.get_keycode_string(game.player.keys.dorm_settings)
+	if is_instance_valid(settings_panel) and not inside:
+		close_settings()
 	if is_instance_valid(operation_window) and operation_window.visible:
 		var revision := int(game.electronics.profile.data.get("dorm",{}).get("revision",-1))
 		if revision!=cabinet_revision:
@@ -161,7 +182,7 @@ func _process(delta: float) -> void:
 		var pos: Vector3=game.player.global_position if int(peer)==1 else game.session.poses.get(peer,{}).get("position",Vector3.INF)
 		for contract in hall.room_contracts:
 			if contract.dorm_id==bay and not AABB(contract.bounds_min,contract.bounds_max-contract.bounds_min).grow(.5).has_point(pos):occupants.erase(peer)
-	# Open doors permit entry. Visitors already inside may leave after a door closes.
+	# Enforce the saved guest policy independently of the physical door.
 	for peer in game.session.roster:
 		var pos: Vector3=game.player.global_position if int(peer)==1 else game.session.poses.get(peer,{}).get("position",Vector3.INF)
 		for contract in hall.room_contracts:
@@ -222,6 +243,10 @@ func _receive(data: Dictionary) -> void:
 	leases.clear()
 	for entry in data.get("rooms",[]):
 		leases[entry.bay]=entry.room.room_id
+	var tiers := {}
+	for entry in data.get("rooms",[]):
+		tiers[entry.bay] = int(entry.room.get("expansion",0))
+	hall.apply_expansions(tiers)
 	hall.apply_open_doors(data.get("open_doors", {}))
 	for bay in hall.door_targets:
 		var room_id := str(leases.get(bay,""))
@@ -272,7 +297,9 @@ func _request_for(peer: int,action: Dictionary) -> void:
 		_publish();return
 	if action.get("op") != "toggle_door":return
 	var owner := owner_identity(room)
-	if owner.is_empty() or not Dorm.may_enter(_profile(owner).get("dorm",{}), owner, identity):return
+	var dorm: Dictionary = _profile(owner).get("dorm",{})
+	if owner.is_empty() or not Dorm.may_enter(dorm,owner,identity):return
+	if identity != owner and not dorm.get("guest_door_unlocked",true) and occupants.get(peer,"") != room:return
 	var bay := _bay_for(room)
 	for contract in hall.room_contracts:
 		if contract.dorm_id != bay:continue
@@ -458,13 +485,13 @@ func _sync_interiors(data: Dictionary) -> void:
 				interiors.erase(room)
 				interior_versions.erase(room)
 			continue
-		var version := var_to_bytes(entry.room.customization).hex_encode().sha256_text()
+		var version := var_to_bytes([entry.room.customization,entry.room.get("expansion",0)]).hex_encode().sha256_text()
 		if interiors.has(room) and interior_versions.get(room)==version:continue
 		if _resting_in(room):continue
 		if interiors.has(room):_unregister_bed(room);interiors[room].queue_free();interiors.erase(room)
 		for physical in hall.room_contracts:
 			if physical.dorm_id!=entry.bay:continue
-			var contract: Dictionary=physical.duplicate(true);contract.dorm_id=room
+			var contract: Dictionary=physical.duplicate(true);contract.dorm_id=room;contract.expansion=int(entry.room.get("expansion",0))
 			var adapter=preload("res://scripts/campus/dorms/integration/room_adapter.gd").new();add_child(adapter)
 			adapter.configure(game,self)
 			var rest := func(_transform: Transform3D):
@@ -692,6 +719,64 @@ func _transfer_cabinet_board() -> void:
 			return
 	game.ui.log_message("Bring an owned circuit board." if saved.is_empty() else "All DC board slots are in use.")
 
+func settings_open() -> bool:
+	return is_instance_valid(settings_panel) and settings_panel.is_visible_in_tree()
+
+func settings_key(event: InputEvent) -> bool:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return false
+	if settings_open():
+		if event.keycode == KEY_ESCAPE or event.physical_keycode == game.player.keys.dorm_settings:
+			close_settings()
+			return true
+		return false
+	if event.physical_keycode != game.player.keys.dorm_settings or not game.player.enabled or not game.front.in_game or not is_in_own_room(multiplayer.get_unique_id(),game.player.global_position):
+		return false
+	_open_settings()
+	return true
+
+func _open_settings() -> void:
+	if not is_instance_valid(settings_panel):
+		var frame := CenterContainer.new()
+		frame.name = "DormSettingsFrame"
+		settings_layer.add_child(frame)
+		frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		settings_panel = preload("res://scripts/campus/dorms/customization/settings_panel.gd").new()
+		settings_panel.theme = CabinetTheme.create()
+		settings_panel.custom_minimum_size.x = minf(480.0,get_viewport().get_visible_rect().size.x-30.0)
+		frame.add_child(settings_panel)
+		settings_panel.dismissed.connect(close_settings)
+		settings_panel.setting_requested.connect(_change_setting)
+		settings_panel.edit_layout_requested.connect(func():
+			close_settings(false)
+			_open_decorate(room_for_peer(multiplayer.get_unique_id())))
+	settings_panel.show_profile(game.electronics.profile.data)
+	if not settings_operation.is_empty():settings_panel.set_waiting()
+	settings_panel.get_parent().show()
+	game.release_mouse()
+
+func close_settings(resume := true) -> void:
+	if not settings_open():
+		return
+	settings_panel.get_parent().hide()
+	if resume and game.front.in_game:game.capture()
+
+func _change_setting(op: String,value: Variant) -> void:
+	if not settings_operation.is_empty() or not is_in_own_room(multiplayer.get_unique_id(),game.player.global_position):
+		return
+	var operation_id := Crypto.new().generate_random_bytes(16).hex_encode()
+	var intent := {"op":op,"revision":int(game.electronics.profile.data.get("dorm",{}).get("revision",-1)),"value":value}
+	settings_panel.set_waiting()
+	if game.session.online:
+		settings_operation = operation_id
+		if not game.electronics_trade.authority.submit("dorm",[intent],operation_id).is_empty():
+			return
+		settings_operation = ""
+		settings_panel.show_profile(game.electronics.profile.data,"Could not queue the request.")
+	else:
+		var result := submit_intent(operation_id,intent)
+		settings_panel.show_profile(game.electronics.profile.data,"Saved" if result.get("ok",false) else str(result.get("error","Could not save.")))
+
 func _open_decorate(room: String) -> void:
 	if not is_owner(authenticated_identity(multiplayer.get_unique_id()),room):return
 	if not interiors.has(room):return
@@ -708,7 +793,7 @@ func _open_decorate(room: String) -> void:
 		if int(profile.inventory[type])>0:options.append({"id":"display:"+str(type),"kind":"display","name":"Display "+str(type)})
 	decorate.open_room(profile.dorm.customization,options,"west",func(edit: Dictionary) -> Dictionary:
 		var result := submit_intent(Crypto.new().generate_random_bytes(16).hex_encode(),{"op":"edit","revision":int(game.electronics.profile.data.dorm.revision),"edit":edit})
-		return {} if result.get("pending",false) else result)
+		return {} if result.get("pending",false) else result,int(profile.dorm.get("expansion",0)))
 	decorate.closed.connect(func():
 		if is_instance_valid(preview):preview.queue_free();preview=null
 		layer.queue_free();game.capture())
@@ -717,6 +802,10 @@ func _open_decorate(room: String) -> void:
 
 func _operation_result(op: String,result: Dictionary) -> void:
 	if op!="dorm":return
+	if not settings_operation.is_empty() and result.get("request_id","") == settings_operation:
+		settings_operation = ""
+		if is_instance_valid(settings_panel):
+			settings_panel.show_profile(game.electronics.profile.data,"Saved" if result.get("ok",false) else str(result.get("error","Could not save.")))
 	if result.get("ok",false) and is_instance_valid(operation_window) and operation_window.visible:_refresh_storage.call_deferred()
 	if is_instance_valid(decorate) and decorate.visible:
 		var d: Dictionary=result.get("profile",{}).get("dorm",game.electronics.profile.data.get("dorm",{}))

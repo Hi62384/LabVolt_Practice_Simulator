@@ -18,6 +18,8 @@ var attachment_loader: Callable
 var attachment_catalog: Callable
 var attachment_camera: Callable
 var upload_picker: ConfirmationDialog
+var local_upload_picker: FileDialog
+var local_download_picker: FileDialog
 var virtual_download_save: Callable
 var download_request: HTTPRequest
 var download_dialog: ConfirmationDialog
@@ -156,6 +158,9 @@ func close_session() -> void:
  _cancel_recording()
  if is_instance_valid(upload_picker):upload_picker.queue_free()
  upload_picker=null
+ if is_instance_valid(local_upload_picker):local_upload_picker.queue_free()
+ if is_instance_valid(local_download_picker):local_download_picker.queue_free()
+ local_upload_picker=null;local_download_picker=null
  attachment_catalog=Callable()
  attachment_camera=Callable()
  device_suspended=false
@@ -204,7 +209,15 @@ func renderer_available() -> bool:
  return is_instance_valid(runtime) and runtime.is_alive() and not tabs.is_empty()
 
 func _build() -> void:
- var chrome:=VBoxContainer.new();chrome.add_theme_constant_override("separation",4);add_child(chrome)
+ var chrome:=VBoxContainer.new();chrome.add_theme_constant_override("separation",4)
+ if device_kind=="study":
+  add_theme_constant_override("separation",0)
+  var chrome_panel:=PanelContainer.new()
+  chrome_panel.add_theme_stylebox_override("panel",Tokens.surface(Color("17313d"),Color("49636d"),4))
+  add_child(chrome_panel)
+  chrome_panel.add_child(chrome)
+  chrome.theme=_study_chrome_theme()
+ else:add_child(chrome)
  if device_kind=="phone":
   var strip:=HBoxContainer.new();chrome.add_child(strip)
   var scroll:=ScrollContainer.new()
@@ -234,7 +247,8 @@ func _build() -> void:
  if device_kind=="computer":popup.add_item("Download address to virtual files",2)
  if device_kind=="study":
   assistant_toggle.hide()
-  menu.hide()
+  popup.clear()
+  popup.add_item("Save address to this computer…",2)
  popup.id_pressed.connect(func(id: int):
   if id==0:_choose_attachment()
   elif id==1 and is_instance_valid(assistant_panel):_assistant_set_open(not assistant_panel.visible)
@@ -258,8 +272,8 @@ func _build() -> void:
  split.add_child(inspector)
  _build_inspector()
  inspector.hide()
- holder=Control.new();holder.clip_contents=true;holder.custom_minimum_size.y=144 if device_kind=="phone" else 180;holder.size_flags_horizontal=Control.SIZE_EXPAND_FILL;holder.size_flags_vertical=Control.SIZE_EXPAND_FILL;page_frame.add_child(holder)
- home_screen=VBoxContainer.new();home_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);home_screen.alignment=BoxContainer.ALIGNMENT_CENTER;home_screen.add_theme_constant_override("separation",12);holder.add_child(home_screen)
+ holder=Control.new();holder.mouse_filter=Control.MOUSE_FILTER_IGNORE;holder.clip_contents=true;holder.custom_minimum_size.y=144 if device_kind=="phone" else 180;holder.size_flags_horizontal=Control.SIZE_EXPAND_FILL;holder.size_flags_vertical=Control.SIZE_EXPAND_FILL;page_frame.add_child(holder)
+ home_screen=VBoxContainer.new();home_screen.mouse_filter=Control.MOUSE_FILTER_IGNORE;home_screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);home_screen.alignment=BoxContainer.ALIGNMENT_CENTER;home_screen.add_theme_constant_override("separation",12);holder.add_child(home_screen)
  var home_title:=Label.new();home_title.text="Campus Browser";home_title.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;home_title.add_theme_font_size_override("font_size",30);home_screen.add_child(home_title)
  var home_subtitle:=Label.new();home_subtitle.text="Enter a website or search in the address bar above.";home_subtitle.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;home_subtitle.add_theme_color_override("font_color",Color("b6cad4"));home_screen.add_child(home_subtitle)
  var quick:=HBoxContainer.new();quick.alignment=BoxContainer.ALIGNMENT_CENTER;quick.add_theme_constant_override("separation",10);home_screen.add_child(quick)
@@ -284,6 +298,20 @@ func _build() -> void:
 
 # The right pane participates in layout, rather than consuming the entire
 # height below the browser. The divider is the native HSplit drag handle.
+func _study_chrome_theme() -> Theme:
+ var chrome_theme:=preload("res://scripts/ui/design_system/theme.gd").create()
+ for type in ["Button","LineEdit"]:
+  chrome_theme.set_font_size("font_size",type,13)
+  for state in chrome_theme.get_stylebox_list(type):
+   var style:=chrome_theme.get_stylebox(state,type).duplicate() as StyleBox
+   style.content_margin_top=4
+   style.content_margin_bottom=4
+   style.content_margin_left=6
+   style.content_margin_right=6
+   chrome_theme.set_stylebox(state,type,style)
+ chrome_theme.set_stylebox("normal","LineEdit",Tokens.surface(Color("0d202a"),Color("4b6770"),4))
+ return chrome_theme
+
 func _build_assistant() -> void:
  assistant_panel=VBoxContainer.new()
  assistant_panel.custom_minimum_size.x=210 if device_kind=="phone" else 280
@@ -546,13 +574,13 @@ static func ensure_runtime(tree: SceneTree) -> bool:
 
 func _add_tab() -> void:
  if not is_instance_valid(runtime) or tabs.size()>=MAX_TABS:return
- var surface:=TextureRect.new();surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;surface.stretch_mode=TextureRect.STRETCH_SCALE;surface.focus_mode=Control.FOCUS_ALL;holder.add_child(surface)
+ var surface:=TextureRect.new();surface.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);surface.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;surface.stretch_mode=TextureRect.STRETCH_SCALE;surface.focus_mode=Control.FOCUS_ALL;surface.mouse_filter=Control.MOUSE_FILTER_STOP;holder.add_child(surface)
  var browser: Variant=runtime.create_browser(HOME_URL,surface,{"allow_downloads":false,"javascript":true,"javascript_access_clipboard":false,"session_key":session_key,"frame_rate":45})
  if not is_instance_valid(browser):surface.queue_free();status.text="Browser tab failed: "+str(runtime.get_error());return
  browser.register_method(self,"_labvolt_element_report")
  browser.register_method(self,"_labvolt_context_report")
  var native_download:=false
- if device_kind=="computer" and browser.has_method("enable_virtual_downloads"):
+ if device_kind in ["computer","study"] and browser.has_method("enable_virtual_downloads"):
   var scratch:=ProjectSettings.globalize_path("user://cef_virtual_downloads")
   if DirAccess.make_dir_recursive_absolute(scratch)==OK:
    var folder:=scratch.path_join(Crypto.new().generate_random_bytes(16).hex_encode())
@@ -743,7 +771,8 @@ func _refresh() -> void:
  for i in tabs.size():tabs[i].surface.visible=i==active
  var browser: Variant=_browser()
  if is_instance_valid(home_screen):home_screen.visible=device_kind!="computer" and (browser==null or str(browser.get_url())=="about:blank")
- address.text=str(browser.get_url()) if browser!=null and str(browser.get_url())!="about:blank" else ""
+ if device_kind!="study" or not address.has_focus():
+  address.text=str(browser.get_url()) if browser!=null and str(browser.get_url())!="about:blank" else ""
  back.disabled=browser==null or not browser.has_previous_page()
  forward.disabled=browser==null or not browser.has_next_page()
  attachment.visible=not selected_attachment.is_empty()
@@ -818,7 +847,7 @@ func _loaded(browser: Variant) -> void:
   tabs[i].upload_document=int(tabs[i].get("upload_document",0))+1
   tabs[i].erase("upload_ticket")
   browser.execute_javascript(_upload_script(upload_token))
-  if device_kind=="computer" and not tabs[i].native_download:
+  if device_kind in ["computer","study"] and not tabs[i].native_download:
    var token: String=tabs[i].get("page_download",{}).get("token","")
    if token.is_empty():token=Crypto.new().generate_random_bytes(12).hex_encode()
    tabs[i].page_download={"token":token,"index":0,"parts":PackedStringArray(),"length":0,"last":0}
@@ -827,7 +856,7 @@ func _loaded(browser: Variant) -> void:
   return
 
 func _check_page_download() -> void:
- if not virtual_download_save.is_valid() or tabs.is_empty():return
+ if not _can_download() or tabs.is_empty():return
  var tab: Dictionary=tabs[active]
  if not tab.has("page_download") or not is_instance_valid(tab.browser):return
  var transfer: Dictionary=tab.page_download
@@ -865,14 +894,20 @@ func _native_download_progress(received: int,total: int,expected_session: String
  status.text="Downloading… %d / %d KB"%[ceili(received/1024.0),ceili(total/1024.0)] if total>0 else "Downloading… %d KB"%ceili(received/1024.0)
 
 func _native_download_finished(name: String,mime: String,body: PackedByteArray,error: String,expected_session: String) -> void:
- if expected_session!=session_key or not virtual_download_save.is_valid():return
+ if expected_session!=session_key or not _can_download():return
  if not error.is_empty():
   status.text=error
   return
  var extension:=Downloads.extension_for(name,mime)
  _offer_download(name,extension,body,"Chromium")
 
+func _can_download() -> bool:
+ return device_kind=="study" or virtual_download_save.is_valid()
+
 func _offer_download(name: String,extension: String,body: PackedByteArray,_source: String) -> void:
+ if device_kind=="study":
+  _offer_local_download(name,extension,body)
+  return
  if not Downloads.valid(body,extension):
   status.text="The website offered an unsupported or invalid file."
   return
@@ -941,6 +976,40 @@ func _offer_download(name: String,extension: String,body: PackedByteArray,_sourc
  name_field.grab_focus()
  name_field.select(0,filename.get_basename().length())
 
+func _offer_local_download(name: String,extension: String,body: PackedByteArray) -> void:
+ if body.size()>Downloads.MAX_BYTES:
+  status.text="This download exceeds the browser's %s limit."%String.humanize_size(Downloads.MAX_BYTES)
+  return
+ if is_instance_valid(local_download_picker):
+  status.text="Finish the current Save dialog first."
+  return
+ var picker:=FileDialog.new()
+ local_download_picker=picker
+ picker.title="Save download"
+ picker.access=FileDialog.ACCESS_FILESYSTEM
+ picker.file_mode=FileDialog.FILE_MODE_SAVE_FILE
+ picker.use_native_dialog=true
+ add_child(picker)
+ var directory:=OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
+ if DirAccess.dir_exists_absolute(directory):picker.current_dir=directory
+ var filename:=name.replace("\\","/").get_file().validate_filename()
+ if filename.is_empty():filename="download"
+ if filename.get_extension().is_empty() and not extension.is_empty():filename+="."+extension
+ picker.current_file=filename
+ var expected:=session_key
+ picker.file_selected.connect(func(path: String):
+  if session_key==expected:
+   var file:=FileAccess.open(path,FileAccess.WRITE)
+   if file==null:status.text="Could not save the file."
+   else:
+    file.store_buffer(body)
+    file.flush()
+    status.text="Saved "+path.get_file() if file.get_error()==OK else "Could not finish saving the file."
+    file.close()
+  picker.queue_free())
+ picker.canceled.connect(picker.queue_free)
+ picker.popup_centered_ratio(.7)
+
 func _download_theme() -> Theme:
  var skin:=Theme.new()
  var frame:=Tokens.surface(Color("123e50"),Color("377483"),1)
@@ -988,7 +1057,7 @@ func _download_address() -> void:
  _download_url(address.text.strip_edges())
 
 func _download_url(url: String) -> void:
- if not virtual_download_save.is_valid():status.text="This computer has no Downloads folder.";return
+ if not _can_download():status.text="This computer has no Downloads folder.";return
  if is_instance_valid(download_request):status.text="A download is already in progress.";return
  if not (url.begins_with("https://") or url.begins_with("http://")) or url.length()>2048:
   status.text="Enter a direct HTTP or HTTPS file address."
@@ -1009,7 +1078,7 @@ func _download_finished(result: int,code: int,headers: PackedStringArray,body: P
  request.queue_free()
  if request!=download_request:return
  download_request=null
- if session_id!=session_key or not virtual_download_save.is_valid():return
+ if session_id!=session_key or not _can_download():return
  if result==HTTPRequest.RESULT_BODY_SIZE_LIMIT_EXCEEDED:
   status.text="The file exceeds this computer's %s download limit."%String.humanize_size(Downloads.MAX_BYTES)
   return
@@ -1022,7 +1091,7 @@ func _download_finished(result: int,code: int,headers: PackedStringArray,body: P
    mime=header.substr(header.find(":")+1).get_slice(";",0).strip_edges().to_lower()
  var name:=url.get_slice("?",0).get_slice("#",0).get_file().uri_decode()
  var extension:=Downloads.extension_for(name,mime)
- if not Downloads.valid(body,extension):
+ if device_kind!="study" and not Downloads.valid(body,extension):
   status.text="Unsupported or invalid file."
   return
  _offer_download(name,extension,body,"Website")
@@ -1039,6 +1108,7 @@ func _forward(browser: Variant,surface: TextureRect,event: InputEvent) -> void:
   if event.button_index==MOUSE_BUTTON_LEFT:
    if event.pressed:browser.set_mouse_left_down()
    else:browser.set_mouse_left_up()
+   surface.accept_event()
   elif event.button_index==MOUSE_BUTTON_MIDDLE:
    if event.pressed:browser.set_mouse_middle_down()
    else:browser.set_mouse_middle_up()
@@ -1062,7 +1132,9 @@ func _forward(browser: Variant,surface: TextureRect,event: InputEvent) -> void:
   var key: int=event.keycode if event.keycode!=KEY_NONE else event.physical_keycode
   if event.unicode>=32 and event.unicode!=127 and not event.meta_pressed and not (event.ctrl_pressed and not event.alt_pressed):
    key=event.unicode
-  if key!=KEY_NONE:browser.set_key_pressed(key,event.pressed,event.shift_pressed,event.alt_pressed,event.ctrl_pressed)
+  if key!=KEY_NONE:
+   browser.set_key_pressed(key,event.pressed,event.shift_pressed,event.alt_pressed,event.ctrl_pressed)
+   surface.accept_event()
 
 func _browser_point(surface: TextureRect,position: Vector2) -> Vector2i:
  var pixels: Vector2=surface.get_meta("cef_pixels",surface.size)
@@ -1099,7 +1171,7 @@ func _finish_context_menu(data: Dictionary) -> void:
  var image:=str(data.get("image",""))
  var has_link:=link.begins_with("https://") or link.begins_with("http://")
  var has_image:=image.begins_with("https://") or image.begins_with("http://") or image.begins_with("data:image/")
- var can_save:=virtual_download_save.is_valid()
+ var can_save:=_can_download()
  var popup:=PopupMenu.new()
  var panel:=StyleBoxFlat.new()
  panel.bg_color=Color("ffffff")
@@ -1361,12 +1433,64 @@ func _check_page_upload() -> void:
  if fields[0]==tabs[active].get("upload_ticket",""):return
  tabs[active].upload_ticket=fields[0]
  var context:={"session":session_key,"url":str(browser.get_url()),"document":tabs[active].upload_document,"ticket":fields[0]}
- if is_instance_valid(upload_picker):upload_picker.queue_free()
- _choose_attachment(browser,context,fields[1]=="camera")
+ if device_kind=="study":
+  _choose_local_upload(browser,context,fields[1]=="files_multiple")
+ else:
+  if is_instance_valid(upload_picker):upload_picker.queue_free()
+  _choose_attachment(browser,context,fields[1]=="camera")
 
 func _valid_upload(browser: Variant,context: Dictionary) -> bool:
  return is_instance_valid(browser) and browser==_browser() and (context.is_empty() or
   (context.session==session_key and context.url==str(browser.get_url()) and context.document==tabs[active].get("upload_document",0)))
+
+func _choose_local_upload(browser: Variant,context: Dictionary,multiple: bool) -> void:
+ if not _valid_upload(browser,context) or is_instance_valid(local_upload_picker):return
+ var picker:=FileDialog.new()
+ local_upload_picker=picker
+ picker.title="Choose local files to upload" if multiple else "Choose a local file to upload"
+ picker.access=FileDialog.ACCESS_FILESYSTEM
+ picker.file_mode=FileDialog.FILE_MODE_OPEN_FILES if multiple else FileDialog.FILE_MODE_OPEN_FILE
+ picker.use_native_dialog=true
+ add_child(picker)
+ picker.file_selected.connect(func(path: String):
+  _supply_local_upload(browser,context,PackedStringArray([path]))
+  picker.queue_free())
+ picker.files_selected.connect(func(paths: PackedStringArray):
+  _supply_local_upload(browser,context,paths)
+  picker.queue_free())
+ picker.canceled.connect(picker.queue_free)
+ picker.popup_centered_ratio(.7)
+
+func _supply_local_upload(browser: Variant,context: Dictionary,paths: PackedStringArray) -> void:
+ if not _valid_upload(browser,context) or paths.is_empty():return
+ var files: Array[Dictionary]=[]
+ var total:=0
+ for path in paths:
+  var file:=FileAccess.open(path,FileAccess.READ)
+  if file==null:
+   status.text="Could not open "+path.get_file()
+   return
+  var length:=file.get_length()
+  if total+length>MAX_ATTACHMENT_BYTES:
+   file.close()
+   status.text="Selected files exceed the %s upload limit."%String.humanize_size(MAX_ATTACHMENT_BYTES)
+   return
+  var bytes:=file.get_buffer(length)
+  file.close()
+  if bytes.size()!=length:
+   status.text="Could not read "+path.get_file()
+   return
+  total+=length
+  var name:=path.get_file()
+  var extension:=name.get_extension().to_lower()
+  var mime: String="application/octet-stream"
+  for candidate in Downloads.EXTENSIONS:
+   if Downloads.EXTENSIONS[candidate]==extension or (extension=="jpeg" and candidate=="image/jpeg"):
+    mime=candidate
+    break
+  files.append({"name":name,"mime":mime,"data":Marshalls.raw_to_base64(bytes)})
+ browser.execute_javascript("window.__labvoltUpload?.("+JSON.stringify({"ticket":context.ticket,"files":files})+");")
+ status.text="File selection sent to the page."
 
 func _choose_attachment(browser: Variant=null, context: Dictionary={}, prefer_camera := false) -> void:
  if not is_instance_valid(browser):browser=_browser()
@@ -1422,23 +1546,24 @@ func _supply_upload(browser: Variant,context: Dictionary={},photo: Dictionary={}
 func _upload_script(token: String) -> String:
  return """(function(){
  if(window.__labvoltUpload)return;
- const prefix='__LVUP__'+TOKEN+'|';
+ const prefix='__LVUP__'+TOKEN+'|', requireGesture=REQUIRE_GESTURE;
  let pending=null, serial=0, previousTitle='';
  function choose(input){
    if(!document.title.startsWith(prefix))previousTitle=document.title;
    pending={input,ticket:String(++serial)};
-   document.title=prefix+pending.ticket+'|'+(input.hasAttribute('capture')?'camera':'files');
+   document.title=prefix+pending.ticket+'|'+(input.multiple?'files_multiple':input.hasAttribute('capture')?'camera':'files');
  }
  window.__labvoltRestoreUploadTitle=function(){if(document.title.startsWith(prefix))document.title=previousTitle;};
  document.addEventListener('click',function(e){
    const input=e.target;
    if(!(input instanceof HTMLInputElement)||input.type!=='file')return;
+   if(requireGesture&&!e.isTrusted&&!navigator.userActivation.isActive){e.preventDefault();return;}
    e.preventDefault();choose(input);
  },true);
  for(const method of ['click','showPicker']){
    const original=HTMLInputElement.prototype[method];
    if(original)HTMLInputElement.prototype[method]=function(){
-     if(this.type==='file'){choose(this);return;}
+     if(this.type==='file'){if(!requireGesture||navigator.userActivation.isActive)choose(this);return;}
      return original.call(this);
    };
  }
@@ -1446,16 +1571,19 @@ func _upload_script(token: String) -> String:
    if(value.ticket&&(!pending||pending.ticket!==value.ticket))return;
    const input=pending?.input||document.querySelector('input[type=file]');
    if(!input)return;
-   const binary=atob(value.data), bytes=new Uint8Array(binary.length);
-   for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
    const transfer=new DataTransfer();
-   transfer.items.add(new File([bytes],value.name,{type:value.mime}));
+   const files=Array.isArray(value.files)?value.files:[value];
+   for(const file of input.multiple?files:files.slice(0,1)){
+     const binary=atob(file.data), bytes=new Uint8Array(binary.length);
+     for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+     transfer.items.add(new File([bytes],file.name,{type:file.mime}));
+   }
    input.files=transfer.files;
    pending=null;
    input.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
    input.dispatchEvent(new Event('change',{bubbles:true}));
  };
- })();""".replace("TOKEN",JSON.stringify(token))
+ })();""".replace("TOKEN",JSON.stringify(token)).replace("REQUIRE_GESTURE","true" if device_kind=="study" else "false")
 
 func _assistant_ask() -> void:
  _assistant_request_page(assistant_input.text.strip_edges(),PackedByteArray())

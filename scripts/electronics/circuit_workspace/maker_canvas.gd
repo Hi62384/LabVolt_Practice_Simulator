@@ -19,6 +19,7 @@ var available_art: Dictionary
 var wire_color := Color("ed5555")
 var grabbed_part := ""
 var grabbed_hole := ""
+var grab_pointer := Vector2.ZERO
 var drag_preview := {}
 var lead_drag_hole := ""
 var pending_bends: Array=[]
@@ -33,6 +34,10 @@ func _notification(what: int) -> void:
 	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:_cancel_component_drag()
 
 func _gui_input(event: InputEvent) -> void:
+	if physical_surface:
+		if event is InputEventMouseButton and _operate_manual_input(event):
+			accept_event()
+		return
 	if event is InputEventMouseMotion:
 		input_position = event.position
 		if moving:
@@ -60,7 +65,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and not grabbed_hole.is_empty():
 		var destination:=hole_at(event.position)
-		if not destination.is_empty() and destination!=grabbed_hole:
+		if not destination.is_empty() and destination!=grabbed_hole and event.position.distance_to(grab_pointer)>4.0:
 			_finish_grab(destination)
 			_update_placement();queue_redraw();accept_event()
 			return
@@ -72,6 +77,8 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	grab_focus()
 	input_position = event.position
+	if event.button_index == MOUSE_BUTTON_LEFT and grabbed_hole.is_empty():
+		grab_pointer = input_position
 	var hole := hole_at(input_position)
 	if event.button_index == MOUSE_BUTTON_RIGHT:
 		if moving:_cancel_component_drag()
@@ -128,8 +135,12 @@ func _gui_input(event: InputEvent) -> void:
 	# In edit mode, click a flexible lead or wire endpoint to pick it up,
 	# then click its destination. Placement still takes precedence while a
 	# new component or wire is selected.
-	var pick_lead:=selected_type=="select" and input_position.distance_to(at(hole))<=7.0*zoom if not hole.is_empty() else false
-	if not hole.is_empty() and (_finish_grab(hole) or ((pick_lead or event.alt_pressed) and not event.shift_pressed and _start_grab(hole))):
+	var source := hole
+	var lead := _flexible_lead_at(input_position) if selected_type == "select" and grabbed_hole.is_empty() else ""
+	if not lead.is_empty():
+		source = lead
+	var pick_lead := not lead.is_empty() or (selected_type == "select" and not hole.is_empty() and input_position.distance_to(at(hole)) <= 7.0*zoom)
+	if (not hole.is_empty() and _finish_grab(hole)) or (not source.is_empty() and (pick_lead or event.alt_pressed) and not event.shift_pressed and _start_grab(source)):
 		hovered=hole
 		_update_placement()
 		queue_redraw()
@@ -237,6 +248,37 @@ func _finish_component_drag(pointer: Vector2) -> void:
 		else:
 			feedback.emit(trial.error)
 	queue_redraw()
+
+func _flexible_lead_at(point: Vector2) -> String:
+	var distance := 7.0*zoom
+	var pin_distance := INF
+	var hit := ""
+	for index in range(board.parts.size()-1,-1,-1):
+		var part: Dictionary = board.parts[index]
+		var pins := Board.pins(part)
+		if pins.size() != 2 or Placement.uses_footprint(board,inventory_catalog,str(part.type)):
+			continue
+		var bounds := _body_bounds(part)
+		var center: Vector2 = bounds.center
+		var half: Vector2 = bounds.size*.5
+		var angle: float = bounds.angle
+		for pin in pins:
+			var origin := at(pin)
+			var relative := (origin-center).rotated(-angle)
+			var edge := center + relative.clamp(-half,half).rotated(angle)
+			var nearest := Geometry2D.get_closest_point_to_segment(point,origin,edge)
+			var gap := nearest.distance_to(point)
+			# A button press on the body still moves the whole component.
+			var on_body := Rect2(-half,half*2.0).has_point((point-center).rotated(-angle))
+			var from_pin := point.distance_to(origin)
+			if gap > distance or (on_body and from_pin > 7.0*zoom):
+				continue
+			if is_equal_approx(gap, distance) and from_pin >= pin_distance:
+				continue
+			distance = gap
+			pin_distance = from_pin
+			hit = str(pin)
+	return hit
 
 func _start_grab(hole: String) -> bool:
 	if not first.is_empty():return false

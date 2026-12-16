@@ -3,6 +3,9 @@ extends Control
 signal tool_selected(tool: String)
 signal properties_changed(properties: Dictionary)
 signal text_action(action: String)
+signal properties_closed
+
+var properties_only := false
 
 const WorkspaceTheme = preload("res://scripts/ui/design_system/theme.gd")
 const T = preload("res://scripts/ui/design_system/tokens.gd")
@@ -39,13 +42,15 @@ static func cursor_texture(value: String) -> Texture2D:
 	return CURSORS.get(value)
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(WIDTH, 560)
+	custom_minimum_size = Vector2(WIDTH, 410 if properties_only else 560)
 	size = custom_minimum_size
 	clip_contents = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	theme = WorkspaceTheme.create()
 	_build()
 	_set_revealed(tool != "answer", true)
+	if properties_only:
+		set_process(false)
 
 func configure(initial_tool: String, initial_properties: Dictionary) -> void:
 	for key in properties.keys():
@@ -100,7 +105,7 @@ func _set_revealed(value: bool, instant := false) -> void:
 	revealed = value or tool != "answer"
 	_target_x = 0.0 if revealed else PEEK - WIDTH
 	if instant and _panel: _panel.position.x = _target_x
-	if _panel: _panel.size.y = 560 if tool != "answer" else TRAY_HEIGHT
+	if _panel: _panel.size.y = 410 if properties_only else 560 if tool != "answer" else TRAY_HEIGHT
 	for key in _buttons:
 		_buttons[key].mouse_filter = Control.MOUSE_FILTER_STOP if revealed else Control.MOUSE_FILTER_IGNORE
 
@@ -110,28 +115,31 @@ func _build() -> void:
 	_panel.size = _panel.custom_minimum_size
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_panel)
-	_body = Body.new()
-	_body.size = Vector2(WIDTH, 332)
-	_body.scale.y=TRAY_SCALE_Y
-	_panel.add_child(_body)
-	for spec in [["pencil", "✎ Pencil", "Draw on paper (P)"], ["eraser", "◯ Eraser", "Erase marks (E)"], ["text", "T Text", "Place or select text (T)"]]:
-		var name: String = spec[0]
-		var button := Button.new()
-		button.text = ""
-		button.tooltip_text = spec[2] + ". Select again to leave the tool."
-		button.toggle_mode = true
-		button.position = Vector2(16 + TOOLS.find(name) * 88, 72*TRAY_SCALE_Y)
-		button.size = Vector2(78, 208)
-		button.scale.y=TRAY_SCALE_Y
-		button.flat = true
-		for state in ["normal","hover","pressed","hover_pressed","focus","disabled"]:
-			button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
-		button.focus_mode = Control.FOCUS_ALL
-		button.pressed.connect(func(): _choose(name))
-		_panel.add_child(button)
-		_buttons[name] = button
+	if not properties_only:
+		_body = Body.new()
+		_body.size = Vector2(WIDTH, 332)
+		_body.scale.y=TRAY_SCALE_Y
+		_panel.add_child(_body)
+		for spec in [["pencil", "✎ Pencil", "Draw on paper (P)"], ["eraser", "◯ Eraser", "Erase marks (E)"], ["text", "T Text", "Place or select text (T)"]]:
+			var name: String = spec[0]
+			var button := Button.new()
+			button.text = ""
+			button.tooltip_text = spec[2] + ". Select again to leave the tool."
+			button.toggle_mode = true
+			var hit := Body.tool_rect(TOOLS.find(name))
+			button.position = hit.position * Vector2(1,TRAY_SCALE_Y)
+			button.size = hit.size
+			button.scale.y=TRAY_SCALE_Y
+			button.flat = true
+			for state in ["normal","hover","pressed","hover_pressed","focus","disabled"]:
+				button.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+			button.focus_mode = Control.FOCUS_ALL
+			button.pressed.connect(func(): _choose(name))
+			_panel.add_child(button)
+			_buttons[name] = button
 	_property_panel = PanelContainer.new()
-	_property_panel.position = Vector2(0,TRAY_HEIGHT+10)
+	_property_panel.position = Vector2.ZERO if properties_only else Vector2(0,TRAY_HEIGHT+10)
+	if properties_only:_property_panel.size.y = 410
 	_property_panel.custom_minimum_size.x = WIDTH
 	_property_panel.add_theme_stylebox_override("panel", T.surface(Color("1b3542"), Color("89b9b2"), 12))
 	_panel.add_child(_property_panel)
@@ -168,7 +176,8 @@ func _build() -> void:
 	add_child(_brush_feedback_timer)
 	close.pressed.connect(func():
 		_properties_hidden=true
-		_property_panel.hide())
+		_property_panel.hide()
+		properties_closed.emit())
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.size_flags_vertical=Control.SIZE_EXPAND_FILL
@@ -190,11 +199,12 @@ func _choose(value: String) -> void:
 	set_tool("answer" if tool == value else value)
 
 func _refresh() -> void:
-	for key in TOOLS:
+	for key in _buttons:
 		var button: Button = _buttons[key]
 		button.button_pressed = tool == key
-	_body.selected = tool
-	_body.queue_redraw()
+	if is_instance_valid(_body):
+		_body.selected = tool
+		_body.queue_redraw()
 	_property_panel.visible = tool != "answer" and not _properties_hidden
 	_clear_children(_property_host)
 	if tool == "answer":
@@ -340,7 +350,7 @@ func _text_fields(selected: bool) -> void:
 		picker.hide()
 		text_action.emit("symbols_closed"))
 	var sets := {
-		"Math operators": "± × ÷ ≠ ≈ ≤ ≥ ∞ √ ∑ ∏ ∫ ∂ ∆",
+		"Math operators": "± × ÷ ≠ ≈ ≤ ≥ ∞ √ ⁿ√ ∑ ∏ ∫ ∂ ∆",
 		"Greek letters": "α β γ δ ε θ λ μ π ρ σ φ ω Γ Δ Θ Λ Π Σ Φ Ω",
 		"Logic and sets": "¬ ∧ ∨ ⊕ → ↔ ∈ ∉ ⊂ ⊆ ∪ ∩ ∀ ∃ ∅",
 		"Geometry": "∠ ° ⊥ ∥ ≅ ∼ △",
@@ -363,6 +373,8 @@ func _text_fields(selected: bool) -> void:
 		for symbol in sets[categories.get_item_text(index)].split(" "):
 			var key := Button.new()
 			key.text = symbol
+			if symbol == "ⁿ√":
+				key.tooltip_text = "Root with an editable index"
 			key.custom_minimum_size = Vector2(28, 26)
 			key.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			key.focus_mode = Control.FOCUS_NONE
@@ -396,7 +408,7 @@ func _change(key: String, value: Variant, selected: bool) -> void:
 		properties_changed.emit(properties.duplicate(true))
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not is_visible_in_tree(): return
+	if properties_only or not is_visible_in_tree(): return
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	if get_viewport().gui_get_focus_owner() is LineEdit or get_viewport().gui_get_focus_owner() is TextEdit: return
 	match event.keycode:

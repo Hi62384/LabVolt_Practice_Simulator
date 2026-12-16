@@ -50,6 +50,7 @@ var last_actions := {}
 var last_pose := {}
 var last_chat := {}
 var chat_typing_until: Dictionary={}
+var chat_typing_recipients: Dictionary={}
 var chat_room_guard: Callable
 var port := PORT
 var internet_port := 0
@@ -249,7 +250,7 @@ func leave(authority_lost := false) -> void:
 		state.release(-1)
 	last_actions.clear()
 	last_pose.clear()
-	last_chat.clear();chat_typing_until.clear()
+	last_chat.clear();chat_typing_until.clear();chat_typing_recipients.clear()
 	roster_changed.emit()
 	changed.emit(world_snapshot())
 	restarted.emit()
@@ -279,7 +280,7 @@ func _left(id: int) -> void:
 	if online and was_host and multiplayer.multiplayer_peer.get_connection_status()==MultiplayerPeer.CONNECTION_DISCONNECTED:return
 	if roster.has(id):peer_departing.emit(id,poses.get(id,{}).duplicate(true))
 	roster.erase(id)
-	last_chat.erase(id);chat_typing_until.erase(id)
+	last_chat.erase(id);chat_typing_until.erase(id);chat_typing_recipients.erase(id)
 	last_pose.erase(id);last_actions.erase(id);pose_epochs.erase(id)
 	poses.erase(id);shop_returns.erase(id)
 	appearances.erase(id)
@@ -481,8 +482,8 @@ func accept_pose(id: int,data: Dictionary) -> void:
 		# old campus limits everywhere else and admit the actual plaza union.
 		if not campus_room_registry.is_plaza_position(pos, .05):
 			pos.x=clampf(pos.x,-9.6,35.6)
-		var dorm_min_x := DormLayout.CORRIDOR_X_MIN - DormLayout.ROOM_WIDTH
-		var dorm_max_x := DormLayout.CORRIDOR_X_MAX + DormLayout.ROOM_WIDTH
+		var dorm_min_x := DormLayout.CORRIDOR_X_MIN - DormLayout.ROOM_WIDTH - DormLayout.extra_width(DormLayout.MAX_EXPANSIONS)
+		var dorm_max_x := DormLayout.CORRIDOR_X_MAX + DormLayout.ROOM_WIDTH + DormLayout.extra_width(DormLayout.MAX_EXPANSIONS)
 		var dorm_path := pos.x >= dorm_min_x and pos.x <= dorm_max_x
 		var north_limit := DormLayout.hall_end_z(MAX_PLAYERS) - .4 if dorm_path else float(campus_room_registry.data.corridor.z_max)-.4
 		# Upper classrooms and printer annex span the full campus width, not the dorm strip.
@@ -545,12 +546,43 @@ func _chat_typing(value: bool) -> void:
 	if multiplayer.is_server():_accept_chat_typing(multiplayer.get_remote_sender_id(),value)
 
 func _accept_chat_typing(peer: int,value: bool) -> void:
-	if not roster.has(peer):return
-	if value:chat_typing_until[peer]=Time.get_ticks_msec()+8000
-	else:chat_typing_until.erase(peer)
+	if not roster.has(peer):
+		return
+	var now := Time.get_ticks_msec()
+	if value and int(chat_typing_until.get(peer,0)) > now + 7600:
+		return
+	if value:
+		chat_typing_until[peer] = now + 8000
+	else:
+		chat_typing_until.erase(peer)
+	var recipients: Array[int] = []
+	if value and online:
+		for other in connected_peers():
+			if int(other) != peer and chat_in_range(peer,int(other)):
+				recipients.append(int(other))
+				_chat_typing_status.rpc_id(int(other),peer,true)
+	for other in chat_typing_recipients.get(peer,[]):
+		if other not in recipients and online and peer_connected_now(other):
+			_chat_typing_status.rpc_id(other,peer,false)
+	if recipients.is_empty():
+		chat_typing_recipients.erase(peer)
+	else:
+		chat_typing_recipients[peer] = recipients
+
+@rpc("authority","call_remote","reliable")
+func _chat_typing_status(peer: int,value: bool) -> void:
+	if not roster.has(peer):
+		return
+	if value:
+		chat_typing_until[peer] = Time.get_ticks_msec() + 8000
+	else:
+		chat_typing_until.erase(peer)
 
 func chat_typing_active(peer: int) -> bool:
 	return int(chat_typing_until.get(peer,0))>Time.get_ticks_msec()
+
+func chat_typing_visible(peer: int) -> bool:
+	return int(chat_typing_until.get(peer,0)) > Time.get_ticks_msec() + 5500 and (not multiplayer.is_server() or chat_in_range(peer,multiplayer.get_unique_id()))
 
 func chat_in_range(sender: int,recipient: int) -> bool:
 	if sender==recipient:return true

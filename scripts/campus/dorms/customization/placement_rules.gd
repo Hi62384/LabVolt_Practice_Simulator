@@ -3,6 +3,7 @@ extends RefCounted
 
 ## Pure host-side validation. Coordinates are local to the furnished room centre.
 ## The entrance is at x=+/-3.5, z=0. Nothing in this class grants ownership.
+const Layout = preload("res://scripts/campus/dorms/world/dorm_layout.gd")
 const ROOM_HALF := Vector2(3.5, 5.75)
 const MARGIN := 0.18
 const WALK_RADIUS := 0.42
@@ -16,7 +17,9 @@ const FOOTPRINTS := {
 	"plant":Vector2(0.5, 0.5), "bedside_lamp":Vector2(0.3, 0.3),
 	"desk_lamp":Vector2(0.3, 0.3), "desk_laptop":Vector2(0.42, 0.3),
 	"display":Vector2(0.35, 0.35), "poster":Vector2(0.08, 0.8),
-	"bookcase":Vector2(1.28,0.46), "sofa":Vector2(1.82,.94), "coffee_table":Vector2(1.30,.69), "floor_lamp":Vector2(.46,.46)
+	"bookcase":Vector2(1.28,0.46), "sofa":Vector2(1.82,.94), "coffee_table":Vector2(1.30,.69), "floor_lamp":Vector2(.46,.46),
+	"armchair":Vector2(.87,.88), "ottoman":Vector2(.72,.72), "bench":Vector2(1.38,.48),
+	"dresser":Vector2(.84,.55), "standing_mirror":Vector2(.62,.40), "arc_lamp":Vector2(.83,.50), "rolling_chair":Vector2(.72,.72)
 }
 const NON_SOLID := ["rug", "poster"]
 const ON_SURFACE := ["bedside_lamp", "desk_lamp", "desk_laptop", "display"]
@@ -28,9 +31,12 @@ static func footprint(item: Dictionary) -> Rect2:
 	var point := Vector2(float(item.get("x", 0)), float(item.get("z", 0)))
 	return Rect2(point-size*0.5, size)
 
-static func validate(items: Array, side: String) -> String:
+static func validate(items: Array, side: String, expansion := 0) -> String:
 	if side not in ["west", "east"]: return "invalid_room_side"
 	if items.size() > MAX_PLACED: return "too_many_items"
+	var width := Layout.extra_width(expansion)
+	var min_x := -ROOM_HALF.x - (width if side == "west" else 0.0)
+	var max_x := ROOM_HALF.x + (width if side == "east" else 0.0)
 	var identifiers := {}
 	var solids: Array[Rect2] = []
 	for value in items:
@@ -45,7 +51,7 @@ static func validate(items: Array, side: String) -> String:
 		if not _finite_number(rotation) or float(rotation) not in [0.0, 1.0, 2.0, 3.0]: return "invalid_rotation"
 		if not _finite_number(item.get("x")) or not _finite_number(item.get("z")): return "invalid_position"
 		var rect := footprint(item)
-		if rect.position.x < -ROOM_HALF.x + MARGIN or rect.end.x > ROOM_HALF.x - MARGIN or rect.position.y < -ROOM_HALF.y + MARGIN or rect.end.y > ROOM_HALF.y - MARGIN: return "outside_room"
+		if rect.position.x < min_x + MARGIN or rect.end.x > max_x - MARGIN or rect.position.y < -ROOM_HALF.y + MARGIN or rect.end.y > ROOM_HALF.y - MARGIN: return "outside_room"
 		if kind in ON_SURFACE: continue # Surface attachment is checked by the owner catalog adapter.
 		if kind in NON_SOLID: continue
 		# Door sweep includes the leaf and an avatar's standing clearance.
@@ -57,10 +63,10 @@ static func validate(items: Array, side: String) -> String:
 		for other in solids:
 			if rect.intersects(other): return "overlap"
 		solids.append(rect)
-	if not _walkable(solids, side): return "entrance_blocked"
+	if not _walkable(solids, side, min_x, max_x): return "entrance_blocked"
 	return ""
 
-static func _walkable(solids: Array[Rect2], side: String) -> bool:
+static func _walkable(solids: Array[Rect2], side: String, min_x: float, max_x: float) -> bool:
 	# Check a full avatar footprint along a route from the entrance to the room
 	# centre and to the back half. This catches long barriers and traps.
 	var start := Vector2(-2.65 if side == "west" else 2.65, 0.0)
@@ -76,7 +82,7 @@ static func _walkable(solids: Array[Rect2], side: String) -> bool:
 		for step in [Vector2(GRID, 0), Vector2(-GRID, 0), Vector2(0, GRID), Vector2(0, -GRID)]:
 			var next: Vector2 = point + step
 			var key := _grid_key(next)
-			if visited.has(key) or absf(next.x) > ROOM_HALF.x - WALK_RADIUS or absf(next.y) > ROOM_HALF.y - WALK_RADIUS: continue
+			if visited.has(key) or next.x < min_x + WALK_RADIUS or next.x > max_x - WALK_RADIUS or absf(next.y) > ROOM_HALF.y - WALK_RADIUS: continue
 			var avatar := Rect2(next-Vector2.ONE*WALK_RADIUS, Vector2.ONE*WALK_RADIUS*2.0)
 			var blocked := false
 			for solid in solids:

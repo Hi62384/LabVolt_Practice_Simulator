@@ -40,10 +40,10 @@ static func build(world: Node3D) -> void:
 	for z in [low.z,high.z]:
 		world._room_wall(root,Vector3(center.x,5.12,z),Vector3(span.x,2.08,.18),FRAME)
 	world._room_wall(root,Vector3(high.x,5.12,center.z),Vector3(.18,2.08,span.z),FRAME)
-	for limits in [[low.z,-4.0],[29.0,high.z]]:
-		world._room_wall(root,Vector3(high.x,2.04,(limits[0]+limits[1])*.5),Vector3(.18,4.08,limits[1]-limits[0]),STONE)
+	world._room_wall(root,Vector3(high.x,2.04,(low.z-4.0)*.5),Vector3(.18,4.08,-4.0-low.z),STONE)
 	_tile_floor(world,root,low,high,connector_low,connector_high)
 	_build_furniture_annex(world,root,data)
+	_build_gallery(world,root,data)
 	# A readable portal on both sides; no floor-standing sign in the travel lane.
 	for x in [16.15,35.75]:
 		world.box(root,Vector3(x,3.55,passage.z),Vector3(.36,.54,2.96),FRAME,false)
@@ -84,6 +84,57 @@ static func build(world: Node3D) -> void:
 	# Batch static primitives by physical shop/atrium parent, leaving signs
 	# and interaction bodies intact.
 	preload("res://scripts/campus/performance/static_panel_batch.gd").new().apply(root,[],true)
+
+static func _build_gallery(world: Node3D,plaza: Node3D,data: Dictionary) -> void:
+	var root := Node3D.new()
+	root.name = "NorthGallery"
+	plaza.add_child(root)
+	var low: Vector3 = world.registry.vector(data.gallery_min)
+	var high: Vector3 = world.registry.vector(data.gallery_max)
+	var center := (low+high)*.5
+	var span := high-low
+	world.box(root,Vector3(center.x,-.12,center.z),Vector3(span.x,.24,span.z),FLOOR)
+	world.box(root,Vector3(center.x,5.7,center.z),Vector3(span.x,.2,span.z),CEILING)
+	# P102 and P105 already form the lower parts of two joining walls.
+	world._room_wall(root,Vector3(90,2.8,low.z),Vector3(16,5.6,.18),STONE)
+	world._room_wall(root,Vector3(74,4.8,low.z),Vector3(16,1.6,.18),FRAME)
+	world._room_wall(root,Vector3(low.x,2.8,47.5),Vector3(.18,5.6,11),STONE)
+	world._room_wall(root,Vector3(low.x,4.8,37),Vector3(.18,1.6,10),FRAME)
+	world._room_wall(root,Vector3(center.x,2.8,high.z),Vector3(span.x,5.6,.18),STONE)
+	world._room_wall(root,Vector3(high.x,2.8,center.z),Vector3(.18,5.6,span.z),STONE)
+	var stone := []
+	var aisle := []
+	for x in range(int(low.x),int(high.x)):
+		for z in range(int(low.z),int(high.z)):
+			var bucket: Array = aisle if x in range(68,72) or z in range(39,43) else stone
+			bucket.append(Vector3(x+.5,.012,z+.5))
+	Tiles.build(root,stone,Vector3(.98,.008,.98),world.material("d9ceb9"),8.0)
+	Tiles.build(root,aisle,Vector3(.98,.008,.98),world.material("9babaa"),8.0)
+	for x in [70.0,78.0,86.0,94.0]:
+		world.box(root,Vector3(x,5.43,center.z),Vector3(.22,.32,span.z-.24),WOOD,false)
+		for z in [32.5,40.5,48.5]:
+			_fixture(world,root,Vector3(x,5.37,z),3.0,8.6)
+	for at in [Vector3(78,0,36),Vector3(87,0,36),Vector3(78,0,46),Vector3(87,0,46)]:
+		_island(world,root,at)
+	# Recessed blank bays reserve a regular storefront rhythm for later rooms.
+	for x in [71.0,79.0,87.0,95.0]:
+		_gallery_bay(world,root,Vector3(x,0,high.z-.145),PI)
+	for z in [33.0,41.0,49.0]:
+		_gallery_bay(world,root,Vector3(high.x-.145,0,z),-PI/2)
+	var sign := Signage.mount(root,"NORTH GALLERY",Vector3(65.79,3.38,30.5),-PI/2,Vector2(2.65,.47),38)
+	sign.pixel_size=.004
+
+static func _gallery_bay(world: Node3D,parent: Node3D,at: Vector3,yaw: float) -> void:
+	var bay := Node3D.new()
+	parent.add_child(bay)
+	bay.position = at
+	bay.rotation.y = yaw
+	world.box(bay,Vector3(0,1.55,0),Vector3(5.4,3.1,.09),"aab4ae",false)
+	for x in [-2.73,2.73]:
+		world.box(bay,Vector3(x,1.6,.06),Vector3(.13,3.2,.15),FRAME,false)
+	for i in range(-6,7):
+		world.box(bay,Vector3(float(i)*.36,1.28,.063),Vector3(.075,2.15,.11),"a78765",false)
+	world.box(bay,Vector3(0,3.08,.07),Vector3(5.59,.23,.2),FRAME,false)
 
 static func _build_furniture_annex(world: Node3D, root: Node3D, data: Dictionary) -> void:
 	# Existing P101 and P102 exterior walls bound most of this passage.

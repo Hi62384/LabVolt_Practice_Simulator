@@ -1,11 +1,11 @@
 {
-  "id": "46851c8264c15f6f10a961b777ff69db",
   "category_id": "deede893375a3742069d917d7730e7a1",
-  "name": "Integrated ChatGPT with text and microphone interaction",
-  "description": "",
-  "order": "1797217619194277410",
-  "status": "needs_testing",
   "created_at": "2026-12-14T03:06:59.194277410Z",
-  "updated_at": "2026-12-14T03:18:00Z",
-  "notes": "Opt-in host AI, text and microphone requests, and desk chat passed combined focused and native verification. Test with a configured live provider and physical microphone. New shared-desk and chat changes await integration. Multiplayer synchronization is tracked separately."
+  "description": "",
+  "id": "46851c8264c15f6f10a961b777ff69db",
+  "name": "Integrated ChatGPT with text and microphone interaction",
+  "notes": "Opt-in host AI, text and microphone requests, and desk chat passed combined focused and native verification. Test with a configured live provider and physical microphone. New shared-desk and chat changes await integration. Multiplayer synchronization is tracked separately.",
+  "order": "1797217619194277410",
+  "status": "completed",
+  "updated_at": "2026-12-16T02:55:57.973946300Z"
 }

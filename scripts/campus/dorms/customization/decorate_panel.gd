@@ -12,6 +12,7 @@ const Edits = preload("res://scripts/campus/dorms/customization/room_edits.gd")
 var submit_edit: Callable
 var owned_options: Array[Dictionary] = [] # host-derived item ID, kind, display name
 var room_side := "west"
+var expansion_tier := 0
 var state: Dictionary = {"items":[], "styles":{}}
 var draft: Dictionary = {}
 var original: Dictionary = {}
@@ -25,10 +26,11 @@ var pick_button: Button
 var place_button: Button
 var _thumbnail_cache := {}
 
-func open_room(authoritative_state: Dictionary, options: Array[Dictionary], side: String, sender: Callable) -> void:
+func open_room(authoritative_state: Dictionary, options: Array[Dictionary], side: String, sender: Callable, expansion := 0) -> void:
 	state = authoritative_state.duplicate(true)
 	owned_options = options.duplicate(true)
 	room_side = side
+	expansion_tier = expansion
 	submit_edit = sender
 	visible = true
 	_build()
@@ -129,7 +131,7 @@ func _preview() -> void:
 	var existing := Edits._index(candidate, str(draft.get("id", "")))
 	if existing >= 0: candidate[existing] = draft.duplicate(true)
 	else: candidate.append(draft.duplicate(true))
-	var valid := Rules.validate(candidate, room_side).is_empty()
+	var valid := Rules.validate(candidate, room_side, expansion_tier).is_empty()
 	preview_changed.emit(draft.duplicate(true), valid)
 	status.text = "Ready to place" if valid else "Placement blocks the room"
 
