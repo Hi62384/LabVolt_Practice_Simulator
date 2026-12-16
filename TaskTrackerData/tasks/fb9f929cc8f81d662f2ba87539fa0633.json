@@ -1,12 +1,10 @@
 {
-  "branch": "dev/npc-personality-diversity-20261209",
   "category_id": "65bc0e5cf5b4aefd165ff6c72cd62fe4",
   "created_at": "2026-12-14T03:06:59.194277442Z",
   "description": "",
   "id": "fb9f929cc8f81d662f2ba87539fa0633",
-  "latest_commit": "faf0667afcb3596c5e6044d8acda57d419739685",
   "name": "NPCs initiating interactions with players including bullies and friends",
-  "notes": "Autonomous dialogue and distinct social signatures were merged in PR #36; 11 native suites passed. Full campus-wide player-initiated NPC encounters, including friend/bully roles and reliable independent initiation, are not verified.",
+  "notes": "Autonomous dialogue and distinct social signatures are integrated. Eleven native suites passed. Full campus-wide player-initiated encounters, including friend and bully roles and reliable independent initiation, remain to be verified.",
   "order": "1797217619194277442",
   "status": "not_started",
   "updated_at": "2026-12-14T07:18:45.565292900Z"

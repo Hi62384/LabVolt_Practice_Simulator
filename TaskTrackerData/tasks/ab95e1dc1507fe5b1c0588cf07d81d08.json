@@ -1,12 +1,10 @@
 {
-  "branch": "dev/classroom-regression-repair-20261206",
   "category_id": "6337b57b27d36ed15b458731c3329ce2",
   "created_at": "2026-12-14T03:06:59.194277486Z",
   "description": "",
   "id": "ab95e1dc1507fe5b1c0588cf07d81d08",
-  "latest_commit": "26c92d1c054cfde39d19d18d6048d8af1f2f9936",
   "name": "Custom segments and events based on teacher personalities",
-  "notes": "Teacher-specific planning and dynamic event selection foundations exist; live custom segment/event generation and classroom integration are not fully verified. PR #45 and classroom reconnect native CI remain open.",
+  "notes": "Teacher-specific planning and dynamic event selection foundations exist. Live custom segment and event generation and classroom integration still need verification. Native classroom reconnect checks remain open.",
   "order": "1797217619194277486",
   "status": "not_started",
   "updated_at": "2026-12-14T07:19:45.193615000Z"

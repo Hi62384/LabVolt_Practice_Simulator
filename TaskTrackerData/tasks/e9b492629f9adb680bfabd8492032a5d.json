@@ -1,12 +1,10 @@
 {
-  "branch": "dev/classroom-regression-repair-20261206",
   "category_id": "6337b57b27d36ed15b458731c3329ce2",
   "created_at": "2026-12-14T03:06:59.194277488Z",
   "description": "",
   "id": "e9b492629f9adb680bfabd8492032a5d",
-  "latest_commit": "26c92d1c054cfde39d19d18d6048d8af1f2f9936",
   "name": "NPC classroom interactions",
-  "notes": "Classmate dialogue, question invitations, discipline and social scheduling are implemented; prior NPC personality checks passed. Classroom-specific interaction/reconnect CI remains failing. Test actual classroom NPC interactions after the classroom fixes.",
+  "notes": "Classmate dialogue, question invitations, discipline and social scheduling are implemented. NPC personality checks passed. Classroom interaction and reconnect checks are still failing. Test classroom NPC interactions after the classroom fixes.",
   "order": "1797217619194277488",
   "status": "not_started",
   "updated_at": "2026-12-14T07:19:29.588393700Z"
