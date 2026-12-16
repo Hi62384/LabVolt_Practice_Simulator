@@ -3,6 +3,7 @@ extends RefCounted
 
 ## Pure host-side validation. Coordinates are local to the furnished room centre.
 ## The entrance is at x=+/-3.5, z=0. Nothing in this class grants ownership.
+const Furniture = preload("res://scripts/campus/dorms/customization/furniture_catalog.gd")
 const ROOM_HALF := Vector2(3.5, 5.75)
 const MARGIN := 0.18
 const WALK_RADIUS := 0.42
@@ -17,11 +18,16 @@ const FOOTPRINTS := {
 	"desk_lamp":Vector2(0.3, 0.3), "desk_laptop":Vector2(0.42, 0.3),
 	"display":Vector2(0.35, 0.35), "poster":Vector2(0.08, 0.8)
 }
-const NON_SOLID := ["rug", "poster"]
+const NON_SOLID := ["rug", "poster", "accent_rug"]
 const ON_SURFACE := ["bedside_lamp", "desk_lamp", "desk_laptop", "display"]
 
+static func footprint_size(kind: String) -> Vector2:
+	if Furniture.ITEMS.has(kind):
+		return Furniture.ITEMS[kind].footprint
+	return FOOTPRINTS.get(kind, Vector2.ZERO)
+
 static func footprint(item: Dictionary) -> Rect2:
-	var size: Vector2 = FOOTPRINTS.get(str(item.get("kind", "")), Vector2.ZERO)
+	var size := footprint_size(str(item.get("kind", "")))
 	var rotation := int(item.get("rotation", 0))
 	if rotation % 2 != 0: size = Vector2(size.y, size.x)
 	var point := Vector2(float(item.get("x", 0)), float(item.get("z", 0)))
@@ -37,7 +43,7 @@ static func validate(items: Array, side: String) -> String:
 		var item: Dictionary = value
 		var kind := str(item.get("kind", ""))
 		var identifier := str(item.get("id", ""))
-		if not FOOTPRINTS.has(kind) or identifier.is_empty() or identifier.length() > 96 or identifiers.has(identifier): return "invalid_item"
+		if footprint_size(kind) == Vector2.ZERO or identifier.is_empty() or identifier.length() > 96 or identifiers.has(identifier): return "invalid_item"
 		identifiers[identifier] = true
 		var rotation: Variant = item.get("rotation")
 		# Profile JSON reloads integers as floats. Accept only the four exact quarter turns.

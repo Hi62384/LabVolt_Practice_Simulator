@@ -270,6 +270,9 @@ func replay(recording: Dictionary) -> void:
 	var preview_script: String=" ".join(previews.map(func(item):return str(item.get("narration",""))))
 	var compilation: Array=report.get("semantic_compile_attempts",[])
 	var row: Dictionary={"id":recording.id,"attempt":attempts[0].get("attempt",1),"requests":provider.purposes.size(),"purposes":provider.purposes.duplicate(),"compositions":provider.compositions,"reviews":provider.reviews,"frame_calls":provider.frame_calls,"frame_bytes":provider.frame_bytes,"review_packets":provider.review_packets.duplicate(true),"compile_attempts":compilation.size(),"original_words":script.split(" ",false).size(),"complete_preview":result.get("playable_preview",false) and not result.get("partial_preview",true),"exact_narration":result.get("narration","")==script and preview_script==script,"approved":result.get("ok",false),"coverage":report.get("coverage",{}),"elapsed_ms":report.get("elapsed_ms",0),"errors":result.get("errors",[]),"rendered_review_budget":report.get("validation_history",[]).filter(func(entry):return entry.get("rendered_review_budget") is Dictionary).map(func(entry):return entry.rendered_review_budget)}
+	# Keep the exact structure rejection in CI output instead of hiding it
+	# behind later recovery coverage errors.
+	row.structure_failures=report.get("validation_history",[]).filter(func(entry):return entry.get("phase")=="structure" and not entry.get("ok",false)).map(func(entry):return entry.get("errors",[]))
 	check(JSON.stringify(source)==original,str(recording.id)+": workbench leaves the original provider response immutable")
 	check(provider.compositions==1,str(recording.id)+": all repairs are local; no second composition or replacement plan")
 	check(provider.purposes==["teaching_content","segment_review"],str(recording.id)+": one composition and one independent review, got "+str(provider.purposes)+" / "+str(row.errors))

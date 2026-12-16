@@ -253,7 +253,7 @@ func _run() -> void:
 				var deadline := Time.get_ticks_msec() + 12000
 				while not front.in_game and front.pending_host != null and Time.get_ticks_msec() < deadline:
 					await process_frame
-				_check(game.session.room_code().length() == 10, "Relay host did not receive a room code")
+				_check(game.session.room_code().length() == 10, "Relay host did not receive a room code (%s)" % front.status.text)
 				_check(front.notice_time > 0, "Host room code notice missing")
 				front.pause_menu()
 				_check(not paused, "Host menu paused the multiplayer session")
@@ -274,6 +274,8 @@ func _run() -> void:
 				"%s Play failed to enter gameplay (%s)" % [label, front.status.text])
 			_check(game.session.online == not offline, label + " started the wrong session type")
 			_check(not game.school.papers.values().any(func(sheet):return sheet.get("project",{}).get("practice_scope","")=="ungraded"),label + " restored an old practice worksheet")
+			if front.in_game and game.session.online == not offline:
+				await _check_furniture_shop(game, offline)
 			if offline and front.in_game:
 				var paper_id: int=game.school._give(1,{"title":"This session","practice_scope":"ungraded","questions":[],"difficulty":0,"topic":0,"theory":"","data":"","procedure":"","source":"Smoke test"},true,false)
 				_check(paper_id>0,"Current-session practice sheet would not spawn")
@@ -309,6 +311,43 @@ func _run() -> void:
 	await process_frame
 	_check(not is_instance_valid(game),"Main scene was not destroyed before shutdown")
 	_finish()
+
+func _check_furniture_shop(game: Node, offline: bool) -> void:
+	var shop: Node3D = game.shop_room
+	var counter: StaticBody3D = shop.furniture_counter
+	_check(is_instance_valid(counter), "Furniture counter is missing")
+	if not is_instance_valid(counter):
+		return
+	var authority: Node = game.electronics_trade.authority
+	if not offline:
+		var bind_deadline := Time.get_ticks_msec() + 6000
+		while not authority.bound and Time.get_ticks_msec() < bind_deadline:
+			await process_frame
+		_check(authority.bound, "Furniture Shop host profile did not bind")
+		if not authority.bound:
+			return
+	var original_position: Vector3 = game.player.global_position
+	var approach := counter.to_global(Vector3(0, -1.0, 1.25))
+	game.player.global_position = approach
+	_check(shop.near_furniture_counter(approach), "Furniture counter has no valid approach in the Campus Store")
+	_check(not shop.near_furniture_counter(approach + Vector3.UP * 4), "Furniture counter permits purchases from another floor")
+	game.current_target = counter
+	game.activate()
+	var panel: CanvasLayer = shop.furniture_panel
+	_check(is_instance_valid(panel) and panel.visible, "Furniture counter did not open the shop")
+	if is_instance_valid(panel) and panel.visible:
+		var sku := "accent_rug" if offline else "low_bookcase"
+		var buy: Button = panel.buttons[sku]
+		await process_frame
+		_usable(buy, root.get_visible_rect(), "Furniture purchase button")
+		buy.pressed.emit()
+		var result_deadline := Time.get_ticks_msec() + 6000
+		while not panel.request_id.is_empty() and Time.get_ticks_msec() < result_deadline:
+			await process_frame
+		_check(sku in game.electronics.profile.data.dorm.get("owned_furniture", []), "Furniture Shop purchase did not grant dorm ownership")
+		_check(buy.disabled and buy.text == "Owned", "Furniture Shop did not refresh ownership after purchase")
+		_check(shop.close_furniture_shop() and game.player.enabled, "Closing Furniture Shop did not return player control")
+	game.player.global_position = original_position
 
 func _check_singleplayer_pause(game: Node) -> void:
 	var front: Node = game.front

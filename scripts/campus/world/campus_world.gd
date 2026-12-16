@@ -8,6 +8,7 @@ const Signage = preload("res://scripts/campus/presentation/signage/campus_signag
 const HallwayGeometry = preload("res://scripts/campus/presentation/navigation_safety/hallway_geometry.gd")
 const HallwayFinish = preload("res://scripts/campus/presentation/hallway_finish.gd")
 const ExteriorFinish = preload("res://scripts/campus/presentation/exterior_finish.gd")
+const Plaza = preload("res://scripts/campus/presentation/campus_plaza.gd")
 const WORKSHOP_WALL_PAINT := "e0e0da"
 var registry = Registry.new()
 var streamer = Streamer.new()
@@ -41,7 +42,7 @@ func build() -> void:
 	for room in registry.rooms.values():
 		_room(room)
 		static_shells.apply(room_roots[room.id],[],true)
-		_room_lighting(room)
+		if room.id != Registry.PLAZA_ID: _room_lighting(room)
 	_close_hallway_voids()
 	_stairs()
 	HallwayFinish.apply(self)
@@ -131,6 +132,14 @@ func _room(room: Dictionary) -> void:
 	room_roots[room.id]=root
 	var center: Vector3=registry.vector(room.center)
 	var size: Vector3=registry.vector(room.size)
+	var marker := Marker3D.new()
+	marker.name = "ContentAnchor"
+	marker.position = registry.vector(room.anchor)
+	root.add_child(marker)
+	anchors[room.id] = marker
+	if room.id == Registry.PLAZA_ID:
+		Plaza.build(self, root, room)
+		return
 	var probe := ReflectionProbe.new()
 	probe.name = "RoomReflections"
 	probe.size = Vector3(size.x, 4.1, size.z)
@@ -145,8 +154,8 @@ func _room(room: Dictionary) -> void:
 	root.add_child(reflections)
 	reflections.add_child(probe)
 	register_content(str(room.id), reflections)
-	var west := center.x<13
 	var door: Vector3=registry.vector(room.door)
+	var west := door.x > center.x
 	var xmin := center.x-size.x/2
 	var xmax := center.x+size.x/2
 	var zmin := center.z-size.z/2
@@ -171,23 +180,22 @@ func _room(room: Dictionary) -> void:
 		var liner := box(root,Vector3(center.x,2.62,zmin+.215),Vector3(19.82,2.84,.012),wall_color,false) as MeshInstance3D
 		liner.material_override=_workshop_wall_paint()
 		liner.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_room_wall(root,Vector3(xmin if west else xmax,center.y+2.04,center.z),Vector3(.16,4.08,size.z),wall_color)
-	var side := (size.z-float(room.door_width))/2
 	if room.id not in OPEN_FOOD_ROOMS:
-		for direction in [-1,1]:
-			var midpoint: float = center.z+direction*(float(room.door_width)/2+side/2)
-			if room.id in WINDOW_ROOMS and side > 1.4:
-				_window_wall(root,wall_x,center.y,midpoint,side,wall_color)
-			else:
-				_room_wall(root,Vector3(wall_x,center.y+2.04,midpoint),Vector3(.16,4.08,side),wall_color)
-		_room_wall(root,door+Vector3(0,3.5,0),Vector3(.16,1,float(room.door_width)),"3c5270")
-		if room.id != "cafeteria": _add_door(root,door,float(room.door_width),west,str(room.id))
-		Signage.add_room_number_faces(root,room,door,west)
-	var marker := Marker3D.new()
-	marker.name="ContentAnchor"
-	marker.position=registry.vector(room.anchor)
-	root.add_child(marker)
-	anchors[room.id]=marker
+		_room_wall(root,Vector3(xmin if west else xmax,center.y+2.04,center.z),Vector3(.16,4.08,size.z),wall_color)
+	var side := (size.z-float(room.door_width))/2
+	for direction in [-1,1]:
+		var midpoint: float = center.z+direction*(float(room.door_width)/2+side/2)
+		if room.id in WINDOW_ROOMS and side > 1.4:
+			_window_wall(root,wall_x,center.y,midpoint,side,wall_color)
+		else:
+			_room_wall(root,Vector3(wall_x,center.y+2.04,midpoint),Vector3(.16,4.08,side),wall_color)
+	_room_wall(root,door+Vector3(0,3.54,0),Vector3(.16,1.08,float(room.door_width)),"3c5270")
+	if room.id not in OPEN_FOOD_ROOMS and room.id != "cafeteria":
+		_add_door(root,door,float(room.door_width),west,str(room.id))
+	Signage.add_room_number_faces(root,room,door,west)
+	if room.get("district", "") == Registry.PLAZA_ID:
+		Plaza.sign_storefront(root, room, door, west)
+
 func _window_wall(root: Node3D, x: float, y: float, z: float, length: float, color: String) -> void:
 	var width := minf(2.2, length-.5)
 	var liner_overlap := .018
@@ -288,7 +296,6 @@ func _circulation() -> void:
 	box(self,Vector3(15.89,.09,26),Vector3(.045,.18,1.8),"314757",false)
 	box(self,Vector3(26,-.12,40),Vector3(20,.24,2),"71829b")
 	box(self,Vector3(26,4.15,40),Vector3(20,.2,2),"d5d9e2")
-	box(self,Vector3(36,2.04,40),Vector3(.16,4.08,2),"c6cbd6")
 	# Tile only the two connector slabs. M106 and M108 own their room finishes.
 	var food_tiles: Array=[]
 	for x in range(16,36):

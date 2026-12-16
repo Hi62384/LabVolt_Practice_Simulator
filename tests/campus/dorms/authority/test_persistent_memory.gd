@@ -16,12 +16,59 @@ class MemoryLedger:
 	func persist(next: Dictionary) -> bool:
 		if reject:return false
 		state=next.duplicate(true);commits+=1;return true
+const Profile = preload("res://scripts/electronics_profile.gd")
+const Render = preload("res://scripts/campus/dorms/integration/render_adapter.gd")
+const Economy = preload("res://scripts/economy/temporary_playtest/policy.gd")
 var checks := 0
 func check(value: bool,label: String) -> void:
 	checks+=1
 	assert(value,label)
 func initial() -> Dictionary:
 	return {"schema":1,"dollars":137,"inventory":{"r1000":8,"r220":4},"capacity":40,"equipped":"starter","kits":{"starter":{"name":"Starter","items":{"r1000":4},"board":Board.empty()}},"notebook":"keep notes","programs":{"test":"keep code"},"reward_ids":{"old":50},"analyzer":false}
+func _check_furniture(owner: String, secret: String) -> void:
+	var legacy := initial()
+	var profile := Profile.new()
+	profile.data = Dorm.migrate(legacy, owner).profile
+	var purchase := {"op":"edit", "revision":0, "edit":{"op":"place", "item":{
+		"id":"oak_end_table", "kind":"oak_end_table", "x":-1.5, "z":2.0, "rotation":1
+	}}}
+	check(not Dorm.apply_intent(profile.data, owner, purchase).ok, "unowned furniture cannot be placed")
+	profile.buy_furniture("unknown_sku")
+	check(not profile.operation_succeeded, "unknown furniture cannot be bought")
+	profile.buy_furniture("oak_end_table")
+	check(profile.operation_succeeded and profile.data.dorm.owned_furniture == ["oak_end_table"], "offline purchase grants furniture")
+	var debit := Economy.purchase_debit(legacy.dollars, Dorm.Furniture.ITEMS.oak_end_table.price, true)
+	check(profile.data.dollars == debit.next_balance, "offline furniture uses the economy policy")
+	var placed := Dorm.apply_intent(profile.data, owner, purchase)
+	check(placed.ok, "purchased furniture can be placed and rotated")
+	if placed.ok:
+		var saved: Dictionary = JSON.parse_string(JSON.stringify(placed.profile))
+		check(Dorm.migrate(saved, owner).ok, "furniture and layout survive profile JSON reload")
+		var projection := Dorm.public_room(saved)
+		check(not projection.has("owned_furniture") and not projection.customization.has("owned_furniture"), "public room omits unplaced inventory")
+		var room := Node3D.new()
+		Render.apply(room, {"side":"west", "center":Vector3.ZERO}, projection.customization)
+		var furniture_node: Node3D
+		for child in room.get_children():
+			if child.position.is_equal_approx(Vector3(-1.5, 0, 2)):
+				furniture_node = child
+		check(is_instance_valid(furniture_node) and furniture_node.get_child_count() == 6 and is_equal_approx(furniture_node.rotation.y, PI / 2), "purchased furniture renders at its saved position and rotation")
+		room.free()
+		var picked_up := Dorm.apply_intent(saved, owner, {"op":"edit", "revision":1, "edit":{"op":"pickup", "id":"oak_end_table"}})
+		check(picked_up.ok and picked_up.profile.dorm.owned_furniture == ["oak_end_table"], "pickup returns furniture to the owned catalog")
+
+	var ledger := MemoryLedger.new()
+	check(ledger.bind(2, owner, secret, legacy).ok, "furniture buyer enrolls with an older profile")
+	ledger.reject = true
+	check(not ledger.transact(2, "buy-rug", "buy_furniture", ["accent_rug"]).ok, "failed host save rejects furniture purchase")
+	check(ledger.account(2).profile.dorm.get("owned_furniture", []).is_empty() and ledger.account(2).profile.dollars == legacy.dollars, "failed save grants no ownership or debit")
+	ledger.reject = false
+	check(not ledger.transact(2, "fake-price", "buy_furniture", ["accent_rug", 0]).ok, "host rejects price supplied by client")
+	check(ledger.transact(2, "buy-rug", "buy_furniture", ["accent_rug"]).ok, "host accepts a furniture SKU")
+	check(ledger.transact(2, "buy-rug", "buy_furniture", ["accent_rug"]).ok, "host accepts replay of recorded receipt")
+	check(not ledger.transact(2, "buy-rug-again", "buy_furniture", ["accent_rug"]).ok, "host rejects duplicate purchase")
+	check(ledger.account(2).profile.dorm.owned_furniture == ["accent_rug"], "host grants one furnishing per SKU")
+
 func _initialize() -> void:
 	var a := "a".repeat(48);var b := "b".repeat(48);var secret := "1".repeat(64)
 	var legacy := initial();var before := legacy.duplicate(true)
@@ -118,6 +165,7 @@ func _initialize() -> void:
 	check(u.account(2).profile.dorm.policy=="Private" and u.account(2).profile.dollars==137,"metadata cannot overwrite ownership/privacy/economy")
 	var failed := MemoryLedger.new();failed.reject=true
 	check(not failed.bind(3,a,secret,initial()).ok and failed.bindings.is_empty() and failed.state.accounts.is_empty(),"failed first enrollment publishes no binding")
+	_check_furniture(a, secret)
 	print("Synthetic in-memory authority checks: ",checks)
 	quit()
 

@@ -1,6 +1,8 @@
 extends RefCounted
 ## Single immutable source for signs, navigation, schedules and room slips.
 const DATA_PATH := "res://assets/campus/world/room_registry.json"
+const PLAZA_ID := "campus_plaza"
+const PLAZA_PASSAGE := "plaza_passage"
 var data: Dictionary
 var rooms: Dictionary = {}
 
@@ -33,10 +35,31 @@ func locate(point: Vector3) -> String:
 		var high := vector(room.bounds_max)
 		if point.x>low.x and point.x<high.x and point.z>low.z and point.z<high.z and point.y>=low.y-.3 and point.y<high.y:
 			return str(room.id)
+	if _in_plaza_passage(point): return PLAZA_PASSAGE
 	if point.z < -14.0: return "exterior"
 	if point.z < -4.0: return "lobby"
 	if point.z>=50.0 and point.z<=62.0 and point.x<13.0 and point.x>=10.0: return "stairs"
 	return "hall_f1" if point.y>=4.5 else "hall_f0"
+
+func _in_plaza_passage(point: Vector3) -> bool:
+	var plaza: Dictionary = rooms[PLAZA_ID]
+	var entrance := vector(plaza.door)
+	return point.x > 16.0 and point.x <= entrance.x and absf(point.z - entrance.z) < float(plaza.door_width) * .5 and point.y >= -.3 and point.y < 4.0
+
+func plaza_east_edge(z: float) -> float:
+	var plaza: Dictionary = rooms[PLAZA_ID]
+	var edge := float(plaza.bounds_min[0])
+	if z < float(plaza.bounds_min[2]) or z > float(plaza.bounds_max[2]):
+		return edge
+	edge = float(plaza.bounds_max[0])
+	for id in plaza.neighbors:
+		var room: Dictionary = rooms.get(id, {})
+		if not room.is_empty() and z >= float(room.bounds_min[2]) and z <= float(room.bounds_max[2]):
+			edge = maxf(edge, float(room.bounds_max[0]))
+	return edge
+
+func _is_plaza_room(room: Dictionary) -> bool:
+	return room.get("id", "") == PLAZA_ID or room.get("district", "") == PLAZA_ID
 
 func anchor(id: String) -> Transform3D:
 	if not rooms.has(id): return Transform3D.IDENTITY
@@ -45,20 +68,62 @@ func anchor(id: String) -> Transform3D:
 func room_slip(id: String) -> Dictionary:
 	var room := get_room(id)
 	if room.is_empty(): return {}
-	return {"room_id":id,"room_number":room.number,"building":room.building,"floor":room.floor,"name":room.title,"directions":"From the entrance follow the main corridor. "+("Use the north stairs or elevator to floor 2. " if int(room.floor)==1 else "Stay on floor 1. ")+"Follow signs for "+str(room.number)+".","door":room.door.duplicate()}
+	var directions := "From the entrance follow the main corridor. " + ("Use the north stairs or elevator to floor 2. " if int(room.floor) == 1 else "Stay on floor 1. ") + "Follow signs for " + str(room.number) + "."
+	if _is_plaza_room(room):
+		directions = "On floor 1, follow the main corridor to the passage between Tim Hortons and Subway."
+		if id != PLAZA_ID:
+			directions += " Follow the plaza signs for " + str(room.title) + "."
+	return {"room_id":id,"room_number":room.number,"building":room.building,"floor":room.floor,"name":room.title,"directions":directions,"door":room.door.duplicate()}
 
 ## Walkable waypoint route, including real stair landings rather than straight-line through floors.
 func route(from_id: String, to_id: String) -> PackedVector3Array:
 	if not rooms.has(to_id): return PackedVector3Array()
-	var goal: Dictionary=rooms[to_id]
-	var source: Dictionary=rooms.get(from_id,{"anchor":data.entrance,"approach":[13,0,-9],"floor":0})
-	if from_id=="hall_f1": source={"anchor":[14.5,5,49],"approach":[14.5,5,49],"floor":1}
-	var points := PackedVector3Array([vector(source.anchor),vector(source.approach)])
-	if int(source.floor)!=int(goal.floor):
+	var source: Dictionary = rooms.get(from_id, {"anchor":data.entrance,"approach":data.lobby,"floor":0})
+	if from_id == "hall_f1": source = {"anchor":[14.5,5,49],"approach":[14.5,5,49],"floor":1}
+	return _route(source, rooms[to_id], vector(source.anchor))
+
+func _route(source: Dictionary, goal: Dictionary, start: Vector3) -> PackedVector3Array:
+	var points := PackedVector3Array([start])
+	var plaza: Dictionary = rooms[PLAZA_ID]
+	var plaza_anchor := vector(plaza.anchor)
+	var source_in_plaza := _is_plaza_room(source)
+	var goal_in_plaza := _is_plaza_room(goal)
+	if source_in_plaza:
+		if source.id != PLAZA_ID:
+			points.append(vector(source.door))
+			points.append(vector(source.approach))
+		elif start.x >= float(plaza.door[0]):
+			points.append(Vector3(plaza_anchor.x, 0, start.z))
+		elif goal_in_plaza:
+			points.append(Vector3(start.x, 0, plaza_anchor.z))
+			points.append(plaza_anchor)
+		if not goal_in_plaza:
+			if start.x >= float(plaza.door[0]) or source.id != PLAZA_ID:
+				points.append(plaza_anchor)
+				points.append(vector(plaza.door))
+			else:
+				points.append(Vector3(start.x, 0, plaza_anchor.z))
+			points.append(vector(plaza.approach))
+	else:
+		points.append(vector(source.approach))
+	if int(source.floor) != int(goal.floor):
 		var stair_points := [Vector3(11.5,0,49),Vector3(11.5,0,50),Vector3(11.5,5,62),Vector3(11.5,5,63),Vector3(14.5,5,64),Vector3(14.5,5,49)]
-		if int(source.floor)==1: stair_points.reverse()
-		for point in stair_points: points.append(point)
-	points.append(Vector3(14.5,float(goal.floor)*5,float(goal.approach[2])))
+		if int(source.floor) == 1: stair_points.reverse()
+		points.append_array(PackedVector3Array(stair_points))
+	return _append_room_entrance(points, goal, source_in_plaza)
+
+func _append_room_entrance(points: PackedVector3Array, goal: Dictionary, from_plaza: bool) -> PackedVector3Array:
+	if _is_plaza_room(goal):
+		var plaza: Dictionary = rooms[PLAZA_ID]
+		if not from_plaza:
+			points.append(vector(plaza.approach))
+			points.append(vector(plaza.door))
+			points.append(vector(plaza.anchor))
+		if goal.id == PLAZA_ID:
+			if from_plaza: points.append(vector(plaza.anchor))
+			return points
+	else:
+		points.append(Vector3(14.5, float(goal.floor) * 5, float(goal.approach[2])))
 	points.append(vector(goal.approach))
 	points.append(vector(goal.door))
 	points.append(vector(goal.anchor))
@@ -111,34 +176,21 @@ func entrance() -> Vector3:
 	return vector(data.entrance)
 
 func route_from_position(point: Vector3, to_id: String) -> PackedVector3Array:
-	# Hall/stair location IDs are valid sources, never room destinations.
 	if not rooms.has(to_id): return PackedVector3Array()
 	var current := locate(point)
-	var path := route(current,to_id)
-	if current==to_id: return PackedVector3Array([point,vector(rooms[to_id].anchor)])
-	if current=="stairs" and rooms.has(to_id):
-		var target: Dictionary=rooms[to_id]
+	var goal: Dictionary = rooms[to_id]
+	if current == to_id: return PackedVector3Array([point, vector(goal.anchor)])
+	if current == "stairs":
 		var waypoints := PackedVector3Array([point])
-		if int(target.floor)==1:
-			waypoints.append(Vector3(11.5,5,62))
-			waypoints.append(Vector3(11.5,5,63))
-			waypoints.append(Vector3(14.5,5,64))
+		if int(goal.floor) == 1:
+			waypoints.append_array(PackedVector3Array([Vector3(11.5,5,62), Vector3(11.5,5,63), Vector3(14.5,5,64)]))
 		else:
-			waypoints.append(Vector3(11.5,0,50))
-			waypoints.append(Vector3(11.5,0,49))
-		waypoints.append(Vector3(14.5,float(target.floor)*5,float(target.approach[2])))
-		waypoints.append(vector(target.approach))
-		waypoints.append(vector(target.door))
-		waypoints.append(vector(target.anchor))
-		return waypoints
-	if path.is_empty(): return path
-	path[0]=point
-	if not rooms.has(current):
-		path[1]=Vector3(14.5,5.0 if point.y>=4.5 else 0.0,point.z)
-		# Unknown hall locations still need the proper floor for the staircase route.
-		var goal := get_room(to_id)
-		if point.y>=4.5 and int(goal.floor)==1:
-			return PackedVector3Array([point,path[1],Vector3(14.5,5.0,float(goal.approach[2])),vector(goal.approach),vector(goal.door),vector(goal.anchor)])
-		if point.y>=4.5 and int(goal.floor)==0:
-			return PackedVector3Array([point,path[1],Vector3(14.5,5,49),Vector3(14.5,5,64),Vector3(11.5,5,63),Vector3(11.5,5,62),Vector3(11.5,0,50),Vector3(11.5,0,49),Vector3(14.5,0,float(goal.approach[2])),vector(goal.approach),vector(goal.door),vector(goal.anchor)])
-	return path
+			waypoints.append_array(PackedVector3Array([Vector3(11.5,0,50), Vector3(11.5,0,49), Vector3(14.5,0,49)]))
+		return _append_room_entrance(waypoints, goal, false)
+	if current == PLAZA_PASSAGE:
+		return _route(rooms[PLAZA_ID], goal, point)
+	var from_room: Dictionary = rooms.get(current, {})
+	if from_room.is_empty():
+		var floor_index := 1 if point.y >= 4.5 else 0
+		from_room = {"approach": [14.5, floor_index * 5.0, point.z], "floor": floor_index}
+	return _route(from_room, goal, point)

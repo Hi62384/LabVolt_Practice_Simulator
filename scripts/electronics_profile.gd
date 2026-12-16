@@ -346,6 +346,32 @@ func buy_configured(base_id: String, settings: Variant, amount: Variant, authori
 	operation_succeeded=true
 	return "Purchased %d × %s"%[plan.quantity,plan.entry.name]
 
+func buy_furniture(sku: String) -> String:
+	operation_succeeded = false
+	if authority_submit.is_valid():
+		return queued("buy_furniture", [sku])
+	if not data.has("dorm"):
+		return "Your dorm is not available yet"
+	if not data.get("pending_trade", {}).is_empty():
+		return "Finish the pending trade first"
+	var product: Dictionary = Dorm.Furniture.ITEMS.get(sku, {})
+	if product.is_empty():
+		return "Furniture is unavailable"
+	var owned: Array = data.dorm.get("owned_furniture", [])
+	if sku in owned:
+		return "You already own this furniture"
+	var debit := Economy.purchase_debit(data.dollars, product.price, true)
+	if not debit.ok:
+		return debit.error
+	var before := data.duplicate(true)
+	data.dollars = debit.next_balance
+	data.dorm.owned_furniture = owned + [sku]
+	if save() != OK:
+		data = before
+		return "Purchase could not be saved"
+	operation_succeeded = true
+	return "%s is ready in your dorm’s Decorate panel" % product.name
+
 func buy_study_tool(id: String, hotbar_limit := 6, configuration: Variant = {}) -> String:
 	if purchase_hotbar_limit.is_valid():hotbar_limit = mini(hotbar_limit,purchase_hotbar_limit.call())
 	if authority_submit.is_valid():return queued("study_tool",[id,hotbar_limit,configuration])

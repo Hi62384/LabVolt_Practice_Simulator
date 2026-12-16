@@ -20,7 +20,7 @@ const PROPERTIES:={"x":0.,"y":0.,"width":120.,"height":72.,"rotation":0.,"scale"
 const COLORS:=["071a28","102a39","e2edf4","82c8dc","46dfc1","ffc671","ff8184","b4adff"]
 const LAYOUTS:=["right","left","full"]
 const ROOT_FIELDS:=["version","title","subtitle","duration","loop","parameters","objects","layout","cues","measurements","relations","derived","simulation","transitions","critical_times","topology"]
-const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","legend","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial","curve_mode","paint","marker","route","outline_color","outline_width","label_background","label_padding","arrowhead","progress_mode","trajectory","track_easing","cursor_mode","model","quantity","connection","label_orientation","presentation_group","zero_tolerance"]
+const META_FIELDS:=["id","type","parent","text","notation","color","fill","points","function","x_function","x_label","y_label","legend","plot_style","equal_axes","data_series","shade","count","bindings","tracks","dash","easing","layer","start","end","motion","closed","carrier","follow","anchor","symbol","unit","precision","cells","clip","origin","pivot","sockets","curve","spatial","curve_mode","paint","marker","route","outline_color","outline_width","label_background","label_padding","arrowhead","progress_mode","trajectory","track_easing","cursor_mode","model","quantity","connection","connection_chain","label_orientation","presentation_group","zero_tolerance"]
 const BASE_NAMES:=["t","u","pi","tau","sim_t"]
 const TERMINAL_COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","motor","meter"]
 const COMPONENTS:=["resistor","capacitor","inductor","battery","ac_source","switch","diode","led","transistor","transformer","motor","meter","ground","and","or","not","xor","nand","nor"]
@@ -601,11 +601,18 @@ static func compile(raw: Variant) -> Dictionary:
 			var connection: Variant=object.connection
 			if not modern or kind!="path" or not connection is Dictionary or not _known(connection,["from","to","route"]):return _fail("A connected path needs version 2 connection from/to socket references.")
 			if ["points","curve","trajectory","origin","pivot","follow","anchor"].any(func(field):return object.has(field)) or object.get("tracks",{}).has("points"):return _fail("A connected path derives its geometry from endpoints; separate geometry or pivots conflict.")
-			if connection.get("route","straight") not in ["straight","horizontal_first","vertical_first"]:return _fail("Connection route is straight, horizontal_first or vertical_first.")
+			if connection.get("route","straight") not in ["straight","horizontal_first","vertical_first","offset"]:return _fail("Connection route is straight, horizontal_first, vertical_first or offset (animated local height).")
 			for endpoint in [connection.get("from"),connection.get("to")]:
 				if not endpoint is Dictionary or not _known(endpoint,["object","socket"]) or not _object_id(endpoint.get("object")) or not _id(endpoint.get("socket")):return _fail("Connection endpoints need object and socket names.")
 			points=[[0.,0.],[1.,0.]] # Bounded placeholder; playback resolves the actual transformed sockets.
 			complexity+=4
+		if object.has("connection_chain"):
+			var chain: Variant=object.connection_chain
+			if not modern or kind!="path" or not chain is Array or chain.size()<2 or chain.size()>8 or not object.get("closed",false) or ["points","connection","curve","trajectory","follow","anchor","pivot"].any(func(field):return object.has(field)) or object.get("tracks",{}).has("points"):return _fail("A closed connection chain needs 2–8 oriented connected paths without independent geometry.")
+			for entry in chain:
+				if not entry is Dictionary or not _known(entry,["id","reverse"]) or not _object_id(entry.get("id")) or not entry.get("reverse",false) is bool:return _fail("Connection chain entries require id and optional reverse.")
+			points=[[0.,0.],[1.,0.],[1.,1.]]
+			complexity+=chain.size()*2
 		if not _valid_points(points):return _fail("Invalid points.")
 		if object.has("curve"):
 			if kind not in ["path","polygon"] or object.has("points"):return _issue_error(raw,str(id),"curve","conflicting_geometry","one curve representation on a path or polygon",object.curve,"Choose curve or ordinary polyline points; do not supply both.")
@@ -725,7 +732,7 @@ static func compile(raw: Variant) -> Dictionary:
 			var source: Dictionary=objects.get(measure.source,{})
 			if source.get("type")!="particles" or source.get("motion","") not in ["flow","oscillate"] or not paths.has(measure.source):return _fail("A crossing detector needs directed path particles.")
 			if source.get("bindings",{}).has("progress") or source.get("tracks",{}).has("progress"):return _fail("Crossing measurements require measured rate history, not an illustrative cumulative path-progress override.")
-			if source.has("route") and morph_tracks.has(source.route):return _fail("Crossing measurements need a fixed route geometry.")
+			if source.has("route") and (morph_tracks.has(source.route) or objects[source.route].has("connection") or objects[source.route].has("connection_chain")):return _fail("Crossing measurements need a fixed route geometry.")
 			if measure.get("unit","")=="C" and (source.get("carrier","") not in ["packet","electron"] or float(measure.get("weight",1.))==0.):return _fail("A charge measurement must declare nonzero electron charge or explicitly illustrative charge packets.")
 			if source.get("carrier","")=="electron" and measure.get("unit","")=="C" and absf(absf(float(measure.get("weight",1.)))/1.602176634e-19-1.)>1e-6:return _fail("An individual electron carries 1.602176634e-19 coulombs in magnitude; use packet carriers for illustrative coulombs.")
 		elif measure.type in ["distance","angle"]:
@@ -742,6 +749,18 @@ static func compile(raw: Variant) -> Dictionary:
 		if object.has("connection"):
 			for endpoint: Dictionary in [object.connection.from,object.connection.to]:
 				if not objects.has(endpoint.object) or not has_socket(objects[endpoint.object],str(endpoint.socket)):return _fail("Connection references an unknown object/socket.")
+		if object.has("connection_chain"):
+			var ports: Array=[]
+			var visited_paths: Array=[]
+			for entry in object.connection_chain:
+				var wire: Dictionary=objects.get(entry.id,{})
+				if not wire.has("connection") or entry.id in visited_paths:return _fail("Connection chain references unique actual connected paths.")
+				visited_paths.append(entry.id)
+				ports.append([wire.connection.to,wire.connection.from] if entry.get("reverse",false) else [wire.connection.from,wire.connection.to])
+			for j in ports.size():
+				var exit_port: Dictionary=ports[j][1]
+				var enter_port: Dictionary=ports[(j+1)%ports.size()][0]
+				if exit_port.object!=enter_port.object or exit_port.socket==enter_port.socket or objects[exit_port.object].get("type")!="component":return _fail("Closed connection chain must join consecutive wire endpoints through the same declared component.")
 		if object.has("quantity"):
 			var quantity: Variant=object.quantity
 			if not quantity is Dictionary or not _known(quantity,["name","channel","scale","offset","unit","tolerance"]) or not _model_id(quantity.get("name")) or str(quantity.name) not in names or str(quantity.name) in BASE_NAMES:return _fail("Quantity encoding needs a declared model name and actual displayed channel.")
@@ -1153,7 +1172,9 @@ static func _relative_cycle(id: String,objects: Dictionary,visited: Array) -> bo
 	if id in visited or visited.size()>8:return true
 	var item: Dictionary=objects[id]
 	var chain:=visited.duplicate();chain.append(id)
-	for dependency in [str(item.get("parent","")),str(item.get("anchor",{}).get("to","")),str(item.get("follow",{}).get("path","")),str(item.get("route","")),str(item.get("connection",{}).get("from",{}).get("object","")),str(item.get("connection",{}).get("to",{}).get("object",""))]:
+	var dependencies: Array=[str(item.get("parent","")),str(item.get("anchor",{}).get("to","")),str(item.get("follow",{}).get("path","")),str(item.get("route","")),str(item.get("connection",{}).get("from",{}).get("object","")),str(item.get("connection",{}).get("to",{}).get("object",""))]
+	for entry in item.get("connection_chain",[]):dependencies.append(str(entry.id))
+	for dependency in dependencies:
 		if dependency.is_empty():continue
 		if not objects.has(dependency) or _relative_cycle(dependency,objects,chain):return true
 	return false

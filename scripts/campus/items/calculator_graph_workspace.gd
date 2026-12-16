@@ -46,6 +46,7 @@ func _ready() -> void:
 	plot.custom_minimum_size = Vector2(190, 104)
 	plot.size_flags_horizontal = SIZE_EXPAND_FILL
 	plot.engine = MathEngine.new()
+	plot.owns_engine = true
 	split.add_child(plot)
 
 	controls_hint = Label.new()

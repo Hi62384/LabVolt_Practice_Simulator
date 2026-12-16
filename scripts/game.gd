@@ -621,6 +621,7 @@ func _input(event: InputEvent) -> void:
 		if is_instance_valid(lecture_classes) and lecture_classes.close_picker():return
 		if is_instance_valid(school_world) and school_world.close_board_workspace():return
 		if player.inspecting:end_inspection();return
+		if is_instance_valid(shop_room) and shop_room.close_furniture_shop():return
 		if is_instance_valid(dorm_interactions) and dorm_interactions.close_storage():
 			return
 		if is_instance_valid(electronics) and electronics.active:

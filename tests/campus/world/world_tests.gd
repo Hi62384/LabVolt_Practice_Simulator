@@ -12,7 +12,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var registry=preload("res://scripts/campus/world/room_registry.gd").new()
-	check(registry.rooms.size()==24,"24 uniquely registered purpose-built rooms")
+	check(registry.rooms.size()==25,"25 uniquely registered rooms including Campus Plaza")
 	check(registry.get_room("printer_room").number=="M214","dedicated printer room")
 	check(registry.locate(Vector3(0,5,103))=="printer_room","printer room in separate upper annex")
 	check(registry.locate(Vector3(0,5,75))=="lecture_north_west","existing upper classroom preserved")
@@ -41,6 +41,20 @@ func run() -> void:
 	check(registry.room_contains("ac_lab",Vector3(0,0,3)),"academic room contains")
 	check(registry.route_from_position(Vector3(14,5,25),"dc_lab").size()>8,"upper corridor route uses stairs")
 	check(registry.route("hall_f1","dc_lab").size()>8,"direct hall route preserves upper floor")
+	var plaza: Dictionary = registry.get_room("campus_plaza")
+	var plaza_anchor: Vector3 = registry.vector(plaza.anchor)
+	var main_entrance: Vector3 = registry.vector(plaza.approach)
+	var plaza_entrance: Vector3 = registry.vector(plaza.door)
+	check(registry.locate(plaza_anchor) == "campus_plaza", "plaza has a world and directory location")
+	for id in ["campus_store", "clothing_store", "tim_hortons", "subway"]:
+		var venue: Dictionary = registry.get_room(id)
+		check(venue.get("district") == plaza.id and venue.floor == 0, "plaza tenant " + id)
+		var from_upstairs: PackedVector3Array = registry.route("hall_f1", id)
+		check(from_upstairs.has(Vector3(11.5, 0, 50)) and from_upstairs.has(main_entrance) and from_upstairs.has(plaza_entrance), "upstairs route uses the stairs and plaza passage for " + id)
+		var from_passage: PackedVector3Array = registry.route_from_position(Vector3(27, 0, 40), id)
+		check(from_passage[1].x >= 27 and from_passage.has(registry.vector(venue.door)), "passage route continues into plaza for " + id)
+		var from_plaza: PackedVector3Array = registry.route_from_position(plaza_anchor, id)
+		check(not from_plaza.has(main_entrance) and from_plaza.has(registry.vector(venue.approach)), "local directions use the storefront entrance for " + id)
 	var guide=preload("res://scripts/campus/world/navigation.gd").new()
 	check(not guide.select_room("unknown",Vector3.ZERO),"guidance rejects unknown room")
 	check(guide.select_room("shop",Vector3(13,0,-18)),"optional guide selects real room")
@@ -95,6 +109,12 @@ func run() -> void:
 		query.collision_mask=1
 		var fraction: PackedFloat32Array=physics.cast_motion(query)
 		check(fraction[0]>.99,"walkable door "+str(room.id))
+	var plaza_walk := PhysicsShapeQueryParameters3D.new()
+	plaza_walk.shape = capsule
+	plaza_walk.transform = Transform3D(Basis.IDENTITY, main_entrance + Vector3.UP * .9)
+	plaza_walk.motion = plaza_anchor - main_entrance
+	plaza_walk.collision_mask = 1
+	check(physics.cast_motion(plaza_walk)[0] > .99, "a player capsule walks from the main hall into the plaza")
 	# Every residence doorway must remain walkable in the combined physics world.
 	for contract in dorm.room_contracts:
 		var inward := -1.0 if contract.side=="west" else 1.0

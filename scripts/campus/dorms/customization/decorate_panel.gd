@@ -48,7 +48,7 @@ func select_owned(option: Dictionary) -> void:
 	if pending: return
 	var id := str(option.get("id", ""))
 	var kind := str(option.get("kind", ""))
-	if id.is_empty() or not Rules.FOOTPRINTS.has(kind): return
+	if id.is_empty() or Rules.footprint_size(kind) == Vector2.ZERO: return
 	var placed: Dictionary = {}
 	for item in state.get("items", []):
 		if str(item.get("id", "")) == id: placed = item; break
@@ -167,7 +167,7 @@ func _refresh_catalog() -> void:
 	for child in catalog_grid.get_children(): child.queue_free()
 	for option in owned_options:
 		var kind := str(option.get("kind", ""))
-		if not Rules.FOOTPRINTS.has(kind): continue
+		if Rules.footprint_size(kind) == Vector2.ZERO: continue
 		var button := Button.new(); button.custom_minimum_size = Vector2(72, 72)
 		button.icon = _thumbnail(kind); button.expand_icon = true
 		button.tooltip_text = str(option.get("name", kind))
@@ -178,7 +178,7 @@ func _thumbnail(kind: String) -> Texture2D:
 	if _thumbnail_cache.has(kind): return _thumbnail_cache[kind]
 	var image := Image.create(64, 64, false, Image.FORMAT_RGBA8)
 	image.fill(Color("e5e0d4"))
-	var size: Vector2 = Rules.FOOTPRINTS[kind]
+	var size := Rules.footprint_size(kind)
 	var width := clampi(roundi(size.x * 25.0), 12, 48)
 	var height := clampi(roundi(size.y * 20.0), 12, 48)
 	var color := Color("668084") if kind in ["bed", "rug", "poster"] else Color("806b52")

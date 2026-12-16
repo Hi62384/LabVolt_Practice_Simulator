@@ -3,6 +3,9 @@ const KIT_BUILDER_POSITION := Vector3(33,0,8.65)
 const STORE_ROOM_ID := "campus_store"
 const Signage = preload("res://scripts/campus/presentation/entrance_signage.gd")
 const Plant = preload("res://scripts/campus/presentation/decor/potted_plant.gd")
+const Furniture = preload("res://scripts/campus/dorms/customization/furniture_catalog.gd")
+const FurnitureModels = preload("res://scripts/campus/dorms/world/shop_furniture_models.gd")
+const FurniturePanel = preload("res://scripts/campus/dorms/customization/furniture_shop_panel.gd")
 var game: Node
 var active := false
 var was_in_game := false
@@ -14,6 +17,8 @@ var component_fitout: Node3D
 var component_counters: Array[Node3D]=[]
 var workshop: Node
 var workshop_decor: Node3D
+var furniture_counter: StaticBody3D
+var furniture_panel: CanvasLayer
 
 func build_campus(owner_game: Node, campus: Node3D) -> void:
 	campus_mode=true
@@ -54,6 +59,7 @@ func _build_campus_store() -> void:
 	retail.add_child(supplies)
 	_build_supply_counter(supplies,Vector3.ZERO)
 	_build_study_display(retail)
+	_build_furniture_counter(retail)
 	_finish_campus_store(retail)
 	campus_world.register_content(STORE_ROOM_ID,retail)
 
@@ -79,6 +85,39 @@ func _build_study_display(retail: Node3D) -> void:
 	sign.pixel_size=.0032
 	sign.outline_size=0
 
+func _build_furniture_counter(retail: Node3D) -> void:
+	var counter := Node3D.new()
+	counter.name = "FurnitureShop"
+	counter.position = Vector3(23.55, 0, 0.17)
+	retail.add_child(counter)
+	_shop_solid(Vector3(0, 0.46, 0), Vector3(2.85, 0.92, 0.86), Color("344e51"), counter)
+	_shop_solid(Vector3(0, 0.96, 0), Vector3(3.0, 0.1, 0.97), Color("b68e67"), counter)
+	Signage.mount(counter, "FURNITURE SHOP", Vector3(0, 2.32, -0.44), 0, Vector2(3.1, 0.45), 34)
+
+	var x := -1.05
+	for sku in Furniture.ITEMS:
+		var display := FurnitureModels.build(sku)
+		display.position = Vector3(x, 1.015, 0)
+		display.scale = Vector3.ONE * 0.39
+		display.rotation.y = -0.18
+		counter.add_child(display)
+		x += 0.7
+
+	furniture_counter = StaticBody3D.new()
+	furniture_counter.name = "FurnitureCounter"
+	furniture_counter.position = Vector3(0, 1.1, 0.5)
+	furniture_counter.collision_layer = 4
+	furniture_counter.collision_mask = 0
+	furniture_counter.set_meta("role", "shop_station")
+	furniture_counter.set_meta("page", "furniture")
+	furniture_counter.set_meta("label", "Shop dorm furniture")
+	var hit := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(2.9, 1.3, 0.17)
+	hit.shape = shape
+	furniture_counter.add_child(hit)
+	counter.add_child(furniture_counter)
+
 func _finish_campus_store(retail: Node3D) -> void:
 	for sign in [["ELECTRONICS STORE",21.0],["STUDY SUPPLIES",26.0],["PLAYER TRADING",31.75]]:
 		Signage.mount(retail,str(sign[0]),Vector3(float(sign[1]),2.32,10.80),PI,Vector2(3.2,.45),34)
@@ -87,7 +126,7 @@ func _finish_campus_store(retail: Node3D) -> void:
 		game._box(retail,Vector3(26,1.11,z),Vector3(19.62,.053,.06),Color("a58264"))
 	for z in [1.68,4.94,8.20]:
 		workshop_decor.build_storage_rack(retail,Vector3(35.47,0,z))
-	for x in [20.3,23.55,26.8,30.05]:
+	for x in [20.3,26.8,30.05]:
 		workshop_decor.build_storage_rack(retail,Vector3(x,0,-.46),0.0)
 	for point in [Vector3(17.25,0,1.05),Vector3(17.5,0,9.45),Vector3(34.72,0,9.65)]:
 		Plant.mount(retail,point)
@@ -170,21 +209,20 @@ func _build_workshop() -> void:
 	game._box(self, Vector3(35.87,.58,3), Vector3(.034,1.15,13.72), Color("55728a"))
 	workshop_decor.build_room()
 	var contacts: Array[Transform3D]=[]
-	for x in [18.6,22.2,25.8,29.4,33.0]:
+	for x in [22.2,25.8,29.4,33.0]:
 		contacts.append(Transform3D(Basis.from_scale(Vector3(2.95,1,1.4)),Vector3(x,.022,8.65)))
 	contacts.append(Transform3D(Basis.from_scale(Vector3(6.1,1,1.5)),Vector3(30.1,.022,-3.19)))
 	for x in [21.2,24.5]:
 		contacts.append(Transform3D(Basis.from_scale(Vector3(2.95,1,1.4)),Vector3(x,.022,-2.55)))
 	preload("res://scripts/campus/presentation/lighting/interior_shadows.gd").add_contacts(self,contacts)
 	for station in [
-		[Vector3(18.6, 0, 8.65), "electronics_store", "ELECTRONICS STORE"],
 		[Vector3(22.2, 0, 8.65), "prototype_bench", "CUSTOM CIRCUIT MAKER"],
 		[Vector3(25.8, 0, 8.65), "ic_builder", "IC BUILDER"],
 		[Vector3(29.4, 0, 8.65), "pcb_builder", "PCB BUILDER"],
 		[KIT_BUILDER_POSITION, "components_counter", "COMPONENTS COUNTER"],
 	]:
 		var position: Vector3 = station[0]
-		var bench: Node3D = workshop_decor.build_station(position, station[1], station[2])
+		workshop_decor.build_station(position, station[1], station[2])
 		var target := StaticBody3D.new()
 		target.position = position + Vector3(0, 1.15, 0)
 		target.collision_layer = 4
@@ -195,12 +233,7 @@ func _build_workshop() -> void:
 		collision.shape = shape
 		target.add_child(collision)
 		add_child(target)
-		if station[1]=="electronics_store":
-			component_counters.append(bench)
-			target.set_meta("role","shop_station")
-			target.set_meta("page","shop")
-			target.set_meta("label","Electronics Store")
-		elif station[1]=="components_counter":
+		if station[1]=="components_counter":
 			target.set_meta("role","shop_station")
 			target.set_meta("page","counter")
 			target.set_meta("label","Components Counter")
@@ -212,6 +245,16 @@ func near_kit_builder(point: Vector3) -> bool:
 
 func near_component_counter(point: Vector3) -> bool:
 	return near_kit_builder(point)
+
+func near_furniture_counter(point: Vector3) -> bool:
+	if not is_instance_valid(furniture_counter) or not campus_world.registry.room_contains(STORE_ROOM_ID, point):
+		return false
+	var local := furniture_counter.to_local(point)
+	var nearest := Vector3(clampf(local.x, -1.45, 1.45), 0, 0)
+	return local.distance_to(nearest) < 3.2
+
+func close_furniture_shop() -> bool:
+	return is_instance_valid(furniture_panel) and furniture_panel.close()
 
 func near_components_store(point: Vector3) -> bool:
 	for counter in component_counters:
@@ -247,6 +290,15 @@ func interact(target: Node) -> bool:
 	if is_instance_valid(workshop) and workshop.interact(target):return true
 	if not is_instance_valid(target) or target.get_meta("role","")!="shop_station":return false
 	var page := str(target.get_meta("page"))
+	if page == "furniture" and target == furniture_counter:
+		if not near_furniture_counter(game.player.global_position):
+			return false
+		if not is_instance_valid(furniture_panel):
+			furniture_panel = FurniturePanel.new()
+			add_child(furniture_panel)
+			furniture_panel.configure(game)
+		furniture_panel.open()
+		return true
 	if page not in ["shop","trade","supplies","counter"]:return false
 	if page=="counter":
 		var index: int=game.dc_lab.held_board()

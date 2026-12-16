@@ -173,6 +173,8 @@ func execute(peer: int,action: Dictionary) -> void:
 			result = ledger.failure("Visit the Components Counter to edit a kit")
 		elif action.get("op") == "sell_component" and not game.shop_room.near_component_counter(position):
 			result = ledger.failure("Visit the Component Counter to sell")
+		elif action.get("op") == "buy_furniture" and not game.shop_room.near_furniture_counter(position):
+			result = ledger.failure("Visit the Furniture Shop to buy dorm furniture")
 		elif action.get("op") == "kit_quantity" and not game.shop_room.near_kit_builder(position):
 			result = ledger.failure("Visit the Components Counter to edit kit components")
 		elif action.get("op") == "remove_kit_board_components" and not game.shop_room.near_kit_builder(position):

@@ -9,6 +9,9 @@ using Ast = Godot.Collections.Dictionary;
 
 public partial class CalculatorMath : RefCounted
 {
+    // GDScript owners release the native wrapper before the Mono runtime shuts down.
+    public void Release() => Dispose();
+
     private const int MaxDegree = 16;
     private const double Epsilon = 1e-10;
 

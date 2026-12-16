@@ -32,10 +32,10 @@ func build(_menu: Dictionary) -> bool:
 		{"points":floor_a,"color":Color("a0aab4")},
 		{"points":floor_b,"color":Color("a9b2bb")},
 	],Vector2(.984,.984),.018,.74,true,3)
-	# West entry x=-10,z=0 remains fully open. Existing right wall window
-	# insets at x~9.78,z +/-3.4 remain in front of this backing finish.
-	panel(Vector3(9.88,1,0),Vector3(.035,1.9,11.8),"506b75")
-	panel(Vector3(9.88,2.95,0),Vector3(.035,1.99,11.8),"dedfd8")
+	# The east opening faces Campus Plaza. Line the two solid wall sections.
+	for z in [-3.55, 3.55]:
+		panel(Vector3(9.88,1,z),Vector3(.035,1.9,4.7),"506b75")
+		panel(Vector3(9.88,2.95,z),Vector3(.035,1.99,4.7),"dedfd8")
 	var ceiling_a: Array=[];var ceiling_b: Array=[]
 	for x in range(10):
 		for z in range(6):(ceiling_a if (x+z)%3 else ceiling_b).append(Vector3(-9+x*2,3.96,-5+z*2))

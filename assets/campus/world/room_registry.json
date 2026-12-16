@@ -18,7 +18,7 @@
     -25
   ],
   "movement_bounds_max": [
-    36,
+    68,
     10,
     110
   ],
@@ -37,6 +37,24 @@
     "rise": 5
   },
   "rooms": [
+    {
+      "id": "campus_plaza",
+      "number": "P100",
+      "title": "Campus Plaza",
+      "kind": "plaza",
+      "building": "MAIN",
+      "floor": 0,
+      "zone": "campus_plaza",
+      "center": [42, 0, 42.5],
+      "size": [12, 4, 31],
+      "door": [36, 0, 40],
+      "door_width": 2.0,
+      "approach": [14.5, 0, 40],
+      "anchor": [42, 0, 40],
+      "neighbors": ["hall_f0", "tim_hortons", "subway", "campus_store", "clothing_store"],
+      "bounds_min": [36, 0, 27],
+      "bounds_max": [48, 4, 58]
+    },
     {
       "id": "printer_room",
       "number": "M214",
@@ -151,11 +169,11 @@
       "title": "Harbor Outfitters",
       "kind": "clothing_store",
       "building": "MAIN",
-      "floor": 1,
+      "floor": 0,
       "zone": "clothing_store",
       "center": [
-        2,
-        5,
+        56,
+        0,
         49
       ],
       "size": [
@@ -164,34 +182,35 @@
         18
       ],
       "door": [
-        10,
-        5,
+        48,
+        0,
         49
       ],
       "door_width": 4.0,
       "approach": [
-        13,
-        5,
+        42,
+        0,
         49
       ],
       "anchor": [
-        2,
-        5,
+        56,
+        0,
         49
       ],
       "neighbors": [
-        "hall_f1"
+        "campus_plaza"
       ],
       "bounds_min": [
-        -6.0,
-        5,
-        40.0
+        48,
+        0,
+        40
       ],
       "bounds_max": [
-        10.0,
-        9,
-        58.0
-      ]
+        64,
+        4,
+        58
+      ],
+      "district": "campus_plaza"
     },
     {
       "id": "campus_store",
@@ -199,12 +218,12 @@
       "title": "Campus Store",
       "kind": "campus_store",
       "building": "MAIN",
-      "floor": 1,
+      "floor": 0,
       "zone": "campus_store",
       "center": [
-        26,
-        5,
-        47
+        58,
+        0,
+        33
       ],
       "size": [
         20,
@@ -212,34 +231,35 @@
         12
       ],
       "door": [
-        16,
-        5,
-        47
+        48,
+        0,
+        33
       ],
       "door_width": 2.4,
       "approach": [
-        13,
-        5,
-        47
+        42,
+        0,
+        33
       ],
       "anchor": [
-        26,
-        5,
-        47
+        58,
+        0,
+        33
       ],
       "neighbors": [
-        "hall_f1"
+        "campus_plaza"
       ],
       "bounds_min": [
-        16.0,
-        5,
-        41.0
+        48,
+        0,
+        27
       ],
       "bounds_max": [
-        36.0,
-        9,
-        53.0
-      ]
+        68,
+        4,
+        39
+      ],
+      "district": "campus_plaza"
     },
     {
       "id": "ac_lab",
@@ -452,13 +472,13 @@
         12
       ],
       "door": [
-        16,
+        36,
         0,
         33
       ],
       "door_width": 2.4,
       "approach": [
-        13,
+        42,
         0,
         33
       ],
@@ -468,7 +488,8 @@
         33
       ],
       "neighbors": [
-        "hall_f0"
+        "hall_f0",
+        "campus_plaza"
       ],
       "bounds_min": [
         16.0,
@@ -479,7 +500,8 @@
         36.0,
         4,
         39.0
-      ]
+      ],
+      "district": "campus_plaza"
     },
     {
       "id": "gym",
@@ -548,13 +570,13 @@
         12
       ],
       "door": [
-        16,
+        36,
         0,
         47
       ],
       "door_width": 2.4,
       "approach": [
-        13,
+        42,
         0,
         47
       ],
@@ -564,7 +586,8 @@
         47
       ],
       "neighbors": [
-        "hall_f0"
+        "hall_f0",
+        "campus_plaza"
       ],
       "bounds_min": [
         16.0,
@@ -575,7 +598,8 @@
         36.0,
         4,
         53.0
-      ]
+      ],
+      "district": "campus_plaza"
     },
     {
       "id": "washroom_1",
@@ -952,6 +976,6 @@
     "interact": "Campus.interact(target,player) handles elevator_station; integrator routes interact before generic equipment"
   },
   "source": "Authored campus layout; not a reproduction of course PDF diagrams",
-  "revision": 2,
-  "revision_note": "Room IDs, numbers, positions, doors and anchors unchanged. DC equipment composition corrected to +Z13.2 (bench row Z22) to preserve entry aisle at Z19. Added actual DC bench/board anchors and academic adapter."
+  "revision": 3,
+  "revision_note": "Added Campus Plaza and registered its ground-floor storefronts and dining entrances."
 }

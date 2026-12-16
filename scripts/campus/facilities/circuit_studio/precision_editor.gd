@@ -1824,13 +1824,9 @@ func _functional_inspector(part: Dictionary) -> void:
 			var multiplier:=1000.0 if unit=="m" else 1.0
 			number.text=_display_number(float(current)*multiplier)
 			var minimum:=float(field.get("minimum",field.get("min",-1e15)))*multiplier
-			if field.key=="link_length" and part.type=="attachment_hook":
-				var route:=Mechanics.RopeRoute.blueprint_route(blueprint,str(part.id))
-				if not route.is_empty():
-					minimum=maxf(minimum,float(route.length)*multiplier)
-					number.text=_display_number(maxf(float(current)*multiplier,minimum))
 			var maximum:=float(field.get("maximum",field.get("max",1e15)))*multiplier
 			number.tooltip_text=("mm" if unit=="m" else unit)+" · "+str(minimum)+" … "+str(maximum)
+			if field.key=="link_length" and part.type=="attachment_hook":number.tooltip_text+=" · 0 fits the installed route; shorter lengths can load or break the rope."
 			row.add_child(number)
 			if not unit.is_empty():
 				var unit_label:=_label(row,"mm" if unit=="m" else unit)
@@ -1865,9 +1861,6 @@ func _functional_change(key: String,value: Variant) -> void:
 			candidate.parts[i]=configured.part
 		else:
 			if not part.has("parameters"):part.parameters={}
-			if key=="link_length" and part.type=="attachment_hook":
-				var route:=Mechanics.RopeRoute.blueprint_route(candidate,str(part.id))
-				if not route.is_empty():value=maxf(float(value),float(route.length))
 			part.parameters[key]=value
 			candidate.parts[i]=Transforms.preserve_mount(blueprint.parts[i],Mechanics.normalize(part),blueprint)
 	_apply(candidate,"functional."+key,false)

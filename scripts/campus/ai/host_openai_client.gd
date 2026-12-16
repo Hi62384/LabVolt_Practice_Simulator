@@ -743,7 +743,7 @@ func _request_text(input: Variant, choice: String, output: int, effort: String, 
 	# constrains syntax without replacing the independent geometry and curriculum
 	# validators with an overly narrow schema. Never apply it to ordinary chat.
 	var lecture_json_enabled: bool=path=="/responses" and mode=="standard" and (_is_segment_plan(draft) or _is_animation_document(draft)) and Models.supports_document_json(choice) and not _lecture_json_unsupported.has(choice)
-	var semantic_schema: bool=lecture_json_enabled and _is_animation_document(draft) and input is String and str(input).begins_with("Return ONE compact JSON animation plan") and Models.supports_dialogue_schema(choice) and not _animation_schema_unsupported.has(choice)
+	var semantic_schema: bool=lecture_json_enabled and _is_animation_document(draft) and input is String and str(input).begins_with(AnimationContract.SEMANTIC_PLAN_PREFIX) and Models.supports_dialogue_schema(choice) and not _animation_schema_unsupported.has(choice)
 	if lecture_json_enabled:
 		payload.text={"format":AnimationContract.response_format() if semantic_schema else {"type":"json_object"}}
 		# JSON mode requires an explicit JSON instruction even when a future

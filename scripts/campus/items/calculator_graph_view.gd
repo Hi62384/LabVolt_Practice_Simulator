@@ -6,6 +6,7 @@ const COLORS := [Color("72ebd4"), Color("ffce72"), Color("aaaaff"), Color("fa91b
 const GRID := Color("284454")
 const AXIS := Color("547482")
 var engine: RefCounted
+var owns_engine := false
 var kind := 0
 var selected := 0
 var bounds: Array[Vector2] = []
@@ -21,6 +22,11 @@ var hover_text := ""
 var projected: Array = []
 var plot_timer := Timer.new()
 var cursor_overlay := Control.new()
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE and owns_engine and is_instance_valid(engine):
+		engine.Release()
+		engine=null
 
 func _ready() -> void:
 	clip_contents = true

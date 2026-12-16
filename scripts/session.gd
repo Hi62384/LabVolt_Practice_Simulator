@@ -477,7 +477,10 @@ func accept_pose(id: int,data: Dictionary) -> void:
 			horizontal=horizontal.normalized()*maximum_horizontal
 			pos.x=old.x+horizontal.x;pos.z=old.z+horizontal.y
 	if campus_enabled:
-		pos.x=clampf(pos.x,-9.6,35.6)
+		var east_limit := 35.6
+		if pos.x > east_limit and pos.y < 4.5:
+			east_limit = campus_room_registry.plaza_east_edge(pos.z) - .4
+		pos.x = clampf(pos.x, -9.6, east_limit)
 		var dorm_min_x := DormLayout.CORRIDOR_X_MIN - DormLayout.ROOM_WIDTH
 		var dorm_max_x := DormLayout.CORRIDOR_X_MAX + DormLayout.ROOM_WIDTH
 		var dorm_path := pos.x >= dorm_min_x and pos.x <= dorm_max_x

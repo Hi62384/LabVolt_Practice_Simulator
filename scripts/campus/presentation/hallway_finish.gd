@@ -17,6 +17,7 @@ static func apply(world: Node3D) -> void:
 	world.set_meta("hallway_finish_runs",{})
 	# Structural walls, collisions, and shared materials retain their exact state.
 	for room in world.registry.rooms.values():
+		if room.kind == "plaza" or room.has("district"): continue
 		var center: Vector3 = world.registry.vector(room.center)
 		var size: Vector3 = world.registry.vector(room.size)
 		var x: float = 10.0 if center.x < 13.0 else 16.0
@@ -25,7 +26,6 @@ static func apply(world: Node3D) -> void:
 		var z0: float = center.z - size.z * 0.5
 		var z1: float = center.z + size.z * 0.5
 		var door_z: float = float(room.door[2])
-		if room.id in ["tim_hortons", "subway"]: continue
 		if room.id not in world.WINDOW_ROOMS:
 			if room.id!="lost_found":_add_wall_run(world, face_x, center.y, z0, door_z - half)
 			if room.id!="washroom_1":_add_wall_run(world, face_x, center.y, door_z + half, z1)

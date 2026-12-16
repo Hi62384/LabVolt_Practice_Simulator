@@ -1,4 +1,5 @@
 extends RefCounted
+const Furniture = preload("res://scripts/campus/dorms/customization/furniture_catalog.gd")
 const Edits=preload("res://scripts/campus/dorms/customization/room_edits.gd")
 const Rules=preload("res://scripts/campus/dorms/customization/placement_rules.gd")
 const Backpacks=preload("res://scripts/campus/dorms/authority/backpack_inventory.gd")
@@ -189,6 +190,7 @@ static func valid(d: Variant,stock: Dictionary,registry: Dictionary) -> bool:
 	for id in d.invited:
 		if not identity_ok(id):return false
 	if not d.get("storage") is Dictionary or d.storage.size()>64 or not d.get("instances") is Array:return false
+	if not Furniture.valid_owned(d.get("owned_furniture", [])):return false
 	var carry: Variant = d.get("carry_items",[])
 	if not UsbInventory.valid(d):return false
 	if not LaptopInventory.valid(d):return false
@@ -572,7 +574,8 @@ static func eligible_edit(profile: Dictionary,intent: Dictionary,state: Dictiona
 		for placed in state.get("items",[]):
 			if placed.get("kind")=="display" and placed.get("id")!=id:count+=1
 		if count>=3:return false
-	elif id not in DEFAULTS or id!=kind:return false
+	elif id != kind or (id not in DEFAULTS and id not in profile.get("dorm", {}).get("owned_furniture", [])):
+		return false
 	if kind in Rules.ON_SURFACE:
 		var support := "bedside" if kind=="bedside_lamp" else "study_desk"
 		var attached := false

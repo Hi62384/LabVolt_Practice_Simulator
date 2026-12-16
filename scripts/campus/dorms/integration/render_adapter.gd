@@ -1,5 +1,6 @@
 extends RefCounted
 const Dorm=preload("res://scripts/campus/dorms/authority/persistent_dorm.gd")
+const Models = preload("res://scripts/campus/dorms/world/shop_furniture_models.gd")
 const Rules=preload("res://scripts/campus/dorms/customization/placement_rules.gd")
 static func mark(node: Node,label: String) -> void:
 	var groups := {"BedFrame":"bed","Headboard":"bed","Mattress":"bed","Duvet":"bed","Pillow":"bed","Bedside":"bedside","StudyDesk":"study_desk","DeskLeg":"study_desk","Notebook":"study_desk","Chair":"study_chair","Wardrobe":"wardrobe","StorageCabinet":"storage_cabinet","Shelf":"shelf","Rug":"rug","Plant":"plant","bedside_lamp":"bedside_lamp","desk_lamp":"desk_lamp"}
@@ -30,6 +31,12 @@ static func apply(room: Node3D,contract: Dictionary,saved: Dictionary) -> void:
 		node.rotation.y+=angle
 	for item in items.values():
 		var kind: String=item.kind
+		var product: Dictionary = Dorm.Furniture.ITEMS.get(kind, {})
+		if not product.is_empty():
+			var model := Models.build(kind)
+			model.position = contract.center + Vector3(float(item.x) * mirror, 0, float(item.z))
+			model.rotation.y = float(item.rotation) * PI * 0.5 * mirror
+			room.add_child(model)
 		if kind=="display":
 			var display := MeshInstance3D.new();var mesh := BoxMesh.new();mesh.size=Vector3(.3,.04,.25);display.mesh=mesh
 			var material := StandardMaterial3D.new();material.albedo_color=Color("39775b");material.roughness=.9;display.material_override=material
@@ -37,6 +44,7 @@ static func apply(room: Node3D,contract: Dictionary,saved: Dictionary) -> void:
 		if kind in Rules.ON_SURFACE or kind in Rules.NON_SOLID or kind=="study_desk":continue
 		var rect: Rect2=Rules.footprint(item)
 		var body := StaticBody3D.new();body.collision_layer=1;body.collision_mask=0
-		body.position=contract.center+Vector3(float(item.x)*mirror,.5,float(item.z))
-		var collision := CollisionShape3D.new();var shape := BoxShape3D.new();shape.size=Vector3(rect.size.x,1,rect.size.y);collision.shape=shape;body.add_child(collision);room.add_child(body)
+		var height := float(product.get("height", 1.0))
+		body.position=contract.center+Vector3(float(item.x)*mirror,height * 0.5,float(item.z))
+		var collision := CollisionShape3D.new();var shape := BoxShape3D.new();shape.size=Vector3(rect.size.x,height,rect.size.y);collision.shape=shape;body.add_child(collision);room.add_child(body)
 

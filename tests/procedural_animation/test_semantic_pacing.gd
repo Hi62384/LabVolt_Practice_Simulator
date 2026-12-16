@@ -13,7 +13,34 @@ func check(value: bool,message: String) -> void:
 func sample(text: String) -> Dictionary:
 	return {"title":"A narrated mechanism","objects":[{"id":"wheel","shape":"gear","material":"metal","teeth":12,"bindings":{"rotation":"30*t"}}],"beats":[{"say":text,"focus":["wheel"],"intent":"continuous"}]}
 
+func test_contiguous_follow() -> void:
+	var script: String="A small marker moves along a straight path. Its position changes as time passes, and the line helps us compare two positions."
+	var source: Dictionary={"title":"Motion observation","visual_story":true,"objects":[{"id":"track","shape":"path","size":[6,.3],"points":[[-3,0],[3,0]],"material":"schematic"},{"id":"marker","shape":"sphere","size":[.4,.4],"material":"abstract"}],"beats":[{"say":"A small marker moves along a straight path.","focus":["track","marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":.5}]},{"say":"Its position changes as time passes, and the line helps us compare two positions.","focus":["track","marker"],"intent":"process","actions":[{"op":"follow","target":"marker","path":"track","to":1.}]}]}
+	var built:=Semantic.compile(source,script)
+	check(built.get("ok",false),"Split motion fixture compiles: "+str(built.get("error","")))
+	if not built.get("ok",false):return
+	check(built.narration==script and built.receipt.pacing.scheduled_steps.size()==2,"Keep each spoken word and the two authored follow operations")
+	check(built.receipt.pacing.motion_spans.size()==1,"The second movement spans both short cues")
+	var player:=Player.new()
+	check(player.load_scene(built.slide.elements[0].scene),"Paced follower loads")
+	var id: String=built.receipt.identities.marker.body
+	for beat in built.slide.beats:
+		var window: Array=beat.animation_windows.visual
+		player.seek(lerpf(float(window[0]),float(window[1]),.08))
+		var before: Vector2=player.object_pose(player.objects[id],false).transform.origin
+		player.seek(lerpf(float(window[0]),float(window[1]),.88))
+		check(player.object_pose(player.objects[id],false).transform.origin.distance_to(before)>1.,"Every narrated movement cue contains real marker motion")
+	player.seek(player.scene.duration)
+	var end_pose: Transform2D=player.object_pose(player.objects[id],false).transform
+	player.seek(0.);player.seek(player.scene.duration)
+	check(end_pose.is_equal_approx(player.object_pose(player.objects[id],false).transform),"The continued transition seeks deterministically to its original endpoint")
+	var literal:=source.duplicate(true)
+	literal.beats[1].actions[0].cue="compare two positions"
+	var paced:=Pacing.expand(literal)
+	check(paced.ok and paced.receipt.motion_spans.is_empty(),"Literal later action never starts prematurely through continuation")
+
 func run() -> void:
+	test_contiguous_follow()
 	var recordings: Array=JSON.parse_string(FileAccess.get_file_as_string("res://tests/procedural_animation/pacing_recorded_narration.json"))
 	for recording: Dictionary in recordings:
 		var source:=sample(recording.narration)
@@ -95,6 +122,35 @@ func run() -> void:
 	check(raw_result.get("ok",false),"An explicit renderer timeline accepts additional narration cues")
 	if raw_result.get("ok",false):
 		check(is_equal_approx(raw_result.slide.beats[-1].animation_windows.visual[0],6.) and is_equal_approx(raw_result.slide.beats[-1].animation_windows.visual[1],12.),"Pacing does not shift another authored raw-scene interval")
+	# The three recorded voltage plans contain this exact final beat.
+	# The new reversal cue previously split out a five-character "If we",
+	# which compiled as geometry but was rejected by presentation playback.
+	var reversal_text: String="Voltage is always measured between two points. If we reverse which point we're measuring relative to the other, the voltage changes sign."
+	var reversal: Dictionary={"title":"Voltage polarity","director":{"panels":[{"id":"circuit","tool":"series_circuit","options":{"voltage":3.}}]},"beats":[{"say":reversal_text,"focus":["circuit"],"intent":"transform","actions":[{"op":"measure_between","target":"circuit"},{"op":"reverse_probes","target":"circuit","cue":"reverse which point"}]}]}
+	for strict in [false,true]:
+		var plan:=reversal.duplicate(true)
+		plan.visual_story=strict
+		var paced:=Pacing.expand(plan)
+		check(paced.ok,"Exact voltage reversal cue expands in either pacing policy")
+		if not paced.ok:continue
+		check(" ".join(paced.source.beats.map(func(beat):return beat.say))==reversal_text,"Reversal pacing preserves every word")
+		check(paced.source.beats.all(func(beat):return str(beat.say).length()>=Pacing.MIN_PRESENTATION_CHARS),"Every reversal clause meets the presentation minimum")
+		var aligned: Array=paced.receipt.aligned_action_cues
+		check(aligned.size()==1 and aligned[0].word_start==9 and aligned[0].clause_word_offset==0,"The reverse operation still starts on its exact literal cue")
+		if aligned.size()==1:
+			var spoken: Dictionary=paced.source.beats[int(aligned[0].compiled_index)]
+			check(str(spoken.say).begins_with("reverse which point"),"Reversal is not shifted ahead of its spoken explanation")
+		check(paced.receipt.scheduled_steps.filter(func(row):return row.operation=="reverse_probes").size()==1,"The physical probe reversal runs exactly once")
+	# A cue immediately after a tiny introductory fragment cannot retain
+	# a separate valid beat. The action stays in the enclosing clause.
+	var early:=sample("Go. Turn the wheel through half a revolution.")
+	early.beats[0].actions=[{"op":"rotate","target":"wheel","by":180.,"cue":"Turn the wheel"}]
+	var early_result:=Pacing.expand(early)
+	check(early_result.ok and early_result.source.beats.size()==1 and early_result.source.beats[0].say==early.beats[0].say,"A short lead-in remains part of a playable exact clause")
+	if early_result.ok:
+		var command: Dictionary=early_result.source.beats[0].actions[0]
+		check(command.op=="rotate" and command.by==180. and not command.has("cue"),"A single-clause action is lowered without discarding its actual operation")
+		check(early_result.receipt.aligned_action_cues.size()==1 and early_result.receipt.aligned_action_cues[0].clause_word_offset==1,"The receipt explicitly retains the cue's offset inside the merged clause")
 	var many:=sample(recordings[1].narration)
 	many.beats=[]
 	for _i in 12:many.beats.append({"say":recordings[1].narration,"focus":["wheel"]})

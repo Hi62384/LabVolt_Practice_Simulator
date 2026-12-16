@@ -16,6 +16,12 @@ const EquationEditor=preload("res://scripts/ui/paper_workspace/equations/editor.
 const Parser=preload("res://scripts/ui/paper_workspace/equations/parser.gd")
 const GraphWorkspace=preload("res://scripts/campus/items/calculator_graph_workspace.gd")
 var math_engine: RefCounted
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE and is_instance_valid(math_engine):
+		math_engine.Release()
+		math_engine=null
+
 var performance: Node
 var busy_label: Label
 var queued_controls:=0
@@ -585,7 +591,9 @@ static func calculate(value: String,degrees_mode := true,angle_system := "") -> 
 		var parsed:=Parser.new().parse(close_parentheses(value))
 		if not parsed.ok:return {"ok":false,"error":parsed.error}
 		var angles:=angle_system if angle_system in ["deg","rad","grad"] else ("deg" if degrees_mode else "rad")
-		var root_result: Dictionary=MathEngine.new().Calculate(parsed.tree,"evaluate",false,angles)
+		var engine:=MathEngine.new()
+		var root_result: Dictionary=engine.Calculate(parsed.tree,"evaluate",false,angles)
+		engine.Release()
 		return {"ok":false,"error":root_result.error} if root_result.has("error") else {"ok":true,"value":root_result.real}
 	var safe := close_parentheses(value).to_lower().replace(" ","").replace("π","pi").replace("τ","tau").replace("φ","phi")
 	var depth := 0

@@ -27,7 +27,7 @@ func run() -> void:
 	assert(calculator.graph_button == null)
 	calculator.press(Equipment.Keypad.GRAPH_MODE)
 	assert(calculator.graph_mode == -1)
-	calculator.free()
+	_close_calculator(calculator)
 	var graph_key: String = Equipment.Keypad.GRAPH_MODE
 	assert(graph_key in Equipment.Keypad.available())
 	assert(not Equipment.Keypad.unlocked(graph_key, {"graph":0}))
@@ -51,7 +51,7 @@ func run() -> void:
 	assert(calculator.graph_mode == 2)
 	calculator.graph_button.pressed.emit()
 	assert(calculator.graph_mode == -1)
-	calculator.free()
+	_close_calculator(calculator)
 
 	options.hardware.graph = 2
 	calculator = _open(options)
@@ -162,14 +162,14 @@ func run() -> void:
 	assert(not workspace.controls_hint.tooltip_text.contains("integral bounds"))
 	calculator.graph_button.pressed.emit()
 	assert(calculator.graph_mode == -1)
-	calculator.free()
+	_close_calculator(calculator)
 
 	calculator = _open(options)
 	for i in 2:calculator.graph_button.pressed.emit()
 	workspace = calculator.graph_workspace
 	assert(workspace.editors.size() == 2)
 	assert(workspace.editors[0].text == "r=2i" and workspace.editors[1].text == "r=cos(θ)")
-	calculator.free()
+	_close_calculator(calculator)
 	_test_implicit_curves()
 	print("CALCULATOR_GRAPHING PASS")
 	quit()
@@ -188,6 +188,14 @@ func _row(workspace: Control, source: String) -> void:
 	workspace._changed()
 	workspace._refresh()
 
+
+func _close_calculator(calculator: Control) -> void:
+	# Retain weak references only: the UI owns and explicitly disposes both engines.
+	var math_ref: WeakRef=weakref(calculator.math_engine) if is_instance_valid(calculator.math_engine) else null
+	var graph_ref: WeakRef=weakref(calculator.graph_workspace.plot.engine) if is_instance_valid(calculator.graph_workspace) and is_instance_valid(calculator.graph_workspace.plot.engine) else null
+	calculator.free()
+	assert(math_ref==null or math_ref.get_ref()==null,"Calculator native engine remained alive after disposal")
+	assert(graph_ref==null or graph_ref.get_ref()==null,"Graph native engine remained alive after disposal")
 
 func _test_implicit_curves() -> void:
 	var engine := preload("res://scripts/campus/computers/CalculatorMath.cs").new()
@@ -238,3 +246,4 @@ func _test_implicit_curves() -> void:
 	for side in [-1, 1]:
 		var hit: Dictionary = engine.HitGraph(Vector2(177, 39 - side * 80), 60.)
 		assert(hit.point.distance_to(Vector3(2, side, 0)) < .002)
+	engine.Release()
